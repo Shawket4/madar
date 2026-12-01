@@ -98,3 +98,13 @@ final tapStandQrProvider = FutureProvider.autoDispose
             centreLogo: p.centreLogo,
           );
     }, retry: (_, _) => null);
+
+/// What the route's prefetch warms for [branchId]: the card's own read, with
+/// its own key, and only for who would see the card (the web's
+/// `/rewards/programme` case). Never a stand's code.
+final tapSettingsWarmProvider = FutureProvider.autoDispose.family<void, String>(
+  (ref, branchId) async {
+    if (!ref.read(authzProvider).can(Cap.loyaltyTapManage)) return;
+    await ref.watch(tapSettingsProvider(branchId).future);
+  },
+);

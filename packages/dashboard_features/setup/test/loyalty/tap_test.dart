@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:dashboard_api/dashboard_api.dart' show ApiRequest, TapSettings;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/shell.dart' show routePrefetchesProvider;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_setup/src/loyalty/tap_data.dart';
@@ -17,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../brand_appearance/support.dart' show FakeClipboard;
+import '../support.dart' show pumpSetup;
 import 'support.dart';
 
 const _card = ValueKey('loyalty-tap');
@@ -120,7 +122,7 @@ void main() {
       final m = _on(names: const ['Zamalek bar']);
       final h = await _pump(tester, backend: m);
       expect(_in(find.text(_advice)), findsOneWidget);
-      h.container.read(scopeProvider.notifier).setBranch(SeedIds.maadi);
+      await h.container.read(scopeProvider.notifier).setBranch(SeedIds.maadi);
       await h.settle();
       expect(toggleOn(tester, _title), isFalse);
       expect(_in(find.text(_advice)), findsNothing);
@@ -471,6 +473,62 @@ void main() {
         findsOneWidget,
       );
       expect(_stands(m.db), hasLength(20));
+    });
+  });
+
+  group('prefetch', () {
+    Future<DashHarness> elsewhere(
+      WidgetTester tester,
+      ({MockServer server, MockDb db}) m, {
+      String? branchId,
+    }) => pumpSetup(
+      tester,
+      path:
+          '/settings/payment-methods'
+          '${branchId == null ? '' : atBranch(branchId)}',
+      server: m.server,
+      db: m.db,
+    );
+
+    void prefetch(DashHarness h) =>
+        h.container.read(routePrefetchesProvider)[loyaltyPath]!(
+          DashPrefetcher(h.container),
+          h.container.read(currentScopeProvider),
+        );
+
+    testWidgets("the route warms the branch's tap settings with the card's "
+        'own key; the page then asks nothing more, and never a code', (
+      tester,
+    ) async {
+      final m = _on();
+      final h = await elsewhere(tester, m, branchId: _zamalek);
+      expect(h.server.callsTo(TapRoutes.settings), isEmpty);
+      prefetch(h);
+      await h.settle();
+      expect(q1(h.server.callsTo(TapRoutes.settings).single), {
+        'branch_id': _zamalek,
+      });
+      await h.go('$loyaltyPath${atBranch(_zamalek)}');
+      expect(toggleOn(tester, _title), isTrue);
+      expect(h.server.callsTo(TapRoutes.settings), hasLength(1));
+      expect(h.server.callsTo(TapRoutes.qr), isEmpty);
+    });
+
+    testWidgets('it warms nothing of it without the capability, or in All '
+        'branches', (tester) async {
+      final m = loyaltyServer();
+      grantOnly(m.server, const ['loyalty.read', 'loyalty.use']);
+      final h = await elsewhere(tester, m, branchId: _zamalek);
+      prefetch(h);
+      await h.settle();
+      expect(h.server.callsTo(TapRoutes.settings), isEmpty);
+    });
+
+    testWidgets('All branches: nothing to warm', (tester) async {
+      final h = await elsewhere(tester, loyaltyServer());
+      prefetch(h);
+      await h.settle();
+      expect(h.server.callsTo(TapRoutes.settings), isEmpty);
     });
   });
 

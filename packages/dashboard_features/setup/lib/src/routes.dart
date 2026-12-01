@@ -42,6 +42,7 @@ import 'links/links_providers.dart';
 import 'links_qr/links_qr_page.dart';
 import 'loyalty/loyalty_data.dart' show loyaltySettingsProvider;
 import 'loyalty/loyalty_page.dart';
+import 'loyalty/tap_data.dart' show tapSettingsWarmProvider;
 import 'payment_methods/payment_methods_page.dart';
 import 'payment_methods/pm_data.dart' show paymentMethodsProvider;
 import 'qr/qr_output.dart' show qrOutputProvider;
@@ -287,6 +288,9 @@ void _prefetchDeliveryZones(DashPrefetcher warm, Scope s) {
 /// org's) programme.
 void _prefetchLoyalty(DashPrefetcher warm, Scope s) {
   if (s.orgId != null) warm(loyaltySettingsProvider(s.branchId));
+  // The branch's tap stands, for who may set them up.
+  final b = s.branchId;
+  if (b != null) warm(tapSettingsWarmProvider(b));
 }
 
 /// The org's combo settings.

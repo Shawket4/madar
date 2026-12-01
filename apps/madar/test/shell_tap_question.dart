@@ -4,7 +4,7 @@ part of 'shell_render_test.dart';
 
 /// The shell's fake with a customer's tap waiting for its answer.
 class _TapShellBridge extends _FakeBridge {
-  _TapShellBridge({super.role, super.rtl});
+  _TapShellBridge({super.rtl});
 
   final List<TapView> taps = [
     const TapView(
@@ -87,11 +87,9 @@ void tapQuestionMain() {
     expect(find.byType(TapQuestion), findsNothing);
     expect(container.read(saleOnScreenProvider), const SaleOnScreen.cart(null));
     await _tab(tester, 'floor');
-    unawaited(
-      _pageStack(tester).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const BillScreen(ticketId: 'tk-1', canCharge: true),
-        ),
+    _pageStack(tester).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const BillScreen(ticketId: 'tk-1', canCharge: true),
       ),
     );
     await _settle(tester);
@@ -103,11 +101,9 @@ void tapQuestionMain() {
     await _tab(tester, 'sell');
     expect(container.read(saleOnScreenProvider), const SaleOnScreen.cart(null));
     await _tab(tester, 'floor');
-    unawaited(
-      _pageStack(tester).push(
-        MaterialPageRoute<void>(
-          builder: (_) => const TableOrderScreen(tableId: 't1'),
-        ),
+    _pageStack(tester).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const TableOrderScreen(tableId: 't1'),
       ),
     );
     await _settle(tester);
