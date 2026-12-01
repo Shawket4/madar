@@ -6,6 +6,7 @@ Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**delete_addon_ingredient**](RecipesApi.md#delete_addon_ingredient) | **DELETE** /recipes/addons/{addon_item_id} | 
 [**delete_drink_recipe**](RecipesApi.md#delete_drink_recipe) | **DELETE** /recipes/drinks/{menu_item_id}/{size} | 
+[**get_recipe_book**](RecipesApi.md#get_recipe_book) | **GET** /recipes/book | 
 [**list_addon_ingredients**](RecipesApi.md#list_addon_ingredients) | **GET** /recipes/addons/{addon_item_id} | 
 [**list_drink_recipes**](RecipesApi.md#list_drink_recipes) | **GET** /recipes/drinks/{menu_item_id} | 
 [**list_recipe_steps**](RecipesApi.md#list_recipe_steps) | **GET** /recipes/steps/{menu_item_id} | 
@@ -62,6 +63,37 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
  (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## get_recipe_book
+
+> models::RecipeBook get_recipe_book(org_id, category_id, search, has_recipe)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | **uuid::Uuid** |  | [required] |
+**category_id** | Option<**uuid::Uuid**> |  |  |
+**search** | Option<**String**> | Case-insensitive filter on the item name (as `/costing/catalog`). |  |
+**has_recipe** | Option<**bool**> | `true` → only items with a recipe on some size; `false` → only items with none; absent → all. |  |
+
+### Return type
+
+[**models::RecipeBook**](RecipeBook.md)
 
 ### Authorization
 

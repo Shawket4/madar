@@ -41,6 +41,8 @@ pub const CATALOG: &str = "catalog";
 pub const PAYMENT_METHODS: &str = "payment_methods";
 /// The outbox (queued / failed counts, the sync center).
 pub const OUTBOX: &str = "outbox";
+/// Tap to identify: the taps waiting for this till's answer (`tap.rs`).
+pub const TAPS: &str = "loyalty_taps";
 /// Sync health (cursor, phase, freshness).
 pub const SYNC: &str = "sync";
 /// Everything — a lagging subscriber re-reads every board.
@@ -49,7 +51,7 @@ pub const ALL: &str = "*";
 /// Every logical table name a subscriber may see (besides [`ALL`]).
 pub const TABLES: &[&str] = &[
     TILLS, ORDERS, CASH_MOVEMENTS, REFUNDS, OPEN_TICKETS, KITCHEN, DELIVERY, BOOKINGS, FLOOR, CATALOG,
-    PAYMENT_METHODS, OUTBOX, SYNC,
+    PAYMENT_METHODS, OUTBOX, SYNC, TAPS,
 ];
 
 /// The logical table a changefeed wire type lands in.

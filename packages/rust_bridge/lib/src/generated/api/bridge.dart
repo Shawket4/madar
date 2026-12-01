@@ -26,6 +26,7 @@ import 'realtime.dart';
 import 'routes.dart';
 import 'staff_pool.dart';
 import 'sync.dart';
+import 'taps.dart';
 import 'tickets.dart';
 import 'till.dart';
 import 'till_review.dart';
@@ -46,6 +47,11 @@ String greet({required String name}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>>
 abstract class MadarBridge implements RustOpaqueInterface {
+  /// Accept a tap: the customer to put on the sale. Online only; a refusal
+  /// (expired, or answered by another till) clears the tap too. Never adds
+  /// points.
+  Future<TapAccepted> acceptTap({required String tapId});
+
   /// Bind this device with a dashboard activation code (no manager login).
   Future<BranchView> activateDevice({required String code});
 
@@ -811,6 +817,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? ontoTableId,
   });
 
+  /// Ignore a tap. It leaves this till at once, connection or not.
+  Future<void> ignoreTap({required String tapId});
+
   bool isAuthenticated();
 
   bool isRealtimeSubscribed();
@@ -1116,6 +1125,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   ManagerActionsView pendingManagerActions();
 
   Future<int> pendingOutboxCount();
+
+  /// The taps waiting for this till's answer, oldest first. Local; no
+  /// network. The host re-reads on the `loyalty_taps` table tick and once a
+  /// second while one is shown (a tap's time runs out by itself).
+  List<TapView> pendingTaps();
 
   /// Seconds before this tablet may try a PIN again (the server's growing
   /// delay, persisted across restarts); 0 when it may now.
@@ -1616,6 +1630,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Why marks left their lines since the last ask, each already a sentence
   /// in the till's language. Re-checks the cart first. Local; no network.
   List<String> takeStaffDrinkNotices({String? tableId});
+
+  /// Is a tap waiting? While one is, the core refuses every add and ring-up
+  /// (`answer the customer's tap first`). Local; no network.
+  bool tapBlocksSelling();
+
+  /// Is tap to identify switched on at this till's branch? Local; no network.
+  bool tapsOn();
 
   /// "Who's serving?" for the Charge sheet: whether this branch asks
   /// (`pick_teller_at_checkout`) and whom to offer — people clocked in

@@ -34,6 +34,9 @@ pub struct CardDesignView {
         skip_serializing_if = "Option::is_none"
     )]
     pub draft: Option<Option<Box<models::CardDesign>>>,
+    /// The card carries the \"rewards by madar\" footer (true unless the shop took it off with `PUT /loyalty/card-design/endorsement`). The card only, classic or designed; nothing else on any page reads it.
+    #[serde(rename = "endorsement")]
+    pub endorsement: bool,
     #[serde(
         rename = "logo_url",
         default,
@@ -90,6 +93,7 @@ impl CardDesignView {
         ctx: models::Ctx,
         custom_branding: bool,
         default_design: models::CardDesign,
+        endorsement: bool,
         programme_name: String,
         revision: i32,
         stamp_unit: String,
@@ -101,6 +105,7 @@ impl CardDesignView {
             custom_branding,
             default_design: Box::new(default_design),
             draft: None,
+            endorsement,
             logo_url: None,
             photo_url: None,
             programme_name,

@@ -9,6 +9,7 @@ Name | Type | Description | Notes
 **custom_branding** | **bool** | False: the shop wears Madar's palette (custom branding is a super admin's switch) — the designer locks the colours and the photograph. | 
 **default_design** | [**models::CardDesign**](CardDesign.md) | The design a shop starts from (madar-card's default for it). | 
 **draft** | Option<[**models::CardDesign**](CardDesign.md)> | The design being edited, if one was saved. | [optional]
+**endorsement** | **bool** | The card carries the \"rewards by madar\" footer (true unless the shop took it off with `PUT /loyalty/card-design/endorsement`). The card only, classic or designed; nothing else on any page reads it. | 
 **logo_url** | Option<**String**> |  | [optional]
 **photo_url** | Option<**String**> | The shop's card photograph and logo (upload URLs) for the live preview. | [optional]
 **programme_name** | **String** |  | 

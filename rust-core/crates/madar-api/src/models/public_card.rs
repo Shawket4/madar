@@ -16,6 +16,9 @@ use serde::{Deserialize, Serialize};
 pub struct PublicCard {
     #[serde(rename = "design")]
     pub design: Box<models::CardDesign>,
+    /// The card carries the \"rewards by madar\" footer. False when the shop took it off: draw the card without it (madar-card: no `footer_href`).
+    #[serde(rename = "endorsement")]
+    pub endorsement: bool,
     /// The published revision (0: the automatic multi-track design).
     #[serde(rename = "revision")]
     pub revision: i32,
@@ -34,6 +37,7 @@ impl PublicCard {
     /// A shop's card design as the public pages and the teller draw it: present when the shop has a published design (or several stamp tracks, which get the automatic one), absent for the classic look. No member data.
     pub fn new(
         design: models::CardDesign,
+        endorsement: bool,
         revision: i32,
         stamp_unit: String,
         track_one_size: i32,
@@ -41,6 +45,7 @@ impl PublicCard {
     ) -> PublicCard {
         PublicCard {
             design: Box::new(design),
+            endorsement,
             revision,
             stamp_unit,
             track_one_size,

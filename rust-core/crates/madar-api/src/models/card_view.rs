@@ -85,6 +85,14 @@ pub struct CardView {
         skip_serializing_if = "Option::is_none"
     )]
     pub stamp_unit: Option<Option<String>>,
+    /// Tap to identify: whether THIS browser is the one the shop's tap stands recognise as this member. Absent while the shop has taps switched off everywhere; `false` is the page's cue to offer \"Use this phone at the tap stand\" (`POST …/card/{token}/tap-link`).
+    #[serde(
+        rename = "tap_linked",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tap_linked: Option<Option<bool>>,
     /// Every stamp track of this member's card, when there is more than one.
     #[serde(
         rename = "tracks",
@@ -131,6 +139,7 @@ impl CardView {
             rewards,
             rewards_ready,
             stamp_unit: None,
+            tap_linked: None,
             tracks: None,
         }
     }

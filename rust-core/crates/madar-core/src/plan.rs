@@ -178,6 +178,13 @@ impl MadarCore {
         }
     }
 
+    /// The topics this till's stream should carry right now: the plan's for
+    /// its role, plus tap to identify where the branch has it switched on.
+    /// Local; no network.
+    pub(crate) fn realtime_topics_now(&self) -> Vec<String> {
+        crate::realtime::topics_for(self.current_plan(), self.current_addons(), &self.work_kind(), self.taps_on())
+    }
+
     /// The organisation's add-ons: the feed's (`branch_settings.addons`,
     /// adopted with every pull, so one bought mid-shift shows at the next
     /// pull), else what sign-in or `/auth/me` last named. An empty list in the
@@ -247,6 +254,7 @@ impl MadarCore {
 
     /// Record the plan the stream was decided for.
     pub(crate) fn note_realtime_plan(&self, plan: Plan) {
+        *self.realtime_topics.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.realtime_topics_now());
         *self.realtime_plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(plan);
     }
 
@@ -270,17 +278,26 @@ impl MadarCore {
     /// reason (a 401/403 stays parked until the host re-subscribes).
     pub(crate) fn reconcile_realtime(&self) {
         let plan = self.current_plan();
+        let topics = self.realtime_topics_now();
         {
-            let mut seen = self.realtime_plan.lock().unwrap_or_else(|e| e.into_inner());
-            match *seen {
+            // The TOPICS decide, not the plan alone: a branch switching tap to
+            // identify on or off, or an add-on bought mid-shift, changes what
+            // the till should hear without the plan moving. While none of that
+            // moves, neither does the stream.
+            let mut seen = self.realtime_topics.lock().unwrap_or_else(|e| e.into_inner());
+            match seen.as_ref() {
                 // Not decided yet: the host's `start_realtime` decides first.
                 None => return,
-                Some(p) if p == plan => return,
-                Some(_) => *seen = Some(plan),
+                Some(t) if *t == topics => return,
+                Some(_) => *seen = Some(topics.clone()),
             }
         }
-        let kind = self.work_kind();
-        let topics = crate::realtime::topics_for_role(plan, &kind);
+        *self.realtime_plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(plan);
+        if !topics.iter().any(|t| t == "loyalty") {
+            // No tap can arrive any more: one left waiting must not hold the till.
+            self.taps.clear();
+            self.store.emit_changes([changes::TAPS]);
+        }
         if topics.is_empty() {
             self.go_without_stream();
             return;

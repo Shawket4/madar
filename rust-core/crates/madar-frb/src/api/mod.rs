@@ -20,6 +20,7 @@ pub mod realtime;
 pub mod routes;
 pub mod staff_pool;
 pub mod sync;
+pub mod taps;
 pub mod tickets;
 pub mod drawer;
 pub mod till;

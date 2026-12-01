@@ -25,6 +25,7 @@ import 'api/realtime.dart';
 import 'api/routes.dart';
 import 'api/staff_pool.dart';
 import 'api/sync.dart';
+import 'api/taps.dart';
 import 'api/tickets.dart';
 import 'api/till.dart';
 import 'api/till_review.dart';
@@ -769,6 +770,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<TableSittingView> dco_decode_list_table_sitting_view(dynamic raw);
 
   @protected
+  List<TapView> dco_decode_list_tap_view(dynamic raw);
+
+  @protected
   List<TicketLineView> dco_decode_list_ticket_line_view(dynamic raw);
 
   @protected
@@ -1158,6 +1162,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   TableSittingView dco_decode_table_sitting_view(dynamic raw);
+
+  @protected
+  TapAccepted dco_decode_tap_accepted(dynamic raw);
+
+  @protected
+  TapView dco_decode_tap_view(dynamic raw);
 
   @protected
   TellerPick dco_decode_teller_pick(dynamic raw);
@@ -2215,6 +2225,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<TapView> sse_decode_list_tap_view(SseDeserializer deserializer);
+
+  @protected
   List<TicketLineView> sse_decode_list_ticket_line_view(
     SseDeserializer deserializer,
   );
@@ -2716,6 +2729,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   TableSittingView sse_decode_table_sitting_view(SseDeserializer deserializer);
+
+  @protected
+  TapAccepted sse_decode_tap_accepted(SseDeserializer deserializer);
+
+  @protected
+  TapView sse_decode_tap_view(SseDeserializer deserializer);
 
   @protected
   TellerPick sse_decode_teller_pick(SseDeserializer deserializer);
@@ -4066,6 +4085,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_tap_view(List<TapView> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_ticket_line_view(
     List<TicketLineView> self,
     SseSerializer serializer,
@@ -4739,6 +4761,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
     TableSittingView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_tap_accepted(TapAccepted self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tap_view(TapView self, SseSerializer serializer);
 
   @protected
   void sse_encode_teller_pick(TellerPick self, SseSerializer serializer);

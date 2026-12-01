@@ -32,6 +32,10 @@ pub struct BranchBookingQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
     pub slug: Option<String>,
 }
 
@@ -54,6 +58,10 @@ pub struct BranchLoyaltyQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
     pub slug: Option<String>,
 }
 
@@ -76,6 +84,10 @@ pub struct BranchQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
     pub slug: Option<String>,
     /// Shop or company name inside the mall (e.g. \"Starbucks Kiosk 3\").
     pub place_name: Option<String>,
@@ -127,6 +139,10 @@ pub struct DeliveryOrderQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`list_tables`]
@@ -155,6 +171,10 @@ pub struct OrgBookingQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`org_links_qr`]
@@ -176,6 +196,10 @@ pub struct OrgLinksQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
     /// Omitted: the links page itself (the paid `branding` feature). `menu_display`: the menu without prices, which every plan has.
     pub target: Option<String>,
 }
@@ -199,6 +223,10 @@ pub struct OrgLoyaltyQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
     pub slug: Option<String>,
 }
 
@@ -221,6 +249,10 @@ pub struct OrgQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
 }
 
 /// struct for passing parameters to the method [`table_qr`]
@@ -244,6 +276,10 @@ pub struct TableQrParams {
     pub svg: Option<bool>,
     /// Pixels per module for the plain receipt QR (1–40). Default 16.
     pub module_px: Option<u32>,
+    /// `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false.
+    pub unbranded: Option<bool>,
+    /// With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it.
+    pub centre_logo: Option<bool>,
 }
 
 /// struct for typed errors of method [`branch_booking_qr`]
@@ -460,6 +496,12 @@ pub async fn branch_booking_qr(
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.slug {
         req_builder = req_builder.query(&[("slug", &param_value.to_string())]);
     }
@@ -531,6 +573,12 @@ pub async fn branch_loyalty_qr(
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.slug {
         req_builder = req_builder.query(&[("slug", &param_value.to_string())]);
     }
@@ -601,6 +649,12 @@ pub async fn branch_qr(
     }
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
     }
     if let Some(ref param_value) = params.slug {
         req_builder = req_builder.query(&[("slug", &param_value.to_string())]);
@@ -817,6 +871,12 @@ pub async fn delivery_order_qr(
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -974,6 +1034,12 @@ pub async fn org_booking_qr(
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -1041,6 +1107,12 @@ pub async fn org_links_qr(
     }
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
     }
     if let Some(ref param_value) = params.target {
         req_builder = req_builder.query(&[("target", &param_value.to_string())]);
@@ -1114,6 +1186,12 @@ pub async fn org_loyalty_qr(
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
+    }
     if let Some(ref param_value) = params.slug {
         req_builder = req_builder.query(&[("slug", &param_value.to_string())]);
     }
@@ -1185,6 +1263,12 @@ pub async fn org_qr(
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -1253,6 +1337,12 @@ pub async fn table_qr(
     }
     if let Some(ref param_value) = params.module_px {
         req_builder = req_builder.query(&[("module_px", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.unbranded {
+        req_builder = req_builder.query(&[("unbranded", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.centre_logo {
+        req_builder = req_builder.query(&[("centre_logo", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

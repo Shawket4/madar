@@ -16,6 +16,7 @@ Name | Type | Description | Notes
 **pickup_enabled** | **bool** |  | 
 **pickup_open_now** | **bool** |  | 
 **tax_policy** | [**models::OnlineTaxPolicy**](OnlineTaxPolicy.md) | The tax this branch prices online orders under. The storefront renders a tax line from it (exclusive) or an \"includes VAT\" note (inclusive) — the same policy intake will freeze onto the order. | 
+**timezone** | **String** | The branch's effective IANA zone — its own, else its org's, else `Africa/Cairo` (`effective_timezone`). The storefront writes dates and times on this clock, never the device's. | 
 **umbrella_enabled** | **bool** |  | 
 **umbrella_open_now** | **bool** |  | 
 

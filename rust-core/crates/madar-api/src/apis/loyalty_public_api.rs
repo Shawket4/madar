@@ -41,6 +41,13 @@ pub struct LoyaltyCardQrParams {
     pub token: String,
 }
 
+/// struct for passing parameters to the method [`loyalty_card_tap_link`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyCardTapLinkParams {
+    /// The member's card token
+    pub token: String,
+}
+
 /// struct for passing parameters to the method [`loyalty_join`]
 #[derive(Clone, Debug)]
 pub struct LoyaltyJoinParams {
@@ -54,6 +61,33 @@ pub struct LoyaltyJoinInfoParams {
     pub branch_id: Option<String>,
     /// The organisation's own code, for a shop that wants ONE card to hand out — a poster, a receipt footer, a link in a bio. The programme's org-level settings apply, which is also what the wallet pass has always used.
     pub org_id: Option<String>,
+}
+
+/// struct for passing parameters to the method [`loyalty_tap`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyTapParams {
+    /// The stand's code, as written on its tag
+    pub code: String,
+}
+
+/// struct for passing parameters to the method [`loyalty_tap_link`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyTapLinkParams {
+    pub tap_link_input: models::TapLinkInput,
+}
+
+/// struct for passing parameters to the method [`loyalty_tap_stand`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyTapStandParams {
+    /// The stand's code
+    pub code: String,
+}
+
+/// struct for passing parameters to the method [`loyalty_tap_unlink`]
+#[derive(Clone, Debug)]
+pub struct LoyaltyTapUnlinkParams {
+    /// The stand's code (it names the shop).
+    pub code: String,
 }
 
 /// struct for passing parameters to the method [`public_loyalty_card_hero`]
@@ -125,6 +159,19 @@ pub enum LoyaltyCardQrError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`loyalty_card_tap_link`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyCardTapLinkError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`loyalty_join`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -142,6 +189,52 @@ pub enum LoyaltyJoinError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum LoyaltyJoinInfoError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`loyalty_tap`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyTapError {
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`loyalty_tap_link`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyTapLinkError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`loyalty_tap_stand`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyTapStandError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`loyalty_tap_unlink`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LoyaltyTapUnlinkError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -330,6 +423,53 @@ pub async fn loyalty_card_qr(
     }
 }
 
+/// Holding the card's link is holding its QR, which is what a teller scans, so this hands over nothing the link did not. 404 while the shop has taps off everywhere.
+pub async fn loyalty_card_tap_link(
+    configuration: &configuration::Configuration,
+    params: LoyaltyCardTapLinkParams,
+) -> Result<models::TapLinkResult, Error<LoyaltyCardTapLinkError>> {
+    let uri_str = format!(
+        "{}/public/loyalty/card/{token}/tap-link",
+        configuration.base_path,
+        token = crate::apis::urlencode(params.token)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapLinkResult`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapLinkResult`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyCardTapLinkError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 /// Where `require_otp` is on, send the `device_token` from `/public/otp/verify`; until the phone is proven the answer carries no card.
 pub async fn loyalty_join(
     configuration: &configuration::Configuration,
@@ -413,6 +553,160 @@ pub async fn loyalty_join_info(
     } else {
         let content = resp.text().await?;
         let entity: Option<LoyaltyJoinInfoError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// The tag's address, opened by the phone. Identifies the member from the browser's cookie, tells the till the stand rings, and redirects to the confirmation page. Never earns points.
+pub async fn loyalty_tap(
+    configuration: &configuration::Configuration,
+    params: LoyaltyTapParams,
+) -> Result<(), Error<LoyaltyTapError>> {
+    let uri_str = format!(
+        "{}/public/loyalty/tap/{code}",
+        configuration.base_path,
+        code = crate::apis::urlencode(params.code)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyTapError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// For a browser with no cookie (a member from before taps existed, or one whose tap opened a different browser). Needs the phone proved by WhatsApp code.
+pub async fn loyalty_tap_link(
+    configuration: &configuration::Configuration,
+    params: LoyaltyTapLinkParams,
+) -> Result<models::TapLinkResult, Error<LoyaltyTapLinkError>> {
+    let uri_str = format!("{}/public/loyalty/tap-link", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    req_builder = req_builder.json(&params.tap_link_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapLinkResult`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapLinkResult`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyTapLinkError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn loyalty_tap_stand(
+    configuration: &configuration::Configuration,
+    params: LoyaltyTapStandParams,
+) -> Result<models::TapStandInfo, Error<LoyaltyTapStandError>> {
+    let uri_str = format!(
+        "{}/public/loyalty/tap-stand/{code}",
+        configuration.base_path,
+        code = crate::apis::urlencode(params.code)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::TapStandInfo`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::TapStandInfo`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyTapStandError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn loyalty_tap_unlink(
+    configuration: &configuration::Configuration,
+    params: LoyaltyTapUnlinkParams,
+) -> Result<(), Error<LoyaltyTapUnlinkError>> {
+    let uri_str = format!("{}/public/loyalty/tap-link", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    req_builder = req_builder.query(&[("code", &params.code.to_string())]);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<LoyaltyTapUnlinkError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

@@ -23,7 +23,7 @@ Method | HTTP request | Description
 
 ## branch_booking_qr
 
-> models::QrResponse branch_booking_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, slug)
+> models::QrResponse branch_booking_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo, slug)
 
 
 ### Parameters
@@ -39,6 +39,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 **slug** | Option<**String**> |  |  |
 
 ### Return type
@@ -59,7 +61,7 @@ Name | Type | Description  | Required | Notes
 
 ## branch_loyalty_qr
 
-> models::QrResponse branch_loyalty_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, slug)
+> models::QrResponse branch_loyalty_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo, slug)
 The counter's join QR: a static, per-branch card that opens the public signup form. Static on purpose — it is printed once and stood on a counter, so it must keep working with no reprint. The per-CUSTOMER QR is a different thing entirely: it lives on their Wallet pass and carries their member token.
 
 ### Parameters
@@ -75,6 +77,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 **slug** | Option<**String**> |  |  |
 
 ### Return type
@@ -95,7 +99,7 @@ Name | Type | Description  | Required | Notes
 
 ## branch_qr
 
-> models::QrResponse branch_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, slug, place_name, floor, unit_number)
+> models::QrResponse branch_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo, slug, place_name, floor, unit_number)
 
 
 ### Parameters
@@ -111,6 +115,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 **slug** | Option<**String**> |  |  |
 **place_name** | Option<**String**> | Shop or company name inside the mall (e.g. \"Starbucks Kiosk 3\"). |  |
 **floor** | Option<**String**> | Floor (e.g. \"Ground Floor\"). |  |
@@ -220,7 +226,7 @@ Name | Type | Description  | Required | Notes
 
 ## delivery_order_qr
 
-> models::QrResponse delivery_order_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px)
+> models::QrResponse delivery_order_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo)
 
 
 ### Parameters
@@ -236,6 +242,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 
 ### Return type
 
@@ -308,7 +316,7 @@ Name | Type | Description  | Required | Notes
 
 ## org_booking_qr
 
-> models::QrResponse org_booking_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px)
+> models::QrResponse org_booking_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo)
 
 
 ### Parameters
@@ -324,6 +332,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 
 ### Return type
 
@@ -343,7 +353,7 @@ Name | Type | Description  | Required | Notes
 
 ## org_links_qr
 
-> models::QrResponse org_links_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, target)
+> models::QrResponse org_links_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo, target)
 The code for the shop's links page — the one address that leads to everything else (menu, ordering, rewards, bookings, socials) — or, with `target=menu_display`, for the menu without prices on the same editor.
 
 ### Parameters
@@ -359,6 +369,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 **target** | Option<**String**> | Omitted: the links page itself (the paid `branding` feature). `menu_display`: the menu without prices, which every plan has. |  |
 
 ### Return type
@@ -379,7 +391,7 @@ Name | Type | Description  | Required | Notes
 
 ## org_loyalty_qr
 
-> models::QrResponse org_loyalty_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, slug)
+> models::QrResponse org_loyalty_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo, slug)
 The shop's join QR: one code for the whole organisation.
 
 A membership belongs to the SHOP, not to a branch — which is why the wallet pass has always carried the org's programme and every branch's location. The only thing that was ever per-branch was the way IN, so a shop that wants one code on a poster had to pick a branch and pretend.
@@ -397,6 +409,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 **slug** | Option<**String**> |  |  |
 
 ### Return type
@@ -417,7 +431,7 @@ Name | Type | Description  | Required | Notes
 
 ## org_qr
 
-> models::QrResponse org_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px)
+> models::QrResponse org_qr(id, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo)
 
 
 ### Parameters
@@ -433,6 +447,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 
 ### Return type
 
@@ -452,7 +468,7 @@ Name | Type | Description  | Required | Notes
 
 ## table_qr
 
-> models::QrResponse table_qr(id, tid, card, caption, dpi, bleed_mm, crop_marks, svg, module_px)
+> models::QrResponse table_qr(id, tid, card, caption, dpi, bleed_mm, crop_marks, svg, module_px, unbranded, centre_logo)
 
 
 ### Parameters
@@ -469,6 +485,8 @@ Name | Type | Description  | Required | Notes
 **crop_marks** | Option<**bool**> | Draw crop marks (A6 card, only meaningful when `bleed_mm > 0`). |  |
 **svg** | Option<**bool**> | Return the A6 card as SVG (`data:image/svg+xml;base64,…`). Default false. |  |
 **module_px** | Option<**u32**> | Pixels per module for the plain receipt QR (1–40). Default 16. |  |
+**unbranded** | Option<**bool**> | `true` → the code and nothing else: a square QR, black on a white quiet zone, 70 mm a side at `dpi` (PNG, or SVG with `svg=true`). No card, no frame, no purpose line or caption, no \"Powered by\", no Madar mark and no shop name. Overrides `card`; `caption`, `bleed_mm`, `crop_marks` and `module_px` are ignored. Default false. |  |
+**centre_logo** | Option<**bool**> | With `unbranded=true` only: put the shop's logo in the middle of the code (default true). Only a shop on the branding tier with a printable logo has one to put there; otherwise the code comes out plain, and the response's `centre_logo` says so. `false` → always a plain QR, at a lower error-correction level (bigger modules). The branded card ignores it. |  |
 
 ### Return type
 

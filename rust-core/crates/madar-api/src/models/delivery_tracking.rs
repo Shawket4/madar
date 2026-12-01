@@ -135,6 +135,9 @@ pub struct DeliveryTracking {
     pub tax_inclusive: bool,
     #[serde(rename = "tax_rate_applied")]
     pub tax_rate_applied: f64,
+    /// The order's branch's effective IANA zone — its own, else its org's, else `Africa/Cairo` (`effective_timezone`). The page writes the step times on this clock, never the device's.
+    #[serde(rename = "timezone")]
+    pub timezone: String,
     #[serde(rename = "total")]
     pub total: i32,
     #[serde(
@@ -163,6 +166,7 @@ impl DeliveryTracking {
         tax_amount: i32,
         tax_inclusive: bool,
         tax_rate_applied: f64,
+        timezone: String,
         total: i32,
     ) -> DeliveryTracking {
         DeliveryTracking {
@@ -193,6 +197,7 @@ impl DeliveryTracking {
             tax_amount,
             tax_inclusive,
             tax_rate_applied,
+            timezone,
             total,
             unit_number: None,
         }

@@ -142,6 +142,7 @@ mod combos_tests;
 pub(crate) mod schema;
 pub(crate) mod integrity;
 pub mod synced;
+pub mod tap;
 pub(crate) mod lan_sync;
 /// Waiter open tickets — fire-now-pay-later dine-in tickets via the outbox.
 pub mod tickets;
@@ -419,6 +420,12 @@ pub struct MadarCore {
     /// `reconcile_realtime`): a pull that brings a DIFFERENT plan starts or
     /// stops the stream. `None` = not decided yet.
     realtime_plan: Mutex<Option<madar_plan::Plan>>,
+    /// The topics the subscription was last decided for: what
+    /// `reconcile_realtime` compares, so a branch switching tap to identify on
+    /// (or an add-on arriving) reopens the stream with the right topics.
+    realtime_topics: Mutex<Option<Vec<String>>>,
+    /// Tap to identify: the taps waiting for this till's answer (`tap.rs`).
+    taps: tap::TapStore,
     /// The ONE unified event listener (set by `subscribe_realtime`), shared by BOTH
     /// the cloud SSE supervisor AND the LAN relay bridge so a cross-LAN event and its
     /// cloud twin reach the same sink (deduped by the host's snapshot-reload). Phase E.
@@ -556,6 +563,8 @@ impl MadarCore {
             drain_lock: tokio::sync::Mutex::new(()),
             realtime: Mutex::new(None),
             realtime_plan: Mutex::new(None),
+            realtime_topics: Mutex::new(None),
+            taps: tap::TapStore::default(),
             unified_listener: Arc::new(Mutex::new(None)),
             alert_memory: Arc::new(Mutex::new(realtime::AlertDedup::new())),
             lan: Arc::new(Mutex::new(None)),
@@ -3247,7 +3256,7 @@ impl MadarCore {
             })?;
         let kind = self.work_kind();
         let plan = self.current_plan();
-        let topics = realtime::topics_for_role(plan, &kind);
+        let topics = self.realtime_topics_now();
         // Installed even when no stream opens: the listener chain is what an
         // upgrade mid-session starts the stream with (`reconcile_realtime`).
         let alerting = self.install_unified_listener(Arc::from(listener), Arc::from(player), &kind);
@@ -3289,6 +3298,29 @@ impl MadarCore {
     }
 }
 
+/// The outermost link of the listener chain: `loyalty.*` events (tap to
+/// identify) are the core's own and go no further; everything else passes
+/// through untouched.
+struct TapListener {
+    inner: Arc<dyn realtime::EventListener>,
+    core: std::sync::Weak<MadarCore>,
+}
+
+impl realtime::EventListener for TapListener {
+    fn on_event(&self, event: realtime::RealtimeEvent) {
+        if let Some(core) = self.core.upgrade() {
+            if core.on_loyalty_event(&event.event_type, &event.data) {
+                return;
+            }
+        }
+        self.inner.on_event(event);
+    }
+
+    fn on_connection_changed(&self, connected: bool) {
+        self.inner.on_connection_changed(connected);
+    }
+}
+
 impl MadarCore {
     /// Build and install the ONE listener chain every realtime event goes through
     /// (cloud SSE, LAN relay, catch-up): the pull nudge, then the alert policy,
@@ -3315,6 +3347,13 @@ impl MadarCore {
             inner: alerting,
             core: self.me.clone(),
             connected: self.realtime_connected.clone(),
+        });
+        // Outermost: a tap is for this till's question and nothing else. It is
+        // not a reason to pull, to alert, or to reach the host's board, so the
+        // chain stops there for `loyalty.*` events.
+        let alerting: Arc<dyn realtime::EventListener> = Arc::new(TapListener {
+            inner: alerting,
+            core: self.me.clone(),
         });
         *self.unified_listener.lock().unwrap_or_else(|e| e.into_inner()) = Some(alerting.clone());
         alerting
@@ -4886,6 +4925,7 @@ impl MadarCore {
         name: String,
         unit_price_minor: i64,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        self.tap_gate()?;
         let resolved = self.catalog().ok().and_then(|catalog| {
             let item = catalog.items.iter().find(|i| i.id == item_id)?;
             Some(cart::resolve_line(
@@ -4945,6 +4985,7 @@ impl MadarCore {
         qty: i64,
         notes: Option<String>,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        self.tap_gate()?;
         let catalog = self.catalog()?;
         let item = catalog
             .items
@@ -5163,6 +5204,11 @@ impl MadarCore {
         item_id: String,
         qty: i64,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        // Taking a line off is never refused; adding to one waits for the
+        // tap's answer like any other add.
+        if qty > 0 {
+            self.tap_gate()?;
+        }
         let lines = cart::set_qty(&self.store, table_id.as_deref(), &item_id, qty)?;
         self.let_go_if_emptied(table_id.as_deref(), &lines)?;
         self.lines_with_staff_marks_settled(table_id.as_deref(), lines)
@@ -9210,6 +9256,7 @@ impl MadarCore {
         // ignores it from anyone else); never a reason to refuse a fire.
         customer_id: Option<String>,
     ) -> Result<tickets::TicketFiredView, CoreError> {
+        self.tap_gate()?;
         let branch_id = self.session_branch_id()?;
         let branch_uuid = uuid::Uuid::parse_str(&branch_id).map_err(|_| CoreError::Validation {
             field: "branch_id".into(),
@@ -9343,6 +9390,7 @@ impl MadarCore {
         table_id: Option<String>,
         ticket_id: String,
     ) -> Result<tickets::TicketFiredView, CoreError> {
+        self.tap_gate()?;
         self.drop_staff_marks_for_bill(table_id.clone());
         let lines = cart::lines(&self.store, table_id.as_deref())?;
         if lines.is_empty() {

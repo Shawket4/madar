@@ -72,7 +72,23 @@ pub trait RealtimePlayer: Send + Sync {
 /// on its own poll, a minute when busy to five when idle:
 /// `scheduler::ensure_fallback_poll`).
 pub fn topics_for_role(plan: madar_plan::Plan, role: &str) -> Vec<String> {
-    madar_plan::realtime_topics(plan, role)
+    topics_for(plan, madar_plan::FeatureSet::EMPTY, role, false)
+}
+
+/// [`topics_for_role`], plus tap to identify for a till whose branch has taps
+/// switched on (`taps`): the `loyalty` topic, for a role that rings sales in an
+/// organisation that has loyalty (by its plan or as an add-on). With `taps`
+/// off this is `topics_for_role`, so a branch that never turns the feature on
+/// asks for exactly the topics it always did. With it on, a Free shop that
+/// bought Rewards holds a stream after all: `loyalty` and nothing else
+/// (`madar_plan::realtime_topics_with`).
+pub fn topics_for(
+    plan: madar_plan::Plan,
+    addons: madar_plan::FeatureSet,
+    role: &str,
+    taps: bool,
+) -> Vec<String> {
+    madar_plan::realtime_topics_with(plan, addons, role, taps)
         .into_iter()
         .map(|t| t.as_str().to_string())
         .collect()

@@ -31,6 +31,7 @@ Name | Type | Description | Notes
 **tax_amount** | **i32** | The tax line, frozen at intake. Inside `total` when `tax_inclusive` (render \"includes VAT\"), added to it otherwise (render a tax line). | 
 **tax_inclusive** | **bool** |  | 
 **tax_rate_applied** | **f64** |  | 
+**timezone** | **String** | The order's branch's effective IANA zone — its own, else its org's, else `Africa/Cairo` (`effective_timezone`). The page writes the step times on this clock, never the device's. | 
 **total** | **i32** |  | 
 **unit_number** | Option<**String**> |  | [optional]
 

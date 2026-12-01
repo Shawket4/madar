@@ -146,6 +146,7 @@ Class | Method | HTTP request | Description
 *DiscountsApi* | [**delete_discount**](docs/DiscountsApi.md#delete_discount) | **DELETE** /discounts/{id} | 
 *DiscountsApi* | [**list_discounts**](docs/DiscountsApi.md#list_discounts) | **GET** /discounts | 
 *DiscountsApi* | [**update_discount**](docs/DiscountsApi.md#update_discount) | **PATCH** /discounts/{id} | 
+*ExportsApi* | [**render_pdf**](docs/ExportsApi.md#render_pdf) | **POST** /exports/pdf | Print a dashboard's export as a PDF.
 *FloorApi* | [**clear_table**](docs/FloorApi.md#clear_table) | **POST** /floor/tables/{id}/clear | Mark a bussed table ready for the next party.
 *FloorApi* | [**hold_table**](docs/FloorApi.md#hold_table) | **POST** /floor/tables/{id}/hold | Take a table for a party with no bill yet.
 *FloorApi* | [**release_table**](docs/FloorApi.md#release_table) | **POST** /floor/tables/{id}/release | Give back a table a till was holding for its own parked order.
@@ -212,11 +213,14 @@ Class | Method | HTTP request | Description
 *KitchenApi* | [**set_routing_mode**](docs/KitchenApi.md#set_routing_mode) | **PUT** /kitchen/routing-mode | 
 *KitchenApi* | [**unbump**](docs/KitchenApi.md#unbump) | **POST** /kitchen/items/{item_id}/unbump | 
 *KitchenApi* | [**update_station**](docs/KitchenApi.md#update_station) | **PATCH** /kitchen/stations/{id} | 
+*LoyaltyApi* | [**accept_loyalty_tap**](docs/LoyaltyApi.md#accept_loyalty_tap) | **POST** /loyalty/taps/{id}/accept | Accept a tap: the till attaches this customer to the sale.
 *LoyaltyApi* | [**cancel_loyalty_broadcast**](docs/LoyaltyApi.md#cancel_loyalty_broadcast) | **POST** /loyalty/broadcasts/{id}/cancel | Cancel a scheduled message (one already sending finishes).
 *LoyaltyApi* | [**count_loyalty_broadcast_audience**](docs/LoyaltyApi.md#count_loyalty_broadcast_audience) | **POST** /loyalty/broadcasts/audience | How many members an audience reaches, before sending.
 *LoyaltyApi* | [**create_loyalty_broadcast**](docs/LoyaltyApi.md#create_loyalty_broadcast) | **POST** /loyalty/broadcasts | Send now, or schedule.
+*LoyaltyApi* | [**create_loyalty_tap_stand**](docs/LoyaltyApi.md#create_loyalty_tap_stand) | **POST** /loyalty/taps/stands | Add a stand to a branch (a second counter).
 *LoyaltyApi* | [**delete_loyalty_member**](docs/LoyaltyApi.md#delete_loyalty_member) | **DELETE** /loyalty/members/{id} | Leave the programme: the card ends, the customer stays (design §2.8).
 *LoyaltyApi* | [**delete_loyalty_settings**](docs/LoyaltyApi.md#delete_loyalty_settings) | **DELETE** /loyalty/settings | 
+*LoyaltyApi* | [**delete_loyalty_tap_stand**](docs/LoyaltyApi.md#delete_loyalty_tap_stand) | **DELETE** /loyalty/taps/stands/{id} | Remove a stand. Its tag stops working.
 *LoyaltyApi* | [**get_loyalty_analytics**](docs/LoyaltyApi.md#get_loyalty_analytics) | **GET** /loyalty/analytics | 
 *LoyaltyApi* | [**get_loyalty_behavior**](docs/LoyaltyApi.md#get_loyalty_behavior) | **GET** /loyalty/behavior | 
 *LoyaltyApi* | [**get_loyalty_broadcast**](docs/LoyaltyApi.md#get_loyalty_broadcast) | **GET** /loyalty/broadcasts/{id} | 
@@ -230,8 +234,10 @@ Class | Method | HTTP request | Description
 *LoyaltyApi* | [**get_loyalty_reward_items**](docs/LoyaltyApi.md#get_loyalty_reward_items) | **GET** /loyalty/reward-items | 
 *LoyaltyApi* | [**get_loyalty_settings**](docs/LoyaltyApi.md#get_loyalty_settings) | **GET** /loyalty/settings | 
 *LoyaltyApi* | [**get_loyalty_stats**](docs/LoyaltyApi.md#get_loyalty_stats) | **GET** /loyalty/stats | 
+*LoyaltyApi* | [**get_loyalty_tap_settings**](docs/LoyaltyApi.md#get_loyalty_tap_settings) | **GET** /loyalty/taps/settings | Tap to identify at a branch: the switch and the stands.
 *LoyaltyApi* | [**get_loyalty_tracks**](docs/LoyaltyApi.md#get_loyalty_tracks) | **GET** /loyalty/tracks | 
 *LoyaltyApi* | [**get_loyalty_wallet_status**](docs/LoyaltyApi.md#get_loyalty_wallet_status) | **GET** /loyalty/wallet-status | Why there is no \"Add to Wallet\" button. **Super admin only.**
+*LoyaltyApi* | [**ignore_loyalty_tap**](docs/LoyaltyApi.md#ignore_loyalty_tap) | **POST** /loyalty/taps/{id}/ignore | Ignore a tap: nothing is attached and the till carries on.
 *LoyaltyApi* | [**list_loyalty_broadcasts**](docs/LoyaltyApi.md#list_loyalty_broadcasts) | **GET** /loyalty/broadcasts | 
 *LoyaltyApi* | [**list_loyalty_members**](docs/LoyaltyApi.md#list_loyalty_members) | **GET** /loyalty/members | 
 *LoyaltyApi* | [**loyalty_adjust**](docs/LoyaltyApi.md#loyalty_adjust) | **POST** /loyalty/adjust | 
@@ -240,23 +246,33 @@ Class | Method | HTTP request | Description
 *LoyaltyApi* | [**loyalty_counter_redeem**](docs/LoyaltyApi.md#loyalty_counter_redeem) | **POST** /loyalty/counter/redeem | Complete a full card: deduct exactly the card's size; extra stamps stay.
 *LoyaltyApi* | [**loyalty_counter_stamp**](docs/LoyaltyApi.md#loyalty_counter_stamp) | **POST** /loyalty/counter/stamp | Stamp a member's card for a visit (no order).
 *LoyaltyApi* | [**loyalty_lookup**](docs/LoyaltyApi.md#loyalty_lookup) | **POST** /loyalty/lookup | Identify the member in front of the till.
+*LoyaltyApi* | [**loyalty_tap_stand_qr**](docs/LoyaltyApi.md#loyalty_tap_stand_qr) | **GET** /loyalty/taps/stands/{id}/qr | The printable code for a stand: the same address the tag holds, for phones without NFC.
 *LoyaltyApi* | [**preview_loyalty_birthday_message**](docs/LoyaltyApi.md#preview_loyalty_birthday_message) | **POST** /loyalty/birthday-preview | Render the greeting for settings that have NOT been saved yet.
 *LoyaltyApi* | [**preview_loyalty_card_design**](docs/LoyaltyApi.md#preview_loyalty_card_design) | **POST** /loyalty/card-design/preview | The strip (Apple @2x) or the hero (Google) exactly as the wallet will get it, for the designer's \"as the wallet renders it\" view. Not saved.
 *LoyaltyApi* | [**publish_loyalty_card_design**](docs/LoyaltyApi.md#publish_loyalty_card_design) | **POST** /loyalty/card-design/publish | 
 *LoyaltyApi* | [**put_loyalty_card_design**](docs/LoyaltyApi.md#put_loyalty_card_design) | **PUT** /loyalty/card-design | 
+*LoyaltyApi* | [**put_loyalty_card_endorsement**](docs/LoyaltyApi.md#put_loyalty_card_endorsement) | **PUT** /loyalty/card-design/endorsement | Show or leave out the \"rewards by madar\" footer on the shop's card.
 *LoyaltyApi* | [**put_loyalty_earning_items**](docs/LoyaltyApi.md#put_loyalty_earning_items) | **PUT** /loyalty/earning-items | 
 *LoyaltyApi* | [**put_loyalty_reward_items**](docs/LoyaltyApi.md#put_loyalty_reward_items) | **PUT** /loyalty/reward-items | 
 *LoyaltyApi* | [**put_loyalty_settings**](docs/LoyaltyApi.md#put_loyalty_settings) | **PUT** /loyalty/settings | 
+*LoyaltyApi* | [**put_loyalty_tap_settings**](docs/LoyaltyApi.md#put_loyalty_tap_settings) | **PUT** /loyalty/taps/settings | Switch tap to identify on or off for a branch.
 *LoyaltyApi* | [**put_loyalty_tracks**](docs/LoyaltyApi.md#put_loyalty_tracks) | **PUT** /loyalty/tracks | 
 *LoyaltyApi* | [**query_loyalty_members**](docs/LoyaltyApi.md#query_loyalty_members) | **POST** /loyalty/members/query | Search, filter by a segment, sort and page the members.
 *LoyaltyApi* | [**refresh_loyalty_google_pass**](docs/LoyaltyApi.md#refresh_loyalty_google_pass) | **POST** /loyalty/members/{id}/google-refresh | Provision this member's Google card and report every word of it. **Super admin only.**
+*LoyaltyApi* | [**renew_loyalty_tap_stand**](docs/LoyaltyApi.md#renew_loyalty_tap_stand) | **POST** /loyalty/taps/stands/{id}/new-url | Give a stand a new address. The tag written with the old one stops working at once; use it when a tag is lost or was copied.
 *LoyaltyApi* | [**unpublish_loyalty_card_design**](docs/LoyaltyApi.md#unpublish_loyalty_card_design) | **DELETE** /loyalty/card-design/published | 
+*LoyaltyApi* | [**update_loyalty_tap_stand**](docs/LoyaltyApi.md#update_loyalty_tap_stand) | **PATCH** /loyalty/taps/stands/{id} | Rename a stand or change the till it rings. The printed tag keeps working.
 *LoyaltyPublicApi* | [**loyalty_apple_pass**](docs/LoyaltyPublicApi.md#loyalty_apple_pass) | **GET** /public/loyalty/pass/{token}/apple.pkpass | Download the signed `.pkpass`.
 *LoyaltyPublicApi* | [**loyalty_card**](docs/LoyaltyPublicApi.md#loyalty_card) | **GET** /public/loyalty/card/{token} | A rewards card: the member's balance, progress to the next reward, rewards and wallet links.
 *LoyaltyPublicApi* | [**loyalty_card_orders**](docs/LoyaltyPublicApi.md#loyalty_card_orders) | **GET** /public/loyalty/card/{token}/orders | The member's own purchase history.
 *LoyaltyPublicApi* | [**loyalty_card_qr**](docs/LoyaltyPublicApi.md#loyalty_card_qr) | **GET** /public/loyalty/card/{token}/qr.png | The member's QR as a PNG.
+*LoyaltyPublicApi* | [**loyalty_card_tap_link**](docs/LoyaltyPublicApi.md#loyalty_card_tap_link) | **POST** /public/loyalty/card/{token}/tap-link | The card page's button, \"Use this phone at the tap stand\": link this browser to the card it is showing.
 *LoyaltyPublicApi* | [**loyalty_join**](docs/LoyaltyPublicApi.md#loyalty_join) | **POST** /public/loyalty/join | Join a shop's rewards programme.
 *LoyaltyPublicApi* | [**loyalty_join_info**](docs/LoyaltyPublicApi.md#loyalty_join_info) | **GET** /public/loyalty/join-info | What a rewards programme's join page shows: its brand, rewards and what joining asks for.
+*LoyaltyPublicApi* | [**loyalty_tap**](docs/LoyaltyPublicApi.md#loyalty_tap) | **GET** /public/loyalty/tap/{code} | A member taps a stand.
+*LoyaltyPublicApi* | [**loyalty_tap_link**](docs/LoyaltyPublicApi.md#loyalty_tap_link) | **POST** /public/loyalty/tap-link | Link this phone to its member, so the stand recognises it.
+*LoyaltyPublicApi* | [**loyalty_tap_stand**](docs/LoyaltyPublicApi.md#loyalty_tap_stand) | **GET** /public/loyalty/tap-stand/{code} | The stand a confirmation page is about, and whether this browser is linked.
+*LoyaltyPublicApi* | [**loyalty_tap_unlink**](docs/LoyaltyPublicApi.md#loyalty_tap_unlink) | **DELETE** /public/loyalty/tap-link | \"Not you?\" Forget this phone at this shop.
 *LoyaltyPublicApi* | [**public_loyalty_card_hero**](docs/LoyaltyPublicApi.md#public_loyalty_card_hero) | **GET** /public/loyalty/brand/{org_id}/card/{revision}/{state} | The designed Google hero at one progress state (public: Google fetches it). No member data: the org, the revision and each track's progress, every number checked against the shop's tracks.
 *LoyaltyPublicApi* | [**set_loyalty_card_preferences**](docs/LoyaltyPublicApi.md#set_loyalty_card_preferences) | **POST** /public/loyalty/card/{token}/preferences | Save a card holder's choices: no marketing messages, and the language to write in.
 *MenuApi* | [**apply_rules**](docs/MenuApi.md#apply_rules) | **POST** /packaging-rules/apply | 
@@ -453,6 +469,7 @@ Class | Method | HTTP request | Description
 *RealtimeApi* | [**stream**](docs/RealtimeApi.md#stream) | **GET** /realtime/stream | SSE stream of all realtime events for a branch, filtered by topic + permission. **Updates-only**: the client seeds current state from the per-feature list endpoints (or `/realtime/snapshot`) first, then connects. On any error/close it re-seeds and reconnects.
 *RecipesApi* | [**delete_addon_ingredient**](docs/RecipesApi.md#delete_addon_ingredient) | **DELETE** /recipes/addons/{addon_item_id} | 
 *RecipesApi* | [**delete_drink_recipe**](docs/RecipesApi.md#delete_drink_recipe) | **DELETE** /recipes/drinks/{menu_item_id}/{size} | 
+*RecipesApi* | [**get_recipe_book**](docs/RecipesApi.md#get_recipe_book) | **GET** /recipes/book | 
 *RecipesApi* | [**list_addon_ingredients**](docs/RecipesApi.md#list_addon_ingredients) | **GET** /recipes/addons/{addon_item_id} | 
 *RecipesApi* | [**list_drink_recipes**](docs/RecipesApi.md#list_drink_recipes) | **GET** /recipes/drinks/{menu_item_id} | 
 *RecipesApi* | [**list_recipe_steps**](docs/RecipesApi.md#list_recipe_steps) | **GET** /recipes/steps/{menu_item_id} | 
@@ -740,6 +757,7 @@ Class | Method | HTTP request | Description
  - [AiChatResponse](docs/AiChatResponse.md)
  - [AllowList](docs/AllowList.md)
  - [AnalyticsOrder](docs/AnalyticsOrder.md)
+ - [AnalyticsPayment](docs/AnalyticsPayment.md)
  - [AnalyticsResponse](docs/AnalyticsResponse.md)
  - [AppleFields](docs/AppleFields.md)
  - [ApplyPackagingRulesResult](docs/ApplyPackagingRulesResult.md)
@@ -1299,6 +1317,15 @@ Class | Method | HTTP request | Description
  - [PreviewResponse](docs/PreviewResponse.md)
  - [PriceOverrideOut](docs/PriceOverrideOut.md)
  - [PriceOverrideRequest](docs/PriceOverrideRequest.md)
+ - [PrintAlign](docs/PrintAlign.md)
+ - [PrintBlock](docs/PrintBlock.md)
+ - [PrintBlockOneOf](docs/PrintBlockOneOf.md)
+ - [PrintBlockOneOf1](docs/PrintBlockOneOf1.md)
+ - [PrintColumn](docs/PrintColumn.md)
+ - [PrintDoc](docs/PrintDoc.md)
+ - [PrintSheet](docs/PrintSheet.md)
+ - [PrintStat](docs/PrintStat.md)
+ - [PrintTable](docs/PrintTable.md)
  - [PrinterBrand](docs/PrinterBrand.md)
  - [PrivacyAccepted](docs/PrivacyAccepted.md)
  - [ProcessingGroupRef](docs/ProcessingGroupRef.md)
@@ -1343,6 +1370,7 @@ Class | Method | HTTP request | Description
  - [PutAllowedAddonsRequest](docs/PutAllowedAddonsRequest.md)
  - [PutAttendanceSettingsRequest](docs/PutAttendanceSettingsRequest.md)
  - [PutCardDesign](docs/PutCardDesign.md)
+ - [PutCardEndorsement](docs/PutCardEndorsement.md)
  - [PutCoverage](docs/PutCoverage.md)
  - [PutDayRequest](docs/PutDayRequest.md)
  - [PutEarningItems](docs/PutEarningItems.md)
@@ -1382,6 +1410,13 @@ Class | Method | HTTP request | Description
  - [RecipeBaseSaveResult](docs/RecipeBaseSaveResult.md)
  - [RecipeBaseUsage](docs/RecipeBaseUsage.md)
  - [RecipeBaseUsageSize](docs/RecipeBaseUsageSize.md)
+ - [RecipeBook](docs/RecipeBook.md)
+ - [RecipeBookCategory](docs/RecipeBookCategory.md)
+ - [RecipeCard](docs/RecipeCard.md)
+ - [RecipeCardCell](docs/RecipeCardCell.md)
+ - [RecipeCardRow](docs/RecipeCardRow.md)
+ - [RecipeCardSize](docs/RecipeCardSize.md)
+ - [RecipeCardStep](docs/RecipeCardStep.md)
  - [RecipeCostResult](docs/RecipeCostResult.md)
  - [RecipeLineInput](docs/RecipeLineInput.md)
  - [RecipeLineOut](docs/RecipeLineOut.md)
@@ -1550,6 +1585,15 @@ Class | Method | HTTP request | Description
  - [TableOrderRequest](docs/TableOrderRequest.md)
  - [TablePosition](docs/TablePosition.md)
  - [TableSitting](docs/TableSitting.md)
+ - [TapAnswer](docs/TapAnswer.md)
+ - [TapLinkInput](docs/TapLinkInput.md)
+ - [TapLinkResult](docs/TapLinkResult.md)
+ - [TapSettings](docs/TapSettings.md)
+ - [TapSettingsInput](docs/TapSettingsInput.md)
+ - [TapStand](docs/TapStand.md)
+ - [TapStandInfo](docs/TapStandInfo.md)
+ - [TapStandInput](docs/TapStandInput.md)
+ - [TapStandPatch](docs/TapStandPatch.md)
  - [TaxPolicyPublic](docs/TaxPolicyPublic.md)
  - [TaxReport](docs/TaxReport.md)
  - [TeamPresence](docs/TeamPresence.md)

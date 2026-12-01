@@ -41,6 +41,9 @@ pub struct PublicBranch {
     /// The tax this branch prices online orders under. The storefront renders a tax line from it (exclusive) or an \"includes VAT\" note (inclusive) — the same policy intake will freeze onto the order.
     #[serde(rename = "tax_policy")]
     pub tax_policy: Box<models::OnlineTaxPolicy>,
+    /// The branch's effective IANA zone — its own, else its org's, else `Africa/Cairo` (`effective_timezone`). The storefront writes dates and times on this clock, never the device's.
+    #[serde(rename = "timezone")]
+    pub timezone: String,
     #[serde(rename = "umbrella_enabled")]
     pub umbrella_enabled: bool,
     #[serde(rename = "umbrella_open_now")]
@@ -61,6 +64,7 @@ impl PublicBranch {
         pickup_enabled: bool,
         pickup_open_now: bool,
         tax_policy: models::OnlineTaxPolicy,
+        timezone: String,
         umbrella_enabled: bool,
         umbrella_open_now: bool,
     ) -> PublicBranch {
@@ -77,6 +81,7 @@ impl PublicBranch {
             pickup_enabled,
             pickup_open_now,
             tax_policy: Box::new(tax_policy),
+            timezone,
             umbrella_enabled,
             umbrella_open_now,
         }
