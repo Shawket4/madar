@@ -346,6 +346,57 @@ void main() {
     expect(bridge.checkoutCalls, 1);
   });
 
+  testWidgets('a charge says it is open from the moment it is presented '
+      'until it is put away', (tester) async {
+    final bridge = _Fake();
+    final container = await _mount(tester, bridge);
+    expect(container.read(chargeOpenProvider), isFalse);
+    final host = tester.element(find.byType(_Host));
+    final pending = showCharge(
+      host,
+      const ChargeTarget.cart(),
+      presentDoneCard: false,
+    );
+    await _settle(tester);
+    expect(container.read(chargeOpenProvider), isTrue);
+
+    Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+    await _settle(tester);
+    expect(await pending, isNull);
+    expect(container.read(chargeOpenProvider), isFalse);
+  });
+
+  testWidgets('a charge put away while the money is landing stays open '
+      'until the sale is done', (tester) async {
+    final bridge = _Fake();
+    final container = await _mount(tester, bridge);
+    final host = tester.element(find.byType(_Host));
+    final pending = showCharge(
+      host,
+      const ChargeTarget.cart(),
+      presentDoneCard: false,
+    );
+    await _settle(tester);
+    final session = container.read(checkoutProvider.notifier)
+      ..selectMethod('cash')
+      ..setTendered(10000);
+    unawaited(session.charge());
+    await tester.pump();
+    Navigator.of(tester.element(find.byType(ChargeSheet))).pop();
+    await _settle(tester);
+    expect(find.byType(ChargeSheet), findsNothing);
+    expect(
+      container.read(chargeOpenProvider),
+      isTrue,
+      reason: 'the payment is still being taken',
+    );
+
+    bridge.checkoutGate.complete(_receipt());
+    await _settle(tester);
+    expect(await pending, isNotNull);
+    expect(container.read(chargeOpenProvider), isFalse);
+  });
+
   testWidgets('a printer that never answers does not hold the sale', (
     tester,
   ) async {

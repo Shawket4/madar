@@ -85,6 +85,9 @@ Future<ChargeOutcome?> showCharge(
   // flow — the money is taken either way.
   final container = ProviderScope.containerOf(context, listen: false);
   final hold = container.listen(checkoutProvider, (_, _) {});
+  // A payment is being taken from here until the money has landed or the
+  // teller put Charge away: whatever must not interrupt one waits on this.
+  final open = container.read(chargeOpenProvider.notifier).._opened();
   ChargeOutcome? outcome;
   try {
     // A tablet's centred modal, unless the screen hosts its sheets in a
@@ -103,6 +106,7 @@ Future<ChargeOutcome?> showCharge(
         .read(checkoutProvider.notifier)
         .settledOutcome();
   } finally {
+    open._closed();
     hold.close();
   }
   final landed = outcome;
@@ -115,6 +119,33 @@ Future<ChargeOutcome?> showCharge(
     unawaited(done.then((result) => onDone?.call(landed, result)));
   }
   return outcome;
+}
+
+/// Whether a payment is being taken: true from the moment Charge is presented
+/// ([showCharge], the one way in) until it is put away and any charge it
+/// started has landed. The Done card that follows is not a payment.
+///
+/// Read by what must never interrupt a payment (the tap question).
+final chargeOpenProvider = NotifierProvider<ChargeOpenNotifier, bool>(
+  ChargeOpenNotifier.new,
+);
+
+/// Counts the Charge presentations in flight; see [chargeOpenProvider].
+class ChargeOpenNotifier extends Notifier<bool> {
+  int _open = 0;
+
+  @override
+  bool build() => false;
+
+  void _opened() {
+    _open += 1;
+    state = true;
+  }
+
+  void _closed() {
+    _open -= 1;
+    if (ref.mounted) state = _open > 0;
+  }
 }
 
 /// Called with what the Done card decided, once it is gone.

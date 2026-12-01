@@ -14,8 +14,10 @@ library;
 
 export 'src/charge_sheet.dart'
     show
+        ChargeOpenNotifier,
         ChargeSheet,
         DoneCardCallback,
+        chargeOpenProvider,
         discountLabel,
         paymentGlyph,
         showCartDiscountPicker,
@@ -55,6 +57,7 @@ export 'src/kitchen_chit_sheet.dart'
         sayChitPrint;
 export 'src/loyalty_award_sheet.dart' show LoyaltyAwardSheet;
 export 'src/loyalty_scan_sheet.dart' show LoyaltyScanSheet;
+export 'src/loyalty_words.dart' show loyaltyTrackProgress, loyaltyUnit;
 export 'src/manager_approval_sheet.dart' show askManagerWith;
 export 'src/receipt_paper.dart' show ReceiptPaper;
 export 'src/receipt_printing.dart'
