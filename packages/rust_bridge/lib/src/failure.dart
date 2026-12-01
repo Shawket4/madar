@@ -116,6 +116,10 @@ const Map<String, String> coreDetailKeys = {
   'This item is in a deal. Remove the deal before making it a staff drink.':
       'deal.staff_drink',
   'no order to add points to': 'err.no_order_points',
+  // Tap to identify (`tap::ANSWER_FIRST` / `ACCEPT_OFFLINE`): nothing is added
+  // or rung up while a tap waits, and accepting one needs the server.
+  "answer the customer's tap first": 'tap.answer_first',
+  'accepting a tap needs a connection': 'tap.accept_offline',
   'table is taken': 'err.table_taken',
   'both tables are empty': 'err.move_both_empty',
   'table needs clearing first': 'err.move_dirty',

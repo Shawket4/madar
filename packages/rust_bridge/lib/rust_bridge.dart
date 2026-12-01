@@ -30,6 +30,7 @@ export 'src/generated/api/realtime.dart';
 export 'src/generated/api/routes.dart';
 export 'src/generated/api/staff_pool.dart';
 export 'src/generated/api/sync.dart';
+export 'src/generated/api/taps.dart';
 export 'src/generated/api/tickets.dart';
 export 'src/generated/api/till.dart';
 export 'src/generated/api/till_review.dart';

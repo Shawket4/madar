@@ -441,6 +441,12 @@ final drawerTickProvider = NotifierProvider<TickNotifier, int>(
 /// it instead of polling.
 final syncTickProvider = NotifierProvider<TickNotifier, int>(TickNotifier.new);
 
+/// Bumped when the taps waiting for this till's answer changed (tap to
+/// identify): one arrived, was answered here or on another till, or was
+/// cleared. The tap question re-reads the core's waiting list on it; nothing
+/// is asked of the server.
+final tapTickProvider = NotifierProvider<TickNotifier, int>(TickNotifier.new);
+
 /// Bumped when an attempt to open a till found one ALREADY open for this
 /// person here — the way in refused over an open till, or the core answered
 /// `already_open` (a stale form, a race, the server's till resumed). Nothing
