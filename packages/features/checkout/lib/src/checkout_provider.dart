@@ -945,8 +945,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   ///
   /// Online only, and the core enforces it. Redeeming gives away goods: two
   /// disconnected tills could each honour the last reward and neither could be
-  /// undone, because the coffee is gone. Earning has no such problem and works
-  /// offline, which is why only this half insists.
+  /// undone, because the coffee is gone. Earning has no such problem: a press
+  /// of "add points" made offline is queued by the core (`loyaltyAward`) and
+  /// goes on when the till reconnects, which is why only this half insists.
   Future<bool> scanLoyalty({String? token, String? phone}) => _attachMember(
     (bridge) => bridge.loyaltyLookup(token: token, phone: phone),
   );

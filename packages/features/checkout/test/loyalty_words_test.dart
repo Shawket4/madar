@@ -70,4 +70,27 @@ void main() {
       'Sara — 3 orders · 3 / 5\nSandwiches +2 · 2 / 6\nCakes +0 · Reward earned',
     );
   });
+
+  // A press made offline is queued: there is no member and no balance, only
+  // what the core could say from the till's own customer list.
+  LoyaltyAwardOutcome queued(String detail) => LoyaltyAwardOutcome(
+    queued: true,
+    alreadyCollected: false,
+    pointsAwarded: 0,
+    headline: '',
+    detail: detail,
+    tracks: const [],
+  );
+
+  test('a queued press shows the line the core wrote, name included', () {
+    expect(
+      loyaltyAwardDetail(_tr, queued('Mona Adel — goes on when reconnected')),
+      'Mona Adel — goes on when reconnected',
+    );
+    expect(loyaltyAwardHeadline(_tr, queued('x')), 'loyalty.points_queued');
+  });
+
+  test('a queued press from a core that wrote nothing shows the hint', () {
+    expect(loyaltyAwardDetail(_tr, queued('')), 'loyalty.queued_hint');
+  });
 }

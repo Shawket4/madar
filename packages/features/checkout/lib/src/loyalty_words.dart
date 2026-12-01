@@ -36,9 +36,10 @@ String loyaltyAwardHeadline(Tr tr, LoyaltyAwardOutcome o) => tr(switch (o) {
 });
 
 /// The line under it: where the customer now stands, or why there is no
-/// balance to show.
+/// balance to show. A queued press has no member: the core wrote its line,
+/// naming the customer when the till's own list knows them.
 String loyaltyAwardDetail(Tr tr, LoyaltyAwardOutcome o) => switch (o.member) {
-  null => tr('loyalty.queued_hint'),
+  null => o.detail.trim().isEmpty ? tr('loyalty.queued_hint') : o.detail,
   final m => [
     '${m.name} — ${m.balance} ${loyaltyUnit(tr, m.mode)} · ${loyaltyProgress(tr, m)}',
     // A card with several tracks: one line per other track that it has.

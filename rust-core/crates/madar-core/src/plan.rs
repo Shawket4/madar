@@ -12,16 +12,26 @@
 //! plan, an older server, a device that has never heard, never locks a paying
 //! shop out. The server enforces every limit regardless.
 //!
+//! An organisation can also buy a feature on top of its plan (an add-on:
+//! Rewards by Madar on Free). Sign-in and `/auth/me` name them, and
+//! [`MadarCore::entitlements`] counts them (`madar_plan::entitlements_with`),
+//! so a Free shop with Rewards sees its loyalty screens. An add-on adds
+//! features only; limits and the stream stay the plan's.
+//!
 //! A downgraded organisation keeps one till per branch selling; the others are
 //! `plan_inactive` (the device row the feed carries) and show a blocker
 //! instead of the sell screen ([`MadarCore::till_plan_inactive`]).
 
-use madar_plan::{Code, Feature, Plan, Refusal};
+use madar_plan::{Code, Feature, FeatureSet, Plan, Refusal};
 
 use crate::{changes, sync_pull, MadarCore};
 
 /// What sign-in and `/auth/me` last said (`free` | `paid`).
 pub(crate) const K_PLAN: &str = "plan:current";
+
+/// The add-ons sign-in and `/auth/me` last named: feature keys, comma-joined
+/// (`loyalty`). Empty when the organisation has none or the server said nothing.
+pub(crate) const K_ADDONS: &str = "plan:addons";
 
 /// What the plan switches on, for a host to show or hide screens from.
 /// `features` are the keys of `madar_plan::Feature` the plan HAS
@@ -44,8 +54,8 @@ pub struct EntitlementsView {
 }
 
 impl EntitlementsView {
-    fn of(plan: Plan, till_inactive: bool) -> Self {
-        let e = madar_plan::entitlements(plan);
+    fn of(plan: Plan, addons: FeatureSet, till_inactive: bool) -> Self {
+        let e = madar_plan::entitlements_with(plan, addons);
         EntitlementsView {
             plan: plan.as_str().to_string(),
             features: e.features.iter().map(|f| f.as_str().to_string()).collect(),
@@ -120,7 +130,7 @@ impl MadarCore {
         };
         if has_token {
             if let Ok(me) = auth_api::me(&self.api.config()).await {
-                self.remember_plan(me.plan.as_deref());
+                self.remember_plan_and_addons(me.plan.as_deref(), me.addons.as_deref());
             }
         }
         self.current_plan()
@@ -138,7 +148,7 @@ impl MadarCore {
     /// What the plan switches on, and whether this till is switched off.
     /// Local; no network.
     pub fn entitlements(&self) -> EntitlementsView {
-        EntitlementsView::of(self.current_plan(), self.till_plan_inactive_flag())
+        EntitlementsView::of(self.current_plan(), self.current_addons(), self.till_plan_inactive_flag())
     }
 
     /// The plan switched this till off (a downgraded organisation keeps one
@@ -162,20 +172,50 @@ impl MadarCore {
     /// allowed (a newer server's feature never hides an old build's screen).
     pub fn has_plan_feature(&self, feature: &str) -> bool {
         match Feature::parse(feature) {
-            Some(f) => madar_plan::has_feature(self.current_plan(), f),
+            Some(f) => madar_plan::entitlements_with(self.current_plan(), self.current_addons()).features.contains(f),
             None => true,
         }
     }
 
+    /// The organisation's add-ons, as sign-in or `/auth/me` last named them.
+    /// A key this build does not know is skipped. Local; no network.
+    pub fn current_addons(&self) -> FeatureSet {
+        self.store
+            .kv_get(K_ADDONS)
+            .ok()
+            .flatten()
+            .map(|keys| keys.split(',').filter_map(Feature::parse).collect())
+            .unwrap_or(FeatureSet::EMPTY)
+    }
+
     /// Keep what sign-in or `/auth/me` said about the plan (`None`: it said
-    /// nothing, which is Paid). Announces a change so screens re-read.
+    /// nothing, which is Paid), with no add-ons. Announces a change so screens
+    /// re-read.
     pub(crate) fn remember_plan(&self, plan: Option<&str>) {
+        self.remember_plan_and_addons(plan, None);
+    }
+
+    /// Keep what sign-in or `/auth/me` said about the plan and the add-ons
+    /// (`None` add-ons: an older server, or none bought). Announces a change so
+    /// screens re-read.
+    pub(crate) fn remember_plan_and_addons(&self, plan: Option<&str>, addons: Option<&[String]>) {
         let new = plan.map(Plan::parse).unwrap_or_default();
+        let mut keys: Vec<&str> = addons
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|k| Feature::parse(k))
+            .map(Feature::as_str)
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        let new_addons = keys.join(",");
         let old = self.store.kv_get(K_PLAN).ok().flatten();
-        if old.as_deref() == Some(new.as_str()) {
+        let old_addons = self.store.kv_get(K_ADDONS).ok().flatten().unwrap_or_default();
+        if old.as_deref() == Some(new.as_str()) && old_addons == new_addons {
             return;
         }
         let _ = self.store.kv_put(K_PLAN, new.as_str());
+        let _ = self.store.kv_put(K_ADDONS, &new_addons);
         self.store.emit_changes([changes::SYNC, changes::CATALOG]);
     }
 
@@ -302,6 +342,41 @@ mod tests {
         assert_eq!(core.current_plan(), Plan::Paid);
         core.remember_plan(Some("platinum"));
         assert_eq!(core.current_plan(), Plan::Paid);
+    }
+
+    /// An add-on is a feature the organisation bought on top of its plan
+    /// (Rewards by Madar on Free). The screens it switches on must show, on the
+    /// till and in the dashboard app alike; limits and the stream stay the
+    /// plan's.
+    #[tokio::test]
+    async fn an_add_on_switches_its_feature_on_over_the_plan() {
+        let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+        let addons = |keys: &[&str]| keys.iter().map(|k| k.to_string()).collect::<Vec<_>>();
+
+        core.remember_plan_and_addons(Some("free"), Some(&addons(&["loyalty"])));
+        let e = core.entitlements();
+        assert_eq!(e.plan, "free");
+        assert_eq!(e.features, vec!["floor".to_string(), "loyalty".to_string()]);
+        assert!(core.has_plan_feature("loyalty"));
+        assert!(!core.has_plan_feature("kitchen"), "only what was bought");
+        assert!(!e.realtime, "an add-on never changes the stream");
+        assert_eq!(e.max_pos_devices_per_branch, Some(1), "nor a limit");
+
+        // A key this build does not know is ignored, never an error.
+        core.remember_plan_and_addons(Some("free"), Some(&addons(&["from_the_future", "loyalty"])));
+        assert_eq!(core.entitlements().features, vec!["floor".to_string(), "loyalty".to_string()]);
+
+        // The add-on ended: the next answer without it switches the screen off.
+        core.remember_plan_and_addons(Some("free"), Some(&[]));
+        assert!(!core.has_plan_feature("loyalty"));
+
+        // An older server says nothing about add-ons: nothing is switched on.
+        core.remember_plan_and_addons(Some("free"), None);
+        assert_eq!(core.entitlements().features, vec!["floor".to_string()]);
+
+        // Paid already has it; an add-on changes nothing there.
+        core.remember_plan_and_addons(Some("paid"), Some(&addons(&["loyalty"])));
+        assert!(core.has_plan_feature("loyalty") && core.has_plan_feature("kitchen"));
     }
 
     #[tokio::test]

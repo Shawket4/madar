@@ -10,12 +10,17 @@
 //! state that any till in the org can move; an offline device cannot answer
 //! "how many points does this person have" without risking a wrong number in
 //! front of the customer, and a wrong balance is worse than a plain "reconnect
-//! to look this up". EARNING is online-only too (owner, 2026-10-17): pressing
-//! "add points" with no connection is refused with a sentence saying so, and
-//! nothing is queued. The receipt keeps its button for the 24-hour window, so
-//! the teller presses it again once the till is online. The only awards that
-//! ever drain from the outbox are ones an earlier build queued (see
-//! `AWARD_REFUSAL_CODES`).
+//! to look this up". Looking a member up and spending a reward are therefore
+//! ONLINE-ONLY.
+//!
+//! EARNING works offline (owner, 2026-12-01, reversing 2026-10-17): pressing
+//! "add points" with no connection queues the press with the moment it was
+//! made and whatever named the member (the card as scanned, a typed phone, or
+//! the customer already on the sale), and it drains through `/sync/replay`
+//! into the same server code. The till names the customer when its own list
+//! knows them and never shows a balance it does not have. A press the server
+//! later refuses is a stuck row with the server's reason (see
+//! `AWARD_REFUSAL_CODES`), never a silent drop.
 
 use serde::{Deserialize, Serialize};
 
@@ -190,13 +195,12 @@ pub struct GiftBoardView {
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoyaltyAwardOutcome {
-    /// The member's standing after the call. `None` only for an outcome with no
-    /// balance to show, and inventing one is a lie the customer can read off the
-    /// screen. Always `Some` today: a press that is not answered is an error.
+    /// The member's standing after the call. `None` only when the press was
+    /// queued: there is no balance yet, and inventing one is a lie the customer
+    /// can read off the screen.
     pub member: Option<LoyaltyMemberView>,
-    /// Always false since earning went online-only: a press the server did not
-    /// answer is an error, never a queued op. Kept so the bridge type (and an
-    /// older Dart build reading it) does not change shape.
+    /// The till was offline (or the round trip failed) and the press is queued:
+    /// the points go on when it reconnects.
     pub queued: bool,
     /// This sale had ALREADY earned. The endpoint is idempotent per order, so a
     /// second press is safe — but the honest answer is "already collected", not
@@ -256,6 +260,26 @@ pub fn award_outcome(locale: &str, r: &madar_api::models::AwardResult) -> Loyalt
     }
 }
 
+/// The outcome of a press this till could not deliver: queued, with no balance
+/// to show. `known_name` is the customer when this till's own list knows who
+/// the press was for; a card it has never seen has no name until the server
+/// answers.
+pub fn award_queued(locale: &str, known_name: Option<&str>) -> LoyaltyAwardOutcome {
+    let hint = crate::i18n::tr(locale, "loyalty.queued_hint");
+    LoyaltyAwardOutcome {
+        member: None,
+        queued: true,
+        already_collected: false,
+        points_awarded: 0,
+        headline: crate::i18n::tr(locale, "loyalty.points_queued"),
+        detail: match known_name.map(str::trim).filter(|n| !n.is_empty()) {
+            Some(name) => format!("{name} — {hint}"),
+            None => hint,
+        },
+        tracks: Vec::new(),
+    }
+}
+
 /// Each track's share of an award: track 1 is `points_awarded`, tracks 2-4
 /// come from the result's `tracks`. Empty for a one-track card.
 fn track_awards(r: &madar_api::models::AwardResult, locale: &str) -> Vec<LoyaltyTrackAward> {
@@ -280,15 +304,11 @@ fn track_awards(r: &madar_api::models::AwardResult, locale: &str) -> Vec<Loyalty
         .collect()
 }
 
-/// The detail an award refused for want of a connection carries; the host maps
-/// it to `loyalty.award_offline` (see `coreDetailKeys`).
-pub const AWARD_OFFLINE: &str = "points can only be added online";
-
 /// The refusals the server gives an award a stable code for (MadarRust
 /// `loyalty::award`), and the words each has. `sync.err_<code>` is also where
 /// the stuck list looks (`outbox_words`), so one key says the same thing to a
 /// teller who pressed the button just now and to one reading a stuck row left
-/// by an older build. Two more codes (`LOYALTY_WINDOW_FUTURE`,
+/// by a press queued offline. Two more codes (`LOYALTY_WINDOW_FUTURE`,
 /// `LOYALTY_WINDOW_BEFORE_SALE`) have no words of their own: a till with a sane
 /// clock cannot cause them, and the server's sentence is shown as it always was.
 pub const AWARD_REFUSAL_CODES: [(&str, &str); 6] = [
@@ -312,12 +332,12 @@ pub fn award_refusal_words(locale: &str, body: &str) -> Option<(String, String)>
 
 /// How long after a sale its points may still be claimed.
 ///
-/// Kept in lock-step with the server's `loyalty::award::AWARD_WINDOW_HOURS`. The
-/// client copy exists so the button can hide itself and a press can be refused
-/// without a round trip; the SERVER's copy is the one that
+/// The one copy is madar-shared's (`madar_loyalty::award`), which the server
+/// runs too. The till uses it so the button can hide itself and a press outside
+/// the window is refused before it is queued; the SERVER is the one that
 /// decides, because a till's clock and a till's build are both things a customer
 /// should not have to depend on.
-pub const AWARD_WINDOW_HOURS: i64 = 24;
+pub use madar_loyalty::award::AWARD_WINDOW_HOURS;
 
 /// Is this sale still inside its award window, as of `now`?
 ///
@@ -332,8 +352,7 @@ pub fn award_window_open(order_created_at: &str, now: &str) -> bool {
     ) else {
         return false;
     };
-    let age = now.signed_duration_since(created);
-    age >= chrono::Duration::zero() && age <= chrono::Duration::hours(AWARD_WINDOW_HOURS)
+    madar_loyalty::award::window_open(created.timestamp_millis(), now.timestamp_millis())
 }
 
 /// The moment a press is stamped: the corrected clock, but never before the
@@ -350,9 +369,8 @@ pub fn award_pressed_at(
         .unwrap_or(now)
 }
 
-/// The outbox payload of an award an EARLIER build queued (op_type
-/// `"award_loyalty_points"`). Nothing enqueues one any more; the drain keeps
-/// reading it so those ops still reach the server.
+/// The outbox payload of a queued award (op_type `"award_loyalty_points"`):
+/// the request exactly as the live call would have sent it.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AwardCommand {
     pub request: madar_api::models::AwardRequest,
@@ -461,9 +479,9 @@ pub fn balance_label_key(mode: &str) -> &'static str {
 ///
 /// It does not need to. An award is a request, not a calculation — the till
 /// sends who, and the server answers with what the sale was worth, reading the
-/// order's own lines out of its own tables. Earning is online-only, so the
-/// answer comes back off the same rows the server already holds, and no till
-/// ever computes it. Nothing
+/// order's own lines out of its own tables. Offline that request is queued and
+/// answered on drain, off the same rows, so an offline till and the one beside
+/// it reach the same number without the offline one ever computing it. Nothing
 /// on this screen previews a stamp count before the server replies, so there is
 /// no figure here that could disagree.
 ///

@@ -1862,8 +1862,6 @@ impl MadarCore {
                     // window closed) and acking it silently dropped the points.
                     // A 409 dead-letters with the server's reason; the 404 "not
                     // on the server yet" does too, as it did under `Yes`.
-                    // Nothing enqueues this op any more (earning is
-                    // online-only); the arm stays for ops older builds queued.
                     Idem::No,
                 )
             }
@@ -6659,7 +6657,7 @@ impl MadarCore {
         self.borrowed_token.store(false, Relaxed);
 
         // The organisation's plan: the dashboard hides what a Free plan lacks.
-        self.remember_plan(resp.plan.as_deref());
+        self.remember_plan_and_addons(resp.plan.as_deref(), resp.addons.as_deref());
         // Org-level session — no branch pin (the scope bar selects the branch).
         let mut snapshot = session::snapshot_from_login(&resp, None);
         // Admin permissions are authoritative — mirror them (best-effort: a perms
@@ -6883,7 +6881,7 @@ impl MadarCore {
 
         // The organisation's plan (Free hides the paid features). A server that
         // says nothing is Paid.
-        self.remember_plan(resp.plan.as_deref());
+        self.remember_plan_and_addons(resp.plan.as_deref(), resp.addons.as_deref());
         let mut snapshot = session::snapshot_from_login(&resp, branch_id);
         // Sign-in is the live server check for the person's open till (decision
         // 4a): keep its answer so opening stays verified if the next call fails.
@@ -8330,20 +8328,27 @@ impl MadarCore {
     /// Add a sale's points to a member's balance — the button on the receipt,
     /// and on a past order in the history.
     ///
-    /// ONLINE-ONLY, like the lookup and a redemption (owner, 2026-10-17). With no
-    /// connection, or when the round trip fails, the press is refused with a
-    /// sentence saying a connection is needed, and NOTHING is queued: the
-    /// receipt keeps its button for the whole 24-hour window, so the teller
-    /// presses it again once the till is online. (Earlier builds queued the
-    /// press; those ops still drain, see the `award_loyalty_points` arm of
-    /// `replay_envelope`.)
+    /// Unlike the lookup this is a WRITE, so it works offline (owner,
+    /// 2026-12-01): with no connection, or when the round trip fails, the press
+    /// is stamped and queued, and drains through `/sync/replay` into the very
+    /// same server code. That is why the window is anchored to when the button
+    /// was pressed rather than when the op arrived: a till that was offline for
+    /// two days still credits an award its teller made in time.
     ///
-    /// The server's refusals reach the teller worded in their language when the
-    /// server sent a code (`loyalty::AWARD_REFUSAL_CODES`); an older server's
-    /// sentence is shown as it always was.
+    /// The queued press keeps whatever named the member: the card as scanned,
+    /// the typed phone, or the customer already on the sale. The card is NOT
+    /// looked up here (this till holds no card tokens); the server says whose
+    /// it is on drain. The outcome names the customer when this till's own
+    /// list knows them, and never a balance.
     ///
-    /// The window is checked here as well as on the server. This copy saves a
-    /// round trip; the server's copy is the one that decides.
+    /// A refusal from the server is never queued: it reaches the teller worded
+    /// in their language when the server sent a code
+    /// (`loyalty::AWARD_REFUSAL_CODES`); an older server's sentence is shown as
+    /// it always was. A queued press the server later refuses is a stuck row
+    /// with that same reason (`Idem::No` in `replay_envelope`).
+    ///
+    /// The window is checked here as well as on the server. This copy stops a
+    /// pointless queued op; the server's copy is the one that decides.
     pub async fn loyalty_award(
         &self,
         order_id: Option<String>,
@@ -8410,46 +8415,94 @@ impl MadarCore {
                 detail: "scan a card or type a phone number".into(),
             });
         }
-        // The moment of the press, on the device's corrected clock.
+        // The moment of the press, on the device's corrected clock. The drain
+        // rebases it again by the measured offset before sending, so a till with
+        // a wrong clock is not punished by the server's bounds.
         request.requested_at = Some(Some(now.into()));
 
-        let offline = || CoreError::Validation {
-            field: String::new(),
-            detail: loyalty::AWARD_OFFLINE.into(),
-        };
-        if !self.current_session().map(|s| s.online).unwrap_or(false) {
-            return Err(offline());
-        }
-        match loyalty_api::loyalty_award(
-            &self.api.config(),
-            loyalty_api::LoyaltyAwardParams { award_request: request },
-        )
-        .await
-        {
-            // `already_awarded` rides back out with the balance: a second
-            // press on the same sale is safe (the ledger is unique per
-            // order), and the teller is told it was already collected
-            // rather than shown a second "added".
-            Ok(result) => Ok(loyalty::award_outcome(&locale, &result)),
-            Err(e) => {
-                // A refusal the server gave a code for is worded in the
-                // teller's language, from the same table the stuck list uses.
-                if let madar_api::apis::Error::ResponseError(rc) = &e {
-                    if let Some((code, words)) = loyalty::award_refusal_words(&locale, &rc.content) {
-                        return Err(CoreError::Server { status: rc.status.as_u16(), code, detail: words });
+        if self.current_session().map(|s| s.online).unwrap_or(false) {
+            match loyalty_api::loyalty_award(
+                &self.api.config(),
+                loyalty_api::LoyaltyAwardParams { award_request: request.clone() },
+            )
+            .await
+            {
+                // `already_awarded` rides back out with the balance: a second
+                // press on the same sale is safe (the ledger is unique per
+                // order), and the teller is told it was already collected
+                // rather than shown a second "added".
+                Ok(result) => return Ok(loyalty::award_outcome(&locale, &result)),
+                Err(e) => {
+                    // A refusal the server gave a code for is worded in the
+                    // teller's language, from the same table the stuck list uses.
+                    if let madar_api::apis::Error::ResponseError(rc) = &e {
+                        if let Some((code, words)) = loyalty::award_refusal_words(&locale, &rc.content) {
+                            return Err(CoreError::Server { status: rc.status.as_u16(), code, detail: words });
+                        }
                     }
-                }
-                match net::map_api_error(e) {
-                    // The session said online but the round trip failed. There
-                    // is no queue to fall back on: say a connection is needed.
-                    CoreError::Offline { .. } | CoreError::Transient { .. } => Err(offline()),
-                    // Anything else is a real answer from the server (the
-                    // window has closed, the card is not ours, the program is
-                    // off) and reaches the teller as the server said it.
-                    other => Err(other),
+                    match net::map_api_error(e) {
+                        // The session said online but the round trip failed:
+                        // the offline case arriving a moment late. Queue the
+                        // press rather than losing it.
+                        CoreError::Offline { .. } | CoreError::Transient { .. } => {}
+                        // Anything else is a real answer from the server (the
+                        // window has closed, the card is not ours, the program
+                        // is off) and must reach the teller instead of being
+                        // queued to fail again later.
+                        other => return Err(other),
+                    }
                 }
             }
         }
+
+        // Who the press is for, as far as this till can say without the server.
+        let name = self.known_customer_name(
+            request.customer_id.flatten().map(|id| id.to_string()).as_deref(),
+            request.phone.clone().flatten().as_deref(),
+        );
+
+        // One waiting press per sale: a second press while the first is still
+        // in the outbox would only show the same sale twice in the stuck list.
+        let sale = |r: &madar_api::models::AwardRequest| (r.order_id.flatten(), r.order_key.flatten());
+        let already_waiting = self
+            .store
+            .list_active_of_types(&["award_loyalty_points"])?
+            .iter()
+            .filter_map(|op| serde_json::from_str::<loyalty::AwardCommand>(&op.payload).ok())
+            .any(|cmd| sale(&cmd.request) == sale(&request));
+        if already_waiting {
+            return Ok(loyalty::award_queued(&locale, name.as_deref()));
+        }
+
+        // Gate the award behind the SALE when that sale is itself still queued.
+        // The order's outbox id is its client-minted key, which is the same
+        // `order_key` this award names, so the two are linked with no new
+        // bookkeeping. Without this the award could reach the server first and
+        // be refused for an order that had not arrived yet.
+        let depends_on_seq = match order_key.as_deref() {
+            Some(key) => self.store.live_seq_of(key)?,
+            None => None,
+        };
+        let cmd = loyalty::AwardCommand { request };
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        let op_id = format!("loyalty_award:{}", uuid::Uuid::new_v4());
+        self.store.enqueue(&store::NewOutboxOp {
+            id: op_id.clone(),
+            op_type: "award_loyalty_points".into(),
+            idempotency_key: op_id,
+            payload: serde_json::to_string(&cmd)?,
+            event_at: now.to_rfc3339(),
+            depends_on_seq,
+            user_id,
+            clock_offset_ms,
+            till_id: None,
+            ..Default::default()
+        })?;
+        // Try to send it straight away; offline simply leaves it queued.
+        self.send_in_background(Vec::new());
+        // Queued: there is no balance to show yet. The outcome says so in as
+        // many words rather than inventing a number.
+        Ok(loyalty::award_queued(&locale, name.as_deref()))
     }
 
     /// Re-render a synced order as a receipt for reprint — same ESC/POS path as a
@@ -11827,7 +11880,7 @@ mod lifecycle_tests {
         assert_eq!(core.loyalty_refusal("order-2".into()), None);
     }
 
-    // ── Earning points is online-only ──────────────────────────────────────
+    // ── Earning points: live when online, queued when not ──────────────────
 
     /// Every row in the outbox, whatever its state: "nothing was enqueued"
     /// means this is zero, not merely that nothing is pending.
@@ -11878,49 +11931,180 @@ mod lifecycle_tests {
         .await
     }
 
-    /// Offline, the press is refused with the sentence the host words, and
-    /// NOTHING is queued: the button stays on the receipt for the window.
+    /// The award ops in the outbox, oldest first.
+    fn queued_awards(core: &MadarCore) -> Vec<store::OutboxItem> {
+        core.store.list_active_of_types(&["award_loyalty_points"]).unwrap()
+    }
+
+    fn award_request(op: &store::OutboxItem) -> serde_json::Value {
+        serde_json::from_str::<serde_json::Value>(&op.payload).unwrap()["request"].clone()
+    }
+
+    const BRANCH: &str = "00000000-0000-0000-0000-000000000001";
+    const MONA: &str = "00000000-0000-0000-0000-0000000000a1";
+
+    fn seed_mona(core: &MadarCore) {
+        let row = serde_json::json!({
+            "id": MONA, "name": "Mona Adel", "phone": "+20 100 123 4567",
+            "is_member": true, "loyalty_customer_id": MONA
+        });
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('customer',?1,?2,5,?3)",
+                    rusqlite::params![MONA, BRANCH, row.to_string()],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// Offline, the press is QUEUED (owner, 2026-12-01): the till keeps the
+    /// card that was scanned and the moment of the press, and says the points
+    /// go on when it reconnects. It shows no balance, because it has none.
     #[tokio::test]
-    async fn adding_points_offline_is_an_error_and_queues_nothing() {
+    async fn adding_points_offline_queues_the_press_with_the_scanned_card() {
         let core = signed_in_offline_core().await;
-        let err = press(&core).await.unwrap_err();
-        assert!(
-            matches!(&err, CoreError::Validation { detail, .. } if detail == loyalty::AWARD_OFFLINE),
-            "{err:?}"
-        );
-        assert_eq!(outbox_rows(&core), 0, "no award op was enqueued");
-        assert!(core.store.pending().unwrap().is_empty());
-        // And it is still pressable: the window has not moved.
-        assert!(loyalty::award_window_open(
-            &chrono::Utc::now().to_rfc3339(),
-            &core.corrected_now().to_rfc3339()
-        ));
-        // The host words the detail, in both languages.
-        for locale in ["en", "ar"] {
-            assert_ne!(i18n::tr(locale, "loyalty.award_offline"), "loyalty.award_offline");
-        }
+        let before = chrono::Utc::now();
+        let out = press(&core).await.expect("an offline press is queued, not refused");
+        assert!(out.queued);
+        assert!(out.member.is_none(), "no balance is invented offline");
+        assert_eq!(out.points_awarded, 0);
+        assert!(!out.already_collected);
+        assert_eq!(out.headline, i18n::tr("en", "loyalty.points_queued"));
+        // This till has never seen that card: the hint alone, no name.
+        assert_eq!(out.detail, i18n::tr("en", "loyalty.queued_hint"));
+
+        let ops = queued_awards(&core);
+        assert_eq!(ops.len(), 1, "one award op was enqueued");
+        let req = award_request(&ops[0]);
+        // The card is kept exactly as scanned; the server says whose it is.
+        assert_eq!(req["token"], "Mabcdefghijklmnopqrstuv");
+        assert_eq!(req["order_id"], SALE);
+        assert_eq!(req["branch_id"], BRANCH);
+        let pressed = chrono::DateTime::parse_from_rfc3339(req["requested_at"].as_str().unwrap()).unwrap();
+        assert!((pressed.with_timezone(&chrono::Utc) - before).num_seconds().abs() < 60, "stamped at the press");
     }
 
     /// The session says online but the round trip fails (a 5xx, then a dead
-    /// socket): the same error, and still nothing queued.
+    /// socket): that is the offline case arriving a moment late, so the press
+    /// is queued rather than lost.
     #[tokio::test]
-    async fn adding_points_when_the_call_fails_is_an_error_and_queues_nothing() {
+    async fn adding_points_when_the_call_fails_queues_the_press() {
         let core = draining_core(award_stub(503, r#"{"error":"down"}"#).await).await;
         core.set_online(true);
-        let err = press(&core).await.unwrap_err();
-        assert!(
-            matches!(&err, CoreError::Validation { detail, .. } if detail == loyalty::AWARD_OFFLINE),
-            "transient: {err:?}"
-        );
-        assert_eq!(outbox_rows(&core), 0);
+        let out = press(&core).await.expect("transient: queued");
+        assert!(out.queued);
+        assert_eq!(queued_awards(&core).len(), 1);
 
         let core = draining_core("http://127.0.0.1:9".into()).await;
         core.set_online(true);
-        let err = press(&core).await.unwrap_err();
-        assert!(
-            matches!(&err, CoreError::Validation { detail, .. } if detail == loyalty::AWARD_OFFLINE),
-            "offline: {err:?}"
-        );
+        let out = press(&core).await.expect("offline: queued");
+        assert!(out.queued);
+        assert_eq!(queued_awards(&core).len(), 1);
+    }
+
+    /// A queued press names the customer when this till's own list knows them:
+    /// the one already on the sale, or the one a typed phone belongs to. The
+    /// request still goes out as it was asked; the name is for the teller.
+    #[tokio::test]
+    async fn a_queued_press_names_the_customer_the_till_knows() {
+        let hint = i18n::tr("en", "loyalty.queued_hint");
+
+        // The sale already names its customer.
+        let core = signed_in_offline_core().await;
+        seed_mona(&core);
+        let out = core
+            .loyalty_award(Some(SALE.into()), None, chrono::Utc::now().to_rfc3339(), None, None, Some(MONA.into()))
+            .await
+            .unwrap();
+        assert!(out.queued && out.member.is_none());
+        assert_eq!(out.detail, format!("Mona Adel — {hint}"));
+        assert_eq!(award_request(&queued_awards(&core)[0])["customer_id"], MONA);
+
+        // A phone typed at the counter, in any spelling of the same number.
+        let core = signed_in_offline_core().await;
+        seed_mona(&core);
+        let out = core
+            .loyalty_award(Some(SALE.into()), None, chrono::Utc::now().to_rfc3339(), None, Some("01001234567".into()), None)
+            .await
+            .unwrap();
+        assert_eq!(out.detail, format!("Mona Adel — {hint}"));
+        assert_eq!(award_request(&queued_awards(&core)[0])["phone"], "01001234567");
+
+        // A phone nobody here has: queued all the same, with no name.
+        let core = signed_in_offline_core().await;
+        seed_mona(&core);
+        let out = core
+            .loyalty_award(Some(SALE.into()), None, chrono::Utc::now().to_rfc3339(), None, Some("01111111111".into()), None)
+            .await
+            .unwrap();
+        assert_eq!(out.detail, hint);
+        assert_eq!(queued_awards(&core).len(), 1);
+    }
+
+    /// Pressing again while the first press is still waiting queues nothing
+    /// more: the sale earns once, and the stuck list would otherwise show the
+    /// same sale twice.
+    #[tokio::test]
+    async fn a_second_offline_press_for_the_same_sale_queues_nothing_more() {
+        let core = signed_in_offline_core().await;
+        assert!(press(&core).await.unwrap().queued);
+        assert!(press(&core).await.unwrap().queued);
+        assert_eq!(queued_awards(&core).len(), 1);
+
+        // Another sale is another press.
+        core.loyalty_award(
+            Some("00000000-0000-0000-0000-0000000000d2".into()),
+            None,
+            chrono::Utc::now().to_rfc3339(),
+            Some("Mabcdefghijklmnopqrstuv".into()),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(queued_awards(&core).len(), 2);
+    }
+
+    /// A press for a sale that is itself still queued waits behind that sale:
+    /// the award names the sale by its client key, which is the sale's own
+    /// outbox id, so it can never reach the server first.
+    #[tokio::test]
+    async fn a_queued_press_waits_behind_its_queued_sale() {
+        let core = signed_in_offline_core().await;
+        const KEY: &str = "00000000-0000-0000-0000-0000000000e9";
+        core.store
+            .enqueue(&store::NewOutboxOp {
+                id: KEY.into(),
+                op_type: "create_order".into(),
+                idempotency_key: KEY.into(),
+                payload: "{}".into(),
+                event_at: chrono::Utc::now().to_rfc3339(),
+                ..Default::default()
+            })
+            .unwrap();
+        let sale_seq = core.store.live_seq_of(KEY).unwrap().unwrap();
+        let out = core
+            .loyalty_award(None, Some(KEY.into()), chrono::Utc::now().to_rfc3339(), Some("Mabcdefghijklmnopqrstuv".into()), None, None)
+            .await
+            .unwrap();
+        assert!(out.queued);
+        let award = &queued_awards(&core)[0];
+        assert_eq!(award.depends_on_seq, Some(sale_seq));
+        assert_eq!(award_request(award)["order_key"], KEY);
+    }
+
+    /// A press outside the window is refused before anything is queued.
+    #[tokio::test]
+    async fn a_press_after_the_window_is_refused_and_queues_nothing() {
+        let core = signed_in_offline_core().await;
+        let old = (chrono::Utc::now() - chrono::Duration::hours(25)).to_rfc3339();
+        let err = core
+            .loyalty_award(Some(SALE.into()), None, old, Some("Mabcdefghijklmnopqrstuv".into()), None, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CoreError::Validation { ref field, .. } if field == "order"), "{err:?}");
         assert_eq!(outbox_rows(&core), 0);
     }
 

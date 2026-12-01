@@ -223,7 +223,7 @@ Signatures abbreviated; `→` is the return type. `[online]` = fails offline wit
   costCurrency, costAmount, costLabel}], recent[LoyaltyLedgerView], anyItem, anyItemCost}` [online].
 - `loyaltyAward(orderId?, orderKey?, orderCreatedAt, token?, phone?, customerId?) →
   LoyaltyAwardOutcome{member?, queued, alreadyCollected, pointsAwarded, headline, detail}`
-  (already phrased; ONLINE-ONLY: offline or a failed call is `MadarError.validation` worded `loyalty.award_offline`, nothing queued; `queued` is always false) · `loyaltyAwardWindowOpen(orderCreatedAt, now) → bool` [sync].
+  (already phrased; live when online; offline or on a failed call the press is queued: `queued` is true, `member` is null, and `detail` is the hint, with the customer's name in front when the till's own list knows them) · `loyaltyAwardWindowOpen(orderCreatedAt, now) → bool` [sync].
 
 ### Shift, drawer, reports
 - `currentShift() → ShiftView?{id, branchId, tellerId, tellerName, openingCashMinor, openedAt,

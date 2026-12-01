@@ -181,11 +181,14 @@ its outbox op commit in ONE transaction; acks fold the server's answer in.
   - `POST /sync/replay` (the outbox drain), the realtime SSE stream, `/health`;
   - asset bundle / file downloads; sign-in, token refresh, the offline-auth bundle;
   - server-only actions a PERSON triggers, never on a timer: search across tills,
-    a loyalty lookup, adding a sale's points (`loyalty_award`: online-only like
-    a redemption, refused with `loyalty.award_offline` and never queued; the
-    receipt keeps its button for the 24-hour window; only `award_loyalty_points`
-    ops an older build queued still drain, and a 409 on one is a stuck row, not
-    an ack), a table's history, a sale or delivery never seen here, the
+    a loyalty lookup (and the re-read of a member before a charge), adding a
+    sale's points (`loyalty_award`: a live call when online; offline, or when
+    the call fails, the press is QUEUED as an `award_loyalty_points` op with
+    the scanned card, typed phone or customer as given, and drains through
+    `/sync/replay`; one waiting press per sale; the till names the customer
+    from its own list and never shows a balance; a 409 on the drain is a stuck
+    row with the server's reason, not an ack; owner, 2026-12-01), a table's
+    history, a sale or delivery never seen here, the
     delivery accepting toggle, the routing-mode write, a force close, the manual
     catalogue refresh;
   - background FILLS of what the feed cannot give yet, never on a beat: a past
@@ -233,6 +236,12 @@ and nothing else keeps a list:
   The plan rides `branch_settings.plan` in the feed (sign-in and `/auth/me` as
   fallback); the table in `app_core/lib/src/generated/plans.dart` is generated
   (`cargo run -p authz-gen -- --pos <this repo>` in madar-shared).
+- **Add-ons count.** An organisation can buy a feature on top of its plan
+  (Rewards by Madar on Free). Sign-in and `/auth/me` name them (`addons`), the
+  core keeps them (`plan:addons`) and `entitlements()` /
+  `has_plan_feature` use `madar_plan::entitlements_with`, so the till and the
+  dashboard app both show the screens that were bought. An add-on adds features
+  only: limits and the stream stay the plan's.
 - **Free opens no stream** (`realtime::topics_for_role(plan, role)` is empty):
   the core polls once a minute when idle and pulls after each acked op. A pull
   that brings a different plan opens or closes the stream (`reconcile_realtime`).

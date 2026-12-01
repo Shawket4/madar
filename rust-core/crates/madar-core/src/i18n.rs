@@ -1440,7 +1440,6 @@ fn en(key: &str) -> Option<&'static str> {
         "loyalty.points_added" => "Points added",
         "loyalty.points_queued" => "Points queued",
         "loyalty.queued_hint" => "This till is offline. The points go on as soon as it reconnects.",
-        "loyalty.award_offline" => "Adding points needs a connection. Reconnect, then press Add points again.",
         "loyalty.already_collected" => "Already collected",
         "loyalty.no_points" => "No points for this sale",
         // What a programme collects, after a count ("30 points", "4 orders"),
@@ -3938,7 +3937,6 @@ fn ar(key: &str) -> Option<&'static str> {
         "loyalty.points_added" => "تمت إضافة النقاط",
         "loyalty.points_queued" => "النقاط في قائمة الانتظار",
         "loyalty.queued_hint" => "هذا الجهاز غير متصل. ستُضاف النقاط فور عودة الاتصال.",
-        "loyalty.award_offline" => "إضافة النقاط تحتاج إلى اتصال. أعد الاتصال ثم اضغط «إضافة نقاط» مرة أخرى.",
         "loyalty.already_collected" => "تم تحصيلها من قبل",
         "loyalty.no_points" => "لا نقاط لهذه الفاتورة",
         // Plural after a figure, the same compromise as `tables.guests`

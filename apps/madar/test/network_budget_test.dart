@@ -30,6 +30,10 @@ const _networkCapable = <Symbol>{
   #searchOrders,
   #loyaltyLookup,
   #loyaltyLookupPhone,
+  // Re-reading a member before a charge, and adding a sale's points: both
+  // asked by a PERSON. (An offline press of "add points" is queued instead.)
+  #loyaltyRefresh,
+  #loyaltyAward,
   // Saved addresses: asked when a PERSON opens the customer card.
   #customerAddresses,
   #tableHistory,

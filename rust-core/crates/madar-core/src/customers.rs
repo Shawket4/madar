@@ -343,6 +343,28 @@ impl MadarCore {
         Ok(member_row(&self.customer_rows(&branch), &member_id).and_then(self.view_of()))
     }
 
+    /// The name of the customer an "add points" press is for, when this till's
+    /// own list knows them: the row under `customer_id` (a member's shared key,
+    /// or the row linked to them), else the one row a typed phone belongs to.
+    /// `None` for anyone this till has not been sent, and for a card token: the
+    /// list holds no card tokens, so only the server can say whose a card is.
+    /// Local; no network.
+    pub(crate) fn known_customer_name(&self, customer_id: Option<&str>, phone: Option<&str>) -> Option<String> {
+        let branch = self.session_branch_id().ok()?;
+        let rows = self.customer_rows(&branch);
+        let by_id = customer_id.and_then(|id| member_row(&rows, id));
+        let by_phone = || {
+            let key = phone.and_then(phone_key)?;
+            rows.iter().find(|r| row_key(r).as_deref() == Some(key.as_str()))
+        };
+        by_id
+            .or_else(by_phone)
+            .and_then(|r| r.get("name").and_then(|v| v.as_str()))
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string)
+    }
+
     /// The ONE person a sale names, as the pair the wire still carries.
     ///
     /// `loyalty_customer_id` is the member whose balance the sale spends (only
