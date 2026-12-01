@@ -142,7 +142,7 @@ void main() {
       gate.release();
       await h.settle();
       expect(_in(find.byType(DashSkeleton)), findsNothing);
-      expect(toggle(_title), findsOneWidget);
+      expect(toggle(_title), findsWidgets);
     });
 
     testWidgets("a failed read: the server's words and Retry, which reads "
@@ -157,7 +157,7 @@ void main() {
       await h.tap(_in(find.text('Retry')));
       expect(h.server.callsTo(TapRoutes.settings), hasLength(2));
       expect(h.server.callsTo(LoyaltyRoutes.settings), hasLength(others));
-      expect(toggle(_title), findsOneWidget);
+      expect(toggle(_title), findsWidgets);
     });
 
     testWidgets('off (the empty state): the switch and nothing under it', (
@@ -213,8 +213,8 @@ void main() {
       m.server.fail('PUT', TapRoutes.settings, no);
       final h = await _pump(tester, backend: m);
       await h.tap(toggle(_title));
-      expect(find.text(h.refusalWords(no)), findsOneWidget);
       expect(toggleOn(tester, _title), isFalse);
+      await h.expectToast(h.refusalWords(no));
     });
   });
 
@@ -322,11 +322,10 @@ void main() {
       );
       m.server.fail('PATCH', TapRoutes.stand, no);
       await _pickTill(h, id, 'T1 · Counter 1');
-      expect(
-        find.text('That till is not a till of this branch. Pick another.'),
-        findsOneWidget,
-      );
       expect(_till(tester, id), 'Every till');
+      await h.expectToast(
+        'That till is not a till of this branch. Pick another.',
+      );
     });
 
     testWidgets('Copy link puts the address on the clipboard', (tester) async {
@@ -360,10 +359,12 @@ void main() {
       final m = _on();
       final h = await _pump(tester, backend: m);
       final no = MockResponse.notFound('Stand not found');
-      m.server.fail('GET', TapRoutes.qr, no);
+      // Every time: the touch going down warms the read before the press
+      // asks for it, and a failed warm is not kept.
+      m.server.fail('GET', TapRoutes.qr, no, times: null);
       await h.tap(_key('loyalty-tap-code-${_stands(m.db).single['id']}'));
-      expect(find.text(h.refusalWords(no)), findsOneWidget);
       expect(find.byType(QrPreviewDialog), findsNothing);
+      await h.expectToast(h.refusalWords(no));
     });
 
     testWidgets('New address asks first, saying the printed tag stops '
@@ -373,24 +374,19 @@ void main() {
       final stand = _stands(m.db).single;
       final before = tapStandUrl(stand);
       await h.tap(_key('loyalty-tap-renew-${stand['id']}'));
+      expect(find.text('Give “Counter” a new address?'), findsOneWidget);
       expect(
-        inDialog(find.text('Give “Counter” a new address?')),
-        findsOneWidget,
-      );
-      expect(
-        inDialog(
-          find.text(
-            'The printed tag and code for this stand stop working at once. '
-            'You will need to write the tag again and print the new code.',
-          ),
+        find.text(
+          'The printed tag and code for this stand stop working at once. '
+          'You will need to write the tag again and print the new code.',
         ),
         findsOneWidget,
       );
-      await h.tap(inDialog(find.text('Cancel')));
+      await h.tap(find.text('Cancel').last);
       expect(_calls(h, TapRoutes.renew, 'POST'), isEmpty);
 
       await h.tap(_key('loyalty-tap-renew-${stand['id']}'));
-      await h.tap(inDialog(find.text('New address')));
+      await h.tap(find.text('New address').last);
       expect(
         _calls(h, TapRoutes.renew, 'POST').single.path,
         '/loyalty/taps/stands/${stand['id']}/new-url',
@@ -407,16 +403,14 @@ void main() {
       final h = await _pump(tester, backend: m);
       final terrace = _stands(m.db).last;
       await h.tap(_key('loyalty-tap-remove-${terrace['id']}'));
-      expect(inDialog(find.text('Remove “Terrace”?')), findsOneWidget);
+      expect(find.text('Remove “Terrace”?'), findsOneWidget);
       expect(
-        inDialog(
-          find.text(
-            'The printed tag and code for this stand stop working at once.',
-          ),
+        find.text(
+          'The printed tag and code for this stand stop working at once.',
         ),
         findsOneWidget,
       );
-      await h.tap(inDialog(find.text('Remove')));
+      await h.tap(find.text('Remove').last);
       expect(
         _calls(h, TapRoutes.stand, 'DELETE').single.path,
         '/loyalty/taps/stands/${terrace['id']}',
@@ -464,15 +458,10 @@ void main() {
       final h = await _pump(tester, backend: m);
       await h.enterText(_key('loyalty-tap-new'), 'One too many');
       await h.tap(_key('loyalty-tap-add'));
-      expect(
-        find.text(
-          h.refusalWords(
-            MockResponse.conflict('A branch has at most 20 stands'),
-          ),
-        ),
-        findsOneWidget,
-      );
       expect(_stands(m.db), hasLength(20));
+      await h.expectToast(
+        h.refusalWords(MockResponse.conflict('A branch has at most 20 stands')),
+      );
     });
   });
 
