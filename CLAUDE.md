@@ -237,8 +237,10 @@ and nothing else keeps a list:
   fallback); the table in `app_core/lib/src/generated/plans.dart` is generated
   (`cargo run -p authz-gen -- --pos <this repo>` in madar-shared).
 - **Add-ons count.** An organisation can buy a feature on top of its plan
-  (Rewards by Madar on Free). Sign-in and `/auth/me` name them (`addons`), the
-  core keeps them (`plan:addons`) and `entitlements()` /
+  (Rewards by Madar on Free). They ride `branch_settings.addons` in the feed
+  beside the plan, so one bought mid-shift shows at the next pull; sign-in and
+  `/auth/me` (`addons`, kept as `plan:addons`) are the fallback for an older
+  server. The core's `entitlements()` /
   `has_plan_feature` use `madar_plan::entitlements_with`, so the till and the
   dashboard app both show the screens that were bought. An add-on adds features
   only: limits and the stream stay the plan's.

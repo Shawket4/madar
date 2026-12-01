@@ -13,7 +13,8 @@
 //! shop out. The server enforces every limit regardless.
 //!
 //! An organisation can also buy a feature on top of its plan (an add-on:
-//! Rewards by Madar on Free). Sign-in and `/auth/me` name them, and
+//! Rewards by Madar on Free). The feed's branch settings row names them
+//! (`addons`, beside `plan`), with sign-in and `/auth/me` as the fallback, and
 //! [`MadarCore::entitlements`] counts them (`madar_plan::entitlements_with`),
 //! so a Free shop with Rewards sees its loyalty screens. An add-on adds
 //! features only; limits and the stream stay the plan's.
@@ -177,9 +178,17 @@ impl MadarCore {
         }
     }
 
-    /// The organisation's add-ons, as sign-in or `/auth/me` last named them.
-    /// A key this build does not know is skipped. Local; no network.
+    /// The organisation's add-ons: the feed's (`branch_settings.addons`,
+    /// adopted with every pull, so one bought mid-shift shows at the next
+    /// pull), else what sign-in or `/auth/me` last named. An empty list in the
+    /// feed is an answer; a row without the field (an older server) is not. A
+    /// key this build does not know is skipped. Local; no network.
     pub fn current_addons(&self) -> FeatureSet {
+        if let Some(branch) = self.plan_branch() {
+            if let Some(keys) = sync_pull::branch_setting(&self.store, &branch, "addons").and_then(|v| v.as_array().cloned()) {
+                return keys.iter().filter_map(|k| k.as_str()).filter_map(Feature::parse).collect();
+            }
+        }
         self.store
             .kv_get(K_ADDONS)
             .ok()
@@ -377,6 +386,41 @@ mod tests {
         // Paid already has it; an add-on changes nothing there.
         core.remember_plan_and_addons(Some("paid"), Some(&addons(&["loyalty"])));
         assert!(core.has_plan_feature("loyalty") && core.has_plan_feature("kitchen"));
+    }
+
+    /// A shop that buys Rewards mid-shift: the branch settings row the till
+    /// pulls names the add-ons, and that outranks what sign-in said, so the
+    /// screens show at the next pull rather than the next sign-in.
+    #[tokio::test]
+    async fn the_feeds_add_ons_outrank_what_sign_in_said() {
+        let stub = Stub::start(|_| None::<StubResponse>).await;
+        let core = testkit::online_core(&stub.base, "").await;
+        let branch = core.sync_branch().expect("a branch");
+        let put = |row: serde_json::Value| {
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT OR REPLACE INTO sync_rows(type,id,branch_id,seq,data) VALUES('branch_settings',?1,?1,1,?2)",
+                        rusqlite::params![branch, row.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+        };
+        // Signed in before the shop bought anything.
+        core.remember_plan_and_addons(Some("free"), Some(&[]));
+        put(json!({ "id": branch, "plan": "free", "addons": ["loyalty"] }));
+        assert!(core.has_plan_feature("loyalty"), "bought since sign-in: the feed says so");
+        assert_eq!(core.entitlements().features, vec!["floor".to_string(), "loyalty".to_string()]);
+
+        // Ended since sign-in: the feed's empty list switches it off.
+        core.remember_plan_and_addons(Some("free"), Some(&["loyalty".to_string()]));
+        put(json!({ "id": branch, "plan": "free", "addons": [] }));
+        assert!(!core.has_plan_feature("loyalty"), "the feed's empty list is an answer");
+
+        // A row without the field (an older server) leaves sign-in's answer standing.
+        put(json!({ "id": branch, "plan": "free" }));
+        assert!(core.has_plan_feature("loyalty"), "no add-ons in the feed: what sign-in said");
     }
 
     #[tokio::test]
