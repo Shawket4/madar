@@ -49,3 +49,4 @@ export 'src/tokens/series.dart';
 export 'src/tokens/typography.dart';
 export 'src/top_card.dart';
 export 'src/touch.dart';
+export 'src/wheel.dart';
