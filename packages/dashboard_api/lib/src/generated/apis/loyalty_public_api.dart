@@ -112,6 +112,29 @@ class LoyaltyPublicApi {
     );
   }
 
+  /// The card page's button, "Use this phone at the tap stand": link this
+  /// browser to the card it is showing.
+  ///
+  /// Holding the card's link is holding its QR, which is what a teller scans, so
+  /// this hands over nothing the link did not. 404 while the shop has taps off
+  /// everywhere.
+  ///
+  /// `POST /public/loyalty/card/{token}/tap-link` (loyalty_card_tap_link)
+  Future<TapLinkResult> loyaltyCardTapLink({required String token}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/public/loyalty/card/${pathSegment(token)}/tap-link',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'loyalty_card_tap_link',
+      (json) =>
+          decObject(json, 'loyalty_card_tap_link', TapLinkResult.fromJson),
+    );
+  }
+
   /// Join a shop's rewards programme.
   ///
   /// Where `require_otp` is on, send the `device_token` from `/public/otp/verify`; until the phone is proven the answer carries no card.
@@ -167,6 +190,76 @@ class LoyaltyPublicApi {
       ApiRequest(
         method: 'GET',
         path: '/public/loyalty/pass/${pathSegment(token)}/apple.pkpass',
+      ),
+    );
+  }
+
+  /// "Not you?" Forget this phone at this shop.
+  ///
+  /// `DELETE /public/loyalty/tap-link` (loyalty_tap_unlink)
+  Future<void> loyaltyTapUnlink({required String code}) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/public/loyalty/tap-link',
+        query: {
+          'code': [queryValue(code)],
+        },
+      ),
+    );
+  }
+
+  /// Link this phone to its member, so the stand recognises it.
+  ///
+  /// For a browser with no cookie (a member from before taps existed, or one
+  /// whose tap opened a different browser). Needs the phone proved by WhatsApp
+  /// code.
+  ///
+  /// `POST /public/loyalty/tap-link` (loyalty_tap_link)
+  Future<TapLinkResult> loyaltyTapLink({required TapLinkInput body}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/public/loyalty/tap-link',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'loyalty_tap_link',
+      (json) => decObject(json, 'loyalty_tap_link', TapLinkResult.fromJson),
+    );
+  }
+
+  /// The stand a confirmation page is about, and whether this browser is linked.
+  ///
+  /// `GET /public/loyalty/tap-stand/{code}` (loyalty_tap_stand)
+  Future<TapStandInfo> loyaltyTapStand({required String code}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/public/loyalty/tap-stand/${pathSegment(code)}',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'loyalty_tap_stand',
+      (json) => decObject(json, 'loyalty_tap_stand', TapStandInfo.fromJson),
+    );
+  }
+
+  /// A member taps a stand.
+  ///
+  /// The tag's address, opened by the phone. Identifies the member from the
+  /// browser's cookie, tells the till the stand rings, and redirects to the
+  /// confirmation page. Never earns points.
+  ///
+  /// `GET /public/loyalty/tap/{code}` (loyalty_tap)
+  Future<void> loyaltyTap({required String code}) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/public/loyalty/tap/${pathSegment(code)}',
       ),
     );
   }

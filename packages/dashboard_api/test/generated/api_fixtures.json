@@ -14,6 +14,11 @@
   ]
  },
  "responses": {
+  "accept_loyalty_tap": {
+   "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "status": "text",
+   "tap_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "accept_staff_privacy": {
    "accepted_at": "2026-10-08T07:00:00.000Z"
   },
@@ -2239,6 +2244,20 @@
    "whatsapp": 7,
    "whatsapp_fallback": true
   },
+  "create_loyalty_tap_stand": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "stands": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "url": "text"
+    }
+   ]
+  },
   "create_manual_record": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "business_date": "2026-10-08",
@@ -3615,6 +3634,20 @@
    "to": "2026-10-08T07:00:00.000Z",
    "total_amount_minor": 7,
    "total_count": 7
+  },
+  "delete_loyalty_tap_stand": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "stands": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "url": "text"
+    }
+   ]
   },
   "delete_recipe_link": {
    "in_sync": true,
@@ -5560,6 +5593,20 @@
    "stamp_unit": "text",
    "to": "2026-10-08"
   },
+  "get_loyalty_tap_settings": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "stands": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "url": "text"
+    }
+   ]
+  },
   "get_loyalty_tracks": {
    "mode": "text",
    "stamp_unit": "text",
@@ -6961,6 +7008,11 @@
     "unit_number": "text"
    }
   ],
+  "ignore_loyalty_tap": {
+   "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "status": "text",
+   "tap_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "labour_vs_sales": [
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -9525,6 +9577,7 @@
    ],
    "rewards_ready": 7,
    "stamp_unit": "text",
+   "tap_linked": true,
    "tracks": [
     {
      "balance": 7,
@@ -9552,6 +9605,10 @@
      "total": 7
     }
    ]
+  },
+  "loyalty_card_tap_link": {
+   "linked": true,
+   "name": "text"
   },
   "loyalty_counter_birthday_gift": {
    "already": true,
@@ -9912,6 +9969,25 @@
      "rewards": []
     }
    ]
+  },
+  "loyalty_tap_link": {
+   "linked": true,
+   "name": "text"
+  },
+  "loyalty_tap_stand": {
+   "active": true,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "linked": true,
+   "name": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "loyalty_tap_stand_qr": {
+   "centre_logo": true,
+   "kind": "text",
+   "long_url": "text",
+   "qr_data_url": "text",
+   "short_code": "text",
+   "short_url": "text"
   },
   "manual_deductions_audit": {
    "by_issuer": [
@@ -13101,6 +13177,20 @@
    "winback_message": "text",
    "winback_reward_amount": 7
   },
+  "put_loyalty_tap_settings": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "stands": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "url": "text"
+    }
+   ]
+  },
   "put_loyalty_tracks": {
    "mode": "text",
    "stamp_unit": "text",
@@ -13783,6 +13873,20 @@
    "members": 7,
    "name_ar": "text",
    "name_en": "text"
+  },
+  "renew_loyalty_tap_stand": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "stands": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "url": "text"
+    }
+   ]
   },
   "reorder_categories": [
    {
@@ -15633,6 +15737,20 @@
   },
   "update_inventory_settings": {
    "stocktake_variance_threshold_pct": 1.5
+  },
+  "update_loyalty_tap_stand": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "stands": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "url": "text"
+    }
+   ]
   },
   "update_menu_item": {
    "base_price": 7,
@@ -18628,6 +18746,7 @@
    ],
    "rewards_ready": 7,
    "stamp_unit": "text",
+   "tap_linked": true,
    "tracks": [
     {
      "balance": 7,
@@ -30339,6 +30458,62 @@
    "status": "text",
    "ticket_ref": "text",
    "total_amount": 7
+  },
+  "TapAnswer": {
+   "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "status": "text",
+   "tap_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "TapLinkInput": {
+   "code": "text",
+   "device_token": "text",
+   "phone": "text"
+  },
+  "TapLinkResult": {
+   "linked": true,
+   "name": "text"
+  },
+  "TapSettings": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "stands": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text",
+     "url": "text"
+    }
+   ]
+  },
+  "TapSettingsInput": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true
+  },
+  "TapStand": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "name": "text",
+   "url": "text"
+  },
+  "TapStandInfo": {
+   "active": true,
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "linked": true,
+   "name": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "TapStandInput": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "name": "text"
+  },
+  "TapStandPatch": {
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "name": "text"
   },
   "TaxPolicyPublic": {
    "service_charge_rate": 1.5,

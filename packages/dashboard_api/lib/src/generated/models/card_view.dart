@@ -27,6 +27,7 @@ class CardView {
     required this.rewards,
     required this.rewardsReady,
     this.stampUnit,
+    this.tapLinked,
     this.tracks,
     this.explicitNulls = const {},
   });
@@ -70,6 +71,7 @@ class CardView {
     ),
     rewardsReady: decInt(json['rewards_ready'], 'CardView.rewards_ready'),
     stampUnit: decStringN(json['stamp_unit'], 'CardView.stamp_unit'),
+    tapLinked: decBoolN(json['tap_linked'], 'CardView.tap_linked'),
     tracks: decListN<MemberTrack>(
       json['tracks'],
       'CardView.tracks',
@@ -126,6 +128,12 @@ class CardView {
   /// shop); absent for points. The join info's rule (`earn::StampUnit`).
   final String? stampUnit;
 
+  /// Tap to identify: whether THIS browser is the one the shop's tap stands
+  /// recognise as this member. Absent while the shop has taps switched off
+  /// everywhere; `false` is the page's cue to offer "Use this phone at the
+  /// tap stand" (`POST …/card/{token}/tap-link`).
+  final bool? tapLinked;
+
   /// Every stamp track of this member's card, when there is more than one.
   final List<MemberTrack>? tracks;
 
@@ -156,6 +164,8 @@ class CardView {
     'rewards_ready': rewardsReady,
     if (stampUnit != null || explicitNulls.contains('stamp_unit'))
       'stamp_unit': stampUnit,
+    if (tapLinked != null || explicitNulls.contains('tap_linked'))
+      'tap_linked': tapLinked,
     if (tracks != null || explicitNulls.contains('tracks'))
       'tracks': tracks?.map((e) => e.toJson()).toList(),
   };

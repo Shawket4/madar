@@ -790,6 +790,209 @@ class LoyaltyApi {
     );
   }
 
+  /// Tap to identify at a branch: the switch and the stands.
+  ///
+  /// `GET /loyalty/taps/settings` (get_loyalty_tap_settings)
+  Future<TapSettings> getLoyaltyTapSettings({required String branchId}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/loyalty/taps/settings',
+        query: {
+          'branch_id': [queryValue(branchId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'get_loyalty_tap_settings',
+      (json) =>
+          decObject(json, 'get_loyalty_tap_settings', TapSettings.fromJson),
+    );
+  }
+
+  /// Switch tap to identify on or off for a branch.
+  ///
+  /// Switching on for the first time creates the branch's first stand (it rings
+  /// every till). Switching off keeps the stands, so switching back on needs no
+  /// tag rewritten.
+  ///
+  /// `PUT /loyalty/taps/settings` (put_loyalty_tap_settings)
+  Future<TapSettings> putLoyaltyTapSettings({
+    required TapSettingsInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/loyalty/taps/settings',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_loyalty_tap_settings',
+      (json) =>
+          decObject(json, 'put_loyalty_tap_settings', TapSettings.fromJson),
+    );
+  }
+
+  /// Add a stand to a branch (a second counter).
+  ///
+  /// `POST /loyalty/taps/stands` (create_loyalty_tap_stand)
+  Future<TapSettings> createLoyaltyTapStand({
+    required TapStandInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/loyalty/taps/stands',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'create_loyalty_tap_stand',
+      (json) =>
+          decObject(json, 'create_loyalty_tap_stand', TapSettings.fromJson),
+    );
+  }
+
+  /// Remove a stand. Its tag stops working.
+  ///
+  /// `DELETE /loyalty/taps/stands/{id}` (delete_loyalty_tap_stand)
+  Future<TapSettings> deleteLoyaltyTapStand({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/loyalty/taps/stands/${pathSegment(id)}',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'delete_loyalty_tap_stand',
+      (json) =>
+          decObject(json, 'delete_loyalty_tap_stand', TapSettings.fromJson),
+    );
+  }
+
+  /// Rename a stand or change the till it rings. The printed tag keeps working.
+  ///
+  /// `PATCH /loyalty/taps/stands/{id}` (update_loyalty_tap_stand)
+  Future<TapSettings> updateLoyaltyTapStand({
+    required String id,
+    required TapStandPatch body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PATCH',
+        path: '/loyalty/taps/stands/${pathSegment(id)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'update_loyalty_tap_stand',
+      (json) =>
+          decObject(json, 'update_loyalty_tap_stand', TapSettings.fromJson),
+    );
+  }
+
+  /// Give a stand a new address. The tag written with the old one stops working
+  /// at once; use it when a tag is lost or was copied.
+  ///
+  /// `POST /loyalty/taps/stands/{id}/new-url` (renew_loyalty_tap_stand)
+  Future<TapSettings> renewLoyaltyTapStand({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/loyalty/taps/stands/${pathSegment(id)}/new-url',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'renew_loyalty_tap_stand',
+      (json) =>
+          decObject(json, 'renew_loyalty_tap_stand', TapSettings.fromJson),
+    );
+  }
+
+  /// The printable code for a stand: the same address the tag holds, for phones
+  /// without NFC.
+  ///
+  /// `GET /loyalty/taps/stands/{id}/qr` (loyalty_tap_stand_qr)
+  Future<QrResponse> loyaltyTapStandQr({
+    required String id,
+    bool? card,
+    String? caption,
+    int? dpi,
+    double? bleedMm,
+    bool? cropMarks,
+    bool? svg,
+    int? modulePx,
+    bool? unbranded,
+    bool? centreLogo,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/loyalty/taps/stands/${pathSegment(id)}/qr',
+        query: {
+          if (card != null) 'card': [queryValue(card)],
+          if (caption != null) 'caption': [queryValue(caption)],
+          if (dpi != null) 'dpi': [queryValue(dpi)],
+          if (bleedMm != null) 'bleed_mm': [queryValue(bleedMm)],
+          if (cropMarks != null) 'crop_marks': [queryValue(cropMarks)],
+          if (svg != null) 'svg': [queryValue(svg)],
+          if (modulePx != null) 'module_px': [queryValue(modulePx)],
+          if (unbranded != null) 'unbranded': [queryValue(unbranded)],
+          if (centreLogo != null) 'centre_logo': [queryValue(centreLogo)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'loyalty_tap_stand_qr',
+      (json) => decObject(json, 'loyalty_tap_stand_qr', QrResponse.fromJson),
+    );
+  }
+
+  /// Accept a tap: the till attaches this customer to the sale.
+  ///
+  /// Never earns points. 409 `LOYALTY_TAP_EXPIRED` after the tap stopped waiting,
+  /// `LOYALTY_TAP_ANSWERED` when it was already accepted or ignored.
+  ///
+  /// `POST /loyalty/taps/{id}/accept` (accept_loyalty_tap)
+  Future<TapAnswer> acceptLoyaltyTap({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/loyalty/taps/${pathSegment(id)}/accept',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'accept_loyalty_tap',
+      (json) => decObject(json, 'accept_loyalty_tap', TapAnswer.fromJson),
+    );
+  }
+
+  /// Ignore a tap: nothing is attached and the till carries on.
+  ///
+  /// `POST /loyalty/taps/{id}/ignore` (ignore_loyalty_tap)
+  Future<TapAnswer> ignoreLoyaltyTap({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/loyalty/taps/${pathSegment(id)}/ignore',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'ignore_loyalty_tap',
+      (json) => decObject(json, 'ignore_loyalty_tap', TapAnswer.fromJson),
+    );
+  }
+
   /// `GET /loyalty/tracks` (get_loyalty_tracks)
   Future<TracksView> getLoyaltyTracks() async {
     final response = await _transport.send(
