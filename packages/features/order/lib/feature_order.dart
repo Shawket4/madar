@@ -30,6 +30,14 @@ export 'src/order_providers.dart'
         cartMetaWith,
         cartProvider,
         orderProvider;
+export 'src/sale_on_screen.dart'
+    show
+        BillOnScreen,
+        CartOnScreen,
+        SaleOnScreen,
+        SaleOnScreenMarker,
+        SaleOnScreenNotifier,
+        saleOnScreenProvider;
 export 'src/sell_screen.dart'
     show MenuGrid, OrderScreen, TableOrderScreen, TakeawaySellScreen;
 export 'src/staff_drink_sheet.dart'
@@ -39,3 +47,11 @@ export 'src/table_clear_prompt.dart'
 export 'src/table_history_sheet.dart' show showTableHistory;
 export 'src/tables_screen.dart'
     show TablePick, TableStatusWords, showTablePickerSheet;
+export 'src/tap_question.dart'
+    show
+        TapQuestion,
+        TapQuestionHost,
+        TapQuestionNotifier,
+        TapQuestionState,
+        tapQuestionDueProvider,
+        tapQuestionProvider;

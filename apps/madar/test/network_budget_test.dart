@@ -14,6 +14,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:feature_history/feature_history.dart';
 import 'package:feature_incoming/feature_incoming.dart';
+import 'package:feature_order/feature_order.dart';
 import 'package:feature_till/feature_till.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,10 @@ const _networkCapable = <Symbol>{
   #loyaltyAward,
   // Saved addresses: asked when a PERSON opens the customer card.
   #customerAddresses,
+  // Answering a customer's tap: the teller's Accept or Ignore, never the
+  // tap arriving or the question being shown.
+  #acceptTap,
+  #ignoreTap,
   #tableHistory,
   #deliveryOrderDetail,
   #deliverySetAccepting,
@@ -151,6 +156,23 @@ class _CountingBridge implements MadarBridge {
     // a local read the Till makes when the drawer moves.
     if (name == #takePayOutNotices) return const <String>[];
     if (name == #hasPermission) return true;
+    // A customer's tap waiting for its answer: the core's own list, local.
+    if (name == #pendingTaps) {
+      return const [
+        TapView(
+          tapId: 'tap-1',
+          standName: 'Counter',
+          customerId: 'c-1',
+          name: 'Mona Adel',
+          phoneHint: '•••• 4567',
+          mode: 'visits',
+          balance: 3,
+          nextRewardCost: 5,
+          rewardsReady: 0,
+          secondsLeft: 60,
+        ),
+      ];
+    }
     // Everything else: a read the device cannot answer here. The providers
     // treat it as they treat an offline core.
     return Future<Never>.error(const MadarError.offline(detail: 'fake'));
@@ -179,7 +201,9 @@ void main() {
       ..listen(cashMovementsProvider, (_, _) {}, onError: onError)
       ..listen(historyProvider, (_, _) {}, onError: onError)
       ..listen(incomingProvider, (_, _) {}, onError: onError)
-      ..listen(kitchenRoutingModeProvider, (_, _) {}, onError: onError);
+      ..listen(kitchenRoutingModeProvider, (_, _) {}, onError: onError)
+      // The tap question, with a tap waiting: its re-reads are local too.
+      ..listen(tapQuestionDueProvider, (_, _) {}, onError: onError);
     await _settle();
     final atRest = bridge.networkCalls();
 
@@ -191,6 +215,7 @@ void main() {
       floorTickProvider,
       bookingTickProvider,
       syncTickProvider,
+      tapTickProvider,
     ];
     for (var round = 0; round < 50; round++) {
       for (final t in ticks) {
@@ -212,5 +237,6 @@ void main() {
     );
     // The screens did re-read (the ticks are live), from the rows.
     expect(bridge.calls[#listTillOrders] ?? 0, greaterThan(50));
+    expect(bridge.calls[#pendingTaps] ?? 0, greaterThan(50));
   });
 }

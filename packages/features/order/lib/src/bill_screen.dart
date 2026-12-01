@@ -18,6 +18,7 @@ import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/table_history_sheet.dart';
 import 'package:feature_order/src/tables_screen.dart'
@@ -283,8 +284,15 @@ class _BillScreenState extends ConsumerState<BillScreen> {
 
   // ── build ──────────────────────────────────────────────────────────────────
 
+  /// While this bill is in front it is the sale on screen: a customer's
+  /// tap accepted now goes on it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SaleOnScreenMarker(
+    sale: SaleOnScreen.bill(widget.ticketId),
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     // Settle books onto THE till — the shell's, the one owner.

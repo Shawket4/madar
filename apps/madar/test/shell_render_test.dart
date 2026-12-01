@@ -31,6 +31,7 @@ import 'package:madar/app/shell.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 part 'shell_order_messages.dart';
+part 'shell_tap_question.dart';
 part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
 
@@ -1317,6 +1318,7 @@ void main() {
   group('one till owner', tillStateMain);
   group('order messages reach the screen', orderMessagesMain);
   group('the sell tile after a meal', mealTileMain);
+  group('a customer tapped the stand', tapQuestionMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,

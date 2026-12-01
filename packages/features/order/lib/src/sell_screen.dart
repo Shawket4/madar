@@ -27,6 +27,7 @@ import 'package:feature_order/src/combo_sheet.dart';
 import 'package:feature_order/src/floor_list.dart' show groupBillByRound;
 import 'package:feature_order/src/item_detail_sheet.dart';
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/table_clear_prompt.dart';
 import 'package:feature_order/src/widgets.dart';
@@ -127,9 +128,13 @@ class TableOrderScreen extends StatelessWidget {
 
   final String tableId;
 
+  /// While it is in front, this table's cart is the sale on screen (a
+  /// customer's tap accepted now goes on it, or on the table's open bill).
   @override
-  Widget build(BuildContext context) =>
-      OrderScreen(tableId: tableId, pushed: true);
+  Widget build(BuildContext context) => SaleOnScreenMarker(
+    sale: SaleOnScreen.cart(tableId),
+    child: OrderScreen(tableId: tableId, pushed: true),
+  );
 }
 
 /// The order screen over ONE cart context: the shared [MenuGrid] beside (or

@@ -1,0 +1,342 @@
+/// Tap to identify at the till: the question a waiting tap raises.
+///
+/// A member taps the stand on the counter; the core keeps the tap and
+/// refuses every add and ring-up until the teller answers it (owner,
+/// 2026-12-01). This is the answer's surface: ONE question over the whole
+/// till, the oldest tap first, with two answers, Accept and Ignore. It
+/// cannot be put away any other way; it goes by itself when the tap is
+/// answered on another till or runs out.
+///
+/// Nothing here decides anything. The core holds the waiting list
+/// (`pendingTaps`, local) and says when it changed (the `loyalty_taps` table
+/// tick); the server is asked only when a person presses a button. A tap that
+/// lands while a payment is being taken waits for that sale to finish
+/// (`chargeOpenProvider`): a payment is never interrupted.
+library;
+
+import 'dart:async';
+
+import 'package:app_core/app_core.dart';
+import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart'
+    show chargeOpenProvider, loyaltyTrackProgress, loyaltyUnit;
+import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/sale_on_screen.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge/rust_bridge.dart';
+
+/// The taps waiting for this till's answer, and whether one is being
+/// answered right now.
+@immutable
+class TapQuestionState {
+  const TapQuestionState({this.taps = const [], this.busy = false});
+
+  /// Oldest first, as the core lists them.
+  final List<TapView> taps;
+
+  /// An Accept or an Ignore is on its way; a second press does nothing.
+  final bool busy;
+
+  @override
+  bool operator ==(Object other) =>
+      other is TapQuestionState &&
+      other.busy == busy &&
+      listEquals(other.taps, taps);
+
+  @override
+  int get hashCode => Object.hash(busy, Object.hashAll(taps));
+}
+
+/// Reads the core's waiting list and performs the teller's answer.
+class TapQuestionNotifier extends Notifier<TapQuestionState> {
+  /// Runs ONLY while a tap waits: a tap's time runs out by itself, and the
+  /// seconds on the question must move. Each beat is a local read.
+  Timer? _clock;
+
+  MadarBridge get _bridge => ref.read(bridgeProvider);
+
+  @override
+  TapQuestionState build() {
+    ref
+      ..listen(tapTickProvider, (_, _) => _reread())
+      ..onDispose(() => _clock?.cancel());
+    final taps = _read();
+    _keepTime(taps);
+    return TapQuestionState(taps: taps);
+  }
+
+  List<TapView> _read() {
+    // A list that cannot be read is an empty one: the question must never
+    // be what breaks the till.
+    try {
+      return _bridge.pendingTaps();
+    } on Object {
+      return const [];
+    }
+  }
+
+  void _keepTime(List<TapView> taps) {
+    if (taps.isEmpty) {
+      _clock?.cancel();
+      _clock = null;
+    } else {
+      _clock ??= Timer.periodic(const Duration(seconds: 1), (_) => _reread());
+    }
+  }
+
+  void _reread() {
+    if (!ref.mounted) return;
+    final taps = _read();
+    _keepTime(taps);
+    state = TapQuestionState(taps: taps, busy: state.busy);
+  }
+
+  void _say(String text, {required bool ok}) => ref
+      .read(appToastProvider.notifier)
+      .show(
+        text,
+        tone: ok ? ChipTone.success : ChipTone.danger,
+        icon: ok ? 'checkmark.circle' : 'xmark.circle',
+      );
+
+  /// Accept the tap being asked about: the core asks the server, and the
+  /// customer it answers with goes on the sale on screen. Never adds points.
+  Future<void> accept() async {
+    final tap = state.taps.firstOrNull;
+    if (tap == null || state.busy) return;
+    final bridge = _bridge;
+    state = TapQuestionState(taps: state.taps, busy: true);
+    try {
+      final answer = await bridge.acceptTap(tapId: tap.tapId);
+      if (!ref.mounted) return;
+      // A member who joined moments ago is not in this till's list yet, and
+      // a sale's customer is a row of that list: nothing is attached then.
+      // The teller is still told who it was.
+      final customer = answer.customer;
+      if (customer != null) await _attach(customer);
+      if (!ref.mounted) return;
+      final name = (customer?.name ?? tap.name).trim();
+      final done = bridge.tr(key: 'tap.attached');
+      _say(name.isEmpty ? done : '$name · $done', ok: true);
+    } on MadarError catch (e) {
+      // Expired, or answered on another till: the core cleared the tap and
+      // the question moves on. No connection: the tap is still there, and
+      // Ignore is the way out.
+      if (ref.mounted) _say(UiText.error(e).of(bridge), ok: false);
+    } finally {
+      _done();
+    }
+  }
+
+  /// Ignore the tap being asked about. It leaves this till at once.
+  Future<void> ignore() async {
+    final tap = state.taps.firstOrNull;
+    if (tap == null || state.busy) return;
+    final bridge = _bridge;
+    state = TapQuestionState(taps: state.taps, busy: true);
+    try {
+      await bridge.ignoreTap(tapId: tap.tapId);
+    } on MadarError catch (e) {
+      if (ref.mounted) _say(UiText.error(e).of(bridge), ok: false);
+    } finally {
+      _done();
+    }
+  }
+
+  void _done() {
+    if (!ref.mounted) return;
+    state = TapQuestionState(taps: state.taps);
+    _reread();
+  }
+
+  /// Put [customer] on the sale on screen: the open bill in front (or the
+  /// one this cart's round goes on), else the cart, which may be empty (the
+  /// next sale then starts with them).
+  Future<void> _attach(CustomerView customer) {
+    final order = ref.read(orderProvider.notifier);
+    switch (ref.read(saleOnScreenProvider)) {
+      case BillOnScreen(:final ticketId):
+        return order.setBillCustomer(ticketId, customer);
+      case CartOnScreen(:final tableId):
+        final cart = cartProvider(tableId);
+        final ticket = cartTicket(ref.read(orderProvider), ref.read(cart));
+        return ticket != null
+            ? order.setBillCustomer(ticket.id, customer)
+            : ref.read(cart.notifier).setCustomer(customer);
+    }
+  }
+}
+
+/// The taps waiting for an answer. See [TapQuestionNotifier].
+final tapQuestionProvider =
+    NotifierProvider<TapQuestionNotifier, TapQuestionState>(
+      TapQuestionNotifier.new,
+    );
+
+/// Whether the question should be up: a tap waits and no payment is being
+/// taken. A tap that lands during a payment is asked about once Charge has
+/// closed.
+final tapQuestionDueProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(tapQuestionProvider.select((s) => s.taps.isNotEmpty)) &&
+      !ref.watch(chargeOpenProvider),
+);
+
+/// Raises the question over [child] whenever one is due. Mount it ONCE,
+/// under the app's navigator: the question is a modal on the root navigator,
+/// so it covers every tab, pushed page, sheet and panel.
+///
+/// With nothing waiting it draws nothing and runs nothing.
+class TapQuestionHost extends ConsumerStatefulWidget {
+  const TapQuestionHost({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  ConsumerState<TapQuestionHost> createState() => _TapQuestionHostState();
+}
+
+class _TapQuestionHostState extends ConsumerState<TapQuestionHost> {
+  /// The question's route is on the navigator (or about to be).
+  bool _up = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(tapQuestionDueProvider, (_, due) {
+      if (due) _raise();
+    }, fireImmediately: true);
+  }
+
+  void _raise() {
+    if (_up) return;
+    _up = true;
+    // After the frame in hand: a route is never pushed during a build.
+    scheduleMicrotask(() async {
+      if (mounted && ref.read(tapQuestionDueProvider)) {
+        await showMadarModal<void>(
+          context,
+          dismissible: false,
+          builder: (_) => const TapQuestion(),
+        );
+      }
+      _up = false;
+      // One became due while this one was leaving.
+      if (mounted && ref.read(tapQuestionDueProvider)) _raise();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The question itself: who tapped, where they stand, Accept or Ignore.
+/// Shown by [TapQuestionHost] in the kit's modal; it takes itself down when
+/// nothing is due any more.
+class TapQuestion extends ConsumerWidget {
+  const TapQuestion({super.key});
+
+  /// Take the question's own route down, wherever it sits in the stack: a
+  /// surface raised over it meanwhile is never the one closed.
+  static void _leave(BuildContext context) {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    final navigator = Navigator.of(context);
+    if (route.isCurrent) {
+      navigator.pop();
+    } else {
+      navigator.removeRoute(route);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(tapQuestionDueProvider, (_, due) {
+      if (!due) _leave(context);
+    });
+    final bridge = ref.bridge;
+    String tr(String key) => bridge.tr(key: key);
+    final colors = context.madarColors;
+    final taps = ref.watch(tapQuestionProvider.select((s) => s.taps));
+    final tap = taps.firstOrNull;
+    // Between the last tap going and the route leaving.
+    if (tap == null) return const SizedBox.shrink();
+    final notifier = ref.read(tapQuestionProvider.notifier);
+    final others = taps.length - 1;
+    final muted = MadarType.bodySm.copyWith(color: colors.textMuted);
+    final left = tr(
+      'tap.seconds_left',
+    ).replaceAll('{seconds}', '${tap.secondsLeft}');
+    final stand = tap.standName.trim();
+    // Accepting is a loyalty act: someone who may not use loyalty can only
+    // send the tap away.
+    final mayAccept = bridge.can(cap: Cap.loyaltyUse);
+    return PopScope(
+      // Not the back button, not Escape, not a tap outside: an answer.
+      canPop: false,
+      // The kit's modal body, with its two answers one above the other:
+      // "Attach to this order" does not fit half a modal, in either language.
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.lg,
+        children: [
+          Text(
+            tr('tap.title'),
+            style: MadarType.h2.copyWith(color: colors.textPrimary),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.sm,
+            children: [
+              MadarClippedText(
+                tap.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: MadarType.h3.copyWith(color: colors.textPrimary),
+              ),
+              if (tap.phoneHint.trim().isNotEmpty)
+                Text(
+                  MadarFormat.ltr(tap.phoneHint),
+                  style: MadarType.body.copyWith(color: colors.textSecondary),
+                ),
+              Text(
+                '${tap.balance} ${loyaltyUnit(tr, tap.mode)} · '
+                '${MadarFormat.ltr(loyaltyTrackProgress(tr, tap.balance, tap.nextRewardCost))}',
+                style: MadarType.body.copyWith(color: colors.textPrimary),
+              ),
+              if (tap.rewardsReady > 0)
+                MadarTag(
+                  label: tr('tap.rewards_ready'),
+                  tone: MadarTone.success,
+                ),
+              Text(stand.isEmpty ? left : '$stand · $left', style: muted),
+              if (others > 0)
+                Text('$others ${tr('tap.more_waiting')}', style: muted),
+            ],
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.md,
+            children: [
+              if (mayAccept)
+                MadarButton(
+                  label: tr('tap.accept'),
+                  onTap: () => unawaited(notifier.accept()),
+                ),
+              MadarButton(
+                label: tr('tap.ignore'),
+                onTap: () => unawaited(notifier.ignore()),
+                variant: MadarButtonVariant.secondary,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
