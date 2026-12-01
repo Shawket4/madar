@@ -23,6 +23,7 @@ import 'members_pane.dart';
 import 'overview_pane.dart';
 import 'program_pane.dart';
 import 'rewards_pane.dart';
+import 'tap_card.dart';
 
 /// The page's tabs (local state, not in the URL).
 enum LoyaltyTab { program, rewards, members, overview }
@@ -138,6 +139,9 @@ class _LoyaltyPageState extends ConsumerState<LoyaltyPage>
         spacing: Space.lg,
         children: [
           SignUpCode(orgId: orgId, branchId: branchId, branchName: branchName),
+          // Beside the sign-up code, as on the web's Programme page: the
+          // branch's tap stands, for who may set them up (nothing otherwise).
+          TapCard(orgId: orgId, branchId: branchId),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: DashSegmentedControl<LoyaltyTab>(
