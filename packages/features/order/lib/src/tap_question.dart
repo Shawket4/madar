@@ -111,13 +111,15 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
     try {
       final answer = await bridge.acceptTap(tapId: tap.tapId);
       if (!ref.mounted) return;
-      // A member who joined moments ago is not in this till's list yet, and
-      // a sale's customer is a row of that list: nothing is attached then.
-      // The teller is still told who it was.
+      // The core always answers with someone to attach: the till's own row,
+      // or one made from the tap for a member its list has not heard of yet.
+      // None at all is an older core: nothing is attached, and nothing is
+      // said to have been.
       final customer = answer.customer;
-      if (customer != null) await _attach(customer);
+      if (customer == null) return;
+      await _attach(customer);
       if (!ref.mounted) return;
-      final name = (customer?.name ?? tap.name).trim();
+      final name = customer.name.trim();
       final done = bridge.tr(key: 'tap.attached');
       _say(name.isEmpty ? done : '$name · $done', ok: true);
     } on MadarError catch (e) {

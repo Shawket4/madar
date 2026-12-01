@@ -61,6 +61,21 @@ TapView _tap(
   secondsLeft: secondsLeft,
 );
 
+const _espresso = MenuItemView(
+  kind: 'item',
+  id: 'espresso',
+  name: 'Espresso',
+  categoryId: 'hot',
+  basePriceMinor: 3500,
+  isActive: true,
+  allowedAddonIds: [],
+  sizes: [],
+  addonSlots: [],
+  optionalFields: [],
+  recipes: [],
+  recipeSteps: [],
+);
+
 const _bill = TicketView(
   id: 'tk-1',
   tableId: 't1',
@@ -140,6 +155,18 @@ class _Fake implements MadarBridge {
       return Future<void>.value();
     }
     if (name == #cartLines) return Future.value(const <CartLineView>[]);
+    // The core's gate: nothing is added while a tap waits (`tap::tap_gate`).
+    if (name == #cartAdd) {
+      if (taps.isNotEmpty) {
+        return Future<List<CartLineView>>.error(
+          const MadarError.validation(
+            field: 'tap',
+            detail: "answer the customer's tap first",
+          ),
+        );
+      }
+      return Future.value(const <CartLineView>[]);
+    }
     if (name == #setTicketCustomer) {
       billCustomers.add((a[#ticketId] as String, a[#customerId] as String?));
       return null;
@@ -423,8 +450,33 @@ void main() {
     expect(c.read(saleOnScreenProvider), const SaleOnScreen.cart(null));
   });
 
-  testWidgets('a member this till does not hold yet: nothing is attached, '
-      'the question still closes and says who', (tester) async {
+  testWidgets('a member this till does not hold yet is attached all the '
+      'same, as the core made them from the tap', (tester) async {
+    final bridge = _Fake()
+      ..taps.add(_tap('t-1', name: 'Nour', customerId: 'c-new'))
+      // What the core answers for someone its list lacks.
+      ..acceptedRow = const CustomerView(
+        id: 'c-new',
+        name: 'Nour',
+        phoneHint: '•••• 4567',
+        loyaltyCustomerId: 'c-new',
+        pending: false,
+        isMember: true,
+      );
+    final c = await _mount(tester, bridge);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+
+    expect(bridge.accepted, ['t-1']);
+    expect(bridge.cartCustomers, [(null, 'c-new')]);
+    expect(_question, findsNothing);
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, contains('Nour'));
+    expect(toast?.text, contains('Attached to this order'));
+  });
+
+  testWidgets('an older core that hands back nobody: nothing is attached, '
+      'nothing is said to be, and the question still closes', (tester) async {
     final bridge = _Fake()
       ..taps.add(_tap('t-1', name: 'Nour', customerId: 'c-new'))
       ..acceptedRow = null;
@@ -436,7 +488,23 @@ void main() {
     expect(bridge.cartCustomers, isEmpty);
     expect(bridge.billCustomers, isEmpty);
     expect(_question, findsNothing);
-    expect(c.read(appToastProvider)?.text, contains('Nour'));
+    expect(c.read(appToastProvider), isNull);
+  });
+
+  testWidgets('an add the core refuses while a tap waits (a barcode scan '
+      'behind the question) says to answer the tap first', (tester) async {
+    final bridge = _Fake()..taps.add(_tap('t-1'));
+    final c = await _mount(tester, bridge);
+    expect(_question, findsOneWidget);
+
+    await c.read(cartProvider(null).notifier).add(_espresso);
+    await _settle(tester);
+    expect(bridge.calls[#cartAdd], 1);
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, "Answer the customer's tap first.");
+    expect(toast?.text, coreWord('tap.answer_first'));
+    expect(toast?.tone, ChipTone.danger);
+    expect(_question, findsOneWidget, reason: 'still waiting for its answer');
   });
 
   testWidgets('Accept with no connection says so and the question stays; '

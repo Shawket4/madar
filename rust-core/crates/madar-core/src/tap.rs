@@ -193,9 +193,11 @@ pub struct TapView {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TapAccepted {
     pub customer_id: String,
-    /// The customer from this till's own list, when it holds the row. `None`
-    /// for someone who joined so recently that the list has not caught up: the
-    /// sale then names them by id alone, as a scanned card's does.
+    /// The customer to put on the sale: the row from this till's own list
+    /// when it holds one, else one made from the tap itself (their name, the
+    /// phone hint, a member), for someone who joined so recently that the list
+    /// has not caught up. Always present, so an accepted tap is always
+    /// attached; `Option` only because an older core could send none.
     pub customer: Option<crate::customers::CustomerView>,
 }
 
@@ -312,15 +314,34 @@ impl MadarCore {
         .await
         {
             Ok(answer) => {
-                self.forget_tap(&tap_id);
-                let customer_id = answer.customer_id.to_string();
-                let customer = self.customer_for_member(customer_id.clone()).ok().flatten();
-                if customer.is_none() {
-                    // Joined moments ago: bring the list up to date for the
-                    // receipt and the history. The sale does not wait for it.
-                    self.nudge_sync();
+                let tap = self.taps.take(&tap_id);
+                if tap.is_some() {
+                    self.store.emit_changes([changes::TAPS]);
                 }
-                Ok(TapAccepted { customer_id, customer })
+                let customer_id = answer.customer_id.to_string();
+                let customer = match self.customer_for_member(customer_id.clone()).ok().flatten() {
+                    Some(row) => row,
+                    None => {
+                        // Joined moments ago: this till's list has not heard of
+                        // them yet. The sale still names them (the server
+                        // knows the id), with what the tap itself said, and the
+                        // list is brought up to date for the receipt and the
+                        // history. The sale does not wait for it.
+                        self.nudge_sync();
+                        crate::customers::CustomerView {
+                            id: customer_id.clone(),
+                            name: tap.as_ref().map(|t| t.name.clone()).unwrap_or_default(),
+                            phone: None,
+                            phone_hint: tap.as_ref().map(|t| t.phone_hint.clone()).filter(|h| !h.is_empty()),
+                            loyalty_customer_id: Some(customer_id.clone()),
+                            pending: false,
+                            is_member: true,
+                            balance_label: None,
+                            source: None,
+                        }
+                    }
+                };
+                Ok(TapAccepted { customer_id, customer: Some(customer) })
             }
             Err(e) => {
                 if let madar_api::apis::Error::ResponseError(rc) = &e {
@@ -609,6 +630,16 @@ mod tests {
         assert!(stub.requests("/loyalty/lookup").is_empty(), "no lookup was made for a tap");
         assert!(stub.requests("/loyalty/award").is_empty(), "accepting never adds points");
         assert!(core.store.pending().unwrap().is_empty(), "and nothing is queued");
+
+        // A member who joined moments ago is not in this till's list yet: the
+        // accepted tap still hands back someone to attach, made from the tap.
+        core.store.with_conn(|c| Ok(c.execute("DELETE FROM sync_rows WHERE type='customer'", [])?)).unwrap();
+        core.on_loyalty_event("loyalty.tapped", &event(TAP, now_ms()));
+        let fresh = core.accept_tap(TAP.into()).await.unwrap().customer.expect("always someone to attach");
+        assert_eq!((fresh.id.as_str(), fresh.name.as_str()), (MONA, "Mona Adel"));
+        assert_eq!(fresh.phone_hint.as_deref(), Some("•••• 4567"));
+        assert_eq!(fresh.loyalty_customer_id.as_deref(), Some(MONA));
+        assert!(fresh.is_member && fresh.phone.is_none());
 
         // A teller who may not use loyalty cannot accept (but can always ignore).
         grant(&core, &["orders.create"]);
