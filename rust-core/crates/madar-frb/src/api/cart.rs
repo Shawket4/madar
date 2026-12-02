@@ -11,7 +11,49 @@ pub use madar_core::cart::{
     AddonSelection, CartAddonView, CartLineView, CartOptionalView, CartPartView, CartStaffDrinkView, CartStaffSummary, CartTotals, CartMeta, DraftSwitchView, DraftView, GroupViolationView, HeldParkInput,
     ItemAddonView, LinePreviewView, LinePriceRowView, LineSummaryPartView, ModifierGroupKind, ModifierGroupView, ModifierOptionView,
 };
+pub use madar_core::cart::CartDoseView;
+pub use madar_core::dose::{DoseSelection, DoseStopView, ItemDoseView};
 pub use madar_core::recipe::ComputedRecipeLineView;
+
+/// A dose someone dialled on the item sheet's wheel: the option the dose
+/// group sells and the stop the wheel rests on. Zero is an answer (made
+/// without). A dose nobody touched is NOT sent: the line is then made at the
+/// size's own amount.
+#[frb(mirror(DoseSelection))]
+pub struct _DoseSelection {
+    pub option_id: String,
+    pub ticks: i64,
+}
+
+/// One stop of a dose wheel: what to send back, and the amount ready to show.
+#[frb(mirror(DoseStopView))]
+pub struct _DoseStopView {
+    pub ticks: i64,
+    pub label: String,
+}
+
+/// A dose of an item, as the item sheet's wheel shows it: its name, the
+/// option it sells, the unit word, every stop the wheel can rest on, where it
+/// starts for the size asked about, and what one whole unit costs.
+#[frb(mirror(ItemDoseView))]
+pub struct _ItemDoseView {
+    pub group_id: String,
+    pub name: String,
+    pub option_id: String,
+    pub unit: Option<String>,
+    pub stops: Vec<DoseStopView>,
+    pub start_ticks: i64,
+    pub unit_price_minor: i64,
+}
+
+/// The amount a dose add-on was sold in (ticks = the wheel's stop).
+/// `dialled` false = the size's own amount, which follows a change of size.
+#[frb(mirror(CartDoseView))]
+pub struct _CartDoseView {
+    pub ticks: i64,
+    pub decimals: u8,
+    pub dialled: bool,
+}
 
 /// A host-supplied addon choice (id + how many). The CORE resolves its price.
 #[frb(mirror(AddonSelection))]
@@ -80,6 +122,9 @@ pub struct _CartAddonView {
     pub name: String,
     pub qty: i64,
     pub price_modifier_minor: i64,
+    /// Set when the add-on is a DOSE: `name` already says the amount
+    /// ("Coffee 17.5 g"), `qty` is 1 and the price is the whole dose's.
+    pub dose: Option<CartDoseView>,
 }
 
 #[frb(mirror(CartOptionalView))]
@@ -323,12 +368,25 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
         notes: Option<String>,
     ) -> Result<Vec<CartLineView>, MadarError> {
         self.inner
-            .cart_add_configured(table_id, item_id, size_label, addons, optional_field_ids, qty, notes)
+            .cart_add_configured_dosed(table_id, item_id, size_label, addons, doses, optional_field_ids, qty, notes)
+            .map_err(MadarError::from)
+    }
+
+    /// The item's DOSES for a line of `size_label`: what the item sheet's
+    /// wheels show under the sizes. Empty for an item with no dose group.
+    pub fn list_item_doses(
+        &self,
+        item_id: String,
+        size_label: Option<String>,
+    ) -> Result<Vec<ItemDoseView>, MadarError> {
+        self.inner
+            .list_item_doses(item_id, size_label)
             .map_err(MadarError::from)
     }
 
@@ -342,17 +400,19 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
         notes: Option<String>,
     ) -> Result<Vec<CartLineView>, MadarError> {
         self.inner
-            .cart_replace_configured(
+            .cart_replace_configured_dosed(
                 table_id,
                 line_key,
                 item_id,
                 size_label,
                 addons,
+                doses,
                 optional_field_ids,
                 qty,
                 notes,
@@ -368,11 +428,12 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
     ) -> Result<LinePreviewView, MadarError> {
         self.inner
-            .preview_configured_line(item_id, size_label, addons, optional_field_ids, qty)
+            .preview_configured_line_dosed(item_id, size_label, addons, doses, optional_field_ids, qty)
             .map_err(MadarError::from)
     }
 
@@ -429,10 +490,11 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
     ) -> Result<Vec<ComputedRecipeLineView>, MadarError> {
         self.inner
-            .compute_recipe(item_id, size_label, addons, optional_field_ids)
+            .compute_recipe_dosed(item_id, size_label, addons, doses, optional_field_ids)
             .map_err(MadarError::from)
     }
 

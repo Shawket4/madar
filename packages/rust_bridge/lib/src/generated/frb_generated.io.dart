@@ -137,6 +137,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  CartDoseView dco_decode_box_autoadd_cart_dose_view(dynamic raw);
+
+  @protected
   CartLineView dco_decode_box_autoadd_cart_line_view(dynamic raw);
 
   @protected
@@ -270,6 +273,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CartDiscountView dco_decode_cart_discount_view(dynamic raw);
 
   @protected
+  CartDoseView dco_decode_cart_dose_view(dynamic raw);
+
+  @protected
   CartKitchenChit dco_decode_cart_kitchen_chit(dynamic raw);
 
   @protected
@@ -399,6 +405,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DiscountView dco_decode_discount_view(dynamic raw);
 
   @protected
+  DoseSelection dco_decode_dose_selection(dynamic raw);
+
+  @protected
+  DoseStopView dco_decode_dose_stop_view(dynamic raw);
+
+  @protected
   DraftSwitchView dco_decode_draft_switch_view(dynamic raw);
 
   @protected
@@ -442,6 +454,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ItemAddonView dco_decode_item_addon_view(dynamic raw);
+
+  @protected
+  ItemDoseView dco_decode_item_dose_view(dynamic raw);
 
   @protected
   ItemSizeView dco_decode_item_size_view(dynamic raw);
@@ -590,6 +605,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<DiscountView> dco_decode_list_discount_view(dynamic raw);
 
   @protected
+  List<DoseSelection> dco_decode_list_dose_selection(dynamic raw);
+
+  @protected
+  List<DoseStopView> dco_decode_list_dose_stop_view(dynamic raw);
+
+  @protected
   List<DraftView> dco_decode_list_draft_view(dynamic raw);
 
   @protected
@@ -606,6 +627,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ItemAddonView> dco_decode_list_item_addon_view(dynamic raw);
+
+  @protected
+  List<ItemDoseView> dco_decode_list_item_dose_view(dynamic raw);
 
   @protected
   List<ItemSizeView> dco_decode_list_item_size_view(dynamic raw);
@@ -902,6 +926,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
+
+  @protected
+  CartDoseView? dco_decode_opt_box_autoadd_cart_dose_view(dynamic raw);
 
   @protected
   CartStaffDrinkView? dco_decode_opt_box_autoadd_cart_staff_drink_view(
@@ -1362,6 +1389,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CartDoseView sse_decode_box_autoadd_cart_dose_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CartLineView sse_decode_box_autoadd_cart_line_view(
     SseDeserializer deserializer,
   );
@@ -1539,6 +1571,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CartDiscountView sse_decode_cart_discount_view(SseDeserializer deserializer);
 
   @protected
+  CartDoseView sse_decode_cart_dose_view(SseDeserializer deserializer);
+
+  @protected
   CartKitchenChit sse_decode_cart_kitchen_chit(SseDeserializer deserializer);
 
   @protected
@@ -1698,6 +1733,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DiscountView sse_decode_discount_view(SseDeserializer deserializer);
 
   @protected
+  DoseSelection sse_decode_dose_selection(SseDeserializer deserializer);
+
+  @protected
+  DoseStopView sse_decode_dose_stop_view(SseDeserializer deserializer);
+
+  @protected
   DraftSwitchView sse_decode_draft_switch_view(SseDeserializer deserializer);
 
   @protected
@@ -1745,6 +1786,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ItemAddonView sse_decode_item_addon_view(SseDeserializer deserializer);
+
+  @protected
+  ItemDoseView sse_decode_item_dose_view(SseDeserializer deserializer);
 
   @protected
   ItemSizeView sse_decode_item_size_view(SseDeserializer deserializer);
@@ -1953,6 +1997,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<DoseSelection> sse_decode_list_dose_selection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DoseStopView> sse_decode_list_dose_stop_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DraftView> sse_decode_list_draft_view(SseDeserializer deserializer);
 
   @protected
@@ -1977,6 +2031,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ItemAddonView> sse_decode_list_item_addon_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ItemDoseView> sse_decode_list_item_dose_view(
     SseDeserializer deserializer,
   );
 
@@ -2409,6 +2468,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  CartDoseView? sse_decode_opt_box_autoadd_cart_dose_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CartStaffDrinkView? sse_decode_opt_box_autoadd_cart_staff_drink_view(
@@ -2969,6 +3033,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_cart_dose_view(
+    CartDoseView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_cart_line_view(
     CartLineView self,
     SseSerializer serializer,
@@ -3206,6 +3276,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_cart_dose_view(CartDoseView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_cart_kitchen_chit(
     CartKitchenChit self,
     SseSerializer serializer,
@@ -3413,6 +3486,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_discount_view(DiscountView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_dose_selection(DoseSelection self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_dose_stop_view(DoseStopView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_draft_switch_view(
     DraftSwitchView self,
     SseSerializer serializer,
@@ -3477,6 +3556,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_item_addon_view(ItemAddonView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_item_dose_view(ItemDoseView self, SseSerializer serializer);
 
   @protected
   void sse_encode_item_size_view(ItemSizeView self, SseSerializer serializer);
@@ -3740,6 +3822,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_dose_selection(
+    List<DoseSelection> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_dose_stop_view(
+    List<DoseStopView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_draft_view(
     List<DraftView> self,
     SseSerializer serializer,
@@ -3772,6 +3866,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_item_addon_view(
     List<ItemAddonView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_item_dose_view(
+    List<ItemDoseView> self,
     SseSerializer serializer,
   );
 
@@ -4320,6 +4420,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_cart_dose_view(
+    CartDoseView? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_cart_staff_drink_view(

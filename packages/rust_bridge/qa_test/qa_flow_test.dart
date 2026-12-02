@@ -99,6 +99,7 @@ void main() {
       itemId: latte.id,
       sizeLabel: large.label,
       addons: const [],
+      doses: const [],
       optionalFieldIds: const [],
       qty: 1,
     );
@@ -127,6 +128,7 @@ void main() {
       itemId: espresso.id,
       sizeLabel: 'Double',
       addons: const [],
+      doses: const [],
       optionalFieldIds: const [],
       qty: 2,
     );

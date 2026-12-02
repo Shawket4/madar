@@ -120,6 +120,7 @@ void main() {
         itemId: espresso.id,
         sizeLabel: 'Single',
         addons: const [],
+        doses: const [],
         optionalFieldIds: const [],
         qty: 1,
       );

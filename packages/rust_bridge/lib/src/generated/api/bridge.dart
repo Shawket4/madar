@@ -232,6 +232,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -385,6 +386,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -552,6 +554,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   });
 
@@ -938,6 +941,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// delta / full) — the customization sheet groups these by `addon_type`.
   Future<List<ItemAddonView>> listItemAddons({required String itemId});
 
+  /// The item's DOSES for a line of `size_label`: what the item sheet's
+  /// wheels show under the sizes. Empty for an item with no dose group.
+  Future<List<ItemDoseView>> listItemDoses({
+    required String itemId,
+    String? sizeLabel,
+  });
+
   /// The item's MODIFIER GROUPS (unified-model projection of `list_item_addons`
   /// + priced optionals) — display-ready, constraints included, prices resolved
   /// by the same swap rules as the flat sheet. Works offline.
@@ -1162,6 +1172,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
   });

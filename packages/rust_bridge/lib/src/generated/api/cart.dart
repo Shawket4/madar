@@ -72,11 +72,16 @@ class CartAddonView {
   final PlatformInt64 qty;
   final PlatformInt64 priceModifierMinor;
 
+  /// Set when the add-on is a DOSE: `name` already says the amount
+  /// ("Coffee 17.5 g"), `qty` is 1 and the price is the whole dose's.
+  final CartDoseView? dose;
+
   const CartAddonView({
     required this.addonItemId,
     required this.name,
     required this.qty,
     required this.priceModifierMinor,
+    this.dose,
   });
 
   @override
@@ -84,7 +89,8 @@ class CartAddonView {
       addonItemId.hashCode ^
       name.hashCode ^
       qty.hashCode ^
-      priceModifierMinor.hashCode;
+      priceModifierMinor.hashCode ^
+      dose.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -94,7 +100,34 @@ class CartAddonView {
           addonItemId == other.addonItemId &&
           name == other.name &&
           qty == other.qty &&
-          priceModifierMinor == other.priceModifierMinor;
+          priceModifierMinor == other.priceModifierMinor &&
+          dose == other.dose;
+}
+
+/// The amount a dose add-on was sold in (ticks = the wheel's stop).
+/// `dialled` false = the size's own amount, which follows a change of size.
+class CartDoseView {
+  final PlatformInt64 ticks;
+  final int decimals;
+  final bool dialled;
+
+  const CartDoseView({
+    required this.ticks,
+    required this.decimals,
+    required this.dialled,
+  });
+
+  @override
+  int get hashCode => ticks.hashCode ^ decimals.hashCode ^ dialled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CartDoseView &&
+          runtimeType == other.runtimeType &&
+          ticks == other.ticks &&
+          decimals == other.decimals &&
+          dialled == other.dialled;
 }
 
 /// A cart line as the host renders it (with the derived line total).
@@ -516,6 +549,47 @@ class DealSuggestion {
           lineKeys == other.lineKeys;
 }
 
+/// A dose someone dialled on the item sheet's wheel: the option the dose
+/// group sells and the stop the wheel rests on. Zero is an answer (made
+/// without). A dose nobody touched is NOT sent: the line is then made at the
+/// size's own amount.
+class DoseSelection {
+  final String optionId;
+  final PlatformInt64 ticks;
+
+  const DoseSelection({required this.optionId, required this.ticks});
+
+  @override
+  int get hashCode => optionId.hashCode ^ ticks.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DoseSelection &&
+          runtimeType == other.runtimeType &&
+          optionId == other.optionId &&
+          ticks == other.ticks;
+}
+
+/// One stop of a dose wheel: what to send back, and the amount ready to show.
+class DoseStopView {
+  final PlatformInt64 ticks;
+  final String label;
+
+  const DoseStopView({required this.ticks, required this.label});
+
+  @override
+  int get hashCode => ticks.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DoseStopView &&
+          runtimeType == other.runtimeType &&
+          ticks == other.ticks &&
+          label == other.label;
+}
+
 class DraftSwitchView {
   final List<CartLineView> lines;
   final String? tableId;
@@ -708,6 +782,52 @@ class ItemAddonView {
           name == other.name &&
           addonType == other.addonType &&
           chargedPriceMinor == other.chargedPriceMinor;
+}
+
+/// A dose of an item, as the item sheet's wheel shows it: its name, the
+/// option it sells, the unit word, every stop the wheel can rest on, where it
+/// starts for the size asked about, and what one whole unit costs.
+class ItemDoseView {
+  final String groupId;
+  final String name;
+  final String optionId;
+  final String? unit;
+  final List<DoseStopView> stops;
+  final PlatformInt64 startTicks;
+  final PlatformInt64 unitPriceMinor;
+
+  const ItemDoseView({
+    required this.groupId,
+    required this.name,
+    required this.optionId,
+    this.unit,
+    required this.stops,
+    required this.startTicks,
+    required this.unitPriceMinor,
+  });
+
+  @override
+  int get hashCode =>
+      groupId.hashCode ^
+      name.hashCode ^
+      optionId.hashCode ^
+      unit.hashCode ^
+      stops.hashCode ^
+      startTicks.hashCode ^
+      unitPriceMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ItemDoseView &&
+          runtimeType == other.runtimeType &&
+          groupId == other.groupId &&
+          name == other.name &&
+          optionId == other.optionId &&
+          unit == other.unit &&
+          stops == other.stops &&
+          startTicks == other.startTicks &&
+          unitPriceMinor == other.unitPriceMinor;
 }
 
 /// A parked cart, summarized for the drafts list. Now server-backed: shared
