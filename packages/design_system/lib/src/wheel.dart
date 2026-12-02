@@ -73,6 +73,10 @@ class _MadarWheelState extends State<MadarWheel> {
   bool _following = false;
   bool _focused = false;
 
+  /// The wheel's own focus: a press on it takes the keys, so the arrows turn
+  /// it without tabbing there first.
+  final FocusNode _focus = FocusNode(debugLabel: 'MadarWheel');
+
   int get _last => widget.labels.length - 1;
 
   int _held(int i) => i.clamp(0, widget.labels.length - 1);
@@ -99,6 +103,7 @@ class _MadarWheelState extends State<MadarWheel> {
   @override
   void dispose() {
     _controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -150,6 +155,7 @@ class _MadarWheelState extends State<MadarWheel> {
       onDecrease: at > 0 ? () => _step(-1) : null,
       child: ExcludeSemantics(
         child: FocusableActionDetector(
+          focusNode: _focus,
           onShowFocusHighlight: (on) => setState(() => _focused = on),
           shortcuts: const {
             SingleActivator(LogicalKeyboardKey.arrowDown): _WheelStep(1),
@@ -177,70 +183,73 @@ class _MadarWheelState extends State<MadarWheel> {
               },
             ),
           },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            // A tap on a neighbour turns to it: which ROW was tapped, counted
-            // from the middle one.
-            onTapUp: (tap) {
-              final rows =
-                  ((tap.localPosition.dy - height / 2) / MadarWheel.rowExtent)
-                      .round();
-              if (rows != 0) _step(rows);
-            },
-            child: SizedBox(
-              width: widget.width,
-              height: height,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // The chosen stop's band: a raised row with a rule round
-                  // it, so it reads on the paper and on a sunk sheet body.
-                  Container(
-                    height: MadarWheel.rowExtent,
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: BorderRadius.circular(Radii.sm),
-                      border: Border.all(
-                        color: _focused ? colors.accent : colors.border,
-                        width: _focused ? 2 : 1,
+          child: Listener(
+            onPointerDown: (_) => _focus.requestFocus(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              // A tap on a neighbour turns to it: which ROW was tapped, counted
+              // from the middle one.
+              onTapUp: (tap) {
+                final rows =
+                    ((tap.localPosition.dy - height / 2) / MadarWheel.rowExtent)
+                        .round();
+                if (rows != 0) _step(rows);
+              },
+              child: SizedBox(
+                width: widget.width,
+                height: height,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // The chosen stop's band: a raised row with a rule round
+                    // it, so it reads on the paper and on a sunk sheet body.
+                    Container(
+                      height: MadarWheel.rowExtent,
+                      decoration: BoxDecoration(
+                        color: colors.surface,
+                        borderRadius: BorderRadius.circular(Radii.sm),
+                        border: Border.all(
+                          color: _focused ? colors.accent : colors.border,
+                          width: _focused ? 2 : 1,
+                        ),
                       ),
                     ),
-                  ),
-                  ListWheelScrollView.useDelegate(
-                    controller: _controller,
-                    itemExtent: MadarWheel.rowExtent,
-                    physics: const FixedExtentScrollPhysics(),
-                    diameterRatio: 1.8,
-                    overAndUnderCenterOpacity: 0.45,
-                    onSelectedItemChanged: _passed,
-                    childDelegate: ListWheelChildBuilderDelegate(
-                      childCount: widget.labels.length,
-                      builder: (context, i) => Center(
-                        child: Text(
-                          widget.labels[i],
-                          maxLines: 1,
-                          textDirection: TextDirection.ltr,
-                          style: MadarType.numLg.copyWith(
-                            fontSize: 18,
-                            color: colors.textPrimary,
+                    ListWheelScrollView.useDelegate(
+                      controller: _controller,
+                      itemExtent: MadarWheel.rowExtent,
+                      physics: const FixedExtentScrollPhysics(),
+                      diameterRatio: 1.8,
+                      overAndUnderCenterOpacity: 0.45,
+                      onSelectedItemChanged: _passed,
+                      childDelegate: ListWheelChildBuilderDelegate(
+                        childCount: widget.labels.length,
+                        builder: (context, i) => Center(
+                          child: Text(
+                            widget.labels[i],
+                            maxLines: 1,
+                            textDirection: TextDirection.ltr,
+                            style: MadarType.numLg.copyWith(
+                              fontSize: 18,
+                              color: colors.textPrimary,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  if (suffix != null && suffix.isNotEmpty)
-                    PositionedDirectional(
-                      end: Space.md,
-                      child: IgnorePointer(
-                        child: Text(
-                          suffix,
-                          style: MadarType.bodySm.copyWith(
-                            color: colors.textSecondary,
+                    if (suffix != null && suffix.isNotEmpty)
+                      PositionedDirectional(
+                        end: Space.md,
+                        child: IgnorePointer(
+                          child: Text(
+                            suffix,
+                            style: MadarType.bodySm.copyWith(
+                              color: colors.textSecondary,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

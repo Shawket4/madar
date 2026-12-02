@@ -135,6 +135,8 @@ void _prefetchStudio(DashPrefetcher warm, Scope s) {
   if (id == null || id == 'new' || org == null) return;
   warm(menuStudioProvider(id));
   warm(studioMenuItemProvider(id));
+  // Modifiers: the item's dose groups and where each starts per size.
+  warm(itemDosesProvider(id));
   warm(stepPresetsProvider);
   warm(ingredientCatalogProvider(org));
   warm(menuCategoriesProvider(org));

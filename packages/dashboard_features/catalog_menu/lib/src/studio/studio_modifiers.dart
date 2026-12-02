@@ -5,7 +5,8 @@
 /// "New group" opens the choice-group editor and attaches what it saves.
 library;
 
-import 'package:dashboard_api/dashboard_api.dart' show GroupOut;
+import 'package:dashboard_api/dashboard_api.dart'
+    show GroupAmount, GroupOut, ItemDose;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -15,10 +16,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../groups/group_editor_dialog.dart';
+import '../groups/group_usage_dialog.dart' show DoseBadge;
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
+import 'studio_dose.dart';
 import 'studio_model.dart';
+import 'studio_providers.dart';
 import 'studio_widgets.dart';
 
 class StudioModifiersSection extends ConsumerWidget {
@@ -27,8 +31,12 @@ class StudioModifiersSection extends ConsumerWidget {
     required this.itemId,
     required this.attached,
     required this.onChanged,
+    this.onGoToRecipe,
     super.key,
   });
+
+  /// A dose's "Go to the recipe" (its deducted-twice warning).
+  final VoidCallback? onGoToRecipe;
 
   final String? orgId;
   final String itemId;
@@ -56,6 +64,22 @@ class StudioModifiersSection extends ConsumerWidget {
                   .value ??
               const <GroupOut>[];
     final attachedIds = {for (final a in attached) a.groupId};
+    // The item's SAVED dose groups, each with its rule and where it starts
+    // per size. A dose group attached in this session has none until the
+    // Studio is saved (it wears its mark from the group list meanwhile).
+    final doseOf = {
+      for (final d
+          in ref.watch(itemDosesProvider(itemId)).value ?? const <ItemDose>[])
+        d.groupId: d,
+    };
+    final ruleOf = <String, GroupAmount>{for (final g in all) g.id: ?g.amount};
+    // The SAVED sizes, in menu order: a dose's starting amount is kept per
+    // saved size label.
+    final studio = ref.watch(menuStudioProvider(itemId)).value;
+    final savedSizes = [
+      for (final z in [...?studio?.sizes]..sort((a, b) => a.sort - b.sort))
+        if (z.isActive) z.label,
+    ];
     // Another item's own options set is not a reusable group.
     final pickable = [
       for (final g in all)
@@ -75,6 +99,8 @@ class StudioModifiersSection extends ConsumerWidget {
       final withRecipes = a.allOptions.any(
         (o) => (o.recipe ?? const []).isNotEmpty,
       );
+      final dose = doseOf[a.groupId];
+      final doseRule = dose?.rule ?? ruleOf[a.groupId];
       return Container(
         key: ValueKey('studio-group-${a.groupId}'),
         padding: const EdgeInsets.all(Space.md),
@@ -106,6 +132,7 @@ class StudioModifiersSection extends ConsumerWidget {
                             ? t('menu.studio.modifiers.single')
                             : t('menu.studio.modifiers.multi'),
                       ),
+                      if (doseRule != null) DoseBadge(doseRule),
                     ],
                   ),
                 ),
@@ -200,6 +227,14 @@ class StudioModifiersSection extends ConsumerWidget {
                       ],
                     ),
                 ],
+              ),
+            if (dose != null)
+              StudioDoseBySize(
+                itemId: itemId,
+                dose: dose,
+                sizes: savedSizes,
+                readOnly: !canEditGroups,
+                onGoToRecipe: onGoToRecipe,
               ),
             Container(
               padding: const EdgeInsets.only(top: Space.md),

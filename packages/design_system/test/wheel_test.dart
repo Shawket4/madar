@@ -138,6 +138,18 @@ void main() {
     expect(_state(tester).index, 0);
   });
 
+  testWidgets('a press on the wheel takes the keys', (tester) async {
+    await tester.pumpWidget(const _Host(start: 2, reduceMotion: true));
+    await tester.pumpAndSettle();
+    // On the chosen row: nothing moves, the wheel now has the focus.
+    await tester.tap(find.text('5'));
+    await tester.pumpAndSettle();
+    expect(_state(tester).index, 2);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(_state(tester).index, 3);
+  });
+
   testWidgets('a tap on a neighbour moves to it', (tester) async {
     await tester.pumpWidget(const _Host(start: 2, reduceMotion: true));
     await tester.pumpAndSettle();

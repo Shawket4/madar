@@ -581,6 +581,15 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           itemId: widget.itemId,
           attached: _attached,
           onChanged: (v) => setState(() => _attached = v),
+          onGoToRecipe: () {
+            final ctx = _sections['sizes']?.currentContext;
+            if (ctx != null && ctx.mounted) {
+              Scrollable.ensureVisible(
+                ctx,
+                duration: DashMotion.of(ctx, DashMotion.base),
+              );
+            }
+          },
         ),
       ),
       StudioSection(
