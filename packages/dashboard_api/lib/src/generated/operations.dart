@@ -1838,6 +1838,20 @@ const List<ApiOperation> apiOperations = [
     'getItemCost',
   ),
   ApiOperation(
+    'get_menu_item_doses',
+    'GET',
+    '/menu-items/{id}/doses',
+    'menu',
+    'getMenuItemDoses',
+  ),
+  ApiOperation(
+    'put_menu_item_dose',
+    'PUT',
+    '/menu-items/{id}/doses/{gid}',
+    'menu',
+    'putMenuItemDose',
+  ),
+  ApiOperation(
     'duplicate_item',
     'POST',
     '/menu-items/{id}/duplicate',
@@ -1994,6 +2008,20 @@ const List<ApiOperation> apiOperations = [
     '/modifier-groups/{gid}',
     'menu',
     'patchGroup',
+  ),
+  ApiOperation(
+    'delete_modifier_group_amount',
+    'DELETE',
+    '/modifier-groups/{gid}/amount',
+    'menu',
+    'deleteModifierGroupAmount',
+  ),
+  ApiOperation(
+    'put_modifier_group_amount',
+    'PUT',
+    '/modifier-groups/{gid}/amount',
+    'menu',
+    'putModifierGroupAmount',
   ),
   ApiOperation(
     'create_option',

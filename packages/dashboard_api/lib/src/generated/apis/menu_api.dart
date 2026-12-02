@@ -758,6 +758,51 @@ class MenuApi {
     );
   }
 
+  /// The item's doses: each dose group attached to it, with its option, its
+  /// rule and where the dial starts for each size.
+  ///
+  /// `GET /menu-items/{id}/doses` (get_menu_item_doses)
+  Future<List<ItemDose>> getMenuItemDoses({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/menu-items/${pathSegment(id)}/doses'),
+    );
+    return decodeResponse(
+      response,
+      'get_menu_item_doses',
+      (json) => decList<ItemDose>(
+        json,
+        'get_menu_item_doses',
+        (e) => decObject(e, 'get_menu_item_doses[]', ItemDose.fromJson),
+      ),
+    );
+  }
+
+  /// Where the dose starts for each size of this item.
+  ///
+  /// `PUT /menu-items/{id}/doses/{gid}` (put_menu_item_dose)
+  Future<List<ItemDose>> putMenuItemDose({
+    required String id,
+    required String gid,
+    required ItemDoseInput body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/menu-items/${pathSegment(id)}/doses/${pathSegment(gid)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_menu_item_dose',
+      (json) => decList<ItemDose>(
+        json,
+        'put_menu_item_dose',
+        (e) => decObject(e, 'put_menu_item_dose[]', ItemDose.fromJson),
+      ),
+    );
+  }
+
   /// `POST /menu-items/{id}/duplicate` (duplicate_item)
   Future<StudioAggregate> duplicateItem({required String id}) async {
     final response = await _transport.send(
@@ -1183,6 +1228,45 @@ class MenuApi {
       response,
       'patch_group',
       (json) => decObject(json, 'patch_group', GroupOut.fromJson),
+    );
+  }
+
+  /// Make a dose group an ordinary choice group again. Its starting amounts per
+  /// size go with it.
+  ///
+  /// `DELETE /modifier-groups/{gid}/amount` (delete_modifier_group_amount)
+  Future<void> deleteModifierGroupAmount({required String gid}) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/modifier-groups/${pathSegment(gid)}/amount',
+      ),
+    );
+  }
+
+  /// Make a choice group a dose: its option is sold in an amount the teller
+  /// dials, inside this range.
+  ///
+  /// The group becomes additive (a dose deducts its option's recipe times the
+  /// amount). 409 `DOSE_GROUP_SWAPS` for a swap group.
+  ///
+  /// `PUT /modifier-groups/{gid}/amount` (put_modifier_group_amount)
+  Future<GroupAmount> putModifierGroupAmount({
+    required String gid,
+    required GroupAmount body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/modifier-groups/${pathSegment(gid)}/amount',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_modifier_group_amount',
+      (json) =>
+          decObject(json, 'put_modifier_group_amount', GroupAmount.fromJson),
     );
   }
 

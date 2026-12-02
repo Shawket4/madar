@@ -28461,6 +28461,228 @@
         ]
       }
     },
+    "/menu-items/{id}/doses": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The item's doses: each dose group attached to it, with its option, its\nrule and where the dial starts for each size.",
+        "operationId": "get_menu_item_doses",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Menu item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDose"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/menu-items/{id}/doses/{gid}": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Where the dose starts for each size of this item.",
+        "operationId": "put_menu_item_dose",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Menu item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemDoseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDose"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/menu-items/{id}/duplicate": {
       "post": {
         "tags": [
@@ -31243,6 +31465,204 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/modifier-groups/{gid}/amount": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Make a choice group a dose: its option is sold in an amount the teller\ndials, inside this range.",
+        "description": "The group becomes additive (a dose deducts its option's recipe times the\namount). 409 `DOSE_GROUP_SWAPS` for a swap group.",
+        "operationId": "put_modifier_group_amount",
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Modifier group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupAmount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupAmount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Make a dose group an ordinary choice group again. Its starting amounts per\nsize go with it.",
+        "operationId": "delete_modifier_group_amount",
+        "parameters": [
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Modifier group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
           },
           "400": {
             "description": "Bad request — validation failed or malformed input",
@@ -72070,6 +72490,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "THE DOSE, for the option of a dose group (`madar_catalog::dose`): the\namount that was dialled, in real units and to at most one decimal\n(`17.5`), zero included. Only an app that shows the\ndial sends it. A line that names a dose option WITHOUT it (an older\ntill or the online menu, where the dose looks like an ordinary add-on\nand is merely ticked) says nothing about the dose, and is made at the\nsize's own amount: a tick must never be read as \"one gram\". Ignored for\nevery other option."
+          },
           "quantity": {
             "type": "integer",
             "format": "int32"
@@ -86954,6 +87382,48 @@
           "pattern"
         ]
       },
+      "GroupAmount": {
+        "type": "object",
+        "description": "A dose group's rule, in the numbers a person reads (`17.5`), not in ticks.",
+        "required": [
+          "max",
+          "default"
+        ],
+        "properties": {
+          "decimals": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many decimal places an amount has: 0 (whole) or 1 (to a tenth).\nEvery number of the rule has at most this many.",
+            "minimum": 0
+          },
+          "default": {
+            "type": "number",
+            "format": "double",
+            "description": "Where the dial starts when a size names no amount of its own."
+          },
+          "max": {
+            "type": "number",
+            "format": "double"
+          },
+          "min": {
+            "type": "number",
+            "format": "double",
+            "description": "The least a dose may be. 0 lets the drink be made without."
+          },
+          "step": {
+            "type": "number",
+            "format": "double",
+            "description": "The dial moves in multiples of this, counted from `min` (1, 0.5, 0.1…)."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What one unit is called on the till and the chit (\"g\"). Display only."
+          }
+        }
+      },
       "GroupAttachInput": {
         "type": "object",
         "required": [
@@ -87108,6 +87578,17 @@
           "options"
         ],
         "properties": {
+          "amount": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GroupAmount",
+                "description": "Set when the group is a DOSE: its option is sold in an amount the\nteller dials inside this range (`PUT /modifier-groups/{gid}/amount`).\nAbsent for an ordinary group."
+              }
+            ]
+          },
           "effect": {
             "type": "string",
             "description": "What choosing does: `none` | `adds` | `swaps`."
@@ -87685,6 +88166,77 @@
               "null"
             ],
             "description": "Why the count differs from book stock. One of: theft | spoilage |\nbreakage | miscount | supplier_short | transfer_error | other. Required\nat finalize for rows whose difference exceeds the org's threshold."
+          }
+        }
+      },
+      "ItemDose": {
+        "type": "object",
+        "description": "One dose of an item.",
+        "required": [
+          "group_id",
+          "group_name",
+          "rule",
+          "by_size",
+          "doubles_up"
+        ],
+        "properties": {
+          "by_size": {
+            "type": "object",
+            "description": "The starting amount for a size, by the size's label. A size not named\nstarts at the rule's default.",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "doubles_up": {
+            "type": "boolean",
+            "description": "The drink's own recipe already holds an ingredient of the kind the\ndose deducts (its coffee): selling a dose would deduct it twice. Take\nit out of the recipe."
+          },
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "option_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The option the dose sells: one unit of it is what one unit of the dose\ndeducts. Absent when the group has no live option yet (nothing can be\nsold or deducted until it has one with a recipe)."
+          },
+          "option_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupAmount"
+          }
+        }
+      },
+      "ItemDoseInput": {
+        "type": "object",
+        "required": [
+          "by_size"
+        ],
+        "properties": {
+          "by_size": {
+            "type": "object",
+            "description": "The starting amount for each size, by the size's label. A size left\nout starts at the group's default. Replaces what was stored.",
+            "additionalProperties": {
+              "type": "number",
+              "format": "double"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           }
         }
       },
