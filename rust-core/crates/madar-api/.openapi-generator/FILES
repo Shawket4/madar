@@ -36,6 +36,8 @@ docs/AnalyticsPayment.md
 docs/AnalyticsResponse.md
 docs/AppleFields.md
 docs/ApplyPackagingRulesResult.md
+docs/ApproverRequest.md
+docs/ApproverResponse.md
 docs/ArchiveFilter.md
 docs/ArchiveIngredientRequest.md
 docs/AskSwap.md
@@ -1114,6 +1116,8 @@ src/models/analytics_payment.rs
 src/models/analytics_response.rs
 src/models/apple_fields.rs
 src/models/apply_packaging_rules_result.rs
+src/models/approver_request.rs
+src/models/approver_response.rs
 src/models/archive_filter.rs
 src/models/archive_ingredient_request.rs
 src/models/ask_swap.rs

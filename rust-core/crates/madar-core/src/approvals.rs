@@ -268,7 +268,22 @@ impl MadarCore {
         };
         let subject = actor.map(str::to_string).unwrap_or(signed_in);
         let (approver_id, approver_name) =
-            crate::session::bundle_person_by_pin(&self.store, approver_pin.trim())?;
+            match crate::session::bundle_person_by_pin(&self.store, approver_pin.trim()) {
+                Ok(who) => who,
+                // The till's own list does not know this PIN. That list only
+                // holds people whose offline verifier existed when this till
+                // last signed in, so a manager who never used a till, or who
+                // changed their PIN since, was refused at once with nobody
+                // asked. Online, ask the server whose PIN it is. Two people
+                // sharing a PIN stays a refusal: the server cannot tell either.
+                Err(CoreError::Unauthenticated { detail })
+                    if detail != crate::session::PIN_NOT_UNIQUE_OFFLINE && self.online() =>
+                {
+                    self.ask_server_whose_pin(approver_pin.trim(), &branch)
+                        .ok_or(CoreError::Unauthenticated { detail: "PIN not recognized.".into() })?
+                }
+                Err(e) => return Err(e),
+            };
         let grants = self
             .verified_snapshot(&branch)
             .and_then(|b| crate::authz_snapshot::grants_for(&b, &approver_id))
@@ -301,6 +316,68 @@ impl MadarCore {
             value_minor: req.value,
             percent_bps: req.percent,
         })
+    }
+}
+
+/// How long an approval waits for the server before it is a "no".
+const ASK_SERVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(6);
+
+impl MadarCore {
+    /// Ask the server whose PIN this is (`POST /auth/approver`). It only
+    /// identifies: whether that person may approve is still decided here, from
+    /// their grants on this till. `None` on any failure (wrong PIN, no
+    /// connection, an older server without the route): the caller refuses.
+    ///
+    /// The approval functions are synchronous and may be called from inside an
+    /// async runtime or outside one, so the call runs on its own thread.
+    fn ask_server_whose_pin(&self, pin: &str, branch: &str) -> Option<(String, String)> {
+        use madar_api::apis::{auth_api, orgs_api};
+        let branch_id = uuid::Uuid::parse_str(branch).ok()?;
+        let cfg = self.api.config();
+        let pin = pin.to_string();
+        let found = std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
+            rt.block_on(async {
+                tokio::time::timeout(
+                    ASK_SERVER_TIMEOUT,
+                    auth_api::auth_approver(
+                        &cfg,
+                        auth_api::AuthApproverParams {
+                            approver_request: madar_api::models::ApproverRequest::new(branch_id, pin),
+                        },
+                    ),
+                )
+                .await
+                .ok()?
+                .ok()
+            })
+        })
+        .join()
+        .ok()??;
+
+        // The server wrote that person's offline verifier when it answered.
+        // Fetch the list again in the background, so the next approval by them
+        // works on this till with no connection. Best-effort.
+        let org = self.current_session().and_then(|s| s.org_id);
+        if let Some(org_id) = org {
+            let (cfg, store) = (self.api.config(), self.store.clone());
+            std::thread::spawn(move || {
+                let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
+                let got = rt.block_on(async {
+                    tokio::time::timeout(
+                        ASK_SERVER_TIMEOUT,
+                        orgs_api::offline_auth_bundle(&cfg, orgs_api::OfflineAuthBundleParams { id: org_id }),
+                    )
+                    .await
+                });
+                if let Ok(Ok(bundle)) = got {
+                    if let Ok(json) = serde_json::to_string(&bundle) {
+                        let _ = store.kv_put(crate::session::BUNDLE_KEY, &json);
+                    }
+                }
+            });
+        }
+        Some((found.user_id.to_string(), found.name))
     }
 }
 
@@ -415,6 +492,147 @@ mod own_sale_tests {
                 Ok(())
             })
             .unwrap();
+    }
+
+    fn core_at(base_url: String) -> Arc<MadarCore> {
+        MadarCore::new(MadarConfig {
+            base_url,
+            environment: "dev".into(),
+            db_path: String::new(),
+            locale: "en".into(),
+            app_version: None,
+        })
+        .unwrap()
+    }
+
+    /// A server that answers `POST /auth/approver` with `status` + `body`, and
+    /// counts how often it was asked. Anything else gets a 404.
+    fn fake_server(status: u16, body: &'static str) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let n = asked.clone();
+        std::thread::spawn(move || {
+            for mut c in l.incoming().flatten() {
+                let mut buf = vec![0u8; 8192];
+                let mut got = Vec::new();
+                // Headers, then as much body as Content-Length says.
+                loop {
+                    let Ok(k) = c.read(&mut buf) else { break };
+                    if k == 0 { break; }
+                    got.extend_from_slice(&buf[..k]);
+                    let text = String::from_utf8_lossy(&got).to_string();
+                    if let Some(h) = text.find("\r\n\r\n") {
+                        let len = text[..h]
+                            .lines()
+                            .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                            .unwrap_or(0);
+                        if got.len() >= h + 4 + len { break; }
+                    }
+                }
+                let text = String::from_utf8_lossy(&got);
+                let (st, b) = if text.starts_with("POST /auth/approver") {
+                    n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    (status, body)
+                } else {
+                    (404, "{}")
+                };
+                let _ = write!(c, "HTTP/1.1 {st} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{b}", b.len());
+            }
+        });
+        (url, asked)
+    }
+
+    /// The till's own list knows only the teller; the manager's grants are on
+    /// the feed (they have never signed in on a till, so no PIN verifier).
+    fn a_manager_the_till_cannot_check(core: &MadarCore) {
+        core.store
+            .kv_put(
+                crate::session::BUNDLE_KEY,
+                &serde_json::json!({
+                    "org_id": "00000000-0000-0000-0000-0000000000aa",
+                    "generated_at": "2026-06-19T10:00:00Z",
+                    "lan_secret": "00",
+                    "tellers": [{ "user_id": MANAGER, "name": "Mona", "role": "branch_manager",
+                                  "is_active": true, "offline_pin_hash": null }]
+                })
+                .to_string(),
+            )
+            .unwrap();
+        let row = serde_json::json!({"id": MANAGER, "user_id": MANAGER, "name": "Mona", "role": "branch_manager",
+            "is_active": true, "capabilities": ["orders.void", "pos.sign_in"], "is_owner": false})
+        .to_string();
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                    rusqlite::params![BRANCH, MANAGER, row],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    fn go_online(core: &MadarCore, online: bool) {
+        let mut g = core.session.write().unwrap();
+        g.as_mut().unwrap().snapshot.online = online;
+    }
+
+    const MONA_SAYS: &str = r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona"}"#;
+
+    /// The bug: a manager who has a PIN but never signed in on a till was
+    /// refused at once, without anyone being asked. Online, the till now asks
+    /// the server whose PIN it is, and the approval goes through.
+    #[test]
+    fn a_pin_the_till_does_not_know_is_asked_of_the_server_when_online() {
+        let (url, asked) = fake_server(200, MONA_SAYS);
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let a = core
+            .approve_act("482913".into(), "orders.void".into(), None, None, Some(false))
+            .expect("the server knows the manager");
+        assert_eq!(a.approver_id, MANAGER);
+        assert_eq!(a.approver_name, "Mona");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// Offline nothing changes: the till's list is all there is, and nobody is called.
+    #[test]
+    fn offline_an_unknown_pin_is_refused_without_calling_anyone() {
+        let (url, asked) = fake_server(200, MONA_SAYS);
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        assert!(core.approve_act("482913".into(), "orders.void".into(), None, None, Some(false)).is_err());
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// A PIN the server does not know either is still "not recognized", and
+    /// the server's word is not enough alone: who it names must hold the grant.
+    #[test]
+    fn the_server_refusing_or_naming_someone_without_the_grant_is_still_a_no() {
+        let (url, asked) = fake_server(401, r#"{"error":"Invalid credentials"}"#);
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let e = core.approve_act("000000".into(), "orders.void".into(), None, None, Some(false)).unwrap_err();
+        assert!(format!("{e:?}").contains("PIN not recognized"), "{e:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+        // Named by the server, but this till holds no grants for them.
+        let (url, _) = fake_server(200, r#"{"user_id":"00000000-0000-0000-0000-0000000000b2","name":"Badr"}"#);
+        let core = core_at(url);
+        a_manager_the_till_cannot_check(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        assert!(matches!(
+            core.approve_act("482913".into(), "orders.void".into(), None, None, Some(false)),
+            Err(crate::error::CoreError::Forbidden { .. })
+        ));
     }
 
     #[test]

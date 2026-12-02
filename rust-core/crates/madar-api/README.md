@@ -43,6 +43,7 @@ Class | Method | HTTP request | Description
 *AssetsApi* | [**top_up**](docs/AssetsApi.md#top_up) | **POST** /sync/assets | 
 *AuthApi* | [**activate**](docs/AuthApi.md#activate) | **POST** /auth/activate-device | 
 *AuthApi* | [**adopt**](docs/AuthApi.md#adopt) | **GET** /auth/session | The browser's shared session, for an app that has none of its own.
+*AuthApi* | [**auth_approver**](docs/AuthApi.md#auth_approver) | **POST** /auth/approver | Whose PIN is this? For a manager's approval on a till.
 *AuthApi* | [**device_session**](docs/AuthApi.md#device_session) | **POST** /auth/device-session | A kitchen screen's sign-in: no person, no account (owner, 2026-10-11). The screen was activated once with a code from the dashboard's branch plan and keeps the credential activation handed it; with it, this mints the screen's session whenever the last one runs out, so the kitchen never signs in again.
 *AuthApi* | [**end**](docs/AuthApi.md#end) | **DELETE** /auth/session | Sign this browser out of every first-party app: the session behind the cookie, and behind the bearer token when one is sent, end on the server.
 *AuthApi* | [**get_my_permissions**](docs/AuthApi.md#get_my_permissions) | **GET** /auth/permissions | 
@@ -765,6 +766,8 @@ Class | Method | HTTP request | Description
  - [AnalyticsResponse](docs/AnalyticsResponse.md)
  - [AppleFields](docs/AppleFields.md)
  - [ApplyPackagingRulesResult](docs/ApplyPackagingRulesResult.md)
+ - [ApproverRequest](docs/ApproverRequest.md)
+ - [ApproverResponse](docs/ApproverResponse.md)
  - [ArchiveFilter](docs/ArchiveFilter.md)
  - [ArchiveIngredientRequest](docs/ArchiveIngredientRequest.md)
  - [AskSwap](docs/AskSwap.md)
