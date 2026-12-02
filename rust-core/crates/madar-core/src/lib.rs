@@ -33,6 +33,8 @@ pub mod bookings;
 pub mod cart;
 pub(crate) mod catalog_pricing;
 pub(crate) mod compact_menu;
+/// The dose on the till: an option sold in an amount the teller dials.
+pub mod dose;
 /// Combos on the till: the combo sheet, its live figures, "make it a meal".
 pub mod combos;
 /// The item sheet's "Last: …" chip: an item as this device last sold it.
@@ -137,6 +139,8 @@ mod testkit;
 mod offline_b_tests;
 #[cfg(test)]
 mod staff_comp_tests;
+#[cfg(test)]
+mod dose_tests;
 #[cfg(test)]
 mod combos_tests;
 pub(crate) mod schema;
@@ -4417,11 +4421,19 @@ impl MadarCore {
         };
         let selections = addons
             .iter()
+            .filter(|a| a.dose.is_none())
             .map(|a| cart::AddonSelection { addon_item_id: a.addon_item_id.clone(), qty: a.qty })
+            .collect();
+        // The line's doses as sold, so the card's amounts follow the dial.
+        let doses = addons
+            .iter()
+            .filter_map(|a| {
+                Some(dose::DoseSelection { option_id: a.addon_item_id.clone(), ticks: a.dose?.ticks })
+            })
             .collect();
         let optional_ids = optionals.iter().map(|o| o.optional_field_id.clone()).collect();
         let recipe = self
-            .compute_recipe(item_id.to_string(), size_label, selections, optional_ids)
+            .compute_recipe_dosed(item_id.to_string(), size_label, selections, doses, optional_ids)
             .unwrap_or_default()
             .into_iter()
             .map(|r| {
@@ -4985,6 +4997,34 @@ impl MadarCore {
         qty: i64,
         notes: Option<String>,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        self.cart_add_configured_dosed(
+            table_id,
+            item_id,
+            size_label,
+            addons,
+            vec![],
+            optional_field_ids,
+            qty,
+            notes,
+        )
+    }
+    /// [`Self::cart_add_configured`] with the doses someone dialled on the
+    /// item sheet's wheels ([`Self::list_item_doses`]). A dose `doses` does
+    /// not name is made at the size's own amount; a dialled zero is kept on
+    /// the line and sent with the order, so the server makes the drink
+    /// without instead of at the default.
+    #[allow(clippy::too_many_arguments, reason = "mirrored 1:1 by the generated host bindings")]
+    pub fn cart_add_configured_dosed(
+        &self,
+        table_id: Option<String>,
+        item_id: String,
+        size_label: Option<String>,
+        addons: Vec<cart::AddonSelection>,
+        doses: Vec<dose::DoseSelection>,
+        optional_field_ids: Vec<String>,
+        qty: i64,
+        notes: Option<String>,
+    ) -> Result<Vec<cart::CartLineView>, CoreError> {
         self.tap_gate()?;
         let catalog = self.catalog()?;
         let item = catalog
@@ -4995,18 +5035,52 @@ impl MadarCore {
                 field: "item".into(),
                 detail: "unknown item".into(),
             })?;
-        let line = cart::resolve_line(
+        let line = cart::resolve_line_dosed(
             item,
             &catalog.addons,
             &catalog.pricing,
             size_label,
             &addons,
+            &doses,
             &optional_field_ids,
             qty,
             notes,
         );
         let lines = cart::add_resolved(&self.store, table_id.as_deref(), line)?;
         self.lines_with_deals_settled(table_id.as_deref(), lines)
+    }
+    /// The item's DOSES for a line of `size_label`: what the item sheet's
+    /// wheels show under the sizes (`dose.rs`). Each carries every stop the
+    /// wheel can rest on, ready to show, and where it starts for that size.
+    /// Empty for an item with no dose group, and for every item of a menu
+    /// from a server that sends no dose rule.
+    pub fn list_item_doses(
+        &self,
+        item_id: String,
+        size_label: Option<String>,
+    ) -> Result<Vec<dose::ItemDoseView>, CoreError> {
+        let catalog = self.catalog()?;
+        let item = catalog
+            .items
+            .iter()
+            .find(|i| i.id == item_id)
+            .ok_or_else(|| CoreError::Validation {
+                field: "item".into(),
+                detail: "unknown item".into(),
+            })?;
+        let view = catalog.pricing.view_for(item, &catalog.addons);
+        let unified = catalog
+            .unified
+            .as_ref()
+            .and_then(|doc| doc.groups_for(&item.id))
+            .unwrap_or_default();
+        Ok(dose::item_doses(
+            &view,
+            &catalog.addons,
+            &unified,
+            &catalog.locale,
+            size_label.as_deref(),
+        ))
     }
     /// EDIT a configured line: resolve the new configuration, then swap it in
     /// for `line_key` in one write. Anything that fails — an item no longer on
@@ -5024,6 +5098,33 @@ impl MadarCore {
         qty: i64,
         notes: Option<String>,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        self.cart_replace_configured_dosed(
+            table_id,
+            line_key,
+            item_id,
+            size_label,
+            addons,
+            vec![],
+            optional_field_ids,
+            qty,
+            notes,
+        )
+    }
+    /// [`Self::cart_replace_configured`] with the doses someone dialled
+    /// (see [`Self::cart_add_configured_dosed`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn cart_replace_configured_dosed(
+        &self,
+        table_id: Option<String>,
+        line_key: String,
+        item_id: String,
+        size_label: Option<String>,
+        addons: Vec<cart::AddonSelection>,
+        doses: Vec<dose::DoseSelection>,
+        optional_field_ids: Vec<String>,
+        qty: i64,
+        notes: Option<String>,
+    ) -> Result<Vec<cart::CartLineView>, CoreError> {
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         let catalog = self.catalog()?;
         let item = catalog
@@ -5034,12 +5135,13 @@ impl MadarCore {
                 field: "item".into(),
                 detail: "unknown item".into(),
             })?;
-        let line = cart::resolve_line(
+        let line = cart::resolve_line_dosed(
             item,
             &catalog.addons,
             &catalog.pricing,
             size_label,
             &addons,
+            &doses,
             &optional_field_ids,
             qty,
             notes,
@@ -5058,6 +5160,26 @@ impl MadarCore {
         optional_field_ids: Vec<String>,
         qty: i64,
     ) -> Result<cart::LinePreviewView, CoreError> {
+        self.preview_configured_line_dosed(
+            item_id,
+            size_label,
+            addons,
+            vec![],
+            optional_field_ids,
+            qty,
+        )
+    }
+    /// [`Self::preview_configured_line`] with the doses someone dialled: the
+    /// sheet's live price as the wheel turns.
+    pub fn preview_configured_line_dosed(
+        &self,
+        item_id: String,
+        size_label: Option<String>,
+        addons: Vec<cart::AddonSelection>,
+        doses: Vec<dose::DoseSelection>,
+        optional_field_ids: Vec<String>,
+        qty: i64,
+    ) -> Result<cart::LinePreviewView, CoreError> {
         let catalog = self.catalog()?;
         let item = catalog
             .items
@@ -5073,6 +5195,7 @@ impl MadarCore {
             &catalog.pricing,
             size_label,
             &addons,
+            &doses,
             &optional_field_ids,
             qty,
         ))
@@ -5178,6 +5301,18 @@ impl MadarCore {
         addons: Vec<cart::AddonSelection>,
         optional_field_ids: Vec<String>,
     ) -> Result<Vec<recipe::ComputedRecipeLineView>, CoreError> {
+        self.compute_recipe_dosed(item_id, size_label, addons, vec![], optional_field_ids)
+    }
+    /// [`Self::compute_recipe`] with the doses someone dialled: the dose
+    /// option's ingredients follow the amount.
+    pub fn compute_recipe_dosed(
+        &self,
+        item_id: String,
+        size_label: Option<String>,
+        addons: Vec<cart::AddonSelection>,
+        doses: Vec<dose::DoseSelection>,
+        optional_field_ids: Vec<String>,
+    ) -> Result<Vec<recipe::ComputedRecipeLineView>, CoreError> {
         let catalog = self.catalog()?;
         let item = catalog
             .items
@@ -5187,13 +5322,14 @@ impl MadarCore {
                 field: "item".into(),
                 detail: "unknown item".into(),
             })?;
-        Ok(recipe::compute_recipe(
+        Ok(recipe::compute_recipe_dosed(
             item,
             &catalog.addons,
             &catalog.addon_categories,
             &catalog.pricing,
             size_label.as_deref(),
             &addons,
+            &doses,
             &optional_field_ids,
         ))
     }

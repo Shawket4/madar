@@ -70,11 +70,33 @@ impl PricingMirror {
             })
             .collect();
         let item = match self.items.get(&item.id) {
-            Some(v) => madar_catalog::feed::with_fresh_candidates(v.clone(), &options),
+            Some(v) => with_live_doses(
+                madar_catalog::feed::with_fresh_candidates(v.clone(), &options),
+                &options,
+            ),
             None => legacy_item(item, addons),
         };
         CatalogView { item, options }
     }
+}
+
+/// A dose group sells only an option this till offers.
+///
+/// The item row says which option a dose group sells, but a till refreshes
+/// its menu rows only when the catalogue's revision moves, while an add-on
+/// the branch switches off leaves the add-on rows with the next pull. The
+/// rule settles a dose on EVERY line of the item, so a dose option the till
+/// no longer holds would make the rule refuse every line (and the cart would
+/// then ring the drink with none of its options). Such an option is marked
+/// off here: the group has nothing to sell and the item is sold without a
+/// dose, as the server, which knows the option is off, sells it.
+fn with_live_doses(mut item: ItemView, options: &[OptionView]) -> ItemView {
+    for g in item.groups.iter_mut().filter(|g| g.amount.is_some()) {
+        for o in &mut g.options {
+            o.is_active = o.is_active && options.iter().any(|x| x.id == o.id);
+        }
+    }
+    item
 }
 
 /// The rule's view of a combo at this branch (COMBOS_CONTRACT §6): its price

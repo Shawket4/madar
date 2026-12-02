@@ -3071,8 +3071,8 @@ mod kitchen_chit_tests {
             name: "Burger".into(),
             size_label: Some("Double".into()),
             addons: vec![
-                CartAddonView { addon_item_id: "a1".into(), name: "Cheese".into(), qty: 2, price_modifier_minor: 500 },
-                CartAddonView { addon_item_id: "a2".into(), name: "Bacon".into(), qty: 1, price_modifier_minor: 900 },
+                CartAddonView { addon_item_id: "a1".into(), name: "Cheese".into(), qty: 2, price_modifier_minor: 500, dose: None },
+                CartAddonView { addon_item_id: "a2".into(), name: "Bacon".into(), qty: 1, price_modifier_minor: 900, dose: None },
             ],
             optionals: vec![CartOptionalView { optional_field_id: "o1".into(), name: "No onions".into(), price_minor: 0 }],
             notes: Some("well done".into()),

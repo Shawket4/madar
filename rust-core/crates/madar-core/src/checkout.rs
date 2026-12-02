@@ -1084,6 +1084,8 @@ fn receipt_line_from_cart(l: &cart::CartLineView) -> ReceiptLineView {
     let addons = l
         .addons
         .iter()
+        // A dose of nothing is not a charged add-on (the kitchen chit says it).
+        .filter(|a| !a.is_zero_dose())
         .map(|a| ReceiptModifierView {
             name: cart::addon_word(&a.name, a.qty),
             price_minor: a.price_modifier_minor * a.qty.max(1),
@@ -1113,6 +1115,7 @@ fn receipt_line_from_cart(l: &cart::CartLineView) -> ReceiptLineView {
                 addons: p
                     .addons
                     .iter()
+                    .filter(|a| !a.is_zero_dose())
                     .map(|a| ReceiptModifierView {
                         name: cart::addon_word(&a.name, a.qty),
                         price_minor: a.price_modifier_minor * a.qty.max(1) * times,
@@ -1259,7 +1262,9 @@ fn wire_deals(store: &Store, ctx: cart::Ctx<'_>) -> CoreResult<Option<Vec<models
 }
 
 /// Wire `AddonInput`s from cart addons — the CHARGED unit price recorded
-/// verbatim (so an offline order equals the receipt).
+/// verbatim (so an offline order equals the receipt). A dose add-on
+/// (`crate::dose`) goes out as `quantity: 1` with its `amount`; an ordinary
+/// add-on carries no `amount`, as before.
 fn component_addons(addons: &[cart::CartAddonView]) -> CoreResult<Vec<models::AddonInput>> {
     addons
         .iter()
@@ -1269,6 +1274,12 @@ fn component_addons(addons: &[cart::CartAddonView]) -> CoreResult<Vec<models::Ad
             Some((|| {
                 ai.quantity = Some(wire_i32(a.qty, "quantity")?);
                 ai.unit_price = Some(Some(wire_i32(a.price_modifier_minor, "unit_price")?));
+                // A dose says its AMOUNT, in real units, zero included: the
+                // server reads a dose option without one as "nothing said"
+                // and makes the drink at the size's own amount.
+                if let Some(d) = a.dose {
+                    ai.amount = Some(Some(madar_catalog::dose::from_ticks(d.decimals, d.ticks)));
+                }
                 Ok(ai)
             })())
         })
@@ -3070,12 +3081,14 @@ mod tests {
                     name: "Oat".into(),
                     qty: 1,
                     price_modifier_minor: 0,
+                    dose: None,
                 },
                 cart::CartAddonView {
                     addon_item_id: "shot".into(),
                     name: "Extra shot".into(),
                     qty: 2,
                     price_modifier_minor: 800,
+                    dose: None,
                 },
             ],
             optionals: vec![cart::CartOptionalView {

@@ -18,6 +18,7 @@ use madar_api::models;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_pricing::{self, PricingMirror};
+use crate::dose::DoseSelection;
 use crate::error::{CoreError, CoreResult};
 use crate::menu;
 use crate::pricing::{self, DiscountKind, PriceCartInput};
@@ -53,6 +54,56 @@ struct StoredAddon {
     /// The CHARGED delta (swap families) or full price (additive), per unit.
     price_modifier_minor: i64,
     qty: i64,
+    /// Set when this is a DOSE (`crate::dose`): the option was sold in an
+    /// amount. It is ONE add-on line: `qty` is 1, `price_modifier_minor` the
+    /// whole dose's charge and `name` says the amount ("Coffee 17.5 g"), as
+    /// the server writes the sale. A dose of zero is kept too (free, and it
+    /// deducts nothing): the order says so and the kitchen reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dose: Option<StoredDose>,
+}
+
+/// The amount a dose add-on was sold in.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+struct StoredDose {
+    /// The amount in the rule's ticks (`amount × 10^decimals`).
+    ticks: i64,
+    #[serde(default)]
+    decimals: u8,
+    /// Someone dialled it; `false` = the size's own amount, which follows a
+    /// change of size.
+    #[serde(default)]
+    dialled: bool,
+}
+
+impl StoredAddon {
+    /// The line key's word for this add-on: a dose keys by its amount.
+    fn key(&self) -> String {
+        match &self.dose {
+            Some(d) => format!("{}:{}:d{}", self.addon_item_id, self.qty, d.ticks),
+            None => format!("{}:{}", self.addon_item_id, self.qty),
+        }
+    }
+
+    /// A dose of nothing: on the line so the order and the kitchen say it,
+    /// never a charged add-on.
+    fn is_zero_dose(&self) -> bool {
+        self.dose.is_some_and(|d| d.ticks == 0)
+    }
+
+    fn view(&self) -> CartAddonView {
+        CartAddonView {
+            addon_item_id: self.addon_item_id.clone(),
+            name: self.name.clone(),
+            qty: self.qty,
+            price_modifier_minor: self.price_modifier_minor,
+            dose: self.dose.map(|d| CartDoseView {
+                ticks: d.ticks,
+                decimals: d.decimals,
+                dialled: d.dialled,
+            }),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -219,6 +270,31 @@ pub struct CartAddonView {
     pub name: String,
     pub qty: i64,
     pub price_modifier_minor: i64,
+    /// Set when the add-on is a DOSE (`crate::dose`): `name` already says the
+    /// amount ("Coffee 17.5 g"), `qty` is 1 and `price_modifier_minor` is the
+    /// whole dose's charge. `None` for every ordinary add-on.
+    pub dose: Option<CartDoseView>,
+}
+
+/// The amount a dose add-on was sold in.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CartDoseView {
+    /// The amount in the rule's ticks (`amount × 10^decimals`): the wheel's
+    /// stop. Zero = made without.
+    pub ticks: i64,
+    pub decimals: u8,
+    /// Someone dialled it. `false` = the size's own amount: reopening the
+    /// line and changing its size moves the dose with it.
+    pub dialled: bool,
+}
+
+impl CartAddonView {
+    /// A dose of nothing: said to the server and the kitchen, never listed
+    /// as a charged add-on.
+    pub fn is_zero_dose(&self) -> bool {
+        self.dose.is_some_and(|d| d.ticks == 0)
+    }
 }
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -614,11 +690,7 @@ fn base_signature(l: &StoredLine) -> String {
             .picks
             .iter()
             .map(|p| {
-                let mut addons: Vec<String> = p
-                    .addons
-                    .iter()
-                    .map(|a| format!("{}:{}", a.addon_item_id, a.qty))
-                    .collect();
+                let mut addons: Vec<String> = p.addons.iter().map(StoredAddon::key).collect();
                 addons.sort();
                 let mut opts: Vec<String> =
                     p.optionals.iter().map(|o| o.optional_field_id.clone()).collect();
@@ -646,11 +718,7 @@ fn base_signature(l: &StoredLine) -> String {
     {
         return l.item_id.clone();
     }
-    let mut addons: Vec<String> = l
-        .addons
-        .iter()
-        .map(|a| format!("{}:{}", a.addon_item_id, a.qty))
-        .collect();
+    let mut addons: Vec<String> = l.addons.iter().map(StoredAddon::key).collect();
     addons.sort();
     let mut opts: Vec<String> = l
         .optionals
@@ -676,16 +744,7 @@ fn view(lines: &[StoredLine]) -> Vec<CartLineView> {
             item_id: l.item_id.clone(),
             name: l.name.clone(),
             size_label: l.size_label.clone(),
-            addons: l
-                .addons
-                .iter()
-                .map(|a| CartAddonView {
-                    addon_item_id: a.addon_item_id.clone(),
-                    name: a.name.clone(),
-                    qty: a.qty,
-                    price_modifier_minor: a.price_modifier_minor,
-                })
-                .collect(),
+            addons: addon_views(&l.addons),
             optionals: l
                 .optionals
                 .iter()
@@ -727,15 +786,7 @@ fn deal_cut(l: &StoredLine) -> i64 {
 }
 
 fn addon_views(addons: &[StoredAddon]) -> Vec<CartAddonView> {
-    addons
-        .iter()
-        .map(|a| CartAddonView {
-            addon_item_id: a.addon_item_id.clone(),
-            name: a.name.clone(),
-            qty: a.qty,
-            price_modifier_minor: a.price_modifier_minor,
-        })
-        .collect()
+    addons.iter().map(StoredAddon::view).collect()
 }
 
 fn optional_views(optionals: &[StoredOptional]) -> Vec<CartOptionalView> {
@@ -847,6 +898,35 @@ pub(crate) fn resolve_line(
     qty: i64,
     notes: Option<String>,
 ) -> StoredLine {
+    resolve_line_dosed(
+        item,
+        addon_catalog,
+        pricing,
+        size_label,
+        addon_sels,
+        &[],
+        optional_ids,
+        qty,
+        notes,
+    )
+}
+
+/// [`resolve_line`] with the doses someone dialled (`crate::dose`). A dose
+/// group `doses` does not name is made at the size's own amount, as the
+/// server makes a line that says nothing; an item with no dose group ignores
+/// `doses` altogether.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_line_dosed(
+    item: &menu::MenuItemView,
+    addon_catalog: &[menu::AddonItemView],
+    pricing: &PricingMirror,
+    size_label: Option<String>,
+    addon_sels: &[AddonSelection],
+    doses: &[DoseSelection],
+    optional_ids: &[String],
+    qty: i64,
+    notes: Option<String>,
+) -> StoredLine {
     let view = pricing.view_for(item, addon_catalog);
     let priced = price_selection(
         item,
@@ -854,6 +934,7 @@ pub(crate) fn resolve_line(
         &view,
         size_label.as_deref(),
         addon_sels,
+        doses,
         optional_ids,
     );
     // An item with no active priced size cannot happen through the schema;
@@ -909,7 +990,9 @@ pub(crate) fn resolve_combo_line(
                 .iter()
                 .find(|i| i.id == part.menu_item_id)
                 .expect("rule_inputs found every pick's item");
-            let (addons, optionals) = stored_options(item, addon_catalog, &part.options);
+            let part_view = pricing.view_for(item, addon_catalog);
+            let (addons, optionals) =
+                stored_options(item, addon_catalog, &part_view, &part.options, &[]);
             StoredPick {
                 slot_id: part.slot_id.clone(),
                 slot_name: def
@@ -977,13 +1060,61 @@ fn price_selection(
     view: &madar_catalog::CatalogView,
     size_label: Option<&str>,
     addon_sels: &[AddonSelection],
+    doses: &[DoseSelection],
     optional_ids: &[String],
 ) -> (Vec<StoredAddon>, Vec<StoredOptional>) {
-    let selection =
+    let mut selection =
         selection_for(item, addon_catalog, view, size_label, addon_sels, optional_ids);
+    // What was dialled, in the rule's words: the dose option picked in the
+    // amount. The rule holds it to the range and the step, and settles every
+    // dose nobody named at the size's own amount.
+    let dosed = crate::dose::option_ids(view);
+    let dialled: Vec<&DoseSelection> =
+        doses.iter().filter(|d| dosed.contains(&d.option_id)).collect();
+    selection.options.extend(dialled.iter().map(|d| madar_catalog::Pick {
+        id: d.option_id.clone(),
+        quantity: d.ticks,
+    }));
     // Every picked option is in the view, so the rule cannot refuse.
     let priced = madar_catalog::price_options(view, &selection).unwrap_or_default();
-    stored_options(item, addon_catalog, &priced)
+    let dialled: Vec<&str> = dialled.iter().map(|d| d.option_id.as_str()).collect();
+    let (mut addons, optionals) = stored_options(item, addon_catalog, view, &priced, &dialled);
+    // A dose of nothing is an answer the rule leaves out of what it prices.
+    // The line keeps it, free: the order tells the server (so it is not made
+    // at the default) and the chit tells the barista.
+    for (_, rule, option) in madar_catalog::dose::doses(&view.item) {
+        let asked = selection.options.iter().rev().find(|p| p.id == option).map(|p| p.quantity);
+        if madar_catalog::dose::amount(rule, size_label, asked) != 0 {
+            continue;
+        }
+        addons.push(StoredAddon {
+            addon_item_id: option.to_string(),
+            name: crate::dose::named(&option_name(addon_catalog, view, option), rule, 0),
+            price_modifier_minor: 0,
+            qty: 1,
+            dose: Some(StoredDose {
+                ticks: 0,
+                decimals: rule.decimals,
+                dialled: asked.is_some(),
+            }),
+        });
+    }
+    (addons, optionals)
+}
+
+/// An option's name on this till: the add-on row's (already in the till's
+/// language), else the pricing view's.
+fn option_name(
+    addon_catalog: &[menu::AddonItemView],
+    view: &madar_catalog::CatalogView,
+    id: &str,
+) -> String {
+    addon_catalog
+        .iter()
+        .find(|a| a.id == id)
+        .map(|a| a.name.clone())
+        .or_else(|| view.option(id).map(|o| o.name.clone()))
+        .unwrap_or_default()
 }
 
 /// A selection in the rule's vocabulary, after the till's own normalisation:
@@ -998,11 +1129,16 @@ pub(crate) fn selection_for(
     addon_sels: &[AddonSelection],
     optional_ids: &[String],
 ) -> madar_catalog::Selection {
+    // A dose option is sold in an AMOUNT, never ticked: named as an ordinary
+    // add-on (an older sheet, a remembered configuration) it says nothing
+    // about the dose, exactly as the server reads it.
+    let dosed = crate::dose::option_ids(view);
     madar_catalog::Selection {
         size_label: size_label.map(str::to_string),
         options: addon_sels
             .iter()
             .filter(|s| view.option(&s.addon_item_id).is_some())
+            .filter(|s| !dosed.contains(&s.addon_item_id))
             .map(|s| madar_catalog::Pick {
                 id: s.addon_item_id.clone(),
                 quantity: s.qty,
@@ -1013,23 +1149,45 @@ pub(crate) fn selection_for(
 }
 
 /// The rule's priced options as the cart stores them (with their names).
+///
+/// A dose comes back from the rule as ONE option whose price is the whole
+/// amount's; its name says the amount, and `dialled` (the dose options
+/// someone dialled) marks whether it follows the size.
 fn stored_options(
     item: &menu::MenuItemView,
     addon_catalog: &[menu::AddonItemView],
+    view: &madar_catalog::CatalogView,
     priced: &madar_catalog::PricedOptions,
+    dialled: &[&str],
 ) -> (Vec<StoredAddon>, Vec<StoredOptional>) {
     let addons = priced
         .options
         .iter()
-        .map(|o| StoredAddon {
-            addon_item_id: o.id.clone(),
-            name: addon_catalog
+        .map(|o| {
+            let name = addon_catalog
                 .iter()
                 .find(|a| a.id == o.id)
                 .map(|a| a.name.clone())
-                .unwrap_or_default(),
-            price_modifier_minor: o.unit_price,
-            qty: o.quantity,
+                .unwrap_or_default();
+            let rule = o.dose.and_then(|_| {
+                madar_catalog::dose::doses(&view.item)
+                    .find(|(_, _, option)| *option == o.id)
+                    .map(|(_, rule, _)| rule)
+            });
+            StoredAddon {
+                addon_item_id: o.id.clone(),
+                name: match (o.dose, rule) {
+                    (Some(d), Some(rule)) => crate::dose::named(&name, rule, d.ticks),
+                    _ => name,
+                },
+                price_modifier_minor: o.unit_price,
+                qty: o.quantity,
+                dose: o.dose.map(|d| StoredDose {
+                    ticks: d.ticks,
+                    decimals: d.decimals,
+                    dialled: dialled.contains(&o.id.as_str()),
+                }),
+            }
         })
         .collect();
     let optionals = priced
@@ -1082,9 +1240,13 @@ pub(crate) fn item_addons(
     pricing: &PricingMirror,
 ) -> Vec<ItemAddonView> {
     let view = pricing.view_for(item, addon_catalog);
+    // A dose option is dialled on its own wheel (`crate::dose::item_doses`),
+    // never offered as an add-on to tick.
+    let dosed = crate::dose::option_ids(&view);
     addon_catalog
         .iter()
         .filter(|a| a.is_active)
+        .filter(|a| !dosed.contains(&a.id))
         .map(|a| ItemAddonView {
             addon_item_id: a.id.clone(),
             name: a.name.clone(),
@@ -1351,13 +1513,19 @@ pub(crate) fn item_modifier_groups_unified(
             .map(|a| a.charged_price_minor)
             .unwrap_or(fallback)
     };
+    // A dose group is the wheel's (`crate::dose::item_doses`), and the option
+    // it sells is never a row to tick in any other group either.
+    let dose_groups = crate::dose::group_ids(&view);
+    let dosed = crate::dose::option_ids(&view);
     let mut groups: Vec<ModifierGroupView> = unified
         .into_iter()
+        .filter(|g| !dose_groups.contains(&g.group_id))
         .filter_map(|g| {
             let options: Vec<ModifierOptionView> = g
                 .options
                 .iter()
                 .filter(|o| o.is_available)
+                .filter(|o| !dosed.contains(&o.id))
                 // F17: the item-private "Options" group rides this wire too;
                 // its options already render once in the Optional group below
                 // (and must be submitted as optionals), so never as addons.
@@ -1799,15 +1967,17 @@ pub(crate) fn preview_configured(
     pricing: &PricingMirror,
     size_label: Option<String>,
     addon_sels: &[AddonSelection],
+    doses: &[DoseSelection],
     optional_ids: &[String],
     qty: i64,
 ) -> LinePreviewView {
-    let line = resolve_line(
+    let line = resolve_line_dosed(
         item,
         addon_catalog,
         pricing,
         size_label,
         addon_sels,
+        doses,
         optional_ids,
         qty,
         None,
@@ -2181,6 +2351,8 @@ impl StaffCompLine<'_> {
             picks: l
                 .addons
                 .iter()
+                // A dose of nothing is not on the server's sale.
+                .filter(|a| !a.is_zero_dose())
                 .map(|a| crate::staff_comp::CompPick {
                     option_id: a.addon_item_id.clone(),
                     unit_price: m(a.price_modifier_minor),
@@ -2224,6 +2396,7 @@ fn legacy_comp_groups(
                 effect: g.effect.clone(),
                 legacy_type: g.legacy_addon_type.clone(),
                 included: None,
+                amount: None,
                 options: g
                     .options
                     .iter()
@@ -2249,6 +2422,7 @@ fn legacy_comp_groups(
                 effect: "adds".into(),
                 legacy_type: g.addon_type,
                 included: None,
+                amount: None,
                 options: g
                     .options
                     .into_iter()
@@ -2836,6 +3010,7 @@ mod tests {
                 name: "Odd".into(),
                 price_modifier_minor: addon_delta,
                 qty: 1,
+                dose: None,
             }],
             optionals: vec![StoredOptional {
                 optional_field_id: "o1".into(),
@@ -3475,6 +3650,7 @@ mod tests {
                     qty: 2,
                 },
             ],
+            &[],
             &["van".into()],
             qty,
         )
@@ -3558,6 +3734,7 @@ mod tests {
                 addon_item_id: "whole".into(),
                 qty: 1,
             }],
+            &[],
             &[],
             1,
         );

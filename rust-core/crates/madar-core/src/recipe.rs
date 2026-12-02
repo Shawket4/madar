@@ -61,6 +61,7 @@ struct Row {
 /// server's): the preview shows the cup the line is charged for.
 /// `addon_catalog` supplies the additive options' ingredient quantities and
 /// `addon_categories` their ingredients' categories.
+#[cfg(test)]
 pub(crate) fn compute_recipe(
     item: &MenuItemView,
     addon_catalog: &[AddonItemView],
@@ -68,6 +69,32 @@ pub(crate) fn compute_recipe(
     pricing: &PricingMirror,
     size_label: Option<&str>,
     addons: &[AddonSelection],
+    optional_ids: &[String],
+) -> Vec<ComputedRecipeLineView> {
+    compute_recipe_dosed(
+        item,
+        addon_catalog,
+        addon_categories,
+        pricing,
+        size_label,
+        addons,
+        &[],
+        optional_ids,
+    )
+}
+
+/// [`compute_recipe`] with the doses someone dialled (`crate::dose`): a dose
+/// option's ingredients are its recipe of ONE unit times the amount. A dose
+/// nobody named is the size's own amount, as on the sale.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compute_recipe_dosed(
+    item: &MenuItemView,
+    addon_catalog: &[AddonItemView],
+    addon_categories: &AddonCategories,
+    pricing: &PricingMirror,
+    size_label: Option<&str>,
+    addons: &[AddonSelection],
+    doses: &[crate::dose::DoseSelection],
     optional_ids: &[String],
 ) -> Vec<ComputedRecipeLineView> {
     let view = pricing.view_for(item, addon_catalog);
@@ -99,15 +126,27 @@ pub(crate) fn compute_recipe(
     // 2 + 3. The options as the rule charges them (one per swap family, the
     //        last pick): a swap replaces the base line of its category (unless
     //        it is the recipe's own choice); an add-on adds its ingredients.
+    let dosed = crate::dose::option_ids(&view);
     let selection = madar_catalog::Selection {
         size_label: size_label.map(str::to_string),
+        // A dose option is sold in an amount, never ticked (`cart::selection_for`).
         options: addons
             .iter()
             .filter(|a| view.option(&a.addon_item_id).is_some())
+            .filter(|a| !dosed.contains(&a.addon_item_id))
             .map(|a| madar_catalog::Pick {
                 id: a.addon_item_id.clone(),
                 quantity: a.qty,
             })
+            .chain(
+                doses
+                    .iter()
+                    .filter(|d| dosed.contains(&d.option_id))
+                    .map(|d| madar_catalog::Pick {
+                        id: d.option_id.clone(),
+                        quantity: d.ticks,
+                    }),
+            )
             .collect(),
         optionals: Vec::new(),
     };
@@ -148,7 +187,12 @@ pub(crate) fn compute_recipe(
             rows.push(Row {
                 name: ing.ingredient_name.clone(),
                 unit: ing.unit.clone(),
-                quantity: ing.quantity * p.quantity as f64,
+                // A dose is one line sold in an amount: its recipe of one
+                // unit, times the amount.
+                quantity: ing.quantity
+                    * p.dose.map_or(p.quantity as f64, |d| {
+                        madar_catalog::dose::from_ticks(d.decimals, d.ticks)
+                    }),
                 category,
                 is_base: false,
                 source_label: Some("addon".into()),
