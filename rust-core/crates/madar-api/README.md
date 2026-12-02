@@ -302,6 +302,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**delete_deal_branch**](docs/MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**delete_group**](docs/MenuApi.md#delete_group) | **DELETE** /modifier-groups/{gid} | 
 *MenuApi* | [**delete_menu_item**](docs/MenuApi.md#delete_menu_item) | **DELETE** /menu-items/{id} | 
+*MenuApi* | [**delete_modifier_group_amount**](docs/MenuApi.md#delete_modifier_group_amount) | **DELETE** /modifier-groups/{gid}/amount | Make a dose group an ordinary choice group again. Its starting amounts per size go with it.
 *MenuApi* | [**delete_option**](docs/MenuApi.md#delete_option) | **DELETE** /modifier-options/{oid} | 
 *MenuApi* | [**delete_optional_field**](docs/MenuApi.md#delete_optional_field) | **DELETE** /menu-items/{id}/optionals/{field_id} | 
 *MenuApi* | [**delete_price_override**](docs/MenuApi.md#delete_price_override) | **DELETE** /menu-price-overrides | 
@@ -315,6 +316,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**get_group_usage**](docs/MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 *MenuApi* | [**get_item_cost**](docs/MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
 *MenuApi* | [**get_menu_item**](docs/MenuApi.md#get_menu_item) | **GET** /menu-items/{id} | 
+*MenuApi* | [**get_menu_item_doses**](docs/MenuApi.md#get_menu_item_doses) | **GET** /menu-items/{id}/doses | The item's doses: each dose group attached to it, with its option, its rule and where the dial starts for each size.
 *MenuApi* | [**get_menu_lint**](docs/MenuApi.md#get_menu_lint) | **GET** /menu/lint | 
 *MenuApi* | [**get_recipe_link**](docs/MenuApi.md#get_recipe_link) | **GET** /menu-items/{id}/recipe-link | 
 *MenuApi* | [**get_settings**](docs/MenuApi.md#get_settings) | **GET** /settings/combos | Needs `org.settings.read` or `menu.combos.edit`.
@@ -345,6 +347,8 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**put_deal_branch**](docs/MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**put_item_options**](docs/MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 *MenuApi* | [**put_meal**](docs/MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
+*MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item.
+*MenuApi* | [**put_modifier_group_amount**](docs/MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 *MenuApi* | [**put_modifier_groups**](docs/MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 *MenuApi* | [**put_option_recipe**](docs/MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
 *MenuApi* | [**put_price_override**](docs/MenuApi.md#put_price_override) | **PUT** /menu-price-overrides | 
@@ -1070,6 +1074,7 @@ Class | Method | HTTP request | Description
  - [GrantView](docs/GrantView.md)
  - [Ground](docs/Ground.md)
  - [GroundKind](docs/GroundKind.md)
+ - [GroupAmount](docs/GroupAmount.md)
  - [GroupAttachInput](docs/GroupAttachInput.md)
  - [GroupOptionOut](docs/GroupOptionOut.md)
  - [GroupOptionRecipeLine](docs/GroupOptionRecipeLine.md)
@@ -1087,6 +1092,8 @@ Class | Method | HTTP request | Description
  - [IngredientUsageRef](docs/IngredientUsageRef.md)
  - [InventoryValuationReport](docs/InventoryValuationReport.md)
  - [ItemCountInput](docs/ItemCountInput.md)
+ - [ItemDose](docs/ItemDose.md)
+ - [ItemDoseInput](docs/ItemDoseInput.md)
  - [ItemOptionInput](docs/ItemOptionInput.md)
  - [ItemOptionOut](docs/ItemOptionOut.md)
  - [ItemRoute](docs/ItemRoute.md)

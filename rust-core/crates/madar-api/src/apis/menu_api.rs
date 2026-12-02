@@ -200,6 +200,13 @@ pub struct DeleteMenuItemParams {
     pub id: String,
 }
 
+/// struct for passing parameters to the method [`delete_modifier_group_amount`]
+#[derive(Clone, Debug)]
+pub struct DeleteModifierGroupAmountParams {
+    /// Modifier group id
+    pub gid: String,
+}
+
 /// struct for passing parameters to the method [`delete_option`]
 #[derive(Clone, Debug)]
 pub struct DeleteOptionParams {
@@ -293,6 +300,13 @@ pub struct GetItemCostParams {
 #[derive(Clone, Debug)]
 pub struct GetMenuItemParams {
     /// Menu item ID
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`get_menu_item_doses`]
+#[derive(Clone, Debug)]
+pub struct GetMenuItemDosesParams {
+    /// Menu item id
     pub id: String,
 }
 
@@ -537,6 +551,24 @@ pub struct PutMealParams {
     /// A kind=item menu item
     pub id: String,
     pub meal_link_write: models::MealLinkWrite,
+}
+
+/// struct for passing parameters to the method [`put_menu_item_dose`]
+#[derive(Clone, Debug)]
+pub struct PutMenuItemDoseParams {
+    /// Menu item id
+    pub id: String,
+    /// Dose group id
+    pub gid: String,
+    pub item_dose_input: models::ItemDoseInput,
+}
+
+/// struct for passing parameters to the method [`put_modifier_group_amount`]
+#[derive(Clone, Debug)]
+pub struct PutModifierGroupAmountParams {
+    /// Modifier group id
+    pub gid: String,
+    pub group_amount: models::GroupAmount,
 }
 
 /// struct for passing parameters to the method [`put_modifier_groups`]
@@ -1046,6 +1078,19 @@ pub enum DeleteMenuItemError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`delete_modifier_group_amount`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteModifierGroupAmountError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`delete_option`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1207,6 +1252,19 @@ pub enum GetItemCostError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetMenuItemError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_menu_item_doses`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetMenuItemDosesError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1599,6 +1657,32 @@ pub enum PutItemOptionsError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum PutMealError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_menu_item_dose`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutMenuItemDoseError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_modifier_group_amount`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutModifierGroupAmountError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -2990,6 +3074,44 @@ pub async fn delete_menu_item(
     }
 }
 
+pub async fn delete_modifier_group_amount(
+    configuration: &configuration::Configuration,
+    params: DeleteModifierGroupAmountParams,
+) -> Result<(), Error<DeleteModifierGroupAmountError>> {
+    let uri_str = format!(
+        "{}/modifier-groups/{gid}/amount",
+        configuration.base_path,
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteModifierGroupAmountError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn delete_option(
     configuration: &configuration::Configuration,
     params: DeleteOptionParams,
@@ -3554,6 +3676,53 @@ pub async fn get_menu_item(
     } else {
         let content = resp.text().await?;
         let entity: Option<GetMenuItemError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_menu_item_doses(
+    configuration: &configuration::Configuration,
+    params: GetMenuItemDosesParams,
+) -> Result<Vec<models::ItemDose>, Error<GetMenuItemDosesError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetMenuItemDosesError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -4977,6 +5146,104 @@ pub async fn put_meal(
     } else {
         let content = resp.text().await?;
         let entity: Option<PutMealError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_menu_item_dose(
+    configuration: &configuration::Configuration,
+    params: PutMenuItemDoseParams,
+) -> Result<Vec<models::ItemDose>, Error<PutMenuItemDoseError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses/{gid}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.item_dose_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutMenuItemDoseError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// The group becomes additive (a dose deducts its option's recipe times the amount). 409 `DOSE_GROUP_SWAPS` for a swap group.
+pub async fn put_modifier_group_amount(
+    configuration: &configuration::Configuration,
+    params: PutModifierGroupAmountParams,
+) -> Result<models::GroupAmount, Error<PutModifierGroupAmountError>> {
+    let uri_str = format!(
+        "{}/modifier-groups/{gid}/amount",
+        configuration.base_path,
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.group_amount);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::GroupAmount`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::GroupAmount`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutModifierGroupAmountError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

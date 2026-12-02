@@ -31,6 +31,7 @@ Method | HTTP request | Description
 [**delete_deal_branch**](MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
 [**delete_group**](MenuApi.md#delete_group) | **DELETE** /modifier-groups/{gid} | 
 [**delete_menu_item**](MenuApi.md#delete_menu_item) | **DELETE** /menu-items/{id} | 
+[**delete_modifier_group_amount**](MenuApi.md#delete_modifier_group_amount) | **DELETE** /modifier-groups/{gid}/amount | Make a dose group an ordinary choice group again. Its starting amounts per size go with it.
 [**delete_option**](MenuApi.md#delete_option) | **DELETE** /modifier-options/{oid} | 
 [**delete_optional_field**](MenuApi.md#delete_optional_field) | **DELETE** /menu-items/{id}/optionals/{field_id} | 
 [**delete_price_override**](MenuApi.md#delete_price_override) | **DELETE** /menu-price-overrides | 
@@ -44,6 +45,7 @@ Method | HTTP request | Description
 [**get_group_usage**](MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 [**get_item_cost**](MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
 [**get_menu_item**](MenuApi.md#get_menu_item) | **GET** /menu-items/{id} | 
+[**get_menu_item_doses**](MenuApi.md#get_menu_item_doses) | **GET** /menu-items/{id}/doses | The item's doses: each dose group attached to it, with its option, its rule and where the dial starts for each size.
 [**get_menu_lint**](MenuApi.md#get_menu_lint) | **GET** /menu/lint | 
 [**get_recipe_link**](MenuApi.md#get_recipe_link) | **GET** /menu-items/{id}/recipe-link | 
 [**get_settings**](MenuApi.md#get_settings) | **GET** /settings/combos | Needs `org.settings.read` or `menu.combos.edit`.
@@ -74,6 +76,8 @@ Method | HTTP request | Description
 [**put_deal_branch**](MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 [**put_item_options**](MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 [**put_meal**](MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
+[**put_menu_item_dose**](MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item.
+[**put_modifier_group_amount**](MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 [**put_modifier_groups**](MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 [**put_option_recipe**](MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
 [**put_price_override**](MenuApi.md#put_price_override) | **PUT** /menu-price-overrides | 
@@ -860,6 +864,34 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## delete_modifier_group_amount
+
+> delete_modifier_group_amount(gid)
+Make a dose group an ordinary choice group again. Its starting amounts per size go with it.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**gid** | **uuid::Uuid** | Modifier group id | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## delete_option
 
 > delete_option(oid)
@@ -1214,6 +1246,34 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::MenuItemFull**](MenuItemFull.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## get_menu_item_doses
+
+> Vec<models::ItemDose> get_menu_item_doses(id)
+The item's doses: each dose group attached to it, with its option, its rule and where the dial starts for each size.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
 
 ### Authorization
 
@@ -2087,6 +2147,67 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
  (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_menu_item_dose
+
+> Vec<models::ItemDose> put_menu_item_dose(id, gid, item_dose_input)
+Where the dose starts for each size of this item.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+**item_dose_input** | [**ItemDoseInput**](ItemDoseInput.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_modifier_group_amount
+
+> models::GroupAmount put_modifier_group_amount(gid, group_amount)
+Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
+
+The group becomes additive (a dose deducts its option's recipe times the amount). 409 `DOSE_GROUP_SWAPS` for a swap group.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**gid** | **uuid::Uuid** | Modifier group id | [required] |
+**group_amount** | [**GroupAmount**](GroupAmount.md) |  | [required] |
+
+### Return type
+
+[**models::GroupAmount**](GroupAmount.md)
 
 ### Authorization
 

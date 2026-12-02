@@ -361,6 +361,7 @@ docs/Grain.md
 docs/GrantView.md
 docs/Ground.md
 docs/GroundKind.md
+docs/GroupAmount.md
 docs/GroupAttachInput.md
 docs/GroupOptionOut.md
 docs/GroupOptionRecipeLine.md
@@ -381,6 +382,8 @@ docs/IntegrationsApi.md
 docs/InventoryApi.md
 docs/InventoryValuationReport.md
 docs/ItemCountInput.md
+docs/ItemDose.md
+docs/ItemDoseInput.md
 docs/ItemOptionInput.md
 docs/ItemOptionOut.md
 docs/ItemRoute.md
@@ -1420,6 +1423,7 @@ src/models/grain.rs
 src/models/grant_view.rs
 src/models/ground.rs
 src/models/ground_kind.rs
+src/models/group_amount.rs
 src/models/group_attach_input.rs
 src/models/group_option_out.rs
 src/models/group_option_recipe_line.rs
@@ -1437,6 +1441,8 @@ src/models/ingredient_usage.rs
 src/models/ingredient_usage_ref.rs
 src/models/inventory_valuation_report.rs
 src/models/item_count_input.rs
+src/models/item_dose.rs
+src/models/item_dose_input.rs
 src/models/item_option_input.rs
 src/models/item_option_out.rs
 src/models/item_route.rs
