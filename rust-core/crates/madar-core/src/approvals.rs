@@ -267,23 +267,22 @@ impl MadarCore {
             (s.snapshot.user_id.clone(), s.snapshot.branch_id.clone().unwrap_or_default())
         };
         let subject = actor.map(str::to_string).unwrap_or(signed_in);
-        let (approver_id, approver_name) =
-            match crate::session::bundle_person_by_pin(&self.store, approver_pin.trim()) {
-                Ok(who) => who,
-                // The till's own list does not know this PIN. That list only
-                // holds people whose offline verifier existed when this till
-                // last signed in, so a manager who never used a till, or who
-                // changed their PIN since, was refused at once with nobody
-                // asked. Online, ask the server whose PIN it is. Two people
-                // sharing a PIN stays a refusal: the server cannot tell either.
-                Err(CoreError::Unauthenticated { detail })
-                    if detail != crate::session::PIN_NOT_UNIQUE_OFFLINE && self.online() =>
-                {
-                    self.ask_server_whose_pin(approver_pin.trim(), &branch)
-                        .ok_or(CoreError::Unauthenticated { detail: "PIN not recognized.".into() })?
-                }
-                Err(e) => return Err(e),
-            };
+        // Online first (owner 2026-12-02): the server knows every PIN as it
+        // is NOW, so a manager who never used a till approves at once and a
+        // changed PIN stops working at once, with no sync. Its "no" is final.
+        // Only when it gives no answer (no internet, a timeout, a server
+        // error, an older server) does the till's own list decide, which is
+        // also all there is offline.
+        let asked = if self.online() {
+            self.ask_server_whose_pin(approver_pin.trim(), &branch)
+        } else {
+            ServerSays::NoAnswer
+        };
+        let (approver_id, approver_name) = match asked {
+            ServerSays::Known(id, name) => (id, name),
+            ServerSays::Refused(detail) => return Err(CoreError::Unauthenticated { detail }),
+            ServerSays::NoAnswer => crate::session::bundle_person_by_pin(&self.store, approver_pin.trim())?,
+        };
         let grants = self
             .verified_snapshot(&branch)
             .and_then(|b| crate::authz_snapshot::grants_for(&b, &approver_id))
@@ -319,23 +318,32 @@ impl MadarCore {
     }
 }
 
-/// How long an approval waits for the server before it is a "no".
-const ASK_SERVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(6);
+/// How long an approval waits for the server before the till's own list decides.
+const ASK_SERVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// What the server said about an approver's PIN.
+enum ServerSays {
+    /// Whose PIN it is: (user id, name).
+    Known(String, String),
+    /// It answered, and the answer is no. The reason, for the sheet.
+    Refused(String),
+    /// Nothing usable came back: the till's own list decides.
+    NoAnswer,
+}
 
 impl MadarCore {
     /// Ask the server whose PIN this is (`POST /auth/approver`). It only
     /// identifies: whether that person may approve is still decided here, from
-    /// their grants on this till. `None` on any failure (wrong PIN, no
-    /// connection, an older server without the route): the caller refuses.
+    /// their grants on this till.
     ///
     /// The approval functions are synchronous and may be called from inside an
     /// async runtime or outside one, so the call runs on its own thread.
-    fn ask_server_whose_pin(&self, pin: &str, branch: &str) -> Option<(String, String)> {
-        use madar_api::apis::{auth_api, orgs_api};
-        let branch_id = uuid::Uuid::parse_str(branch).ok()?;
+    fn ask_server_whose_pin(&self, pin: &str, branch: &str) -> ServerSays {
+        use madar_api::apis::{auth_api, orgs_api, Error};
+        let Ok(branch_id) = uuid::Uuid::parse_str(branch) else { return ServerSays::NoAnswer };
         let cfg = self.api.config();
         let pin = pin.to_string();
-        let found = std::thread::spawn(move || {
+        let answer = std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
             rt.block_on(async {
                 tokio::time::timeout(
@@ -348,16 +356,37 @@ impl MadarCore {
                     ),
                 )
                 .await
-                .ok()?
                 .ok()
             })
         })
         .join()
-        .ok()??;
+        .ok()
+        .flatten();
+        let found = match answer {
+            Some(Ok(found)) => found,
+            // The server's own refusals. Anything else (5xx, a 404 from a
+            // server that predates the route, a broken body) is no answer.
+            Some(Err(Error::ResponseError(r))) => {
+                return match r.status.as_u16() {
+                    401 => ServerSays::Refused("PIN not recognized.".into()),
+                    409 => ServerSays::Refused(crate::session::PIN_NOT_UNIQUE_OFFLINE.into()),
+                    403 | 429 => ServerSays::Refused(
+                        serde_json::from_str::<serde_json::Value>(&r.content)
+                            .ok()
+                            .and_then(|v| {
+                                v.get("reason").or_else(|| v.get("error")).and_then(|x| x.as_str()).map(str::to_string)
+                            })
+                            .unwrap_or_else(|| "PIN not recognized.".into()),
+                    ),
+                    _ => ServerSays::NoAnswer,
+                };
+            }
+            _ => return ServerSays::NoAnswer,
+        };
 
         // The server wrote that person's offline verifier when it answered.
-        // Fetch the list again in the background, so the next approval by them
-        // works on this till with no connection. Best-effort.
+        // Fetch the list again in the background, so they can approve on this
+        // till with no connection too. Best-effort.
         let org = self.current_session().and_then(|s| s.org_id);
         if let Some(org_id) = org {
             let (cfg, store) = (self.api.config(), self.store.clone());
@@ -365,7 +394,7 @@ impl MadarCore {
                 let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
                 let got = rt.block_on(async {
                     tokio::time::timeout(
-                        ASK_SERVER_TIMEOUT,
+                        std::time::Duration::from_secs(10),
                         orgs_api::offline_auth_bundle(&cfg, orgs_api::OfflineAuthBundleParams { id: org_id }),
                     )
                     .await
@@ -377,7 +406,7 @@ impl MadarCore {
                 }
             });
         }
-        Some((found.user_id.to_string(), found.name))
+        ServerSays::Known(found.user_id.to_string(), found.name)
     }
 }
 
@@ -597,6 +626,76 @@ mod own_sale_tests {
         assert_eq!(a.approver_id, MANAGER);
         assert_eq!(a.approver_name, "Mona");
         assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    fn offline_hash(pin: &str) -> String {
+        use argon2::password_hash::{PasswordHasher, SaltString};
+        let salt = SaltString::encode_b64(b"0123456789abcdef").unwrap();
+        argon2::Argon2::default().hash_password(pin.as_bytes(), &salt).unwrap().to_string()
+    }
+
+    /// The till's list knows the manager under PIN 1111 (as it was at sign-in).
+    fn the_list_knows_the_manager_as_1111(core: &MadarCore) {
+        a_manager_the_till_cannot_check(core);
+        core.store
+            .kv_put(
+                crate::session::BUNDLE_KEY,
+                &serde_json::json!({
+                    "org_id": "00000000-0000-0000-0000-0000000000aa",
+                    "generated_at": "2026-06-19T10:00:00Z",
+                    "lan_secret": "00",
+                    "tellers": [{ "user_id": MANAGER, "name": "Mona", "role": "branch_manager",
+                                  "is_active": true, "offline_pin_hash": offline_hash("1111") }]
+                })
+                .to_string(),
+            )
+            .unwrap();
+    }
+
+    /// Online first (owner 2026-12-02): the server is asked even when the
+    /// till's own list knows the PIN, and its "no" is final. A PIN changed on
+    /// the dashboard a minute ago stops approving on a till that has not synced.
+    #[test]
+    fn online_the_server_is_asked_first_and_its_no_is_final() {
+        let (url, asked) = fake_server(401, r#"{"error":"Invalid credentials"}"#);
+        let core = core_at(url);
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let e = core.approve_act("1111".into(), "orders.void".into(), None, None, Some(false)).unwrap_err();
+        assert!(format!("{e:?}").contains("PIN not recognized"), "{e:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    /// No answer from the server (no internet, a timeout, a server error, an
+    /// older server without the route): the till's own list decides, as offline.
+    #[test]
+    fn online_but_unreachable_falls_back_to_the_tills_own_list() {
+        // Nothing listens here: the connection is refused.
+        let core = core_at("http://127.0.0.1:1".into());
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        let a = core
+            .approve_act("1111".into(), "orders.void".into(), None, None, Some(false))
+            .expect("the list knows this PIN");
+        assert_eq!(a.approver_id, MANAGER);
+
+        // A server error is no answer either.
+        let (url, asked) = fake_server(500, "{}");
+        let core = core_at(url);
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        assert!(core.approve_act("1111".into(), "orders.void".into(), None, None, Some(false)).is_ok());
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // And an older server that has no such route.
+        let (url, _) = fake_server(404, "{}");
+        let core = core_at(url);
+        the_list_knows_the_manager_as_1111(&core);
+        sign_in(&core, TELLER);
+        go_online(&core, true);
+        assert!(core.approve_act("1111".into(), "orders.void".into(), None, None, Some(false)).is_ok());
     }
 
     /// Offline nothing changes: the till's list is all there is, and nobody is called.
