@@ -193,15 +193,16 @@ class _MadarWheelState extends State<MadarWheel> {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  // The chosen stop's band, sunk like the stepper's track.
+                  // The chosen stop's band: a raised row with a rule round
+                  // it, so it reads on the paper and on a sunk sheet body.
                   Container(
                     height: MadarWheel.rowExtent,
                     decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
+                      color: colors.surface,
                       borderRadius: BorderRadius.circular(Radii.sm),
                       border: Border.all(
-                        color: _focused ? colors.accent : colors.surfaceAlt,
-                        width: 2,
+                        color: _focused ? colors.accent : colors.border,
+                        width: _focused ? 2 : 1,
                       ),
                     ),
                   ),

@@ -133,9 +133,30 @@ class ItemConfigState {
     this.recipeLines = const [],
     this.committing = false,
     this.price,
+    this.doses = const [],
+    this.dialled = const {},
   });
 
   final String? size;
+
+  /// The item's doses for [size], as the core lists them: every stop a wheel
+  /// can rest on and where it starts. Empty for an item with no dose.
+  final List<ItemDoseView> doses;
+
+  /// The doses someone dialled: the dose's option id → the stop's ticks.
+  /// A dose not in here follows the size (the core's starting amount).
+  final Map<String, int> dialled;
+
+  /// What a dose's wheel rests on: the dialled stop, else the core's start
+  /// for the size.
+  int doseTicks(ItemDoseView dose) => dialled[dose.optionId] ?? dose.startTicks;
+
+  /// The dialled doses, as the core takes them. One nobody touched is not
+  /// sent: the core makes it at the size's own amount.
+  List<DoseSelection> get selectedDoses => [
+    for (final entry in dialled.entries)
+      DoseSelection(optionId: entry.key, ticks: entry.value),
+  ];
 
   /// groupId → addonId (single-select groups).
   final Map<String, String> single;
@@ -180,6 +201,8 @@ class ItemConfigState {
     List<ComputedRecipeLineView>? recipeLines,
     bool? committing,
     LinePreviewView? price,
+    List<ItemDoseView>? doses,
+    Map<String, int>? dialled,
   }) => ItemConfigState(
     size: identical(size, _unset) ? this.size : size as String?,
     single: single ?? this.single,
@@ -191,6 +214,8 @@ class ItemConfigState {
     recipeLines: recipeLines ?? this.recipeLines,
     committing: committing ?? this.committing,
     price: price ?? this.price,
+    doses: doses ?? this.doses,
+    dialled: dialled ?? this.dialled,
   );
 
   static const Object _unset = Object();
@@ -223,7 +248,31 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
   /// Begin pricing — the sheet calls this once it is up.
   Future<void> startPricing() {
     _pricing = true;
+    unawaited(refreshDoses());
     return refreshPrice();
+  }
+
+  int _doseSeq = 0;
+
+  /// Ask the core for the item's doses at the chosen size: the wheels and
+  /// where each starts. Sequenced like the price. A combo pick has none: the
+  /// combo makes its drinks at the size's own amount.
+  Future<void> refreshDoses() async {
+    if (_disposed || !_pricing || arg.pick != null) return;
+    final seq = ++_doseSeq;
+    final doses = await ref
+        .read(orderProvider.notifier)
+        .loadItemDoses(arg.item.id, sizeLabel: state.size);
+    if (_disposed || seq != _doseSeq) return;
+    state = state.copyWith(doses: doses);
+  }
+
+  /// The wheel came to rest on a stop: that dose is dialled from now on, and
+  /// no longer follows the size.
+  void dial(ItemDoseView dose, int ticks) {
+    state = state.copyWith(dialled: {...state.dialled, dose.optionId: ticks});
+    _maybeRefreshRecipe();
+    unawaited(refreshPrice());
   }
 
   /// Re-price the selection through the core. Sequenced: a slow answer for
@@ -238,6 +287,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
           itemId: arg.item.id,
           sizeLabel: s.size,
           addons: s.selectedAddons,
+          doses: s.selectedDoses,
           optionalIds: s.optionals.toList(growable: false),
           qty: s.qty,
         );
@@ -371,6 +421,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
     final item = args.item;
     final single = <String, String>{};
     final multi = <String, Map<String, int>>{};
+    final dialled = <String, int>{};
     var optionals = const <String>{};
     // Several sizes: none until the teller picks one (owner, 2026-10-08).
     var size = sizeMustBePicked(item) ? null : baseSizeLabel(item);
@@ -403,6 +454,12 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
       }
       optionals = editLine.optionals.map((o) => o.optionalFieldId).toSet();
       qty = editLine.qty < 1 ? 1 : editLine.qty;
+      // A dose someone dialled stays where it was; one that was the size's
+      // own amount (the core marks which) follows the size again.
+      for (final a in editLine.addons) {
+        final dose = a.dose;
+        if (dose != null && dose.dialled) dialled[a.addonItemId] = dose.ticks;
+      }
     } else {
       _seedDefaultMilk(args, single);
     }
@@ -412,12 +469,16 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
       multi: multi,
       optionals: pick?.optionalFieldIds.toSet() ?? optionals,
       qty: qty,
+      dialled: dialled,
     );
   }
 
   // ── mutations ────────────────────────────────────────────────────────────
   void selectSize(String label) {
     state = state.copyWith(size: label);
+    // A dose nobody dialled starts again at the new size's amount: the core
+    // says where.
+    unawaited(refreshDoses());
     _maybeRefreshRecipe();
     unawaited(refreshPrice());
   }
@@ -542,6 +603,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
       multi: multi,
       optionals: last.optionalFieldIds.toSet(),
     );
+    unawaited(refreshDoses());
     _maybeRefreshRecipe();
     unawaited(refreshPrice());
   }
@@ -569,6 +631,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
           itemId: arg.item.id,
           sizeLabel: state.size,
           addons: state.selectedAddons,
+          doses: state.selectedDoses,
           optionalIds: state.optionals.toList(growable: false),
         );
     if (_disposed) return;
@@ -589,6 +652,7 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
           itemId: arg.item.id,
           sizeLabel: state.size,
           addons: state.selectedAddons,
+          doses: state.selectedDoses,
           optionalIds: state.optionals.toList(growable: false),
           qty: state.qty,
           notes: notes,
@@ -1431,6 +1495,17 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                     ),
                     const SizedBox(height: Space.md),
                   ],
+                  // Under the size, each dose the core lists: the amount the
+                  // teller dials for this drink.
+                  for (final dose in config.doses) ...[
+                    ItemDoseDial(
+                      key: ValueKey('dose:${dose.groupId}'),
+                      dose: dose,
+                      ticks: config.doseTicks(dose),
+                      onDialled: (ticks) => notifier.dial(dose, ticks),
+                    ),
+                    const SizedBox(height: Space.md),
+                  ],
                   for (final g in groups) ...[
                     KeyedSubtree(
                       // Where a guided sheet scrolls to.
@@ -1562,6 +1637,52 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                 ? null
                 : () => unawaited(_commit(config, stay: true)),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── A dose's wheel ─────────────────────────────────────────────────────────────
+
+/// One dose of the item (a coffee dose in grams): its name and a wheel over
+/// the stops the core listed. The wheel shows the core's labels and reports
+/// the core's ticks back; nothing here works an amount out.
+class ItemDoseDial extends StatelessWidget {
+  const ItemDoseDial({
+    required this.dose,
+    required this.ticks,
+    required this.onDialled,
+    super.key,
+  });
+
+  /// The dose as the core lists it for the chosen size.
+  final ItemDoseView dose;
+
+  /// The stop the wheel rests on (one of the dose's stops).
+  final int ticks;
+
+  /// The wheel came to rest on another stop: its ticks.
+  final ValueChanged<int> onDialled;
+
+  @override
+  Widget build(BuildContext context) {
+    final stops = dose.stops;
+    if (stops.isEmpty) return const SizedBox.shrink();
+    final at = stops.indexWhere((s) => s.ticks == ticks);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MadarSectionHeader(text: dose.name),
+        const SizedBox(height: Space.sm),
+        MadarWheel(
+          labels: [for (final s in stops) s.label],
+          // A stop the core does not list (a rule edited since) rests on the
+          // first: the core holds whatever is sent to its range anyway.
+          index: at < 0 ? 0 : at,
+          suffix: dose.unit,
+          semanticLabel: dose.name,
+          onChanged: (i) => onDialled(stops[i].ticks),
         ),
       ],
     );

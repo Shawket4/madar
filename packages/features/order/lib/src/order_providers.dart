@@ -508,6 +508,26 @@ class OrderNotifier extends Notifier<OrderState> {
     }
   }
 
+  /// The item's DOSES for a line of [sizeLabel] (a coffee dose in grams): what
+  /// the sheet's wheels show under the sizes. The core answers every stop a
+  /// wheel can rest on and where it starts for that size; an item with no
+  /// dose answers none. A core that cannot answer has no wheel: the line is
+  /// then made at the size's own amount, as the core makes any line that
+  /// says nothing about its dose.
+  Future<List<ItemDoseView>> loadItemDoses(
+    String itemId, {
+    String? sizeLabel,
+  }) async {
+    try {
+      return await _bridge.listItemDoses(itemId: itemId, sizeLabel: sizeLabel);
+    } on MadarError catch (e) {
+      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      return const [];
+    } on Object {
+      return const [];
+    }
+  }
+
   /// What the configured line would cost — the item sheet's figures, priced
   /// by the core's own resolver so the sheet and the cart always agree. Null
   /// when the core could not price it (the sheet then shows no figure rather
@@ -517,12 +537,14 @@ class OrderNotifier extends Notifier<OrderState> {
     required List<AddonSelection> addons,
     required List<String> optionalIds,
     required int qty,
+    List<DoseSelection> doses = const [],
     String? sizeLabel,
   }) => _quiet(
     () => _bridge.previewConfiguredLine(
       itemId: itemId,
       sizeLabel: sizeLabel,
       addons: addons,
+      doses: doses,
       optionalFieldIds: optionalIds,
       qty: qty,
     ),
@@ -551,6 +573,7 @@ class OrderNotifier extends Notifier<OrderState> {
     required String itemId,
     required List<AddonSelection> addons,
     required List<String> optionalIds,
+    List<DoseSelection> doses = const [],
     String? sizeLabel,
   }) async =>
       await _quiet(
@@ -558,6 +581,7 @@ class OrderNotifier extends Notifier<OrderState> {
           itemId: itemId,
           sizeLabel: sizeLabel,
           addons: addons,
+          doses: doses,
           optionalFieldIds: optionalIds,
         ),
       ) ??
