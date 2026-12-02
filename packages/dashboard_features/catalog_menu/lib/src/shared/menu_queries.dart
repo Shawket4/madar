@@ -44,6 +44,7 @@ abstract final class MenuPaths {
   static String studio(String id) => '/menu-items/$id/studio';
   static String itemCost(String id) => '/menu-items/$id/cost';
   static String recipeLink(String id) => '/menu-items/$id/recipe-link';
+  static String itemDoses(String id) => '/menu-items/$id/doses';
   static String groupUsage(String gid) => '/modifier-groups/$gid/usage';
   static String baseUsage(String id) => '/recipe-bases/$id/usage';
   static String addonIngredients(String id) => '/recipes/addons/$id';

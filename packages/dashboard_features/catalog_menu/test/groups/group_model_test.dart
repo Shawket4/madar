@@ -564,8 +564,8 @@ void main() {
   });
 
   group('the list', () {
-    test('only shared groups, by sort then name', () {
-      GroupOut g(String name, int sort, String? type) => GroupOut(
+    test('every group but an item\'s own options, by sort then name', () {
+      GroupOut g(String name, int sort, String? type, {bool? own}) => GroupOut(
         id: name,
         orgId: 'o',
         name: name,
@@ -576,6 +576,7 @@ void main() {
         isActive: true,
         effect: 'adds',
         legacyAddonType: type,
+        isItemOptions: own,
         sort: sort,
         options: const [],
       );
@@ -583,13 +584,16 @@ void main() {
         [
           for (final x in sharedGroups([
             g('b', 1, 'b'),
-            g('Options', 0, null),
-            g('a', 1, 'a'),
+            g('Options', 0, null, own: true),
+            g('a', 1, 'a', own: false),
             g('z', 0, 'z'),
+            // A reusable group made outside the page (the API, an import)
+            // has no legacy type: it is listed all the same.
+            g('made by import', 2, null, own: false),
           ]))
             x.name,
         ],
-        ['z', 'a', 'b'],
+        ['z', 'a', 'b', 'made by import'],
       );
     });
 

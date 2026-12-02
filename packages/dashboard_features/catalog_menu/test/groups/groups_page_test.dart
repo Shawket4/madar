@@ -96,6 +96,35 @@ void main() {
       expect(y, orderedEquals([...y]..sort()));
     });
 
+    testWidgets('MENU-GRP-003 a reusable group with no legacy type (made by '
+        "the API or an import) is listed; an item's own options are not", (
+      tester,
+    ) async {
+      final s = groupsServer();
+      s.db[MenuTables.groups]
+        ..insert({
+          ...groupRow(s.db, sweetnessId),
+          'id': 'imported',
+          'name': 'Roast level',
+          'legacy_addon_type': null,
+          'is_item_options': false,
+          'sort': 40,
+        }, timestamps: false)
+        // An item's own set that happens to carry a type: still not listed.
+        ..insert({
+          ...groupRow(s.db, sweetnessId),
+          'id': 'own-options',
+          'name': 'Options',
+          'legacy_addon_type': 'extra',
+          'is_item_options': true,
+          'sort': 41,
+        }, timestamps: false);
+      await pumpGroups(tester, seeded: s);
+      expect(rowOf('imported'), findsOneWidget);
+      expect(textIn(rowOf('imported'), 'Roast level'), findsOneWidget);
+      expect(rowOf('own-options'), findsNothing);
+    });
+
     testWidgets('MENU-GRP-003 refusal: an org without POS (Dawam only) reads '
         'no groups', (tester) async {
       final h = await pumpGroups(tester, persona: Persona.dawamOnly);

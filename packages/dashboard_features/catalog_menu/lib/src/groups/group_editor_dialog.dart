@@ -13,6 +13,11 @@
 /// - Read-only (no `menu.items.edit`): every control disabled, "Close", no
 ///   Save.
 /// - Fields the form hides are not validated (divergence MENU-GRP-049).
+/// - "Sold as an amount" (the dose, the web's `dose-section.tsx`): a switch
+///   with the rule the till dials inside. Part of the one form: Save writes
+///   the rule last (`PUT …/amount`) or removes it (`DELETE …/amount`);
+///   switching a stored dose off asks first (its items lose their per-size
+///   amounts), and so does a change of decimals when an item holds any.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -38,6 +43,7 @@ import '../shared/label_model.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
+import 'dose_model.dart';
 import 'group_form.dart';
 import 'group_model.dart';
 import 'groups_providers.dart';
@@ -136,7 +142,51 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     qtyPositive: t('menu.groups.editor.qtyPositive'),
     priceMin: t('menu.groups.editor.priceMin'),
     notANumber: t('menu.groups.editor.notANumber'),
+    dose: doseMessages(t),
   );
+
+  /// The dose switch. On: a dose deducts its option's recipe times the
+  /// amount, so the group adds ingredients. Off, for a group that is a dose
+  /// on the server: asked first, its items' per-size amounts go with it.
+  Future<void> _toggleDose(bool on) async {
+    final d = _draft;
+    if (d == null || widget.readOnly) return;
+    if (!on && _base?.amount != null) {
+      final t = ref.read(tProvider);
+      final ok = await showDashConfirm(
+        context,
+        title: t('menu.dose.offTitle', args: {'name': _base!.name}),
+        description: t('menu.dose.offDesc'),
+        confirmLabel: t('menu.dose.offConfirm'),
+        cancelLabel: t('common.cancel'),
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    _edit(() {
+      d.amount.on = on;
+      if (on) d.effect = GroupEffect.adds;
+    });
+  }
+
+  /// Whether any item holds a per-size starting amount for this dose group.
+  /// Read fresh, when the precision is about to change; a failed read counts
+  /// as "yes", so the question is asked rather than amounts dropped
+  /// unannounced.
+  Future<bool> _hasSizeAmounts(String groupId) async {
+    final api = ref.read(apiProvider).menu;
+    try {
+      final items = await api.getGroupUsage(gid: groupId);
+      final doses = await Future.wait([
+        for (final u in items) api.getMenuItemDoses(id: u.itemId),
+      ]);
+      return doses.any(
+        (list) => list.any((d) => d.groupId == groupId && d.bySize.isNotEmpty),
+      );
+    } on Object {
+      return true;
+    }
+  }
 
   void _edit(VoidCallback change) => setState(() {
     _touched = true;
@@ -173,6 +223,29 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     if (errors.isNotEmpty) {
       _reveal(errors.keys.first);
       return;
+    }
+    // A dose's precision changing: the server drops the per-size starting
+    // amounts that no longer fit (17.5 at whole numbers). Asked before
+    // anything is written.
+    final stored = _base?.amount;
+    if (stored != null &&
+        d.amount.on &&
+        amountPlaces(stored) != d.amount.decimals) {
+      setState(() => _busy = true);
+      final held = await _hasSizeAmounts(_base!.id);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (held) {
+        final ok = await showDashConfirm(
+          context,
+          title: t('menu.dose.decimalsTitle', args: {'name': _base!.name}),
+          description: t('menu.dose.decimalsDesc'),
+          confirmLabel: t('menu.dose.decimalsConfirm'),
+          cancelLabel: t('common.cancel'),
+          destructive: true,
+        );
+        if (!ok || !mounted) return;
+      }
     }
     setState(() => _busy = true);
     final api = ref.read(apiProvider).menu;
@@ -344,6 +417,19 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
         }
       }
 
+      // The dose rule, last: by now the group adds ingredients and its option
+      // is saved. Switching a dose off also deletes its items' per-size
+      // starting amounts.
+      final storedRule = group?.amount;
+      if (d.amount.on) {
+        final rule = doseBody(d.amount);
+        if (storedRule == null || !sameRule(storedRule, rule)) {
+          await api.putModifierGroupAmount(gid: saved.id, body: rule);
+        }
+      } else if (storedRule != null) {
+        await api.deleteModifierGroupAmount(gid: saved.id);
+      }
+
       invalidate.catalog();
       // `saved` predates the option writes: hand back the group with them.
       final fresh = await api
@@ -436,6 +522,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                   ref.warm(groupOrgItemsProvider(widget.orgId)),
               onEdit: _edit,
               onSubmit: _save,
+              onDoseToggle: _toggleDose,
               keyFor: _keyFor,
             ),
       actions: [
@@ -485,8 +572,12 @@ class _EditorBody extends ConsumerWidget {
     required this.onManageIntent,
     required this.onEdit,
     required this.onSubmit,
+    required this.onDoseToggle,
     required this.keyFor,
   });
+
+  /// The dose switch was pressed (the dialog asks before a stored dose goes).
+  final ValueChanged<bool> onDoseToggle;
 
   final GroupDraft draft;
   final bool editing;
@@ -547,8 +638,12 @@ class _EditorBody extends ConsumerWidget {
       ),
     );
 
+    final dose = d.amount.on;
     Widget effectRow(GroupEffect value, String label, {Widget? inline}) {
       final on = d.effect == value;
+      // A dose deducts its option's recipe: while it is one, the group adds
+      // ingredients.
+      final enabled = !readOnly && (!dose || value == GroupEffect.adds);
       return DashPressable(
         onTap: enabled ? () => onEdit(() => d.effect = value) : null,
         enabled: enabled,
@@ -620,7 +715,7 @@ class _EditorBody extends ConsumerWidget {
                           DashOption(value: cat.id, label: cat.name),
                       ],
                       value: d.swapCategoryId.isEmpty ? null : d.swapCategoryId,
-                      enabled: enabled,
+                      enabled: enabled && !dose,
                       searchable: true,
                       invalid: swapCategoryError != null,
                       placeholder: t('menu.groups.editor.swapCategoryPh'),
@@ -771,7 +866,22 @@ class _EditorBody extends ConsumerWidget {
       children: [
         KeyedSubtree(key: keyFor(GroupField.name), child: name),
         KeyedSubtree(key: keyFor(GroupField.swapCategory), child: effect),
-        KeyedSubtree(key: keyFor(GroupField.upTo), child: pick),
+        KeyedSubtree(
+          key: keyFor(DoseField.on),
+          child: _DoseSection(
+            draft: d,
+            enabled: enabled,
+            errors: errors,
+            onEdit: onEdit,
+            onToggle: onDoseToggle,
+            onSubmit: onSubmit,
+          ),
+        ),
+        // "Customer must pick" is not asked of a dose: how many may be picked
+        // means nothing for an amount, and the till shows a dial. The stored
+        // rule is left as it was, so switching the dose off brings the
+        // question back with its old answer.
+        if (!dose) KeyedSubtree(key: keyFor(GroupField.upTo), child: pick),
         options,
         if (usedOn != null)
           DecoratedBox(
@@ -803,6 +913,190 @@ class _EditorBody extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// The dose rule's validation words, translated.
+DoseMessages doseMessages(Translator t) => DoseMessages(
+  required: t('menu.dose.errors.required'),
+  whole: t('menu.dose.errors.whole'),
+  oneDecimal: t('menu.dose.errors.oneDecimal'),
+  minAtLeastZero: t('menu.dose.errors.minAtLeastZero'),
+  maxAtLeastMin: t('menu.dose.errors.maxAtLeastMin'),
+  maxTooLarge: t('menu.dose.errors.maxTooLarge'),
+  stepAboveZero: t('menu.dose.errors.stepAboveZero'),
+  defaultInRange: t('menu.dose.errors.defaultInRange'),
+  unitTooLong: t('menu.dose.errors.unitTooLong'),
+  swaps: t('menu.dose.swapsReason'),
+);
+
+/// "Sold as an amount": the group's one option is sold in an amount the
+/// teller dials (a coffee dose in grams) instead of being ticked. The fields
+/// are the rule the till dials inside; what ONE unit deducts is the option's
+/// own recipe, edited below with every other option's.
+class _DoseSection extends ConsumerWidget {
+  const _DoseSection({
+    required this.draft,
+    required this.enabled,
+    required this.errors,
+    required this.onEdit,
+    required this.onToggle,
+    required this.onSubmit,
+  });
+
+  final GroupDraft draft;
+  final bool enabled;
+  final Map<String, String> errors;
+  final void Function(VoidCallback change) onEdit;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onSubmit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final c = context.madarColors;
+    final a = draft.amount;
+    final swaps = draft.effect == GroupEffect.swaps;
+    final live = [
+      for (final o in draft.options)
+        if (o.isActive) o,
+    ];
+    final optionState = doseOptionState(draft.options.map((o) => o.isActive));
+
+    Widget number(
+      String field,
+      String label,
+      String value,
+      ValueChanged<String> set,
+    ) {
+      final error = errors[field];
+      return SizedBox(
+        width: _Metrics.amount,
+        child: DashTextField(
+          label: label,
+          value: value,
+          enabled: enabled,
+          mono: true,
+          errorText: error,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          // One place is always typeable: a 0.5 in a whole-number dose is
+          // refused in words, never rounded away.
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+          ],
+          onChanged: (v) => onEdit(() => set(v)),
+          onSubmitted: (_) => onSubmit(),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.sm),
+        border: Border.all(color: c.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: _LabelledSwitch(
+              label: t('menu.dose.switch'),
+              value: a.on,
+              // A swap group is never offered the switch.
+              enabled: enabled && (a.on || !swaps),
+              onChanged: onToggle,
+            ),
+          ),
+          _Info(swaps ? t('menu.dose.swapsReason') : t('menu.dose.help')),
+          if (errors[DoseField.on] case final e?) _FieldError(e),
+          if (a.on) ...[
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                _SmallLabel(t('menu.dose.decimals'), strong: true),
+                DashSegmentedControl<int>(
+                  options: [
+                    DashOption(value: 0, label: t('menu.dose.whole')),
+                    DashOption(value: 1, label: t('menu.dose.oneDecimal')),
+                  ],
+                  value: a.decimals,
+                  enabled: enabled,
+                  semanticLabel: t('menu.dose.decimals'),
+                  onChanged: (v) => onEdit(() => a.decimals = v),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.md,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              children: [
+                number(
+                  DoseField.min,
+                  t('menu.dose.min'),
+                  a.min,
+                  (v) => a.min = v,
+                ),
+                number(
+                  DoseField.max,
+                  t('menu.dose.max'),
+                  a.max,
+                  (v) => a.max = v,
+                ),
+                number(
+                  DoseField.step,
+                  t('menu.dose.step'),
+                  a.step,
+                  (v) => a.step = v,
+                ),
+                number(
+                  DoseField.start,
+                  t('menu.dose.default'),
+                  a.start,
+                  (v) => a.start = v,
+                ),
+                SizedBox(
+                  width: _Metrics.amount,
+                  child: DashTextField(
+                    label: t('menu.dose.unit'),
+                    value: a.unit,
+                    enabled: enabled,
+                    placeholder: t('menu.dose.unitPh'),
+                    errorText: errors[DoseField.unit],
+                    onChanged: (v) => onEdit(() => a.unit = v),
+                    onSubmitted: (_) => onSubmit(),
+                  ),
+                ),
+              ],
+            ),
+            if (optionState == DoseOptions.none)
+              _Warn(t('menu.dose.noOption'))
+            else if (optionState == DoseOptions.many)
+              _Warn(
+                t('menu.dose.manyOptions', args: {'name': live.first.name}),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A line of warning under the dose rule.
+class _Warn extends StatelessWidget {
+  const _Warn(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: DashType.small.copyWith(color: context.madarColors.warning),
+  );
 }
 
 /// One option: name, Arabic name, price, Active, Default, remove; then what

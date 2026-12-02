@@ -24,6 +24,7 @@ import 'package:flutter/foundation.dart';
 import '../shared/grid_model.dart';
 import '../shared/label_model.dart';
 import '../shared/menu_text.dart';
+import 'dose_model.dart';
 import 'group_model.dart';
 
 /// One option row as the editor holds it.
@@ -153,7 +154,13 @@ class GroupDraft {
     this.swapCategoryId = '',
     this.isActive = true,
     List<OptionDraft>? options,
-  }) : options = options ?? [];
+    DoseDraft? amount,
+  }) : options = options ?? [],
+       amount = amount ?? DoseDraft();
+
+  /// "Sold as an amount" (a dose): its range, step, start and unit word.
+  /// Off = an ordinary group.
+  DoseDraft amount;
 
   String name;
   String nameAr;
@@ -240,6 +247,7 @@ GroupDraft? seedGroupDraft(
             ?.id ??
         '',
     isActive: group.isActive,
+    amount: doseDraftOf(group.amount),
     options: [
       for (final o in options)
         OptionDraft(
@@ -282,7 +290,12 @@ class GroupMessages {
     required this.qtyPositive,
     required this.priceMin,
     required this.notANumber,
+    this.dose = doseMessagesPlain,
   });
+
+  /// The dose rule's words ("Sold as an amount"); plain English when left
+  /// out (tests of other things).
+  final DoseMessages dose;
 
   final String required;
   final String maxAtLeastOne;
@@ -312,7 +325,14 @@ abstract final class GroupField {
 Map<String, String> validateGroup(GroupDraft d, GroupMessages m) {
   final errors = <String, String>{};
   if (d.name.trim().isEmpty) errors[GroupField.name] = m.required;
-  if (d.effect != GroupEffect.swaps &&
+  // The dose rule, with the server's 409 DOSE_GROUP_SWAPS said before the
+  // request.
+  errors.addAll(
+    validateDose(d.amount, m.dose, swaps: d.effect == GroupEffect.swaps),
+  );
+  // Hidden while the group is a dose, and a hidden field is not validated.
+  if (!d.amount.on &&
+      d.effect != GroupEffect.swaps &&
       d.pick == PickKind.upTo &&
       d.upToCount < 1) {
     errors[GroupField.upTo] = m.maxAtLeastOne;

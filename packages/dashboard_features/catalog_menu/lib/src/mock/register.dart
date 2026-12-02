@@ -9,6 +9,7 @@ import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
 import 'bases_mock.dart';
+import 'dose_mock.dart';
 import 'groups_mock.dart';
 import 'items_mock.dart';
 import 'menu_import_mock.dart';
@@ -24,6 +25,7 @@ void registerCatalogMenuMocks(MockServer server, MockDb db) {
   registerStudioMocks(server, db);
   registerRecipesMocks(server, db);
   registerGroupsMocks(server, db);
+  registerDoseMocks(server, db);
   registerPricingMocks(server, db);
   registerBasesMocks(server, db);
   registerMenuImportMocks(server, db);

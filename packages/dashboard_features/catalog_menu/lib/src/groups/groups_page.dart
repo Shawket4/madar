@@ -421,6 +421,8 @@ class _GroupRow extends ConsumerWidget {
               ? GroupBadgeVariant.filled
               : GroupBadgeVariant.secondary,
         ),
+        // The quiet mark on a dose group: "Dose 0–20 g".
+        if (g.amount case final rule?) DoseBadge(rule),
         GroupBadge(t('menu.groups.optionCount', count: g.options.length)),
         if (!g.isActive)
           GroupBadge(t('common.inactive'), variant: GroupBadgeVariant.outline),
