@@ -1273,10 +1273,12 @@ class _CategoryBox extends StatelessWidget {
                   final countStyle = MadarType.bodySm.copyWith(
                     color: colors.textSecondary,
                   );
-                  // The name takes two lines only where they fit under the
-                  // picture at its full size: in the narrowest panel a box
-                  // is 130 wide, and a two-word name ("مشروبات ساخنة") on two
-                  // lines would take the room from the picture above it.
+                  // The name takes two lines only where they fit: the square
+                  // above gives way to them (see below), but no further than
+                  // [_CategoryPicture.minSide]. In the narrowest panel a box
+                  // is 130 wide and a two-word name ("مشروبات ساخنة") takes
+                  // two lines over a 36 square; past the floor it would keep
+                  // one line and its ellipsis instead.
                   double tall(String text, TextStyle style, int lines) {
                     final painter = TextPainter(
                       text: TextSpan(
@@ -1293,7 +1295,7 @@ class _CategoryBox extends StatelessWidget {
                   }
 
                   final twoLines =
-                      _CategoryPicture.side +
+                      _CategoryPicture.minSide +
                           tall(name, nameStyle, 2) +
                           tall(count, countStyle, 1) <=
                       box.maxHeight;
@@ -1301,10 +1303,10 @@ class _CategoryBox extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      // And should the words still leave the square short of
-                      // its 44 (very large text), it gives way before they
-                      // do: it shrinks to fit rather than push the count out
-                      // of the box.
+                      // The square gives way before the words do: a name on
+                      // two lines leaves it a few points short of its 44, and
+                      // it shrinks to fit rather than push the count out of
+                      // the box.
                       Flexible(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
@@ -1368,6 +1370,10 @@ class _CategoryPicture extends StatelessWidget {
 
   /// The square's side: the monogram's, since the first build of the boxes.
   static const double side = 44;
+
+  /// The least the square shrinks to for a name on two lines: under this a
+  /// picture stops reading as one, and the name keeps to one line instead.
+  static const double minSide = 32;
 
   @override
   Widget build(BuildContext context) {

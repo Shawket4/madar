@@ -1884,8 +1884,8 @@ class _SizeProbe {
       if (_firstRow(boxes) < 2) {
         _fail('the category boxes are ${_firstRow(boxes)} across');
       }
-      // Each box draws its picture, whole and at its full size: the
-      // catalogue's art, the photo once its file is read, the monogram.
+      // Each box draws its picture, whole: the catalogue's art, the photo
+      // once its file is read, the monogram.
       await _loadPictures(tester);
       for (final (id, key) in const [
         ('hot', 'category-art'),
@@ -1903,11 +1903,20 @@ class _SizeProbe {
         if (!_contains(frame, rect)) {
           _fail('the $id picture ($rect) is outside its box ($frame)');
         }
-        if (rect.shortestSide < 44 - 0.5) {
+        // It gives way to a name on two lines, never past its floor of 32.
+        measured['picture-$id'] = rect.shortestSide;
+        if (rect.shortestSide < 32 - 0.5) {
           _fail(
             'the $id picture is squeezed to '
             '${rect.shortestSide.toStringAsFixed(1)}',
           );
+        }
+        final label = _in(box, find.byType(MadarClippedText));
+        if (label.evaluate().isNotEmpty) {
+          final p = tester.renderObject<RenderParagraph>(
+            _in(label.first, find.byType(RichText)).first,
+          );
+          measured['nameCut-$id'] = p.didExceedMaxLines;
         }
         // Clear of the name under it.
         for (final e in _in(box, find.byType(RichText)).evaluate()) {
