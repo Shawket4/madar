@@ -312,10 +312,9 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**delete_rule**](docs/MenuApi.md#delete_rule) | **DELETE** /packaging-rules/{id} | 
 *MenuApi* | [**delete_size**](docs/MenuApi.md#delete_size) | **DELETE** /menu-items/{id}/sizes/{sid} | 
 *MenuApi* | [**duplicate_item**](docs/MenuApi.md#duplicate_item) | **POST** /menu-items/{id}/duplicate | 
-*MenuApi* | [**get_art**](docs/MenuApi.md#get_art) | **GET** /category-images/{file} | 
 *MenuApi* | [**get_base**](docs/MenuApi.md#get_base) | **GET** /recipe-bases/{id} | 
 *MenuApi* | [**get_base_usage**](docs/MenuApi.md#get_base_usage) | **GET** /recipe-bases/{id}/usage | 
-*MenuApi* | [**get_catalog**](docs/MenuApi.md#get_catalog) | **GET** /category-images | 
+*MenuApi* | [**get_category_image_art**](docs/MenuApi.md#get_category_image_art) | **GET** /category-images/{file} | 
 *MenuApi* | [**get_combo**](docs/MenuApi.md#get_combo) | **GET** /combos/{id} | 
 *MenuApi* | [**get_group_usage**](docs/MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 *MenuApi* | [**get_item_cost**](docs/MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
@@ -333,6 +332,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**list_branch_addon_overrides**](docs/MenuApi.md#list_branch_addon_overrides) | **GET** /branch-addon-overrides | 
 *MenuApi* | [**list_branch_menu_overrides**](docs/MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 *MenuApi* | [**list_categories**](docs/MenuApi.md#list_categories) | **GET** /categories | 
+*MenuApi* | [**list_category_images**](docs/MenuApi.md#list_category_images) | **GET** /category-images | 
 *MenuApi* | [**list_combos**](docs/MenuApi.md#list_combos) | **GET** /combos | 
 *MenuApi* | [**list_deals**](docs/MenuApi.md#list_deals) | **GET** /deals | 
 *MenuApi* | [**list_groups**](docs/MenuApi.md#list_groups) | **GET** /modifier-groups | 

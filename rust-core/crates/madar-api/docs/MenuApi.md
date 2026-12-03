@@ -40,10 +40,9 @@ Method | HTTP request | Description
 [**delete_rule**](MenuApi.md#delete_rule) | **DELETE** /packaging-rules/{id} | 
 [**delete_size**](MenuApi.md#delete_size) | **DELETE** /menu-items/{id}/sizes/{sid} | 
 [**duplicate_item**](MenuApi.md#duplicate_item) | **POST** /menu-items/{id}/duplicate | 
-[**get_art**](MenuApi.md#get_art) | **GET** /category-images/{file} | 
 [**get_base**](MenuApi.md#get_base) | **GET** /recipe-bases/{id} | 
 [**get_base_usage**](MenuApi.md#get_base_usage) | **GET** /recipe-bases/{id}/usage | 
-[**get_catalog**](MenuApi.md#get_catalog) | **GET** /category-images | 
+[**get_category_image_art**](MenuApi.md#get_category_image_art) | **GET** /category-images/{file} | 
 [**get_combo**](MenuApi.md#get_combo) | **GET** /combos/{id} | 
 [**get_group_usage**](MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 [**get_item_cost**](MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
@@ -61,6 +60,7 @@ Method | HTTP request | Description
 [**list_branch_addon_overrides**](MenuApi.md#list_branch_addon_overrides) | **GET** /branch-addon-overrides | 
 [**list_branch_menu_overrides**](MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 [**list_categories**](MenuApi.md#list_categories) | **GET** /categories | 
+[**list_category_images**](MenuApi.md#list_category_images) | **GET** /category-images | 
 [**list_combos**](MenuApi.md#list_combos) | **GET** /combos | 
 [**list_deals**](MenuApi.md#list_deals) | **GET** /deals | 
 [**list_groups**](MenuApi.md#list_groups) | **GET** /modifier-groups | 
@@ -1122,34 +1122,6 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
-## get_art
-
-> String get_art(file)
-
-
-### Parameters
-
-
-Name | Type | Description  | Required | Notes
-------------- | ------------- | ------------- | ------------- | -------------
-**file** | **String** | `<key>.svg`, a kind of the catalogue | [required] |
-
-### Return type
-
-**String**
-
-### Authorization
-
-No authorization required
-
-### HTTP request headers
-
-- **Content-Type**: Not defined
-- **Accept**: image/svg+xml, application/json
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-
-
 ## get_base
 
 > models::RecipeBaseOut get_base(id)
@@ -1206,27 +1178,30 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
-## get_catalog
+## get_category_image_art
 
-> models::CategoryImageCatalog get_catalog()
+> String get_category_image_art(file)
 
 
 ### Parameters
 
-This endpoint does not need any parameter.
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**file** | **String** | `<key>.svg`, a kind of the catalogue | [required] |
 
 ### Return type
 
-[**models::CategoryImageCatalog**](CategoryImageCatalog.md)
+**String**
 
 ### Authorization
 
-[bearer_jwt](../README.md#bearer_jwt)
+No authorization required
 
 ### HTTP request headers
 
 - **Content-Type**: Not defined
-- **Accept**: application/json
+- **Accept**: image/svg+xml, application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -1702,6 +1677,31 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::Category>**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_category_images
+
+> models::CategoryImageCatalog list_category_images()
+
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+[**models::CategoryImageCatalog**](CategoryImageCatalog.md)
 
 ### Authorization
 
