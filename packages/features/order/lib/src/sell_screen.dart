@@ -1193,6 +1193,9 @@ class _CategoryBoxes extends ConsumerWidget {
 const double kCategoryBoxMaxWidth = 240;
 const double kCategoryBoxHeight = 132;
 
+/// A category box's monogram plate.
+const double _categoryMark = 44;
+
 class _CategoryBox extends StatelessWidget {
   const _CategoryBox({
     required this.name,
@@ -1245,48 +1248,74 @@ class _CategoryBox extends StatelessWidget {
                   ),
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: wash,
-                      borderRadius: BorderRadius.circular(Radii.control),
-                    ),
-                    child: Text(
-                      monogram(name),
-                      style: MadarType.title.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: accent,
+              LayoutBuilder(
+                builder: (context, box) {
+                  final nameStyle = MadarType.title.copyWith(
+                    color: colors.textPrimary,
+                  );
+                  final countStyle = MadarType.bodySm.copyWith(
+                    color: colors.textSecondary,
+                  );
+                  // The name takes two lines only where they fit under the
+                  // monogram: in the narrowest panel a box is 130 wide, and
+                  // a two-word name ("مشروبات ساخنة") on two lines ran 11
+                  // points out of the bottom of it.
+                  double tall(String text, TextStyle style, int lines) {
+                    final painter = TextPainter(
+                      text: TextSpan(
+                        text: text,
+                        style: DefaultTextStyle.of(context).style.merge(style),
                       ),
-                    ),
-                  ),
-                  Column(
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                      maxLines: lines,
+                    )..layout(maxWidth: box.maxWidth);
+                    final height = painter.height;
+                    painter.dispose();
+                    return height;
+                  }
+
+                  final twoLines =
+                      _categoryMark +
+                          tall(name, nameStyle, 2) +
+                          tall(count, countStyle, 1) <=
+                      box.maxHeight;
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      MadarClippedText(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: MadarType.title.copyWith(
-                          color: colors.textPrimary,
+                      Container(
+                        width: _categoryMark,
+                        height: _categoryMark,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: wash,
+                          borderRadius: BorderRadius.circular(Radii.control),
+                        ),
+                        child: Text(
+                          monogram(name),
+                          style: MadarType.title.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: accent,
+                          ),
                         ),
                       ),
-                      Text(
-                        count,
-                        maxLines: 1,
-                        style: MadarType.bodySm.copyWith(
-                          color: colors.textSecondary,
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MadarClippedText(
+                            name,
+                            maxLines: twoLines ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: nameStyle,
+                          ),
+                          Text(count, maxLines: 1, style: countStyle),
+                        ],
                       ),
                     ],
-                  ),
-                ],
+                  );
+                },
               ),
             ],
           ),
