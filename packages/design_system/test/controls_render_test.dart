@@ -931,6 +931,83 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Charge's bar sits in a 340 figures column (292 inside its inset): a
+  // four-figure total, or larger text, used to cut the verb to "Ch…".
+  for (final scale in [1.0, 1.3, 1.6]) {
+    testWidgets('the money bar never cuts its verb: the figure scales down '
+        '(text ×$scale)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MadarTheme.light(),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 292,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: Space.md,
+                    children: [
+                      MadarMoneyBar(
+                        key: const ValueKey('figure'),
+                        label: 'Charge',
+                        amountMinor: 146490,
+                        currency: 'EGP',
+                        onTap: () {},
+                      ),
+                      MadarMoneyBar(
+                        key: const ValueKey('reason'),
+                        label: 'Charge',
+                        amountMinor: 146490,
+                        currency: 'EGP',
+                        enabled: false,
+                        reason: 'Pick how they are paying',
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      for (final key in const ['figure', 'reason']) {
+        final bar = find.byKey(ValueKey(key));
+        final verb = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.descendant(of: bar, matching: find.text('Charge')),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(verb.didExceedMaxLines, isFalse, reason: '$key: the verb');
+        expect(tester.getSize(bar).height, Metrics.moneyBarHeight);
+      }
+      // The figure is whole, inside the bar.
+      final bar = tester.getRect(find.byKey(const ValueKey('figure')));
+      final figure = tester.getRect(
+        find.descendant(
+          of: find.byKey(const ValueKey('figure')),
+          matching: find.byType(FittedBox),
+        ),
+      );
+      expect(figure.left, greaterThanOrEqualTo(bar.left));
+      expect(figure.right, lessThanOrEqualTo(bar.right));
+      // The reason is said in full at the size the till ships with.
+      if (scale == 1.0) {
+        final why = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text('Pick how they are paying'),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(why.didExceedMaxLines, isFalse);
+      }
+    });
+  }
+
   testWidgets('a compact button with a glyph and no label stays square', (
     tester,
   ) async {

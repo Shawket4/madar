@@ -1386,6 +1386,74 @@ void main() {
     }
   }
 
+  // Charge lays out by the BOX it is given, never by the device: the same
+  // sheet is the 880 modal here, a page of the Sell screen's panel, and a
+  // phone's sheet. Two columns on "a tablet" left the tender column 80 points
+  // wide in a portrait tablet's panel (0.19.1), and 211 in this modal on a
+  // 600-wide one.
+  test('two columns need the figures column and 400 to pay in', () {
+    expect(kChargeTwoColumnMinWidth, 741);
+    expect(chargeTwoColumns(741, TextScaler.noScaling), isTrue);
+    expect(chargeTwoColumns(740, TextScaler.noScaling), isFalse);
+    // Larger text needs the room sooner.
+    expect(chargeTwoColumns(960, const TextScaler.linear(1.3)), isFalse);
+    expect(chargeTwoColumns(964, const TextScaler.linear(1.3)), isTrue);
+  });
+
+  for (final (label, size, columns) in const [
+    ('an iPad', Size(1194, 834), 2),
+    ('an 8" Android in portrait', Size(800, 1280), 2),
+    ('an iPad mini in portrait', Size(744, 1133), 1),
+    ('a 600-wide tablet', Size(600, 1024), 1),
+  ]) {
+    testWidgets('the modal on $label is $columns column(s), and whole', (
+      tester,
+    ) async {
+      await _mount(tester, size: size, bridge: _FakeBridge());
+      final host = tester.element(find.byType(_Host));
+      final pending = showCharge(
+        host,
+        ChargeTarget.bill(_ticket, tableLabel: 'T5'),
+        presentDoneCard: false,
+      );
+      await _settle(tester);
+      await _pickCash(tester);
+      expect(tester.takeException(), isNull, reason: 'nothing overflowed');
+      final sheet = find.byType(ChargeSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.byType(VerticalDivider)),
+        columns == 2 ? findsOneWidget : findsNothing,
+      );
+      // Everything a teller pays with is wide enough to read and to hit.
+      final card = tester.getRect(sheet);
+      for (final control in [
+        find.text(coreWord('order.exact')),
+        find.byType(MadarAmountField),
+        find.byType(MadarMoneyBar),
+      ]) {
+        final f = find.descendant(of: sheet, matching: control);
+        await tester.ensureVisible(f.first);
+        await tester.pump();
+        expect(f.hitTestable(), findsWidgets, reason: '$control takes a tap');
+        final rect = tester.getRect(f.first);
+        expect(rect.left, greaterThanOrEqualTo(card.left));
+        expect(rect.right, lessThanOrEqualTo(card.right));
+      }
+      expect(
+        tester.getSize(find.byType(MadarAmountField)).width,
+        greaterThanOrEqualTo(200),
+        reason: 'room for a four-figure amount',
+      );
+      await _capture(
+        tester,
+        'charge-columns-${size.width.round()}x${size.height.round()}',
+      );
+      Navigator.of(tester.element(sheet)).pop();
+      await _settle(tester);
+      expect(await pending, isNull);
+    });
+  }
+
   for (final (label, size) in const [
     ('ipad9', Size(1080, 810)),
     ('lenovo', Size(1280, 800)),

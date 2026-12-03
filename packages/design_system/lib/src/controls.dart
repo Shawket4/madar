@@ -519,11 +519,13 @@ class MadarMoneyBar extends StatelessWidget {
                 ? MadarType.button.copyWith(color: fg)
                 : MadarType.button.copyWith(fontSize: 18, color: fg),
           );
-          // The cart's bar (Park beside it, a 300 column): the verb is never
-          // cut — the figure scales down first if the two do not fit.
-          if (cart && bounded && !loading && !showReason) {
+          // The verb is never cut — the figure scales down first if the two
+          // do not fit: the cart's bar (Park beside it, a 300 column), and
+          // Charge's own in its 340 figures column, where a four-figure
+          // total or larger text used to leave "Ch…".
+          if (bounded && !loading && !showReason) {
             return Row(
-              spacing: Space.sm,
+              spacing: cart ? Space.sm : Space.lg,
               children: [
                 text,
                 Expanded(
@@ -535,8 +537,28 @@ class MadarMoneyBar extends StatelessWidget {
                       currency: currency,
                       style: MadarType.moneyMd,
                       color: fg,
-                      quietCurrency: true,
+                      quietCurrency: cart,
                     ),
+                  ),
+                ),
+              ],
+            );
+          }
+          // Why it is dimmed, in the figure's place: the verb keeps its
+          // width and the sentence takes the rest, on two lines if it must —
+          // a reason cut to "Pick how they are pa…" is not a reason.
+          if (bounded && !loading && showReason) {
+            return Row(
+              spacing: Space.lg,
+              children: [
+                text,
+                Expanded(
+                  child: MadarClippedText(
+                    reason!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: MadarType.bodySm.copyWith(color: fg),
                   ),
                 ),
               ],
