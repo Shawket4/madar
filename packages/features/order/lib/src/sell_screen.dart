@@ -1035,8 +1035,15 @@ class _CategoryChips extends ConsumerWidget {
   }
 }
 
-/// Fast mode's front page: every active category as a box — its monogram on
-/// a wash of its colour, its name, how many items it holds. A tap opens it.
+/// Fast mode's front page: every active category as a box — its picture (or
+/// its monogram on a wash of its colour), its name, how many items it holds.
+/// A tap opens it.
+///
+/// The picture is the one the SERVER resolved for the category (the shop's
+/// pick or upload, the automatic match, one of its items' pictures) as the
+/// core found it on this device: the catalogue's art by kind, drawn from the
+/// core with no network, or a file already downloaded. A category with no
+/// picture, or one whose file is not here yet, is the box it always was.
 class _CategoryBoxes extends ConsumerWidget {
   const _CategoryBoxes({required this.onOpen});
 
@@ -1082,11 +1089,14 @@ class _CategoryBoxes extends ConsumerWidget {
         final count = items
             .where((it) => it.isActive && it.categoryId == c.id)
             .length;
+        final kind = c.imageCatalogKey;
         return _CategoryBox(
           key: ValueKey('category-box-${c.id}'),
           name: c.name,
           count: '$count $itemsWord',
           accent: hexColor(notifier.categoryStyle(c.name, dark: dark).accent),
+          art: kind == null ? null : notifier.categoryArt(kind),
+          imagePath: c.localImagePath,
           onTap: () => onOpen(c.id),
         );
       },
@@ -1105,6 +1115,8 @@ class _CategoryBox extends StatelessWidget {
     required this.count,
     required this.accent,
     required this.onTap,
+    this.art,
+    this.imagePath,
     super.key,
   });
 
@@ -1112,6 +1124,14 @@ class _CategoryBox extends StatelessWidget {
   final String count;
   final Color accent;
   final VoidCallback onTap;
+
+  /// The catalogue art of the category's kind (SVG text), when its picture
+  /// is the catalogue's.
+  final String? art;
+
+  /// The file of its picture (the shop's upload, or an item's), when that is
+  /// what it shows and the file is on this device.
+  final String? imagePath;
 
   @override
   Widget build(BuildContext context) {
@@ -1155,19 +1175,20 @@ class _CategoryBox extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: wash,
-                      borderRadius: BorderRadius.circular(Radii.control),
-                    ),
-                    child: Text(
-                      monogram(name),
-                      style: MadarType.title.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: accent,
+                  // The square gives way before the words do: a name on two
+                  // lines leaves it a few points short of its 44, and it
+                  // shrinks to fit rather than push the count out of the box
+                  // (which is what a two-line name used to do).
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.topStart,
+                      child: _CategoryPicture(
+                        name: name,
+                        accent: accent,
+                        wash: wash,
+                        art: art,
+                        imagePath: imagePath,
                       ),
                     ),
                   ),
@@ -1199,6 +1220,98 @@ class _CategoryBox extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// The square at the top of a category box: the category's picture, in the
+/// place and at the size its monogram has, so a box with a picture and one
+/// without are the same box and the name under it never moves.
+///
+/// Catalogue art is drawn in the category's own colour on its wash. A photo
+/// (the shop's upload, an item's picture) fills the square. Anything that
+/// fails to draw — a file gone from disk, text that is not a picture — is the
+/// monogram, exactly as a category with no picture shows it.
+class _CategoryPicture extends StatelessWidget {
+  const _CategoryPicture({
+    required this.name,
+    required this.accent,
+    required this.wash,
+    this.art,
+    this.imagePath,
+  });
+
+  final String name;
+  final Color accent;
+  final Color wash;
+  final String? art;
+  final String? imagePath;
+
+  /// The square's side: the monogram's, since the first build of the boxes.
+  static const double side = 44;
+
+  @override
+  Widget build(BuildContext context) {
+    final monogramTile = Container(
+      key: const ValueKey('category-monogram'),
+      width: side,
+      height: side,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: wash,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Text(
+        monogram(name),
+        style: MadarType.title.copyWith(
+          fontWeight: FontWeight.w700,
+          color: accent,
+        ),
+      ),
+    );
+    if (art case final svg?) {
+      return Container(
+        key: const ValueKey('category-art'),
+        width: side,
+        height: side,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: wash,
+          borderRadius: BorderRadius.circular(Radii.control),
+        ),
+        child: MadarCategoryArt(
+          svg: svg,
+          color: accent,
+          size: 30,
+          fallback: Text(
+            monogram(name),
+            style: MadarType.title.copyWith(
+              fontWeight: FontWeight.w700,
+              color: accent,
+            ),
+          ),
+        ),
+      );
+    }
+    if (imagePath case final path?) {
+      return ClipRRect(
+        key: const ValueKey('category-photo'),
+        borderRadius: BorderRadius.circular(Radii.control),
+        child: SizedBox.square(
+          dimension: side,
+          child: Image(
+            image: ResizeImage(
+              FileImage(File(path)),
+              width: (side * MediaQuery.devicePixelRatioOf(context)).round(),
+            ),
+            fit: BoxFit.cover,
+            // The picture stands for a name that is written beside it.
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => monogramTile,
+          ),
+        ),
+      );
+    }
+    return monogramTile;
   }
 }
 

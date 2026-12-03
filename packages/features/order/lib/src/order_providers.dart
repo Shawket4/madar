@@ -478,6 +478,15 @@ class OrderNotifier extends Notifier<OrderState> {
         dark: dark,
       );
 
+  /// The built-in catalogue's art for a category kind, as SVG text, or null
+  /// for a kind this build does not hold. Compiled into the core (so it is
+  /// there offline) and constant for the build: memoized, so a grid build
+  /// does not cross the bridge once per box.
+  final _artCache = <String, String?>{};
+
+  String? categoryArt(String key) =>
+      _artCache.putIfAbsent(key, () => _bridge.categoryArt(key: key));
+
   // ── item customization ─────────────────────────────────────────────────────
   /// The item's addons with charged prices resolved by the core.
   Future<List<ItemAddonView>> loadItemAddons(String itemId) async =>
