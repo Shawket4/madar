@@ -85,6 +85,7 @@ void main() {
   group('the cart column layout', _cartLayoutMain);
   group('an item in several sizes', _sizesMain);
   group('the cart beside the menu needs room for both', _splitRuleMain);
+  group('the item sheet in the room it is given', _itemSheetRoomMain);
 
   group('assigning a held order to a table', () {
     Future<void> assignVia(WidgetTester tester, String chip) async {

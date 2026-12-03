@@ -239,6 +239,210 @@ void _splitRuleMain() {
   });
 }
 
+/// The item sheet (and the combo sheet, which stands in the same frame) in
+/// the room it is given: pinned header and total where there is the height,
+/// one scroll where there is not; the quantity beside the button where there
+/// is the width, above it where there is not.
+void _itemSheetRoomMain() {
+  Future<void> open(
+    WidgetTester tester,
+    Size size, {
+    String item = 'dial',
+    double textScale = 1,
+  }) async {
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: size,
+      bridge: _SizeBridge(),
+      shell: true,
+      textScale: textScale,
+    );
+    await _settle(tester);
+    await tester.tap(
+      find.byWidgetPredicate((x) => x is SellTile && x.item.id == item),
+    );
+    await _settle(tester);
+    expect(find.byType(ItemDetailSheet), findsOneWidget);
+  }
+
+  final scroll = find.descendant(
+    of: find.byType(ItemDetailSheet),
+    matching: find.byType(SingleChildScrollView),
+  );
+  final add = find.descendant(
+    of: find.byType(ItemSheetFooter),
+    matching: find.byType(MadarButton),
+  );
+  bool inScroll(Finder f) =>
+      find.descendant(of: scroll.first, matching: f).evaluate().isNotEmpty;
+
+  testWidgets('an iPad in landscape: the header and the total stay pinned '
+      'around the choices', (tester) async {
+    await open(tester, _ipad);
+    expect(inScroll(find.byType(ItemSheetHeader)), isFalse);
+    expect(inScroll(find.byType(ItemSheetTotals)), isFalse);
+    expect(
+      find.descendant(
+        of: find.byType(ItemSheetFooter),
+        matching: find.byType(ItemSheetTotals),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<ItemSheetFooter>(find.byType(ItemSheetFooter)).compact,
+      isFalse,
+    );
+  });
+
+  testWidgets('a 1024 × 600 till: the sheet scrolls as one, the dose wheel '
+      'fits in it, and Add stays pinned', (tester) async {
+    await open(tester, const Size(1024, 600));
+    // Pinned, the header and the total left the choices 102 of 472 points.
+    expect(inScroll(find.byType(ItemSheetHeader)), isTrue);
+    expect(inScroll(find.byType(ItemSheetTotals)), isTrue);
+    final view = tester.getRect(scroll.first);
+    expect(
+      view.height,
+      greaterThan(MadarWheel.rowExtent * MadarWheel.rowsInView + 100),
+    );
+    await tester.ensureVisible(find.byType(MadarWheel));
+    await _settle(tester);
+    final wheel = tester.getRect(find.byType(MadarWheel));
+    expect(wheel.top, greaterThanOrEqualTo(view.top));
+    expect(wheel.bottom, lessThanOrEqualTo(view.bottom));
+    // The commit row is the whole footer, at the panel's foot.
+    final footer = tester.getRect(find.byType(ItemSheetFooter));
+    expect(footer.top, closeTo(view.bottom, 0.5));
+    expect(footer.height, lessThan(Metrics.buttonHeight + 2 * Space.xl));
+    expect(add.hitTestable(), findsOneWidget);
+    // Nothing was dropped: the total is at the end of what scrolls.
+    await tester.ensureVisible(find.byType(ItemSheetTotals));
+    await _settle(tester);
+    expect(find.byType(GrandTotalBlock).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'item-room-1024x600');
+  });
+
+  testWidgets('the keyboard up on an iPad while a note is typed: the note '
+      'keeps its focus, and Add stays above the keys', (tester) async {
+    const keyboard = 430.0;
+    await open(tester, _ipad, item: 'feast');
+    final note = find.descendant(
+      of: find.byType(ItemDetailSheet),
+      matching: find.byWidgetPredicate(
+        (x) => x is MadarField && x.kind == MadarFieldKind.note,
+      ),
+    );
+    await tester.ensureVisible(note.last);
+    await _settle(tester);
+    await tester.tap(note.last);
+    await _settle(tester);
+    final field = find.descendant(
+      of: note.last,
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    // The keyboard takes 430 of the 834: the panel's page is left ~230.
+    tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+    addTearDown(tester.view.resetViewInsets);
+    await _settle(tester);
+    await _settle(tester);
+    expect(tester.takeException(), isNull, reason: 'nothing overflowed');
+    expect(
+      tester.widget<EditableText>(field).focusNode.hasFocus,
+      isTrue,
+      reason: 'the sheet re-laid around the field, it did not rebuild it',
+    );
+    await tester.enterText(field, 'no onions');
+    await _settle(tester);
+    expect(find.text('no onions'), findsOneWidget);
+    expect(
+      tester.getRect(add.first).bottom,
+      lessThanOrEqualTo(_ipad.height - keyboard),
+      reason: 'the button is above the keyboard',
+    );
+    expect(add.hitTestable(), findsOneWidget);
+    // The field being typed in is in view, above the pinned button.
+    final typed = tester.getRect(note.last);
+    expect(typed.bottom, lessThanOrEqualTo(tester.getRect(add.first).top));
+    expect(typed.top, greaterThanOrEqualTo(0));
+    await _capture(tester, 'item-room-ipad-keyboard');
+    // The keyboard down: the header and the total are pinned again.
+    tester.view.resetViewInsets();
+    await _settle(tester);
+    expect(inScroll(find.byType(ItemSheetHeader)), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a 320 panel: the quantity takes its own row and "Add to '
+      'cart" is whole', (tester) async {
+    await open(tester, const Size(709, 1100));
+    final sheet = find.byType(ItemDetailSheet);
+    for (final pick in ['Large', 'Oat milk']) {
+      final chip = find.descendant(of: sheet, matching: find.text(pick));
+      await tester.ensureVisible(chip);
+      await tester.pump();
+      await tester.tap(chip);
+      await _settle(tester);
+    }
+    final button = tester.widget<MadarButton>(add.first);
+    expect(button.label, coreWord('order.add_to_cart'));
+    final label = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.descendant(of: add.first, matching: find.text(button.label)),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(label.didExceedMaxLines, isFalse);
+    final steps = find.descendant(
+      of: find.byType(ItemSheetFooter),
+      matching: find.byType(StepButton),
+    );
+    expect(steps, findsNWidgets(2));
+    expect(
+      tester.getRect(steps.first).bottom,
+      lessThanOrEqualTo(tester.getRect(add.first).top),
+      reason: 'the quantity is the row above the button',
+    );
+    expect(tester.getSize(add.first).width, 320 - 2 * Space.xl);
+    expect(tester.takeException(), isNull);
+    await _capture(tester, 'item-room-320-panel');
+  });
+
+  testWidgets('an iPad in portrait: the quantity is beside the button, as it '
+      'was', (tester) async {
+    await open(tester, const Size(834, 1194));
+    final steps = find.descendant(
+      of: find.byType(ItemSheetFooter),
+      matching: find.byType(StepButton),
+    );
+    expect(
+      tester.getRect(steps.first).center.dy,
+      closeTo(tester.getRect(add.first).center.dy, 0.5),
+    );
+  });
+
+  testWidgets('a long option with a price wraps inside its card at larger '
+      'text, it does not run off it', (tester) async {
+    await open(tester, const Size(744, 1133), item: 'feast', textScale: 1.3);
+    expect(tester.takeException(), isNull);
+    final sheet = tester.getRect(find.byType(ItemDetailSheet));
+    for (final name in ['Sourdough', 'Brioche bun', 'Gluten-free bread']) {
+      final chip = find.descendant(
+        of: find.byType(ItemDetailSheet),
+        matching: find.text(name),
+      );
+      await tester.ensureVisible(chip.first);
+      await tester.pump();
+      final rect = tester.getRect(chip.first);
+      expect(rect.left, greaterThanOrEqualTo(sheet.left + Space.xl));
+      expect(rect.right, lessThanOrEqualTo(sheet.right - Space.xl));
+    }
+    expect(tester.takeException(), isNull);
+  });
+}
+
 // ── fixtures ────────────────────────────────────────────────────────────────
 
 const _arNames = {

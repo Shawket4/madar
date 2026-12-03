@@ -337,114 +337,86 @@ class _ComboSheetState extends ConsumerState<ComboSheet> {
         ? quote.refusalText!
         : bridge.tr(key: editing ? 'combo.update' : 'combo.add');
     final saving = quote?.savingMinor ?? 0;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ItemSheetHeader(
-          title: _detail.name,
-          description: _detail.description,
-          tag: bridge.tr(key: 'combo.badge'),
-          totalMinor: quote?.unitTotalMinor ?? _detail.priceMinor,
-          currency: currency,
-        ),
-        // Hug content when it fits; scroll when the slots overflow — the
-        // footer stays pinned and visible (the item sheet's body).
-        // In a panel (the Sell screen's Fast mode) the body fills it instead, so
-        // the footer sits at the panel's foot, not under the last group.
-        Flexible(
-          fit: MadarPanelHost.isPanelPage(context)
-              ? FlexFit.tight
-              : FlexFit.loose,
-          child: ColoredBox(
-            color: colors.surfaceAlt,
-            // Not lazy: a combo has a handful of slots, and every one of
-            // them is part of the picture the teller checks before saving.
-            child: SingleChildScrollView(
-              padding: const EdgeInsetsDirectional.only(
-                start: Space.xl,
-                end: Space.xl,
-                top: Space.lg,
-                bottom: Space.sm,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (!_detail.availableNow) ...[
-                    MadarTag(
-                      label:
-                          _detail.whyUnavailable ??
-                          bridge.tr(key: 'combo.not_now'),
-                      tone: MadarTone.warning,
-                    ),
-                    const SizedBox(height: Space.md),
-                  ],
-                  for (final slot in _detail.slots) ...[
-                    _SlotCard(
-                      key: ValueKey('slot-${slot.id}'),
-                      slot: slot,
-                      picks: _picksOf(slot),
-                      needs: needs,
-                      currency: currency,
-                      money: _money,
-                      addonNames: _addonNames,
-                      onTapChoice: (c) => _tapChoice(slot, c),
-                      onMore: (p) => _more(slot, p),
-                      onLess: (p) => _replace(
-                        p,
-                        p.qty <= 1 ? null : _with(p, qty: p.qty - 1),
-                      ),
-                      onSize: (p, size) => _replace(
-                        p,
-                        _with(
-                          p,
-                          sizeLabel: size.isIncluded ? null : size.label,
-                        ),
-                      ),
-                      onCustomise: (p) => unawaited(_customise(p)),
-                    ),
-                    const SizedBox(height: Space.md),
-                  ],
-                  MadarSectionHeader(text: bridge.tr(key: 'order.notes')),
-                  const SizedBox(height: Space.sm),
-                  MadarField(
-                    controller: _notes,
-                    placeholder: bridge.tr(key: 'sell.item_note_hint'),
-                    kind: MadarFieldKind.note,
-                    icon: 'text.bubble',
-                  ),
-                ],
-              ),
+    // The item sheet's frame: hugs, scrolls, fills a panel, and in a short
+    // box scrolls as one. Not lazy: a combo has a handful of slots, and every
+    // one of them is part of the picture the teller checks before saving.
+    return ItemSheetFrame(
+      header: ItemSheetHeader(
+        title: _detail.name,
+        description: _detail.description,
+        tag: bridge.tr(key: 'combo.badge'),
+        totalMinor: quote?.unitTotalMinor ?? _detail.priceMinor,
+        currency: currency,
+      ),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!_detail.availableNow) ...[
+            MadarTag(
+              label: _detail.whyUnavailable ?? bridge.tr(key: 'combo.not_now'),
+              tone: MadarTone.warning,
             ),
+            const SizedBox(height: Space.md),
+          ],
+          for (final slot in _detail.slots) ...[
+            _SlotCard(
+              key: ValueKey('slot-${slot.id}'),
+              slot: slot,
+              picks: _picksOf(slot),
+              needs: needs,
+              currency: currency,
+              money: _money,
+              addonNames: _addonNames,
+              onTapChoice: (c) => _tapChoice(slot, c),
+              onMore: (p) => _more(slot, p),
+              onLess: (p) =>
+                  _replace(p, p.qty <= 1 ? null : _with(p, qty: p.qty - 1)),
+              onSize: (p, size) => _replace(
+                p,
+                _with(p, sizeLabel: size.isIncluded ? null : size.label),
+              ),
+              onCustomise: (p) => unawaited(_customise(p)),
+            ),
+            const SizedBox(height: Space.md),
+          ],
+          MadarSectionHeader(text: bridge.tr(key: 'order.notes')),
+          const SizedBox(height: Space.sm),
+          MadarField(
+            controller: _notes,
+            placeholder: bridge.tr(key: 'sell.item_note_hint'),
+            kind: MadarFieldKind.note,
+            icon: 'text.bubble',
           ),
-        ),
-        ItemSheetFooter(
-          currency: currency,
-          totalMinor: quote?.lineTotalMinor ?? _detail.priceMinor * _qty,
-          totalLabel: bridge.tr(key: 'combo.total'),
-          note: saving > 0
-              ? Text(
-                  bridge
-                      .tr(key: 'combo.you_save')
-                      .replaceAll('{amount}', _money(saving)),
-                  key: const ValueKey('combo-saving'),
-                  textAlign: TextAlign.center,
-                  style: MadarType.bodySm.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: colors.success,
-                  ),
-                )
-              : null,
-          label: label,
-          canAdd: canSave,
-          loading: _saving,
-          qty: _qty,
-          onDec: () => _setQty(_qty - 1),
-          onInc: () => _setQty(_qty + 1),
-          onCommit: () => unawaited(_save()),
-          ctaKey: const ValueKey('combo-save'),
-        ),
-      ],
+        ],
+      ),
+      footer: ({required compact}) => ItemSheetFooter(
+        compact: compact,
+        currency: currency,
+        totalMinor: quote?.lineTotalMinor ?? _detail.priceMinor * _qty,
+        totalLabel: bridge.tr(key: 'combo.total'),
+        note: saving > 0
+            ? Text(
+                bridge
+                    .tr(key: 'combo.you_save')
+                    .replaceAll('{amount}', _money(saving)),
+                key: const ValueKey('combo-saving'),
+                textAlign: TextAlign.center,
+                style: MadarType.bodySm.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colors.success,
+                ),
+              )
+            : null,
+        label: label,
+        canAdd: canSave,
+        loading: _saving,
+        qty: _qty,
+        onDec: () => _setQty(_qty - 1),
+        onInc: () => _setQty(_qty + 1),
+        onCommit: () => unawaited(_save()),
+        ctaKey: const ValueKey('combo-save'),
+      ),
     );
   }
 
