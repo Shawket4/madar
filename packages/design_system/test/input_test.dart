@@ -562,6 +562,92 @@ void main() {
     });
   });
 
+  // A page of the Sell screen's panel (Charge, on every tablet since 0.19.1)
+  // sits inside a Scaffold, which has already taken the keyboard's inset off
+  // the MediaQuery its children see. Read from there the keyboard was "not
+  // up": the amount field never brought itself into view, the page's pinned
+  // foot rose over it, and the Done bar sat on that foot.
+  group('a field in a page with a pinned foot, the keyboard up', () {
+    const window = Size(800, 600);
+    const keys = 300.0;
+    final field = find.byType(MadarAmountField);
+    const foot = ValueKey('foot');
+
+    Future<void> mount(WidgetTester tester, {required bool inset}) async {
+      _size(tester, window);
+      Widget page = Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const SizedBox(height: 420),
+                  MadarAmountField(
+                    amountMinor: 0,
+                    currencyCode: 'EGP',
+                    onAmountMinor: (_) {},
+                  ),
+                  const SizedBox(height: 300),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(key: foot, height: 96, child: Placeholder()),
+        ],
+      );
+      if (inset) page = MadarKeyboardInset(child: page);
+      await tester.pumpWidget(_appWithBar(page));
+      // In view at the foot of the page, as Charge's amount field is.
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pump(const Duration(milliseconds: 60));
+      tester.view.viewInsets = const FakeViewPadding(bottom: keys);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the field comes whole into what is left of its page', (
+      tester,
+    ) async {
+      await mount(tester, inset: false);
+      final rect = tester.getRect(field);
+      final page = tester.getRect(find.byType(SingleChildScrollView));
+      expect(rect.top, greaterThanOrEqualTo(page.top));
+      expect(rect.bottom, lessThanOrEqualTo(page.bottom));
+      expect(rect.bottom, lessThanOrEqualTo(window.height - keys));
+      expect(field.hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('MadarKeyboardInset keeps the foot above the Done bar too', (
+      tester,
+    ) async {
+      await mount(tester, inset: true);
+      expect(find.text('Done'), findsOneWidget, reason: 'the bar is drawn');
+      const floor = 600 - keys - MadarKeyboardDoneBar.height;
+      expect(tester.getRect(find.byKey(foot)).bottom, floor);
+      final rect = tester.getRect(field);
+      expect(
+        rect.bottom,
+        lessThanOrEqualTo(floor - 96),
+        reason: 'the field is above the foot',
+      );
+      expect(field.hitTestable(), findsOneWidget);
+
+      // A keyboard with a return key wears no bar: nothing is reserved.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('Done'), findsNothing);
+      expect(tester.getRect(find.byKey(foot)).bottom, 600 - keys);
+    });
+
+    test('with no bar mounted, nothing is reserved for one', () {
+      expect(MadarKeyboardDone.heightOver(keys), 0);
+    });
+  });
+
   group('a value survives the screen being rebuilt', () {
     testWidgets('rotating the iPad keeps what was typed', (tester) async {
       _size(tester, _ipad9);

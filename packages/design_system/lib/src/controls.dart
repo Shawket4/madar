@@ -44,20 +44,49 @@ import 'package:design_system/src/touch.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// When a focused field checks whether the keyboard hides it, after it took
+/// the focus: at once, once the keyboard has had time to rise, and once a
+/// page that eases up over the keys has had time to settle.
+const List<Duration> _keyboardNudges = [
+  Duration.zero,
+  Duration(milliseconds: 220),
+  Duration(milliseconds: 520),
+];
+
 /// Is this field actually hidden behind the software keyboard?
 ///
 /// Only then is it worth scrolling. Scrolling regardless drags the page under
 /// whatever chrome sits above it — the close-till header went under the
 /// status bar — for a field that was already in plain sight.
+///
+/// The keyboard's height is the WINDOW's ([MadarKeyboardDone.keyboardIn]),
+/// not the ambient [MediaQuery]'s: read from there the keyboard was "not up"
+/// inside any page, so a field in the Sell screen's panel (the cash amount,
+/// an item's note) stayed under the keys.
 bool _hiddenByKeyboard(BuildContext context) {
-  final inset = MediaQuery.viewInsetsOf(context).bottom;
+  final inset = MadarKeyboardDone.keyboardIn(context);
   if (inset <= 0) return false; // no software keyboard: nothing covers it
   final box = context.findRenderObject();
   if (box is! RenderBox || !box.hasSize || !box.attached) return false;
   final top = box.localToGlobal(Offset.zero).dy;
   final bottom = top + box.size.height;
-  final clear = MediaQuery.sizeOf(context).height - inset;
-  return bottom > clear;
+  // The Done bar a number pad wears sits on the keyboard: under it is hidden
+  // too.
+  final clear =
+      MediaQuery.sizeOf(context).height -
+      inset -
+      MadarKeyboardDone.heightOver(inset);
+  if (bottom > clear) return true;
+  // Or cut by the page it scrolls in: the keyboard shortened the page, and
+  // whatever is pinned at its foot (Charge's bar) rose over the field.
+  final page = Scrollable.maybeOf(context)?.context.findRenderObject();
+  if (page is RenderBox && page.hasSize && page.attached) {
+    final pageTop = page.localToGlobal(Offset.zero).dy;
+    if (top < pageTop - 0.5 || bottom > pageTop + page.size.height + 0.5) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// Loading spinner diameter / stroke.
@@ -1001,8 +1030,11 @@ class _MadarFieldState extends State<MadarField>
   void _scrollIntoViewAfterTheKeyboard() {
     // The inset animates in; one frame is not enough, and there is no
     // "keyboard settled" callback. Nudging twice covers both the quick
-    // hardware-keyboard case (no inset at all) and the software one.
-    for (final delay in const [Duration.zero, Duration(milliseconds: 220)]) {
+    // hardware-keyboard case (no inset at all) and the software one; a third
+    // time for a page that itself eases up over the keys
+    // (`MadarKeyboardInset`: asked while it was still moving, the field came
+    // to rest 7 points under them). Each is a no-op for a field in view.
+    for (final delay in _keyboardNudges) {
       _nudges.add(
         Timer(delay, () {
           if (!mounted || !_focus.hasFocus) return;
@@ -1238,7 +1270,7 @@ class _MadarAmountFieldState extends State<MadarAmountField>
       return;
     }
     MadarKeyboardDone.claim(_focus);
-    for (final delay in const [Duration.zero, Duration(milliseconds: 220)]) {
+    for (final delay in _keyboardNudges) {
       _nudges.add(
         Timer(delay, () {
           if (!mounted || !_focus.hasFocus) return;

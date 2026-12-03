@@ -223,7 +223,7 @@ class TellerHeldStrip extends ConsumerWidget {
       maxWidth: Responsive.sheetCompactMaxWidth,
       builder: (sheetContext) => DisposesController(
         controller: controller,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsetsDirectional.all(Space.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -456,7 +456,7 @@ class _ParkedList extends StatelessWidget {
     final numbers = heldTabNumbers(tabs);
     final ordered = [...tabs]
       ..sort((a, b) => (numbers[a.key] ?? 0).compareTo(numbers[b.key] ?? 0));
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -556,7 +556,7 @@ Future<void> editLiveOrderName(
     maxWidth: Responsive.sheetCompactMaxWidth,
     builder: (sheetContext) => DisposesController(
       controller: controller,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

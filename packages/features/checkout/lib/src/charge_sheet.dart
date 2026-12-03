@@ -36,6 +36,14 @@ const double kChargeTwoColumnMinWidth = _readoutWidth + 1 + _tenderMinWidth;
 /// (a portrait tablet's panel), Exact takes the row and the notes go under.
 const double _exactBesideNotesMinWidth = 360;
 
+/// One column shorter than this scrolls as ONE (its header and its bar with
+/// what is between them), and the figures column of two scrolls with its bar
+/// under [_readoutScrollsBelow]: the keyboard the amount field raises leaves
+/// a 600-tall till's page 147 points, and the header and the bar pinned are
+/// 190.
+const double _chargeScrollsAsOneBelow = 320;
+const double _readoutScrollsBelow = 240;
+
 /// Whether Charge lays out as two columns in a box [width] wide: how they
 /// pay on the start side, the figures and the one Charge on the end side.
 ///
@@ -276,6 +284,14 @@ class ChargeSheet extends ConsumerStatefulWidget {
 
 class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   bool _popped = false;
+
+  /// Whether a change of tender scrolls the sheet to its foot: only in the
+  /// one column that pins its bar (a phone's sheet, a portrait panel), whose
+  /// foot IS the change figure. The start column of two ends in the discount
+  /// and the customer, so following its foot scrolled the amount field out of
+  /// view the moment a figure was typed with the keyboard up; and a sheet
+  /// short enough to scroll as one keeps the field being typed in on screen.
+  bool _followsFoot = false;
   final ScrollController _scroll = ScrollController();
 
   /// "Who's serving?" on a branch that asks: who to offer, from the core's
@@ -353,7 +369,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       checkoutProvider.select(
         (s) => (s.tenderedMinor, s.tipOpen, s.splitMode, s.loyaltyMember?.id),
       ),
-      (_, _) => _revealFoot(),
+      (_, _) {
+        if (_followsFoot) _revealFoot();
+      },
     );
     final colors = context.madarColors;
     final bridge = ref.bridge;
@@ -440,8 +458,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           )
         : null;
     // One arrangement for the box Charge is given (see [chargeTwoColumns]).
-    Widget arrange(double width) {
+    Widget arrange(double width, double height) {
       final wide = chargeTwoColumns(width, MediaQuery.textScalerOf(context));
+      _followsFoot = !wide && height >= _chargeScrollsAsOneBelow;
       // A narrow box (a phone's sheet, a portrait tablet's panel) keeps the
       // phone's 16 inset: 24 either side of a 355 panel leaves the cash row 307.
       final pad = layout.isPhone || width < Responsive.tablet
@@ -584,38 +603,60 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                       color: colors.bg,
                       child: Padding(
                         padding: EdgeInsetsDirectional.all(pad),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          spacing: Space.lg,
-                          children: [
-                            // The figures scroll if they must (the card
-                            // shrunk above a keyboard on a small iPad); the
-                            // bar never does.
-                            Expanded(
-                              child: SingleChildScrollView(
+                        child: LayoutBuilder(
+                          builder: (context, column) {
+                            final figures = <Widget>[
+                              _Hero(
+                                state: s,
+                                tr: tr,
+                                bridge: bridge,
+                                flat: true,
+                              ),
+                              if (!s.splitMode && s.takesTender && s.isCash)
+                                _Readout(state: s, bridge: bridge),
+                            ];
+                            // Too short to pin the bar under the figures (the
+                            // keyboard up on a 768-tall screen): they scroll
+                            // together. Nothing here holds the keyboard's
+                            // focus, so the swap costs nothing.
+                            if (column.maxHeight < _readoutScrollsBelow) {
+                              return SingleChildScrollView(
                                 child: Column(
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   spacing: Space.lg,
                                   children: [
-                                    _Hero(
-                                      state: s,
-                                      tr: tr,
-                                      bridge: bridge,
-                                      flat: true,
-                                    ),
-                                    if (!s.splitMode &&
-                                        s.takesTender &&
-                                        s.isCash)
-                                      _Readout(state: s, bridge: bridge),
+                                    ...figures,
+                                    ?error,
+                                    bar,
+                                    ?oneMethod,
                                   ],
                                 ),
-                              ),
-                            ),
-                            ?error,
-                            bar,
-                            ?oneMethod,
-                          ],
+                              );
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: Space.lg,
+                              children: [
+                                // The figures scroll if they must (the card
+                                // shrunk above a keyboard on a small iPad);
+                                // the bar does not.
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      spacing: Space.lg,
+                                      children: figures,
+                                    ),
+                                  ),
+                                ),
+                                ?error,
+                                bar,
+                                ?oneMethod,
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
@@ -626,33 +667,52 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           ],
         );
       } else {
+        // Short (the keyboard up in a small window): the header and the bar
+        // go into what scrolls, so the field being typed in has the page.
+        // What is between them keeps its place in the tree either way: the
+        // amount field must keep its focus when the keyboard it raised makes
+        // the sheet short.
+        final short = height < _chargeScrollsAsOneBelow;
+        const gap = SizedBox(height: Space.lg);
+        final foot = <Widget>[
+          gap,
+          bar,
+          if (oneMethod != null) ...[gap, oneMethod],
+        ];
         body = Padding(
           padding: EdgeInsetsDirectional.all(pad),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: Space.lg,
             children: [
-              header,
+              if (!short) ...[header, gap],
               Flexible(
+                key: const ValueKey('charge-scroll'),
                 fit: fills ? FlexFit.tight : FlexFit.loose,
                 child: SingleChildScrollView(
                   controller: _scroll,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: Space.lg,
                     children: [
-                      ?who,
-                      _Hero(state: s, tr: tr, bridge: bridge),
-                      ?quiet,
-                      if (tender.isNotEmpty) lockedTender(Space.lg),
-                      ?error,
+                      if (short) ...[header, gap],
+                      Column(
+                        key: const ValueKey('charge-content'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: Space.lg,
+                        children: [
+                          ?who,
+                          _Hero(state: s, tr: tr, bridge: bridge),
+                          ?quiet,
+                          if (tender.isNotEmpty) lockedTender(Space.lg),
+                          ?error,
+                        ],
+                      ),
+                      if (short) ...foot,
                     ],
                   ),
                 ),
               ),
-              bar,
-              ?oneMethod,
+              if (!short) ...foot,
             ],
           ),
         );
@@ -663,7 +723,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
 
     return PopScope<Object?>(
       canPop: !paying || _popped,
-      child: LayoutBuilder(builder: (context, box) => arrange(box.maxWidth)),
+      child: LayoutBuilder(
+        builder: (context, box) => arrange(box.maxWidth, box.maxHeight),
+      ),
     );
   }
 

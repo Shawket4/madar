@@ -484,7 +484,7 @@ class SellCart extends ConsumerWidget {
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1552,7 +1552,7 @@ class _RowKitchenSheet extends ConsumerWidget {
         ) ??
         this.line;
     final note = line.kitchenNote?.trim();
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2236,7 +2236,10 @@ Future<void> editCartNote(
     maxWidth: Responsive.sheetCompactMaxWidth,
     builder: (sheetContext) => DisposesController(
       controller: controller,
-      child: Padding(
+      // It scrolls (as every form this cart opens does): with the keyboard
+      // up on a 600-tall till the panel's page is 147 points, shorter than
+      // a title, a field and Save.
+      child: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2366,7 +2369,7 @@ Future<void> editCartKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
+    builder: (sheetContext) => SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2419,7 +2422,7 @@ Future<void> editLineKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
+    builder: (sheetContext) => SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,

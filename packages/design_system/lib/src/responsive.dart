@@ -1,3 +1,4 @@
+import 'package:design_system/src/input.dart';
 import 'package:design_system/src/tokens/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -409,7 +410,12 @@ extension MadarRoomX on BuildContext {
 /// modal (the Charge drawer on a tablet) shrinks to the space that is left
 /// instead of sitting half under the keys. A sheet already does this itself
 /// (`showMadarSheet`); a page's `Scaffold` does it too. This is for the
-/// dialog surfaces that lay their own card.
+/// dialog surfaces that lay their own card, and for a page of a panel.
+///
+/// Above the Done bar too, while it is drawn (a number pad has no return key,
+/// so the app draws a 44-point bar over it: [MadarKeyboardDone.heightOver]).
+/// Without that the bar sat on the last 44 points of the page: on Charge, on
+/// the bar that takes the money.
 class MadarKeyboardInset extends StatelessWidget {
   const MadarKeyboardInset({required this.child, super.key});
 
@@ -418,10 +424,19 @@ class MadarKeyboardInset extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    return AnimatedPadding(
-      duration: MotionSpec.standardDuration,
-      curve: MotionSpec.standardCurve,
-      padding: EdgeInsets.only(bottom: inset),
+    // The bar is over the keyboard whoever paid the keyboard's own inset: in
+    // a page's `Scaffold` that is the Scaffold, and [inset] here is 0.
+    final keyboard = MadarKeyboardDone.keyboardIn(context);
+    return ValueListenableBuilder<FocusNode?>(
+      valueListenable: MadarKeyboardDone.node,
+      builder: (context, _, child) => AnimatedPadding(
+        duration: MotionSpec.standardDuration,
+        curve: MotionSpec.standardCurve,
+        padding: EdgeInsets.only(
+          bottom: inset + MadarKeyboardDone.heightOver(keyboard),
+        ),
+        child: child,
+      ),
       child: MediaQuery.removeViewInsets(
         context: context,
         removeBottom: true,

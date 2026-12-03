@@ -547,6 +547,313 @@ void _largerTextMain() {
   });
 }
 
+/// The software keyboard up, with the field it was raised for focused: on a
+/// tablet in landscape it leaves the panel's page ~230 points (an iPad) or
+/// ~130 (a 1024 × 600 till). Nothing may overflow, the field being typed in
+/// stays in view above the keys, and the page's action is back in reach the
+/// moment the keyboard goes.
+void _keyboardRoomMain() {
+  const cases = <(String, Size, double)>[
+    ('ipad11', Size(1194, 834), 430),
+    ('ipad102', Size(1080, 810), 400),
+    ('ipad11p', Size(834, 1194), 340),
+    ('tab1280p', Size(800, 1280), 300),
+    ('tab1024x600', Size(1024, 600), 280),
+    ('short1000x480', Size(1000, 480), 220),
+    ('phone390', Size(390, 844), 336),
+  ];
+  for (final (name, size, keyboard) in cases) {
+    for (final layout in SellLayout.values) {
+      if (layout == SellLayout.fast && !MadarLayout.fromSize(size).isTablet) {
+        continue;
+      }
+      testWidgets('keyboard $name ${layout.name}', (tester) async {
+        final bridge = _SizeBridge();
+        await _mount(
+          tester,
+          screen: const TakeawaySellScreen(),
+          size: size,
+          bridge: bridge,
+          layout: layout,
+          shell: true,
+        );
+        await _settle(tester);
+        final panel = find.byType(MadarPanelHost).evaluate().isNotEmpty;
+        final found = <String>[];
+        var step = '';
+        final errors = <FlutterErrorDetails>[];
+        final reporter = FlutterError.onError;
+        FlutterError.onError = errors.add;
+        void drain() {
+          final thrown = tester.takeException();
+          if (thrown != null) found.add('$step: threw $thrown');
+          for (final e in errors) {
+            final line = '$step: ${e.exceptionAsString().split('\n').first}';
+            if (!found.contains(line)) found.add(line);
+          }
+          errors.clear();
+        }
+
+        /// The keyboard comes up as it does on a device: a moment after
+        /// the field took the focus, and the field then brings itself into
+        /// view above it.
+        Future<void> keyboardUp() async {
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+          await _settle(tester);
+          await _settle(tester);
+        }
+
+        /// Tap [field] and raise the keyboard it asks for.
+        Future<void> focus(Finder field) async {
+          await tester.tap(field);
+          await tester.pump(const Duration(milliseconds: 60));
+          await keyboardUp();
+        }
+
+        Future<void> keyboardDown() async {
+          FocusManager.instance.primaryFocus?.unfocus();
+          tester.view.resetViewInsets();
+          await _settle(tester);
+        }
+
+        /// The focused field is whole: above the keys (and the Done bar a
+        /// number pad wears), inside whatever scrolls it, and not under
+        /// anything.
+        void fieldInView(Finder field) {
+          if (field.evaluate().isEmpty) {
+            found.add('$step: no field');
+            return;
+          }
+          final rect = tester.getRect(field.first);
+          final floor =
+              size.height - keyboard - MadarKeyboardDone.heightOver(keyboard);
+          if (rect.top < -0.5 || rect.bottom > floor + 0.5) {
+            found.add(
+              '$step: the field ($rect) is not above the keys ($floor)',
+            );
+          }
+          final scrolls = Scrollable.maybeOf(tester.element(field.first));
+          final view = scrolls?.context.findRenderObject();
+          if (view is RenderBox) {
+            final frame = view.localToGlobal(Offset.zero) & view.size;
+            if (rect.top < frame.top - 0.5 ||
+                rect.bottom > frame.bottom + 0.5) {
+              found.add('$step: the field ($rect) is cut by its page ($frame)');
+            }
+          }
+          if (field.hitTestable().evaluate().isEmpty) {
+            found.add('$step: the field is under something');
+          }
+        }
+
+        Future<void> back() async {
+          final bar = find.byKey(const ValueKey('panel-back'));
+          for (var i = 0; i < 3 && bar.evaluate().isNotEmpty; i++) {
+            tester.widget<InkWell>(bar.first).onTap!();
+            await _settle(tester);
+          }
+          final root = tester.state<NavigatorState>(
+            find.byType(Navigator).first,
+          );
+          for (var i = 0; i < 3 && root.canPop(); i++) {
+            root.pop();
+            await _settle(tester);
+            await tester.pump(const Duration(milliseconds: 600));
+          }
+        }
+
+        try {
+          // Search: the menu's own field.
+          step = 'search';
+          await tester.tap(
+            find
+                .byWidgetPredicate(
+                  (x) => x is MadarGlyphTile && x.glyph == MadarGlyph.search,
+                )
+                .first,
+          );
+          await _settle(tester);
+          await keyboardUp();
+          drain();
+          fieldInView(
+            find.byWidgetPredicate(
+              (x) => x is MadarField && x.kind == MadarFieldKind.search,
+            ),
+          );
+          await keyboardDown();
+          await tester.tap(
+            find
+                .byWidgetPredicate(
+                  (x) => x is MadarGlyphTile && x.glyph == MadarGlyph.close,
+                )
+                .first,
+          );
+          await _settle(tester);
+          drain();
+
+          if (panel) {
+            // The order's note, and the name sheet: forms in the panel.
+            for (final (what, open, action) in [
+              (
+                'note',
+                () => tester.tap(find.byKey(const ValueKey('cart-order-note'))),
+                coreWord('common.save'),
+              ),
+              (
+                'kitchen-note',
+                () =>
+                    tester.tap(find.byKey(const ValueKey('cart-kitchen-note'))),
+                coreWord('common.save'),
+              ),
+            ]) {
+              step = what;
+              final tile = find.byKey(
+                ValueKey(
+                  what == 'note' ? 'cart-order-note' : 'cart-kitchen-note',
+                ),
+              );
+              await tester.ensureVisible(tile);
+              await tester.pump();
+              await open();
+              await _settle(tester);
+              final field = find.byWidgetPredicate(
+                (x) => x is MadarField && x.kind == MadarFieldKind.note,
+              );
+              if (field.evaluate().isEmpty) {
+                found.add('$step: the sheet did not open');
+              } else {
+                await focus(field.first);
+                drain();
+                fieldInView(field);
+                await tester.enterText(
+                  find.descendant(
+                    of: field.first,
+                    matching: find.byType(EditableText),
+                  ),
+                  'no sugar',
+                );
+                await _settle(tester);
+                drain();
+                // Save can be reached with the keyboard still up.
+                final save = find.byWidgetPredicate(
+                  (x) => x is MadarButton && x.label == action,
+                );
+                await tester.ensureVisible(save.first);
+                await _settle(tester);
+                final rect = tester.getRect(save.first);
+                if (rect.bottom > size.height - keyboard + 0.5 ||
+                    save.hitTestable().evaluate().isEmpty) {
+                  found.add('$step: Save ($rect) is not above the keyboard');
+                }
+              }
+              await keyboardDown();
+              drain();
+              await back();
+            }
+          }
+
+          // Charge: Cash, the amount field focused, a figure typed.
+          step = 'charge';
+          if (panel) {
+            final charge = find.byKey(const ValueKey('cart-charge'));
+            await tester.ensureVisible(charge);
+            await tester.pump();
+            await tester.tap(charge);
+          } else {
+            await tester.tap(
+              find.descendant(
+                of: find.byType(SellBar),
+                matching: find.byType(MadarButton),
+              ),
+            );
+          }
+          await _settle(tester);
+          final sheet = find.byType(ChargeSheet);
+          if (sheet.evaluate().isEmpty) {
+            found.add('$step: Charge did not open');
+          } else {
+            final cash = find
+                .ancestor(
+                  of: find.descendant(of: sheet, matching: find.text('Cash')),
+                  matching: find.byType(TactileScale),
+                )
+                .first;
+            await tester.ensureVisible(cash);
+            await _settle(tester);
+            await tester.tap(cash);
+            await _settle(tester);
+            final amount = find.descendant(
+              of: sheet,
+              matching: find.byType(MadarAmountField),
+            );
+            await tester.ensureVisible(amount.first);
+            await _settle(tester);
+            await focus(amount.first);
+            drain();
+            fieldInView(amount);
+            // The sheet re-laid around the field; it did not rebuild it (a
+            // field that lost its focus would drop the keyboard it raised).
+            final typing = tester.widget<EditableText>(
+              find.descendant(
+                of: amount.first,
+                matching: find.byType(EditableText),
+              ),
+            );
+            if (!typing.focusNode.hasFocus) {
+              found.add('$step: the amount field lost its focus');
+            }
+            await tester.enterText(
+              find.descendant(
+                of: amount.first,
+                matching: find.byType(EditableText),
+              ),
+              '200',
+            );
+            await _settle(tester);
+            await _settle(tester);
+            drain();
+            // Still in view once a figure is in it.
+            fieldInView(amount);
+            if (_render) {
+              await _writeFrame(
+                tester,
+                'keyboard-$name-${layout.name}-charge',
+                pixelRatio: 1,
+                dir: 'build/render/sizes',
+              );
+            }
+            // The keyboard away: the bar is whole and takes the tap.
+            await keyboardDown();
+            drain();
+            final bar = find.descendant(
+              of: sheet,
+              matching: find.byType(MadarMoneyBar),
+            );
+            final rect = tester.getRect(bar.first);
+            if (rect.bottom > size.height + 0.5 ||
+                bar.hitTestable().evaluate().isEmpty) {
+              found.add('$step: the Charge bar ($rect) is out of reach');
+            } else {
+              await tester.tap(bar.first);
+              await _settle(tester);
+              await tester.pump(const Duration(milliseconds: 600));
+              if (bridge.checkedOut == null) {
+                found.add('$step: Charge took no money');
+              }
+            }
+          }
+          drain();
+        } finally {
+          FlutterError.onError = reporter;
+          tester.view.resetViewInsets();
+        }
+        await tester.pump(const Duration(seconds: 8));
+        expect(found, isEmpty, reason: found.join('\n'));
+      });
+    }
+  }
+}
+
 // ── fixtures ────────────────────────────────────────────────────────────────
 
 const _arNames = {

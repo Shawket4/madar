@@ -747,19 +747,69 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                       editOnSelect: fast,
                     ),
                   )
-                : Column(
-                    children: [
-                      Expanded(child: catalog),
-                      SellBar(
-                        tableId: _tableId,
-                        onOpen: () => unawaited(_openCartSheet()),
-                        onTerminal: () => unawaited(_terminal()),
-                      ),
-                    ],
+                : _BarSellBody(
+                    catalog: catalog,
+                    bar: SellBar(
+                      tableId: _tableId,
+                      onOpen: () => unawaited(_openCartSheet()),
+                      onTerminal: () => unawaited(_terminal()),
+                    ),
                   ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A body shorter than this cannot pin the cart's bar under the menu: the
+/// keyboard up while searching on a phone turned sideways leaves it ~16
+/// points, and the bar alone is 73.
+const double kSellBarPinsAbove = 200;
+
+/// A phone's body (and a tablet's too narrow for the cart column): the menu,
+/// and the cart's bar pinned at its foot.
+///
+/// In a body under [kSellBarPinsAbove] the two scroll as one instead: the
+/// menu keeps the height there is, and the bar is under it, a scroll away.
+/// Pinned there, the bar overflowed the page.
+class _BarSellBody extends StatefulWidget {
+  const _BarSellBody({required this.catalog, required this.bar});
+
+  final Widget catalog;
+  final Widget bar;
+
+  @override
+  State<_BarSellBody> createState() => _BarSellBodyState();
+}
+
+class _BarSellBodyState extends State<_BarSellBody> {
+  /// The menu keeps its state (the open category, where it is scrolled to)
+  /// when the keyboard coming up moves it from one arrangement to the other.
+  final GlobalKey _menu = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final menu = KeyedSubtree(key: _menu, child: widget.catalog);
+        if (box.maxHeight < kSellBarPinsAbove) {
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                SizedBox(height: box.maxHeight, child: menu),
+                widget.bar,
+              ],
+            ),
+          );
+        }
+        return Column(
+          children: [
+            Expanded(child: menu),
+            widget.bar,
+          ],
+        );
+      },
     );
   }
 }
