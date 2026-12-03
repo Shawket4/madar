@@ -1749,8 +1749,10 @@ class _MethodTile extends StatelessWidget {
       child: TactileScale(
         onTap: onTap,
         child: Container(
-          height: Metrics.buttonHeight,
+          // At least a button's height, not exactly: a name over its kind
+          // ("InstaPay" over "Wallet") is taller than 56 at larger text.
           constraints: const BoxConstraints(
+            minHeight: Metrics.buttonHeight,
             minWidth: _methodTileMinWidth,
             maxWidth: _methodTileMaxWidth,
           ),

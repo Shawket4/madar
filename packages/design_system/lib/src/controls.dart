@@ -278,6 +278,35 @@ class MadarButton extends StatelessWidget {
   /// the button's and the tooltip answers a mouse only.
   final String? tooltip;
 
+  /// The width a button needs to say [label] whole, for a row that works out
+  /// what fits beside what before it lays out (two buttons side by side, or
+  /// one over the other): the label at the text scale in [context], the
+  /// leading glyph when there is one ([leading]), the insets.
+  static double widthFor(
+    BuildContext context,
+    String label, {
+    bool leading = false,
+    MadarButtonSize size = MadarButtonSize.regular,
+  }) {
+    final spec = _sizeSpec(size);
+    final painter = TextPainter(
+      // As the button's own Text resolves it: the ambient style under the
+      // label's (Material's adds tracking the label does not set).
+      text: TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context).style.merge(spec.label),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final words = painter.width;
+    painter.dispose();
+    return words.ceilToDouble() +
+        spec.pad * 2 +
+        (leading ? spec.glyph + spec.gap : 0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
