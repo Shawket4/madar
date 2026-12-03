@@ -738,6 +738,7 @@ struct LocalCategory {
     resolved_image: Value,
 }
 
+#[cfg(test)]
 pub(crate) fn categories(store: &Store, locale: &str) -> CoreResult<Vec<CategoryView>> {
     categories_with_pictures(store, locale).map(|(views, _)| views)
 }
