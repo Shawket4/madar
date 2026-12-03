@@ -780,17 +780,94 @@ void main() {
       expect(find.byType(MadarPanelHost), findsNothing);
     });
 
-    testWidgets('the standard layout still opens the item as a sheet', (
-      tester,
-    ) async {
+    // Owner, 2026-12-03: Standard keeps its own screen (the menu first with
+    // every item and the category tabs, the cart at the end) but has no
+    // drawer any more: what opens fills the menu's place, as in Fast mode.
+    testWidgets('Standard: the menu is first, with tabs, and the cart at the '
+        'end', (tester) async {
       await _mount(tester, screen: const TakeawaySellScreen(), size: _ipad);
-      expect(find.byType(MadarPanelHost), findsNothing);
+      final cart = tester.getRect(find.byType(SellCart));
+      final menu = tester.getRect(find.byType(MenuGrid));
+      expect(menu.left, lessThan(cart.left));
+      expect(menu.right, lessThanOrEqualTo(cart.left + 1));
+      // Every item is on show at once: tiles, not category boxes.
+      expect(find.byType(SellTile), findsWidgets);
+      expect(
+        tester.widget<MenuGrid>(find.byType(MenuGrid)).categoryBoxes,
+        isFalse,
+      );
+    });
+
+    testWidgets("Standard: an item's choices fill the menu's place, with no "
+        'drawer, and close back to it', (tester) async {
+      await _mount(tester, screen: const TakeawaySellScreen(), size: _ipad);
+      expect(find.byType(MadarPanelHost), findsOneWidget);
+      final menu = tester.getRect(find.byType(MenuGrid));
       await tester.longPress(find.byType(SellTile).at(1));
       await _settle(tester);
+
+      final sheet = find.byType(ItemDetailSheet);
+      expect(sheet, findsOneWidget);
+      expect(routeOf(tester, sheet), isA<MadarPanelRoute<Object?>>());
+      final rect = tester.getRect(sheet);
+      expect(rect.left, closeTo(menu.left, 1));
+      expect(rect.right, closeTo(menu.right, 1));
+      // The cart is still there beside it, and in reach.
+      expect(find.byType(SellCart), findsOneWidget);
       expect(
-        routeOf(tester, find.byType(ItemDetailSheet)),
-        isA<MadarSheetRoute<Object?>>(),
+        tester.getRect(find.byType(ItemSheetFooter)).bottom,
+        closeTo(rect.bottom, 1),
       );
+      await _capture(tester, 'standard-item-open');
+
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(ItemSheetHeader),
+              matching: find.byType(TactileScale),
+            )
+            .last,
+      );
+      await _settle(tester);
+      expect(find.byType(ItemDetailSheet), findsNothing);
+      expect(tester.getRect(find.byType(MenuGrid)), menu);
+    });
+
+    testWidgets("Standard: Charge opens in the menu's place and locks the "
+        'cart meanwhile', (tester) async {
+      final container = await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+      );
+      expect(container, isNotNull);
+      final menu = tester.getRect(find.byType(MenuGrid));
+      await tester.tap(inCart(find.text(coreWord('sell.charge'))).last);
+      await _settle(tester);
+      final charge = find.byType(ChargeSheet);
+      expect(charge, findsOneWidget);
+      expect(routeOf(tester, charge), isA<MadarPanelRoute<ChargeOutcome>>());
+      expect(tester.getRect(charge).left, closeTo(menu.left, 1));
+      expect(tester.getRect(charge).right, closeTo(menu.right, 1));
+      expect(find.byKey(const ValueKey('cart-locked')), findsOneWidget);
+      expect(find.byType(SellCart), findsOneWidget);
+      await _capture(tester, 'standard-charge');
+      MadarSheet.close<ChargeOutcome>(tester.element(charge));
+      await _settle(tester);
+    });
+
+    testWidgets('Standard in Arabic: the menu is first from the right', (
+      tester,
+    ) async {
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+        bridge: _FakeBridge(rtl: true),
+      );
+      final cart = tester.getRect(find.byType(SellCart));
+      final menu = tester.getRect(find.byType(MenuGrid));
+      expect(menu.left, greaterThan(cart.left));
     });
 
     testWidgets('a table round sells in Fast mode too', (tester) async {
@@ -1776,19 +1853,39 @@ void _doneMain() {
       await _capture(tester, 'done-page-fast-queued-ipad-$lang');
     });
 
-    testWidgets('the standard layout keeps the Done card · $lang', (
-      tester,
-    ) async {
+    // Owner, 2026-12-03: Standard has no drawer or card over the window any
+    // more; Done takes the menu's place, as in Fast mode.
+    testWidgets("Standard: Done fills the menu's place beside the cart, and "
+        'New sale returns to the menu · $lang', (tester) async {
       await _mount(
         tester,
         screen: const TakeawaySellScreen(),
         size: _ipad,
         bridge: _FakeBridge(rtl: ar),
       );
+      final menu = tester.getRect(find.byType(MenuGrid));
       await chargeExact(tester, ar: ar);
-      expect(find.byType(DoneCard), findsOneWidget);
+      expect(find.byType(ChargeSheet), findsNothing);
+      expect(donePage, findsOneWidget);
+      expect(find.byType(DoneCard), findsNothing, reason: 'not a card');
+      expect(
+        ModalRoute.of(tester.element(donePage)),
+        isA<MadarPanelRoute<Object?>>(),
+      );
+      final page = tester.getRect(donePage);
+      expect(page.left, closeTo(menu.left, 1));
+      expect(page.right, closeTo(menu.right, 1));
+      expect(find.byType(SellCart), findsOneWidget);
+      await _capture(tester, 'done-page-standard-counter-ipad-$lang');
+      await tester.tap(
+        find.descendant(
+          of: donePage,
+          matching: find.text(w('charge.new_sale')),
+        ),
+      );
+      await _settle(tester);
       expect(donePage, findsNothing);
-      expect(find.byType(MenuGrid), findsOneWidget, reason: 'over the menu');
+      expect(tester.getRect(find.byType(MenuGrid)), menu);
     });
 
     for (final layout in SellLayout.values) {

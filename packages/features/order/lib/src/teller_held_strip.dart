@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_history/feature_history.dart' show askManager;
+import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/held_orders_strip.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
@@ -219,61 +220,63 @@ class TellerHeldStrip extends ConsumerWidget {
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (sheetContext) => Padding(
-        padding: const EdgeInsetsDirectional.all(Space.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: Space.lg,
-          children: [
-            MadarSectionHeader(text: bridge.tr(key: 'drafts.rename')),
-            MadarField(
-              controller: controller,
-              placeholder: bridge.tr(key: 'waiter.customer_optional'),
-              kind: MadarFieldKind.name,
-              autofocus: true,
-              onSubmitted: (v) => Navigator.of(sheetContext).maybePop(v.trim()),
-            ),
-            if (ref.read(orderProvider).hasFloor)
-              MadarButton(
-                label: draft.tableLabel == null
-                    ? bridge.tr(key: 'tables.assign')
-                    : '${bridge.tr(key: 'order.table')} · ${draft.tableLabel}',
-                icon: 'square.grid.2x2',
-                variant: MadarButtonVariant.outline,
-                onTap: () => unawaited(() async {
-                  final pick = await showTablePickerSheet(
-                    sheetContext,
-                    ref,
-                    currentTableId: draft.tableId,
-                  );
-                  if (pick == null || pick.tableId == draft.tableId) return;
-                  if (sheetContext.mounted) {
-                    await Navigator.of(sheetContext).maybePop();
-                  }
-                  await ref
-                      .read(orderProvider.notifier)
-                      .assignDraftTable(
-                        draft.id,
-                        pick.tableId,
-                        announceLabel: pick.tableId == null ? null : pick.label,
-                      );
-                }()),
+      builder: (sheetContext) => DisposesController(
+        controller: controller,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(Space.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.lg,
+            children: [
+              MadarSectionHeader(text: bridge.tr(key: 'drafts.rename')),
+              MadarField(
+                controller: controller,
+                placeholder: bridge.tr(key: 'waiter.customer_optional'),
+                kind: MadarFieldKind.name,
+                autofocus: true,
+                onSubmitted: (v) =>
+                    Navigator.of(sheetContext).maybePop(v.trim()),
               ),
-            MadarButton(
-              label: bridge.tr(key: 'common.save'),
-              onTap: () =>
-                  Navigator.of(sheetContext).maybePop(controller.text.trim()),
-            ),
-          ],
+              if (ref.read(orderProvider).hasFloor)
+                MadarButton(
+                  label: draft.tableLabel == null
+                      ? bridge.tr(key: 'tables.assign')
+                      : '${bridge.tr(key: 'order.table')} · ${draft.tableLabel}',
+                  icon: 'square.grid.2x2',
+                  variant: MadarButtonVariant.outline,
+                  onTap: () => unawaited(() async {
+                    final pick = await showTablePickerSheet(
+                      sheetContext,
+                      ref,
+                      currentTableId: draft.tableId,
+                    );
+                    if (pick == null || pick.tableId == draft.tableId) return;
+                    if (sheetContext.mounted) {
+                      await Navigator.of(sheetContext).maybePop();
+                    }
+                    await ref
+                        .read(orderProvider.notifier)
+                        .assignDraftTable(
+                          draft.id,
+                          pick.tableId,
+                          announceLabel: pick.tableId == null
+                              ? null
+                              : pick.label,
+                        );
+                  }()),
+                ),
+              MadarButton(
+                label: bridge.tr(key: 'common.save'),
+                onTap: () =>
+                    Navigator.of(sheetContext).maybePop(controller.text.trim()),
+              ),
+            ],
+          ),
         ),
       ),
     );
-    // After the sheet's exit: its field still builds while it slides out,
-    // and a disposed controller there throws.
-    unawaited(
-      Future<void>.delayed(MotionSpec.gentleDuration, controller.dispose),
-    );
+    // The controller goes with the sheet's own subtree (DisposesController).
     // An EMPTY name is an answer too: it takes the name off, and the chip
     // reads its time again.
     if (saved == null) return;
@@ -520,84 +523,86 @@ Future<void> editLiveOrderName(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            bridge.tr(key: 'order.rename_title'),
-            style: MadarType.h3.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: Space.lg),
-          MadarField(
-            controller: controller,
-            placeholder: bridge.tr(key: 'order.rename_hint'),
-            icon: 'pencil',
-          ),
-          // A real customer, for someone who may attach one: picking fills
-          // the name; a typed name stays a name and makes no customer.
-          const SizedBox(height: Space.md),
-          Consumer(
-            builder: (context, sheetRef, _) => OrderCustomerRow(
-              customerId: sheetRef.watch(
-                cartProvider(tableId).select((c) => c.meta.customerId),
-              ),
-              onChanged: (c) {
-                if (c != null) controller.text = c.name;
-                unawaited(notifier.setCustomer(c));
-              },
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              bridge.tr(key: 'order.rename_title'),
+              style: MadarType.h3.copyWith(fontWeight: FontWeight.w700),
             ),
-          ),
-          if (hasFloor) ...[
+            const SizedBox(height: Space.lg),
+            MadarField(
+              controller: controller,
+              placeholder: bridge.tr(key: 'order.rename_hint'),
+              icon: 'pencil',
+            ),
+            // A real customer, for someone who may attach one: picking fills
+            // the name; a typed name stays a name and makes no customer.
             const SizedBox(height: Space.md),
             Consumer(
-              builder: (context, sheetRef, _) {
-                final label = cartTableLabel(
-                  sheetRef.watch(orderProvider),
-                  sheetRef.watch(cartProvider(tableId)),
-                );
-                return MadarButton(
-                  label: label == null
-                      ? bridge.tr(key: 'tables.assign')
-                      : '${bridge.tr(key: 'order.table')} · $label',
-                  icon: 'square.grid.2x2',
-                  variant: MadarButtonVariant.outline,
-                  onTap: () => unawaited(() async {
-                    final pick = await showTablePickerSheet(
-                      sheetContext,
-                      sheetRef,
-                      currentTableId: tableId,
-                    );
-                    if (pick == null || pick.tableId == tableId) {
-                      return;
-                    }
-                    // Assigning PARKS the order on that table — the lines go
-                    // with it. (A context switch here left them behind.)
-                    // The typed name rides along; the sheet closes without
-                    // re-applying it over the emptied cart.
-                    await notifier.setName(controller.text);
-                    if (sheetContext.mounted) {
-                      await Navigator.of(sheetContext).maybePop();
-                    }
-                    await notifier.holdOn(pick.tableId, pick.label);
-                  }()),
-                );
-              },
+              builder: (context, sheetRef, _) => OrderCustomerRow(
+                customerId: sheetRef.watch(
+                  cartProvider(tableId).select((c) => c.meta.customerId),
+                ),
+                onChanged: (c) {
+                  if (c != null) controller.text = c.name;
+                  unawaited(notifier.setCustomer(c));
+                },
+              ),
+            ),
+            if (hasFloor) ...[
+              const SizedBox(height: Space.md),
+              Consumer(
+                builder: (context, sheetRef, _) {
+                  final label = cartTableLabel(
+                    sheetRef.watch(orderProvider),
+                    sheetRef.watch(cartProvider(tableId)),
+                  );
+                  return MadarButton(
+                    label: label == null
+                        ? bridge.tr(key: 'tables.assign')
+                        : '${bridge.tr(key: 'order.table')} · $label',
+                    icon: 'square.grid.2x2',
+                    variant: MadarButtonVariant.outline,
+                    onTap: () => unawaited(() async {
+                      final pick = await showTablePickerSheet(
+                        sheetContext,
+                        sheetRef,
+                        currentTableId: tableId,
+                      );
+                      if (pick == null || pick.tableId == tableId) {
+                        return;
+                      }
+                      // Assigning PARKS the order on that table — the lines go
+                      // with it. (A context switch here left them behind.)
+                      // The typed name rides along; the sheet closes without
+                      // re-applying it over the emptied cart.
+                      await notifier.setName(controller.text);
+                      if (sheetContext.mounted) {
+                        await Navigator.of(sheetContext).maybePop();
+                      }
+                      await notifier.holdOn(pick.tableId, pick.label);
+                    }()),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: Space.xl),
+            MadarButton(
+              label: bridge.tr(key: 'common.done'),
+              onTap: () => Navigator.of(sheetContext).maybePop(controller.text),
             ),
           ],
-          const SizedBox(height: Space.xl),
-          MadarButton(
-            label: bridge.tr(key: 'common.done'),
-            onTap: () => Navigator.of(sheetContext).maybePop(controller.text),
-          ),
-        ],
+        ),
       ),
     ),
   );
   if (saved != null) {
     await ref.read(cartProvider(tableId).notifier).setName(saved);
   }
-  controller.dispose();
 }

@@ -29,6 +29,7 @@ import 'package:feature_checkout/feature_checkout.dart'
         printCartKitchenChit,
         sayChitPrint;
 import 'package:feature_order/src/cart_anchor.dart';
+import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/held_orders_strip.dart' show HeldChipStyle;
 import 'package:feature_order/src/order_providers.dart';
@@ -2217,30 +2218,32 @@ Future<void> editCartNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(orderWord(bridge, 'sell.note_title'), style: MadarType.h2),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(orderWord(bridge, 'sell.note_title'), style: MadarType.h2),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  controller.dispose();
   if (saved == null) return;
   await bridge.cartSetNote(
     tableId: tableId,

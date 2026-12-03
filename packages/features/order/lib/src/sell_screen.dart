@@ -9,12 +9,20 @@
 // On an iPad the cart is a column beside the catalog; on a phone it is a bar
 // at the bottom whose ▲ opens it as a sheet. Both draw `SellCart`.
 //
-// FAST MODE (a per-till setting, `sellLayoutProvider`, tablets only): the
-// cart comes first and the menu sits at the end, in a panel that hosts the
-// screen's sheets (`MadarPanelHost`). An item's choices, a combo, Charge, a
-// note: each replaces the menu in place and gives it back when it closes.
-// The sheets are the same widgets with the same rules; only where they are
-// drawn changes.
+// THE PANEL (every tablet, both layouts; owner, 2026-12-03): the menu sits in a
+// panel that hosts the screen's sheets (`MadarPanelHost`). An item's choices,
+// a combo, Charge, a note: each replaces the menu in place, beside a cart
+// that stays in view, and gives the menu back when it closes. No drawer over
+// the window. The sheets are the same widgets with the same rules; only
+// where they are drawn changes. Standard used to open them as a drawer.
+//
+// The two layouts (a per-till setting, `sellLayoutProvider`, tablets only)
+// differ in what the menu looks like and where the cart sits:
+//   STANDARD: the menu first, every item on show under its category tabs,
+//             the cart at the end.
+//   FAST:     the cart first, the menu at the end as category boxes (the
+//             first pick is a category), and a line tapped in the cart opens
+//             to edit.
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -168,9 +176,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// shares a GlobalKey with the Sell tab mounted underneath it.
   final _anchors = CartAnchors();
 
-  // ── fast mode ──────────────────────────────────────────────────────────────
+  // ── the panel ──────────────────────────────────────────────────────────────
 
-  /// The menu panel's navigator (Fast mode): the menu is its first page,
+  /// The menu panel's navigator (a tablet): the menu is its first page,
   /// and the sheets this screen opens are pushed over it, in place.
   final _panelNav = GlobalKey<NavigatorState>();
 
@@ -183,23 +191,27 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// line changed while money is being taken would charge the old cart.
   bool _chargingInPanel = false;
 
-  /// Whether this screen sells in Fast mode right now. Kept while a
-  /// charge is up in the panel, so switching the setting mid-charge cannot
-  /// tear the panel (and the charge in it) away.
+  /// Whether this screen sells in Fast mode right now: the cart first, the
+  /// menu as category boxes, a tapped line opening to edit. Where the sheets
+  /// open is not its business any more (see [_panel]).
   bool _fastNow(BuildContext context) =>
-      _chargingInPanel ||
-      (MadarLayout.of(context).isTablet &&
-          ref.watch(sellLayoutProvider) == SellLayout.fast);
+      MadarLayout.of(context).isTablet &&
+      ref.watch(sellLayoutProvider) == SellLayout.fast;
 
-  bool get _fast =>
-      _chargingInPanel ||
-      (MadarLayout.of(context).isTablet &&
-          ref.read(sellLayoutProvider) == SellLayout.fast);
+  /// Whether what this screen opens is drawn in the menu's place: on every
+  /// tablet, in both layouts. A phone has no room beside the cart's bar, so
+  /// its sheets stay sheets. Kept while a charge is up in the panel, so a
+  /// window resized mid-charge cannot tear the panel (and the charge in it)
+  /// away.
+  bool _panelNow(BuildContext context) =>
+      _chargingInPanel || MadarLayout.of(context).isTablet;
 
-  /// Where this screen's sheets open: the panel in Fast mode, the
-  /// window otherwise.
+  bool get _panel => _chargingInPanel || MadarLayout.of(context).isTablet;
+
+  /// Where this screen's sheets open: the panel on a tablet, the window
+  /// otherwise.
   BuildContext get _sheetContext =>
-      _fast ? (_hostKey.currentContext ?? context) : context;
+      _panel ? (_hostKey.currentContext ?? context) : context;
 
   String? get _tableId => widget.tableId;
 
@@ -416,10 +428,10 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
         ),
       ),
     );
-    // In Fast mode the choices stay up beside a cart that is still
+    // In the panel the choices stay up beside a cart that is still
     // in reach: the tap is done once they are shown, so the next tile or
     // line tap is taken (and replaces them) instead of waiting behind them.
-    if (_fast) {
+    if (_panel) {
       unawaited(pending.then(_afterItemSheet));
       return;
     }
@@ -443,8 +455,8 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       draft: draft,
       anchors: _anchors,
     );
-    // Fast mode: shown in the panel is done (see [_openItemSheet]).
-    if (_fast) {
+    // In the panel: shown is done (see [_openItemSheet]).
+    if (_panel) {
       unawaited(shown);
       return;
     }
@@ -511,7 +523,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       // Keep the copy's.
     }
     if (!mounted) return;
-    final inPanel = _fast;
+    final inPanel = _panel;
     if (inPanel) setState(() => _chargingInPanel = true);
     final ChargeOutcome? outcome;
     try {
@@ -672,37 +684,24 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           below: headerBelow,
           body: SafeArea(
             top: false,
-            child: fast
-                ? _FastSellBody(
+            child: _panelNow(context)
+                ? _PanelSellBody(
                     panelNav: _panelNav,
                     hostKey: _hostKey,
+                    // 340 with the width to spare, 300 on a portrait or
+                    // small tablet: the catalog keeps three columns.
                     cartWidth: MadarRoom.of(context).cartColumnWidth,
                     cartLocked: _chargingInPanel,
+                    // Fast: the cart first. Standard: the menu first.
+                    cartFirst: fast,
                     backLabel: orderWord(ref.bridge, 'sell.back_to_menu'),
                     catalog: catalog,
                     cart: SellCart(
                       tableId: _tableId,
                       onTerminal: () => unawaited(_terminal()),
                       onEditLine: (line) => unawaited(_editLine(line)),
-                      editOnSelect: true,
+                      editOnSelect: fast,
                     ),
-                  )
-                : layout.isTablet
-                ? Row(
-                    children: [
-                      Expanded(child: catalog),
-                      const VerticalDivider(width: 1, thickness: 1),
-                      SizedBox(
-                        // 340 with the width to spare, 300 on a portrait or
-                        // small tablet — the catalog keeps three columns.
-                        width: MadarRoom.of(context).cartColumnWidth,
-                        child: SellCart(
-                          tableId: _tableId,
-                          onTerminal: () => unawaited(_terminal()),
-                          onEditLine: (line) => unawaited(_editLine(line)),
-                        ),
-                      ),
-                    ],
                   )
                 : Column(
                     children: [
@@ -721,17 +720,20 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   }
 }
 
-/// Fast mode's body: the cart on the start edge, then the menu in a
-/// panel that hosts this screen's sheets in place ([MadarPanelHost]). The
+/// A tablet's body, in both layouts: the cart beside the menu, and the menu in
+/// a panel that hosts this screen's sheets in place ([MadarPanelHost]). The
+/// cart is on the start edge in Fast mode ([cartFirst]) and at the end in
+/// Standard. The
 /// menu is the panel's first page; whatever opens over it (an item's
 /// choices, a combo, Charge, a note from the cart) is pushed on top and
 /// popped back to it.
-class _FastSellBody extends StatelessWidget {
-  const _FastSellBody({
+class _PanelSellBody extends StatelessWidget {
+  const _PanelSellBody({
     required this.panelNav,
     required this.hostKey,
     required this.cartWidth,
     required this.cartLocked,
+    required this.cartFirst,
     required this.catalog,
     required this.cart,
     required this.backLabel,
@@ -748,45 +750,49 @@ class _FastSellBody extends StatelessWidget {
 
   /// Charge is up in the panel: the cart stays in view but takes no taps.
   final bool cartLocked;
+
+  /// The cart on the start edge (Fast mode); otherwise the menu comes first.
+  final bool cartFirst;
   final Widget catalog;
   final Widget cart;
 
   @override
   Widget build(BuildContext context) {
+    final cartColumn = SizedBox(
+      width: cartWidth,
+      child: _LockableCart(locked: cartLocked, cart: cart),
+    );
+    final menuPanel = Expanded(
+      child: ClipRect(
+        // The system back closes what the panel shows before it ever
+        // leaves the screen: the panel's navigator is nested, and the
+        // root one would otherwise take the gesture.
+        child: NavigatorPopHandler(
+          onPopWithResult: (_) => panelNav.currentState?.maybePop(),
+          child: Navigator(
+            key: panelNav,
+            // A page, not an initial route: the menu rebuilds with the
+            // screen (search, the cart's badges) under whatever is open.
+            pages: [
+              MaterialPage<void>(
+                key: const ValueKey('sell-menu'),
+                child: catalog,
+              ),
+            ],
+            onDidRemovePage: (_) {},
+          ),
+        ),
+      ),
+    );
+    const divider = VerticalDivider(width: 1, thickness: 1);
     return MadarPanelHost(
       navigatorKey: panelNav,
       backLabel: backLabel,
       child: Row(
         key: hostKey,
-        children: [
-          SizedBox(
-            width: cartWidth,
-            child: _LockableCart(locked: cartLocked, cart: cart),
-          ),
-          const VerticalDivider(width: 1, thickness: 1),
-          Expanded(
-            child: ClipRect(
-              // The system back closes what the panel shows before it ever
-              // leaves the screen: the panel's navigator is nested, and the
-              // root one would otherwise take the gesture.
-              child: NavigatorPopHandler(
-                onPopWithResult: (_) => panelNav.currentState?.maybePop(),
-                child: Navigator(
-                  key: panelNav,
-                  // A page, not an initial route: the menu rebuilds with the
-                  // screen (search, the cart's badges) under whatever is open.
-                  pages: [
-                    MaterialPage<void>(
-                      key: const ValueKey('sell-menu'),
-                      child: catalog,
-                    ),
-                  ],
-                  onDidRemovePage: (_) {},
-                ),
-              ),
-            ),
-          ),
-        ],
+        children: cartFirst
+            ? [cartColumn, divider, menuPanel]
+            : [menuPanel, divider, cartColumn],
       ),
     );
   }
