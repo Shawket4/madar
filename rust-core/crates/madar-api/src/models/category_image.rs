@@ -22,7 +22,7 @@ pub struct CategoryImage {
         skip_serializing_if = "Option::is_none"
     )]
     pub catalog_key: Option<Option<String>>,
-    /// `override_upload` and `item`: the content hash of the picture's `tile` file, as a till's asset store holds it. Absent for a picture that was never through the asset pipeline (a bare URL).
+    /// `override_upload` and `item`: the content hash of the picture's file as a till's asset bundle carries it (the `tile`, or the `full` of a picture smaller than a tile). Absent for a picture that was never through the asset pipeline (a bare URL).
     #[serde(
         rename = "image_hash",
         default,
@@ -49,7 +49,7 @@ pub struct CategoryImage {
     /// Why this picture: `override_catalog` (the shop picked a catalogue kind), `override_upload` (the shop's own picture), `matched` (picked automatically), `item` (the picture of one of its items) or `none`. A client that meets a value it does not know shows no picture.
     #[serde(rename = "source")]
     pub source: String,
-    /// Where the picture is: the catalogue art, or the signed address of the uploaded or item picture (its `tile` size). Absent on the till's feed rows, which carry `image_hash` instead.
+    /// Where the picture is: the catalogue art, or the signed address of the uploaded or item picture (its `tile` size, or the whole picture when it is smaller than a tile). Absent on the till's feed rows, which carry `image_hash` instead.
     #[serde(
         rename = "url",
         default,
