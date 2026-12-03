@@ -6,7 +6,9 @@
 // Without it every frame still lays out and fails on any exception.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -38,6 +40,7 @@ import 'package:rust_bridge/rust_bridge.dart';
 part 'hold_hint_scenes.dart';
 part 'cart_layout_scenes.dart';
 part 'sell_harness.dart';
+part 'sell_size_matrix.dart';
 
 const Size _ipadPortrait = Size(834, 1194);
 const Size _desktop = Size(1280, 800);
