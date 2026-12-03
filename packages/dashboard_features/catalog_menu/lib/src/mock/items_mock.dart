@@ -18,12 +18,12 @@
 /// | `DELETE /menu-items/{id}` | `delete_menu_item` | `menu.items.delete` |
 /// | `POST /menu-items/{id}/duplicate` | `duplicate_item` | `menu.items.edit`, same org |
 /// | `POST /uploads/menu-items/{menu_item_id}` | `upload_menu_item_image` | `menu.items.edit`, org |
+/// | `POST /uploads/categories/{category_id}` | `upload_category_image` | `menu.categories.edit`, org |
 /// | `GET /assets/jobs/{id}` | `get_job` | the job's org |
 /// | `POST /categories`, `PATCH`/`DELETE /categories/{id}`, `PUT /categories/order` | category handlers | `menu.categories.create` / `.edit` / `.delete` / `.edit`, same org |
 ///
-/// A category's picture (the library, the pick, the upload, and the
-/// `resolved_image` every category row answers with) is
-/// `category_picture_mock.dart`'s.
+/// A category's picture (the library, the pick, and the `resolved_image`
+/// every category row answers with) is `category_picture_mock.dart`'s.
 ///
 /// The item dialog's other writes (`PUT /menu-items/{id}/sizes`,
 /// `PUT /menu-item-sizes/{size_id}/recipe`, `PUT /menu-items/{id}/modifier-groups`)
@@ -40,8 +40,8 @@ library;
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
-import 'category_picture_mock.dart';
 import '../shared/menu_text.dart';
+import 'category_picture_mock.dart';
 
 const String _read = 'menu.items.read';
 const String _create = 'menu.items.create';
@@ -203,8 +203,37 @@ void registerItemsMocks(MockServer server, MockDb db) {
     });
   });
 
+  // POST /uploads/categories/{category_id}: accepted for processing. The
+  // shop's own picture is its latest choice, so a pick made before it steps
+  // aside at once (the picture itself arrives when the job is done).
+  server.on('POST', '/uploads/categories/{category_id}', (req) {
+    req.requireCap('menu.categories.edit');
+    final id = req.param('category_id');
+    final c = b.category(id);
+    if (!req.persona.isPlatform && req.persona.orgId != c['org_id']) {
+      req.fail(MockResponse.forbidden('Category belongs to a different org'));
+    }
+    final file = req.file('image');
+    if (file == null || file.bytes.isEmpty) {
+      req.badRequest('No image field found in upload');
+    }
+    c['image_catalog_key'] = null;
+    final job = db[assetJobsTable].insert({
+      'org_id': c['org_id'],
+      'category_id': id,
+      'polls': 0,
+      'status': 'processing',
+      'error': null,
+    });
+    return MockResponse.ok({
+      'image_url': c['image_url'],
+      'asset_job_id': job['id'],
+      'status': 'processing',
+    });
+  });
+
   // GET /assets/jobs/{id}: processing on the first look, then done (the
-  // item's picture is set) unless a test marked it failed.
+  // item's or the category's picture is set) unless a test marked it failed.
   server.on('GET', '/assets/jobs/{id}', (req) {
     final job = db[assetJobsTable].get(req.param('id'), what: 'Job not found');
     req.requireSameOrg(job['org_id'] as String?);

@@ -13,7 +13,10 @@
 /// | `GET /category-images/{file}` | `get_category_image_art` | none (public) |
 /// | `PUT /categories/{id}/image` | `set_category_image` | `menu.categories.edit`, same org |
 /// | `DELETE /categories/{id}/image` | `clear_category_image` | `menu.categories.edit`, same org |
-/// | `POST /uploads/categories/{category_id}` | `upload_category_image` | `menu.categories.edit`, org |
+///
+/// The shop's own picture is uploaded like an item's
+/// (`POST /uploads/categories/{category_id}`, with the upload jobs in
+/// `items_mock.dart`).
 ///
 /// The real match is madar-shared's `category_image` rule, which runs on the
 /// server. The mock does not run it: it holds the rule's answers for the
@@ -28,7 +31,6 @@ import 'dart:convert';
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
-import 'items_mock.dart' show assetJobsTable;
 
 /// What the server's rule answers for the names the mock seeds.
 const Map<String, String> _matchedByName = {
@@ -210,34 +212,5 @@ void registerCategoryPictureMocks(MockServer server, MockDb db) {
     c['image_url'] = null;
     c['updated_at'] = db.nowIso;
     return MockResponse.ok(categoryOut(db, c));
-  });
-
-  // POST /uploads/categories/{category_id}: accepted for processing. The
-  // shop's own picture is its latest choice, so a pick made before it steps
-  // aside at once (the picture itself arrives when the job is done).
-  server.on('POST', '/uploads/categories/{category_id}', (req) {
-    req.requireCap('menu.categories.edit');
-    final id = req.param('category_id');
-    final c = live(req, id);
-    if (!req.persona.isPlatform && req.persona.orgId != c['org_id']) {
-      req.fail(MockResponse.forbidden('Category belongs to a different org'));
-    }
-    final file = req.file('image');
-    if (file == null || file.bytes.isEmpty) {
-      req.badRequest('No image field found in upload');
-    }
-    c['image_catalog_key'] = null;
-    final job = db[assetJobsTable].insert({
-      'org_id': c['org_id'],
-      'category_id': id,
-      'polls': 0,
-      'status': 'processing',
-      'error': null,
-    });
-    return MockResponse.ok({
-      'image_url': c['image_url'],
-      'asset_job_id': job['id'],
-      'status': 'processing',
-    });
   });
 }
