@@ -81,6 +81,11 @@ const _sizeDevices = <_SizeDevice>[
   // (`MadarRoom.snugWidth`).
   _SizeDevice('room999', Size(999, 768)),
   _SizeDevice('room1000', Size(1000, 768)),
+  // Either side of the width where a tablet's page stops having room for
+  // the cart column and a panel beside it (`Responsive.sellSplitFits`): the
+  // rail's 88, the 300 cart, a rule and a 320 panel are 709.
+  _SizeDevice('split708', Size(708, 1100)),
+  _SizeDevice('split709', Size(709, 1100)),
   // A very short window.
   _SizeDevice('short1000x480', Size(1000, 480)),
   // Phones: nothing here may change.
@@ -137,6 +142,101 @@ void sizeMatrixMain({int shard = 0, int shards = 1}) {
       await probe.run();
     });
   }
+}
+
+/// A window can be a tablet by `MadarLayout` (its shortest side) and still
+/// have no room for the cart column and a panel beside it: 600 wide leaves the
+/// panel 211 between the rail and a 300 cart, and since 0.19.1 everything the
+/// screen opens is drawn in that panel. Such a window sells as a phone does.
+void _splitRuleMain() {
+  for (final layout in SellLayout.values) {
+    testWidgets('a 600-wide tablet sells like a phone: the cart behind its '
+        'bar, sheets as sheets (${layout.name})', (tester) async {
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: const Size(600, 1024),
+        bridge: _SizeBridge(),
+        layout: layout,
+        shell: true,
+      );
+      await _settle(tester);
+      expect(find.byType(MadarRail), findsOneWidget, reason: 'still a tablet');
+      expect(find.byType(MadarPanelHost), findsNothing);
+      expect(find.byType(SellBar), findsOneWidget);
+      // The menu has the page: every item on show, whatever the setting.
+      expect(find.byType(SellTile), findsWidgets);
+      expect(
+        tester.getSize(find.byType(MenuGrid)).width,
+        600 - Metrics.railWidth,
+      );
+      await tester.tap(
+        find.byWidgetPredicate((x) => x is SellTile && x.item.id == 'dial'),
+      );
+      await _settle(tester);
+      final sheet = find.byType(ItemDetailSheet);
+      expect(sheet, findsOneWidget);
+      expect(
+        ModalRoute.of(tester.element(sheet)),
+        isA<MadarSheetRoute<Object?>>(),
+        reason: 'a sheet over the window, not a page of a 211 panel',
+      );
+      expect(tester.takeException(), isNull);
+      MadarSheet.close<void>(tester.element(sheet));
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  for (final (width, split) in const [(708.0, false), (709.0, true)]) {
+    testWidgets('$width wide: the cart is ${split ? '' : 'not '}a column '
+        '(the panel would be ${width - 389})', (tester) async {
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: Size(width, 1100),
+        bridge: _SizeBridge(),
+        shell: true,
+      );
+      await _settle(tester);
+      expect(
+        find.byType(MadarPanelHost),
+        split ? findsOneWidget : findsNothing,
+      );
+      expect(find.byType(SellBar), split ? findsNothing : findsOneWidget);
+      if (split) {
+        expect(
+          tester.getSize(find.byType(MenuGrid)).width,
+          Responsive.sellPanelMinWidth,
+        );
+      }
+    });
+  }
+
+  testWidgets('a phone is as it was: the bar', (tester) async {
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _phone,
+      shell: true,
+    );
+    expect(find.byType(SellBar), findsOneWidget);
+    expect(find.byType(MadarPanelHost), findsNothing);
+  });
+
+  testWidgets('an iPad mini in portrait is as it was: a 300 cart beside a '
+      '355 panel', (tester) async {
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: const Size(744, 1133),
+      shell: true,
+    );
+    await _settle(tester);
+    expect(find.byType(MadarPanelHost), findsOneWidget);
+    expect(tester.getSize(find.byType(SellCart)).width, 300);
+    expect(tester.getSize(find.byType(MenuGrid)).width, 355);
+  });
 }
 
 // ── fixtures ────────────────────────────────────────────────────────────────
@@ -762,7 +862,17 @@ class _SizeProbe {
   Size get window => c.device.size;
   bool get ar => c.ar;
   bool get tablet => MadarLayout.fromSize(window).isTablet;
-  bool get fast => tablet && c.layout == SellLayout.fast;
+
+  /// Whether the cart should be a column beside the menu's panel in this
+  /// window: a tablet whose page (the window less the rail) has the room.
+  bool get splits =>
+      tablet &&
+      Responsive.sellSplitFits(
+        window.width - Metrics.railWidth,
+        cartColumn: MadarRoom.fromSize(window).cartColumnWidth,
+      );
+
+  bool get fast => panel && c.layout == SellLayout.fast;
 
   /// Whether the screen is hosting its sheets in the panel right now.
   bool get panel => find.byType(MadarPanelHost).evaluate().isNotEmpty;
@@ -877,6 +987,13 @@ class _SizeProbe {
 
   Future<void> _rest() async {
     measured['panel'] = panel;
+    if (panel != splits) {
+      _fail(
+        splits
+            ? 'the cart is not a column beside the menu'
+            : 'the cart is a column where there is no room for the panel',
+      );
+    }
     if (panel) {
       final cart = tester.getRect(_cart);
       final menu = tester.getRect(_menu);
@@ -886,6 +1003,9 @@ class _SizeProbe {
       final column = MadarRoom.fromSize(window).cartColumnWidth;
       if ((cart.width - column).abs() > 0.5) {
         _fail('the cart column is ${cart.width} wide, not $column');
+      }
+      if (menu.width < Responsive.sellPanelMinWidth - 0.5) {
+        _fail('the panel is ${menu.width} wide');
       }
       // The cart first in Fast mode, the menu first in Standard; "first" is
       // the right-hand side in Arabic.

@@ -84,6 +84,7 @@ void main() {
   group('hold hints', _holdHintsMain);
   group('the cart column layout', _cartLayoutMain);
   group('an item in several sizes', _sizesMain);
+  group('the cart beside the menu needs room for both', _splitRuleMain);
 
   group('assigning a held order to a table', () {
     Future<void> assignVia(WidgetTester tester, String chip) async {

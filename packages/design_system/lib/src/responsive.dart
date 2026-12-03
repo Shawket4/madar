@@ -118,6 +118,24 @@ abstract final class Responsive {
   /// compact tile band ([MadarRoom] snug widths, a phone).
   static const double sellGridCompact = 480;
 
+  /// The narrowest the Sell screen's menu panel may be beside the cart
+  /// column. What opens in the panel (an item's choices, a combo, Charge,
+  /// Done) is a sheet drawn at the panel's width, and a sheet is drawn for
+  /// nothing narrower than the narrowest phone: 320. It is also what keeps
+  /// two columns of tiles on the menu (two compact tiles and the gutters are
+  /// 284).
+  static const double sellPanelMinWidth = 320;
+
+  /// Whether a Sell page [pageWidth] wide (the window less the rail) has room
+  /// for a [cartColumn] AND a menu panel beside it. Where it has not, the
+  /// screen sells the way a phone does: the menu across the page, the cart
+  /// behind a bar at its foot, sheets as sheets.
+  ///
+  /// A window can be a tablet by [MadarLayout] and still too narrow for
+  /// this: 600 wide leaves the panel 211 beside the rail and a 300 cart.
+  static bool sellSplitFits(double pageWidth, {required double cartColumn}) =>
+      pageWidth - cartColumn - 1 >= sellPanelMinWidth;
+
   /// The Bill, centred on a tablet.
   static const double billMaxWidth = 640;
 
