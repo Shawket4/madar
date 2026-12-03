@@ -38,6 +38,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../pricing/pricing_model.dart';
 import '../recipes/recipe_builder.dart';
+import '../shared/asset_jobs.dart';
 import '../shared/category_dialog.dart';
 import '../shared/menu_bilingual_field.dart';
 import '../shared/menu_providers.dart';
@@ -47,10 +48,7 @@ import '../studio/studio_providers.dart' show studioMenuItemProvider;
 import 'items_data.dart';
 import 'items_widgets.dart';
 
-/// How often an upload's job is asked about, and for how long (`POLL_MS`,
-/// `POLL_LIMIT_MS`).
-const Duration assetPollEvery = Duration(seconds: 3);
-const Duration assetPollLimit = Duration(seconds: 60);
+export '../shared/asset_jobs.dart' show assetPollEvery, assetPollLimit;
 
 /// The add-on picker's height cap (`max-h-52`).
 const double _pickerHeight = 208;
@@ -400,17 +398,9 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
     return DashPickedFile(
       bytes: Uint8List.fromList(f.bytes),
       name: f.name,
-      mimeType: f.mimeType ?? _mimeOf(f.name),
+      mimeType: f.mimeType ?? imageMimeOf(f.name),
     );
   }
-
-  static String _mimeOf(String name) =>
-      switch (name.split('.').last.toLowerCase()) {
-        'png' => 'image/png',
-        'jpg' || 'jpeg' => 'image/jpeg',
-        'webp' => 'image/webp',
-        _ => 'application/octet-stream',
-      };
 
   /// Edit: uploads now; a "processing" answer is followed until it settles.
   Future<String?> _upload(DashPickedFile file) async {

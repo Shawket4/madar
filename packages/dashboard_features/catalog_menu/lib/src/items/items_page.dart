@@ -998,8 +998,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
         ),
       ],
       onCommit: _commitCategory,
-      image: (context, c) =>
-          MenuImageTile(url: menuImageUrl(c.image, c.imageUrl), icon: 'tag'),
+      image: (context, c) => CategoryImageTile(category: c),
       actions: (c) => [
         DashMenuItem(
           label: t('common.edit'),
