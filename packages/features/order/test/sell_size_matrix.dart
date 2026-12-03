@@ -854,6 +854,185 @@ void _keyboardRoomMain() {
   }
 }
 
+/// The three sheets whose text controller is made by the function that opens
+/// them (the live order's name, a parked order's rename, the cart's note):
+/// each is opened, something else is opened from it or over it, and it is
+/// closed, in both layouts. Nothing may be used after it was disposed, and
+/// the controller must be gone once its sheet is (`DisposesController`).
+void _ownedControllersMain() {
+  /// The controller of the one text field on screen.
+  TextEditingController controllerOf(WidgetTester tester) =>
+      tester.widget<TextField>(find.byType(TextField).first).controller!;
+
+  /// Disposed: a ChangeNotifier refuses a listener after dispose.
+  void expectDisposed(TextEditingController c, String what) => expect(
+    () => c.addListener(() {}),
+    throwsFlutterError,
+    reason: '$what: its controller is disposed with its sheet',
+  );
+
+  Future<void> rename(WidgetTester tester, String chip) async {
+    tester
+        .widget<HeldOrdersStrip>(find.byType(HeldOrdersStrip))
+        .tabs
+        .firstWhere((t) => t.key == chip)
+        .onRename!();
+    await _settle(tester);
+  }
+
+  Finder button(String key) => find.byWidgetPredicate(
+    (x) => x is MadarButton && x.label == coreWord(key),
+  );
+  final back = find.byKey(const ValueKey('panel-back'));
+
+  for (final layout in SellLayout.values) {
+    Future<_SizeBridge> mount(WidgetTester tester) async {
+      final bridge = _SizeBridge();
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+        bridge: bridge,
+        layout: layout,
+        shell: true,
+      );
+      await _settle(tester);
+      return bridge;
+    }
+
+    testWidgets("the live order's name: the table picker and back, then "
+        'another sheet over it (${layout.name})', (tester) async {
+      await mount(tester);
+      await rename(tester, '__current__');
+      final name = controllerOf(tester);
+      await tester.enterText(find.byType(TextField).first, 'Mona');
+      // Something else FROM it: the picker stacks on the sheet.
+      await tester.tap(button('tables.assign'));
+      await _settle(tester);
+      expect(find.text(coreWord('tables.pick')), findsOneWidget);
+      await tester.tap(back.last);
+      await _settle(tester);
+      // Back on the sheet, its field alive and still holding the name.
+      expect(button('common.done'), findsOneWidget);
+      expect(name.text, 'Mona');
+      await tester.enterText(find.byType(TextField).first, 'Mona Adel');
+      expect(tester.takeException(), isNull);
+      // Something else OVER it: the cart's note replaces it in the panel.
+      await tester.tap(find.byKey(const ValueKey('cart-order-note')));
+      await _settle(tester);
+      expect(button('common.done'), findsNothing);
+      expect(button('common.save'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expectDisposed(name, 'the name sheet');
+      await tester.tap(back.first);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('renaming a parked order: Assign table from it, pick a '
+        'table (${layout.name})', (tester) async {
+      final bridge = await mount(tester);
+      await rename(tester, 'd1');
+      final name = controllerOf(tester);
+      await tester.tap(button('tables.assign'));
+      await _settle(tester);
+      await tester.tap(find.text('T6').last);
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      // The pick closed the picker and the sheet under it, and moved it.
+      expect(tester.takeException(), isNull, reason: 'used after dispose');
+      expect(bridge.assigned, ['t6']);
+      expect(button('common.save'), findsNothing);
+      expectDisposed(name, 'the rename sheet');
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('renaming a parked order: the picker and back, then Save '
+        '(${layout.name})', (tester) async {
+      final bridge = await mount(tester);
+      await rename(tester, 'd2');
+      final name = controllerOf(tester);
+      await tester.tap(button('tables.assign'));
+      await _settle(tester);
+      await tester.tap(back.last);
+      await _settle(tester);
+      await tester.enterText(find.byType(TextField).first, 'Table by the door');
+      await tester.tap(button('common.save'));
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(bridge.renamed, {'d2': 'Table by the door'});
+      expect(button('common.save'), findsNothing);
+      expectDisposed(name, 'the rename sheet');
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets("the cart's note: another sheet over it, then opened again "
+        'and saved (${layout.name})', (tester) async {
+      final bridge = await mount(tester);
+      await tester.tap(find.byKey(const ValueKey('cart-order-note')));
+      await _settle(tester);
+      final first = controllerOf(tester);
+      await tester.enterText(find.byType(TextField).first, 'never saved');
+      // Something else over it, from the cart beside it.
+      await tester.tap(find.byKey(const ValueKey('cart-kitchen-note')));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expectDisposed(first, 'the note sheet');
+      // The kitchen's own note is a sheet of the same kind: put away, its
+      // controller goes too (it used to be left for the collector).
+      final kitchen = controllerOf(tester);
+      await tester.tap(back.first);
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expectDisposed(kitchen, 'the kitchen note sheet');
+      expect(bridge.orderNote, 'Birthday — bring the cake last');
+
+      await tester.tap(find.byKey(const ValueKey('cart-order-note')));
+      await _settle(tester);
+      final second = controllerOf(tester);
+      expect(second, isNot(same(first)));
+      await tester.enterText(find.byType(TextField).first, 'No sugar');
+      await tester.tap(button('common.save'));
+      await _settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      expect(bridge.orderNote, 'No sugar');
+      expectDisposed(second, 'the note sheet');
+      await tester.pump(const Duration(seconds: 5));
+    });
+  }
+
+  testWidgets("behind the bar (sheets over the window): the cart's note "
+      'opens over the cart sheet, saves, and its controller goes', (
+    tester,
+  ) async {
+    final bridge = _SizeBridge();
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _phone,
+      bridge: bridge,
+      shell: true,
+    );
+    await _settle(tester);
+    await tester.tap(find.text('3 items'));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('cart-order-note')));
+    await _settle(tester);
+    final note = controllerOf(tester);
+    await tester.enterText(find.byType(TextField).first, 'To go');
+    await tester.tap(button('common.save'));
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+    expect(bridge.orderNote, 'To go');
+    expectDisposed(note, 'the note sheet');
+    await tester.pump(const Duration(seconds: 5));
+  });
+}
+
 // ── fixtures ────────────────────────────────────────────────────────────────
 
 const _arNames = {
@@ -888,6 +1067,9 @@ class _SizeBridge extends _FakeBridge {
   }
 
   String _t(String en, String ar) => rtl ? ar : en;
+
+  /// The parked orders renamed, by id.
+  final Map<String, String> renamed = {};
 
   static List<DraftView> _sizeDrafts(bool rtl) => [
     DraftView(
@@ -1291,6 +1473,10 @@ class _SizeBridge extends _FakeBridge {
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName;
     final a = invocation.namedArguments;
+    if (name == #renameDraft) {
+      renamed[a[#id] as String] = a[#name] as String;
+      return Future<void>.value();
+    }
     if (name == #listCategories) {
       return Future<List<CategoryView>>.value([
         CategoryView(

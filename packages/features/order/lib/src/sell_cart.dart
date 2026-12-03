@@ -2369,37 +2369,39 @@ Future<void> editCartKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => SingleChildScrollView(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(
-            orderWord(bridge, 'sell.cart_kitchen_note_title'),
-            style: MadarType.h2,
-          ),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.cart_kitchen_note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(
+              orderWord(bridge, 'sell.cart_kitchen_note_title'),
+              style: MadarType.h2,
+            ),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.cart_kitchen_note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  // NOT disposed here: `Navigator.pop` completes this future before the
-  // sheet's own close animation is done, and that animation still rebuilds
-  // the field for a few more frames — disposing now throws "used after
-  // being disposed" mid-close. The controller is short-lived and ownerless
-  // once the sheet is gone, so it is left for the GC rather than raced.
+  // The controller goes with the sheet's own subtree (DisposesController):
+  // disposing it here raced the sheet's close animation, which still
+  // rebuilds the field for a few frames after this future completes, and
+  // leaving it for the GC (what this did before) never disposed it at all.
   if (saved == null) return;
   await bridge.cartSetKitchenNote(
     tableId: tableId,
@@ -2422,33 +2424,36 @@ Future<void> editLineKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => SingleChildScrollView(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(
-            orderWord(bridge, 'sell.kitchen_note_title'),
-            style: MadarType.h2,
-          ),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.kitchen_note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(
+              orderWord(bridge, 'sell.kitchen_note_title'),
+              style: MadarType.h2,
+            ),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.kitchen_note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  // See `editCartKitchenNote`'s note: not disposed here on purpose.
+  // The controller goes with the sheet (see `editCartKitchenNote`).
   if (saved == null) return;
   await bridge.cartSetLineKitchenNote(
     tableId: tableId,

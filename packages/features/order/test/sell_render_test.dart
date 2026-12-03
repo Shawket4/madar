@@ -89,6 +89,7 @@ void main() {
   group('the item sheet in the room it is given', _itemSheetRoomMain);
   group('larger text', _largerTextMain);
   group('the keyboard up', _keyboardRoomMain);
+  group('a sheet owns its text controller', _ownedControllersMain);
 
   group('assigning a held order to a table', () {
     Future<void> assignVia(WidgetTester tester, String chip) async {
