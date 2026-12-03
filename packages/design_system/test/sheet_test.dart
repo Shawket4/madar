@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _screen = Size(500, 900);
@@ -54,6 +55,8 @@ Future<GlobalKey<NavigatorState>> _pumpHost(WidgetTester tester) async {
 Finder get _handle => find.byType(GestureDetector).at(1);
 
 void main() {
+  group('tablet pop-up', tabletPopupTests);
+
   testWidgets('presents to the sized rest position', (tester) async {
     final navKey = await _pumpHost(tester);
     unawaited(
@@ -213,4 +216,174 @@ void main() {
       expect(navKey.currentState!.canPop(), isFalse, reason: 'nothing left');
     });
   }
+}
+
+// On a tablet (and anything bigger) a sheet is a centred pop-up, not a card
+// rising from the bottom edge: the same presenter, the same dismissal.
+Future<GlobalKey<NavigatorState>> _pumpTablet(
+  WidgetTester tester, {
+  Size size = const Size(1080, 810),
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final navKey = GlobalKey<NavigatorState>();
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: MadarTheme.light(),
+      navigatorKey: navKey,
+      home: const ColoredBox(color: Color(0xFF112233)),
+    ),
+  );
+  return navKey;
+}
+
+Future<void> _settle(WidgetTester tester, [int frames = 120]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+void tabletPopupTests() {
+  testWidgets('on a tablet a hugging sheet is a centred pop-up with no '
+      'handle', (tester) async {
+    final navKey = await _pumpTablet(tester);
+    unawaited(
+      showMadarSheet<void>(
+        navKey.currentContext!,
+        size: SheetSize.hug,
+        builder: (_) => const SizedBox(height: 200, child: Text('CONTENT')),
+      ),
+    );
+    await _settle(tester);
+    final rect = tester.getRect(_card);
+    expect(rect.center.dx, moreOrLessEquals(540, epsilon: 0.5));
+    expect(rect.center.dy, moreOrLessEquals(405, epsilon: 0.5));
+    expect(rect.width, moreOrLessEquals(600, epsilon: 0.5));
+    // It hugs: the content and a little air, never the old 88% slab.
+    expect(rect.height, lessThan(260));
+    // Clear of every edge, all four corners round.
+    expect(rect.bottom, lessThan(810 - 20));
+    final clip = tester.widget<ClipRRect>(_card.first);
+    expect(clip.borderRadius, BorderRadius.circular(Radii.sheet));
+    expect(find.byKey(const ValueKey('sheet-handle')), findsNothing);
+  });
+
+  testWidgets('on a tablet a full-size sheet is a centred card, capped', (
+    tester,
+  ) async {
+    final navKey = await _pumpTablet(tester, size: const Size(1366, 1024));
+    unawaited(
+      showMadarSheet<void>(
+        navKey.currentContext!,
+        builder: (_) => const Center(child: Text('CONTENT')),
+      ),
+    );
+    await _settle(tester);
+    final rect = tester.getRect(_card);
+    expect(rect.center.dy, moreOrLessEquals(512, epsilon: 0.5));
+    expect(rect.height, moreOrLessEquals(760, epsilon: 0.5));
+  });
+
+  testWidgets('a pop-up never slides: it is at rest from its first frame', (
+    tester,
+  ) async {
+    final navKey = await _pumpTablet(tester);
+    unawaited(
+      showMadarSheet<void>(
+        navKey.currentContext!,
+        size: SheetSize.hug,
+        builder: (_) => const SizedBox(height: 200, child: Text('CONTENT')),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final early = tester.getRect(_card).center;
+    await _settle(tester);
+    final rest = tester.getRect(_card).center;
+    expect((early - rest).distance, lessThan(1));
+  });
+
+  testWidgets('a narrow pop-up keeps a margin from the window', (tester) async {
+    final navKey = await _pumpTablet(tester, size: const Size(620, 900));
+    unawaited(
+      showMadarSheet<void>(
+        navKey.currentContext!,
+        size: SheetSize.hug,
+        builder: (_) => const SizedBox(height: 200, child: Text('CONTENT')),
+      ),
+    );
+    await _settle(tester);
+    final rect = tester.getRect(_card);
+    expect(rect.left, greaterThanOrEqualTo(24));
+    expect(rect.right, lessThanOrEqualTo(620 - 24));
+  });
+
+  testWidgets('a pop-up closes on a tap outside, on Escape, and from its '
+      'content with a result', (tester) async {
+    final navKey = await _pumpTablet(tester);
+    Future<String?> open() => showMadarSheet<String>(
+      navKey.currentContext!,
+      size: SheetSize.hug,
+      builder: (context) => SizedBox(
+        height: 200,
+        child: TextButton(
+          onPressed: () => MadarSheet.close(context, 'picked'),
+          child: const Text('CONTENT'),
+        ),
+      ),
+    );
+
+    unawaited(open());
+    await _settle(tester);
+    await tester.tapAt(const Offset(40, 40));
+    await _settle(tester, 90);
+    expect(find.text('CONTENT'), findsNothing);
+
+    unawaited(open());
+    await _settle(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester, 90);
+    expect(find.text('CONTENT'), findsNothing);
+
+    String? result;
+    unawaited(open().then((r) => result = r));
+    await _settle(tester);
+    await tester.tap(find.text('CONTENT'));
+    await _settle(tester, 90);
+    expect(result, 'picked');
+  });
+
+  testWidgets('the keyboard lifts a pop-up: it centres in what is left', (
+    tester,
+  ) async {
+    final navKey = await _pumpTablet(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    unawaited(
+      showMadarSheet<void>(
+        navKey.currentContext!,
+        size: SheetSize.hug,
+        builder: (_) => const SizedBox(height: 200, child: Text('CONTENT')),
+      ),
+    );
+    await _settle(tester);
+    final rect = tester.getRect(_card);
+    expect(rect.bottom, lessThanOrEqualTo(810 - 300));
+    expect(rect.center.dy, moreOrLessEquals(255, epsilon: 0.5));
+  });
+
+  testWidgets('a phone keeps the bottom sheet and its handle', (tester) async {
+    final navKey = await _pumpHost(tester);
+    unawaited(
+      showMadarSheet<void>(
+        navKey.currentContext!,
+        size: SheetSize.hug,
+        builder: (_) => const SizedBox(height: 200, child: Text('CONTENT')),
+      ),
+    );
+    await _settle(tester);
+    expect(tester.getRect(_card).bottom, moreOrLessEquals(900, epsilon: 0.5));
+    expect(find.byKey(const ValueKey('sheet-handle')), findsOneWidget);
+  });
 }

@@ -69,6 +69,9 @@ void main() {
       // The picker's own list: the newest Scrollable, on top of the panel.
       scrollable: find.byType(Scrollable).last,
     );
+    // Built is not yet in view: the list builds a little past its edge.
+    await tester.ensureVisible(find.text('Person 14'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Person 14'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

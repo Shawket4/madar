@@ -24,7 +24,7 @@ import 'package:flutter/widgets.dart';
 ///
 ///   * [MadarLayout.tablet] — the dark rail on the start edge, the top bar
 ///     with branch + till + outbox pill, split screens (catalog | cart),
-///     sheets capped at 600 wide and centred, cards in two columns.
+///     sheets as centred pop-ups (sheet.dart), cards in two columns.
 ///   * [MadarLayout.phone]  — bottom tab bar, the status strip on top, one
 ///     column, full-height sheets, a cart behind a bottom bar's ▲.
 ///
