@@ -279,6 +279,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**apply_rules**](docs/MenuApi.md#apply_rules) | **POST** /packaging-rules/apply | 
 *MenuApi* | [**bulk_menu**](docs/MenuApi.md#bulk_menu) | **POST** /menu/bulk | 
 *MenuApi* | [**catalog_sync**](docs/MenuApi.md#catalog_sync) | **GET** /catalog/sync | 
+*MenuApi* | [**clear_category_image**](docs/MenuApi.md#clear_category_image) | **DELETE** /categories/{id}/image | 
 *MenuApi* | [**combo_economics**](docs/MenuApi.md#combo_economics) | **POST** /combos/economics | 
 *MenuApi* | [**create_addon_item**](docs/MenuApi.md#create_addon_item) | **POST** /addon-items | 
 *MenuApi* | [**create_addon_slot**](docs/MenuApi.md#create_addon_slot) | **POST** /menu-items/{id}/addon-slots | 
@@ -313,6 +314,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**duplicate_item**](docs/MenuApi.md#duplicate_item) | **POST** /menu-items/{id}/duplicate | 
 *MenuApi* | [**get_base**](docs/MenuApi.md#get_base) | **GET** /recipe-bases/{id} | 
 *MenuApi* | [**get_base_usage**](docs/MenuApi.md#get_base_usage) | **GET** /recipe-bases/{id}/usage | 
+*MenuApi* | [**get_category_image_art**](docs/MenuApi.md#get_category_image_art) | **GET** /category-images/{file} | 
 *MenuApi* | [**get_combo**](docs/MenuApi.md#get_combo) | **GET** /combos/{id} | 
 *MenuApi* | [**get_group_usage**](docs/MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 *MenuApi* | [**get_item_cost**](docs/MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
@@ -330,6 +332,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**list_branch_addon_overrides**](docs/MenuApi.md#list_branch_addon_overrides) | **GET** /branch-addon-overrides | 
 *MenuApi* | [**list_branch_menu_overrides**](docs/MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 *MenuApi* | [**list_categories**](docs/MenuApi.md#list_categories) | **GET** /categories | 
+*MenuApi* | [**list_category_images**](docs/MenuApi.md#list_category_images) | **GET** /category-images | 
 *MenuApi* | [**list_combos**](docs/MenuApi.md#list_combos) | **GET** /combos | 
 *MenuApi* | [**list_deals**](docs/MenuApi.md#list_deals) | **GET** /deals | 
 *MenuApi* | [**list_groups**](docs/MenuApi.md#list_groups) | **GET** /modifier-groups | 
@@ -358,6 +361,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**put_size_recipe**](docs/MenuApi.md#put_size_recipe) | **PUT** /menu-item-sizes/{size_id}/recipe | 
 *MenuApi* | [**put_sizes**](docs/MenuApi.md#put_sizes) | **PUT** /menu-items/{id}/sizes | 
 *MenuApi* | [**reorder_categories**](docs/MenuApi.md#reorder_categories) | **PUT** /categories/order | 
+*MenuApi* | [**set_category_image**](docs/MenuApi.md#set_category_image) | **PUT** /categories/{id}/image | 
 *MenuApi* | [**update_addon_item**](docs/MenuApi.md#update_addon_item) | **PATCH** /addon-items/{id} | 
 *MenuApi* | [**update_addon_slot**](docs/MenuApi.md#update_addon_slot) | **PATCH** /menu-items/{id}/addon-slots/{slot_id} | 
 *MenuApi* | [**update_category**](docs/MenuApi.md#update_category) | **PATCH** /categories/{id} | 
@@ -867,6 +871,9 @@ Class | Method | HTTP request | Description
  - [CashMovementSummaryRow](docs/CashMovementSummaryRow.md)
  - [CatalogSyncResponse](docs/CatalogSyncResponse.md)
  - [Category](docs/Category.md)
+ - [CategoryImage](docs/CategoryImage.md)
+ - [CategoryImageCatalog](docs/CategoryImageCatalog.md)
+ - [CategoryImageKind](docs/CategoryImageKind.md)
  - [CategoryRoute](docs/CategoryRoute.md)
  - [CategoryRouteInput](docs/CategoryRouteInput.md)
  - [CategorySales](docs/CategorySales.md)
@@ -1515,6 +1522,7 @@ Class | Method | HTTP request | Description
  - [SessionRow](docs/SessionRow.md)
  - [SessionTokenResponse](docs/SessionTokenResponse.md)
  - [SetAssignmentsRequest](docs/SetAssignmentsRequest.md)
+ - [SetCategoryImageRequest](docs/SetCategoryImageRequest.md)
  - [SetGrantRequest](docs/SetGrantRequest.md)
  - [SetOverrideRequest](docs/SetOverrideRequest.md)
  - [SetParRequest](docs/SetParRequest.md)

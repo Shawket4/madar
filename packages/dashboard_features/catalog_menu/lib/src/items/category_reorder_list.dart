@@ -19,6 +19,9 @@ import 'items_widgets.dart';
 /// The reorder list's tile (`size-9`).
 const double _tile = 36;
 
+/// A category drawing inside it (`size-6`).
+const double _tileArt = 24;
+
 class CategoryReorderList extends ConsumerStatefulWidget {
   const CategoryReorderList({
     required this.orgId,
@@ -184,11 +187,7 @@ class _Row extends StatelessWidget {
               ),
             ),
           ),
-          MenuImageTile(
-            url: menuImageUrl(category.image, category.imageUrl),
-            icon: 'tag',
-            size: _tile,
-          ),
+          CategoryImageTile(category: category, size: _tile, artSize: _tileArt),
           Expanded(
             child: MadarClippedText(
               name,

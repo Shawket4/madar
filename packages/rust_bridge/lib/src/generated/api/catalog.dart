@@ -169,12 +169,27 @@ class CategoryView {
   final bool isActive;
   final int displayOrder;
 
+  /// Why the category shows its picture, as the server resolved it:
+  /// `override_catalog` | `override_upload` | `matched` | `item` | `none`.
+  final String imageSource;
+
+  /// The built-in catalogue kind to draw ([`MadarBridge::category_art`]),
+  /// when the picture is the catalogue's and this build holds the kind.
+  final String? imageCatalogKey;
+
+  /// The picture's file on this device (an upload, or an item's picture),
+  /// once it has been downloaded.
+  final String? localImagePath;
+
   const CategoryView({
     required this.id,
     required this.name,
     this.imageUrl,
     required this.isActive,
     required this.displayOrder,
+    required this.imageSource,
+    this.imageCatalogKey,
+    this.localImagePath,
   });
 
   @override
@@ -183,7 +198,10 @@ class CategoryView {
       name.hashCode ^
       imageUrl.hashCode ^
       isActive.hashCode ^
-      displayOrder.hashCode;
+      displayOrder.hashCode ^
+      imageSource.hashCode ^
+      imageCatalogKey.hashCode ^
+      localImagePath.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -194,7 +212,10 @@ class CategoryView {
           name == other.name &&
           imageUrl == other.imageUrl &&
           isActive == other.isActive &&
-          displayOrder == other.displayOrder;
+          displayOrder == other.displayOrder &&
+          imageSource == other.imageSource &&
+          imageCatalogKey == other.imageCatalogKey &&
+          localImagePath == other.localImagePath;
 }
 
 class ComboChoiceDetail {

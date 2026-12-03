@@ -285,6 +285,15 @@ pub struct _CategoryView {
     pub image_url: Option<String>,
     pub is_active: bool,
     pub display_order: i32,
+    /// Why the category shows its picture, as the server resolved it:
+    /// `override_catalog` | `override_upload` | `matched` | `item` | `none`.
+    pub image_source: String,
+    /// The built-in catalogue kind to draw ([`MadarBridge::category_art`]),
+    /// when the picture is the catalogue's and this build holds the kind.
+    pub image_catalog_key: Option<String>,
+    /// The picture's file on this device (an upload, or an item's picture),
+    /// once it has been downloaded.
+    pub local_image_path: Option<String>,
 }
 
 #[frb(mirror(AddonItemView))]
@@ -328,6 +337,14 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn category_style(&self, name: String, dark: bool) -> CatStyleView {
         self.inner.category_style(name, dark)
+    }
+
+    /// The art of a kind of the built-in catalogue of category pictures, as
+    /// SVG text in one ink (the host tints it), or null for a kind this build
+    /// does not hold. Compiled into the core: no network, no file.
+    #[frb(sync)]
+    pub fn category_art(&self, key: String) -> Option<String> {
+        self.inner.category_art(key)
     }
 
     pub fn list_menu_items(&self) -> Result<Vec<MenuItemView>, MadarError> {

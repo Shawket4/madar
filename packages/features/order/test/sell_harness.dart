@@ -59,9 +59,27 @@ final _items = <MenuItemView>[
 ];
 
 const _categories = <CategoryView>[
-  CategoryView(id: 'hot', name: 'Hot', isActive: true, displayOrder: 0),
-  CategoryView(id: 'cold', name: 'Cold', isActive: true, displayOrder: 0),
-  CategoryView(id: 'food', name: 'Food', isActive: true, displayOrder: 0),
+  CategoryView(
+    id: 'hot',
+    name: 'Hot',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'cold',
+    name: 'Cold',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'food',
+    name: 'Food',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
 ];
 
 CartLineView _cartLine(String id, String name, int price, int qty) =>
@@ -459,6 +477,13 @@ class _FakeBridge implements MadarBridge {
   /// How many times the menu was read from the core.
   int menuReads = 0;
 
+  /// The categories the core lists (a scene gives them pictures).
+  List<CategoryView> categories = _categories;
+
+  /// The catalogue art the core holds, by kind: SVG text. A kind that is
+  /// not here is one this build does not hold (the core answers null).
+  Map<String, String> art = const {};
+
   /// The tables parked orders were moved to.
   final List<String?> assigned = [];
 
@@ -655,7 +680,10 @@ class _FakeBridge implements MadarBridge {
       return Future<TillView?>.value(_till);
     }
     if (name == #listCategories) {
-      return Future<List<CategoryView>>.value(_categories);
+      return Future<List<CategoryView>>.value(categories);
+    }
+    if (name == #categoryArt) {
+      return art[invocation.namedArguments[#key]];
     }
     if (name == #listMenuItems) {
       menuReads++;

@@ -1106,6 +1106,24 @@ class _SizeBridge extends _FakeBridge {
   _SizeBridge({super.rtl}) : super(drafts: _sizeDrafts(rtl)) {
     withCombo = true;
     carts[null] = _restCart;
+    // Fast mode's boxes, one of each kind of picture: the catalogue's art,
+    // a photo from a file (the shop's upload), and none (the monogram).
+    art = {'coffee': _artOf('coffee')};
+    categories = [
+      _pictured(
+        'hot',
+        _t('Hot', 'مشروبات ساخنة'),
+        source: 'matched',
+        kind: 'coffee',
+      ),
+      _pictured(
+        'cold',
+        _t('Cold', 'مشروبات باردة'),
+        source: 'override_upload',
+        path: _photoFile(),
+      ),
+      _pictured('food', _t('Food', 'مأكولات')),
+    ];
   }
 
   String _t(String en, String ar) => rtl ? ar : en;
@@ -1519,28 +1537,6 @@ class _SizeBridge extends _FakeBridge {
       renamed[a[#id] as String] = a[#name] as String;
       return Future<void>.value();
     }
-    if (name == #listCategories) {
-      return Future<List<CategoryView>>.value([
-        CategoryView(
-          id: 'hot',
-          name: _t('Hot', 'مشروبات ساخنة'),
-          isActive: true,
-          displayOrder: 0,
-        ),
-        CategoryView(
-          id: 'cold',
-          name: _t('Cold', 'مشروبات باردة'),
-          isActive: true,
-          displayOrder: 0,
-        ),
-        CategoryView(
-          id: 'food',
-          name: _t('Food', 'مأكولات'),
-          isActive: true,
-          displayOrder: 0,
-        ),
-      ]);
-    }
     if (name == #listMenuItems) {
       menuReads++;
       return Future<List<MenuItemView>>.value([
@@ -1887,6 +1883,40 @@ class _SizeProbe {
       measured['boxColumns'] = _firstRow(boxes);
       if (_firstRow(boxes) < 2) {
         _fail('the category boxes are ${_firstRow(boxes)} across');
+      }
+      // Each box draws its picture, whole and at its full size: the
+      // catalogue's art, the photo once its file is read, the monogram.
+      await _loadPictures(tester);
+      for (final (id, key) in const [
+        ('hot', 'category-art'),
+        ('cold', 'category-photo'),
+        ('food', 'category-monogram'),
+      ]) {
+        final box = find.byKey(ValueKey('category-box-$id'));
+        final picture = _in(box, find.byKey(ValueKey(key)));
+        if (picture.evaluate().isEmpty) {
+          _fail('the $id box does not draw its $key');
+          continue;
+        }
+        final frame = tester.getRect(box);
+        final rect = tester.getRect(picture.first);
+        if (!_contains(frame, rect)) {
+          _fail('the $id picture ($rect) is outside its box ($frame)');
+        }
+        if (rect.shortestSide < 44 - 0.5) {
+          _fail(
+            'the $id picture is squeezed to '
+            '${rect.shortestSide.toStringAsFixed(1)}',
+          );
+        }
+        // Clear of the name under it.
+        for (final e in _in(box, find.byType(RichText)).evaluate()) {
+          final words = tester.getRect(find.byWidget(e.widget));
+          if (_in(picture.first, find.byWidget(e.widget)).evaluate().isEmpty &&
+              words.overlaps(rect.deflate(0.5))) {
+            _fail('the $id picture is under its words ($words over $rect)');
+          }
+        }
       }
       await _check();
       await _tap(

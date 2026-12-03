@@ -68,9 +68,27 @@ final _items = <MenuItemView>[
 ];
 
 const _categories = <CategoryView>[
-  CategoryView(id: 'hot', name: 'Hot', isActive: true, displayOrder: 0),
-  CategoryView(id: 'cold', name: 'Cold', isActive: true, displayOrder: 0),
-  CategoryView(id: 'food', name: 'Food', isActive: true, displayOrder: 0),
+  CategoryView(
+    id: 'hot',
+    name: 'Hot',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'cold',
+    name: 'Cold',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'food',
+    name: 'Food',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
 ];
 
 CartLineView _cartLine(String id, String name, int price, int qty) =>

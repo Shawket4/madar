@@ -168,6 +168,63 @@ pub struct CategoryView {
     /// render in order — the field is exposed for any screen that re-sorts a
     /// filtered subset and needs to preserve it.
     pub display_order: i32,
+    /// Why the category shows the picture it does, as the SERVER resolved it
+    /// (madar-shared `category_image`): `override_catalog` (the shop picked a
+    /// catalogue kind), `override_upload` (the shop's own picture), `matched`
+    /// (picked automatically), `item` (one of its items' pictures) or `none`
+    /// — which is also what a server older than the feature reads as.
+    pub image_source: String,
+    /// The built-in catalogue kind to draw (`MadarCore::category_art`), when
+    /// the picture is the catalogue's AND this build holds that kind. A kind
+    /// a newer server knows and this build does not is no picture.
+    pub image_catalog_key: Option<String>,
+    /// The picture's file on this device, when it is an upload or an item's
+    /// picture and has been downloaded. The box shows it from disk, online or
+    /// not; until the file is here the box is drawn as it always was.
+    pub local_image_path: Option<String>,
+}
+
+/// The picture the server resolved for a category (`resolved_image` on
+/// `GET /categories` and on the feed's `category` row), as much of it as the
+/// till uses. Every field is optional so an older or a newer server's object
+/// still reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) struct CategoryPicture {
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub catalog_key: Option<String>,
+    #[serde(default)]
+    pub item_id: Option<String>,
+    #[serde(default)]
+    pub image_hash: Option<String>,
+}
+
+impl CategoryPicture {
+    pub(crate) const OVERRIDE_CATALOG: &'static str = "override_catalog";
+    pub(crate) const OVERRIDE_UPLOAD: &'static str = "override_upload";
+    pub(crate) const MATCHED: &'static str = "matched";
+    pub(crate) const ITEM: &'static str = "item";
+    pub(crate) const NONE: &'static str = "none";
+
+    /// `resolved_image` as a row holds it; anything that is not the object
+    /// (absent, null, another shape) is no picture rather than a failed read.
+    pub(crate) fn from_value(v: &Value) -> Option<Self> {
+        v.is_object()
+            .then(|| serde_json::from_value::<Self>(v.clone()).ok())
+            .flatten()
+            .filter(|p| !p.source.is_empty())
+    }
+
+    /// The catalogue kind to draw: only for the two catalogue sources, and
+    /// only a kind this build's catalogue holds.
+    pub(crate) fn drawable_key(&self) -> Option<String> {
+        matches!(self.source.as_str(), Self::OVERRIDE_CATALOG | Self::MATCHED)
+            .then(|| self.catalog_key.as_deref())
+            .flatten()
+            .filter(|k| madar_catalog::category_image::art(k).is_some())
+            .map(str::to_string)
+    }
 }
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -674,19 +731,50 @@ struct LocalCategory {
     /// Missing (an older cache) or `null` is 0, as madar-shared's rule reads it.
     #[serde(default)]
     display_order: Option<i32>,
+    /// The picture the server resolved. Kept as a raw value: a cache written
+    /// before the field existed has none, and a shape this build does not
+    /// expect must not blank the category list.
+    #[serde(default)]
+    resolved_image: Value,
 }
 
+#[cfg(test)]
 pub(crate) fn categories(store: &Store, locale: &str) -> CoreResult<Vec<CategoryView>> {
+    categories_with_pictures(store, locale).map(|(views, _)| views)
+}
+
+/// The categories, and for each the picture the server resolved at the last
+/// catalogue refresh (by category id; none for a server older than the
+/// feature). The views carry the source and the drawable catalogue kind; the
+/// file of an uploaded or item picture is found by the caller, which holds
+/// the asset store ([`crate::MadarCore`]'s catalogue snapshot).
+pub(crate) fn categories_with_pictures(
+    store: &Store,
+    locale: &str,
+) -> CoreResult<(Vec<CategoryView>, std::collections::HashMap<String, CategoryPicture>)> {
     let cats: Vec<LocalCategory> = parse_kv(store, K_CATEGORIES)?;
+    let mut pictures = std::collections::HashMap::new();
     let mut views: Vec<CategoryView> = cats
         .into_iter()
         .filter(|c| c.deleted_at.as_ref().map(|v| v.is_null()).unwrap_or(true))
-        .map(|c| CategoryView {
-            id: c.id.to_string(),
-            name: resolve(&c.name_translations, &c.name, locale),
-            image_url: c.image_url,
-            is_active: c.is_active,
-            display_order: c.display_order.unwrap_or(0),
+        .map(|c| {
+            let picture = CategoryPicture::from_value(&c.resolved_image);
+            let view = CategoryView {
+                id: c.id.to_string(),
+                name: resolve(&c.name_translations, &c.name, locale),
+                image_url: c.image_url,
+                is_active: c.is_active,
+                display_order: c.display_order.unwrap_or(0),
+                image_source: picture
+                    .as_ref()
+                    .map_or(CategoryPicture::NONE.to_string(), |p| p.source.clone()),
+                image_catalog_key: picture.as_ref().and_then(CategoryPicture::drawable_key),
+                local_image_path: None,
+            };
+            if let Some(p) = picture {
+                pictures.insert(view.id.clone(), p);
+            }
+            view
         })
         .collect();
     // Custom drag-and-drop order, authored on the dashboard; ties break on the
@@ -697,7 +785,7 @@ pub(crate) fn categories(store: &Store, locale: &str) -> CoreResult<Vec<Category
         name: &c.name,
         id: &c.id,
     });
-    Ok(views)
+    Ok((views, pictures))
 }
 
 pub(crate) fn addons(store: &Store, locale: &str) -> CoreResult<Vec<AddonItemView>> {
@@ -1484,6 +1572,73 @@ mod tests {
         assert_eq!(v[0].image_url.as_deref(), Some("http://img/tea.png")); // flat()
                                                                            // Locale with no translation → base name.
         assert_eq!(categories(&store, "fr").unwrap()[0].name, "Tea");
+    }
+
+    #[test]
+    fn categories_carry_the_picture_the_server_resolved() {
+        let store = Store::open("").unwrap();
+        let row = |n: u8, name: &str, extra: &str| {
+            format!(
+                r#"{{"created_at":"2026-06-19T10:00:00Z","updated_at":"2026-06-19T10:00:00Z",
+                "id":"00000000-0000-0000-0000-0000000000c{n}","org_id":"00000000-0000-0000-0000-0000000000ff",
+                "is_active":true,"name":"{name}","name_translations":{{}},"deleted_at":null,
+                "display_order":{n}{extra}}}"#
+            )
+        };
+        seed(
+            &store,
+            K_CATEGORIES,
+            &format!(
+                "[{}]",
+                [
+                    row(1, "Hot Drinks", r#","resolved_image":{"source":"matched","catalog_key":"hot_drinks","matched_by":"name","url":"https://api/category-images/hot_drinks.svg?v=1"}"#),
+                    row(2, "Pizza", r#","image_catalog_key":"sushi","resolved_image":{"source":"override_catalog","catalog_key":"sushi"}"#),
+                    row(3, "Ours", r#","resolved_image":{"source":"override_upload","image_hash":"ab","url":"https://api/assets/x"}"#),
+                    row(4, "Zone A", r#","resolved_image":{"source":"item","item_id":"00000000-0000-0000-0000-0000000000a1"}"#),
+                    row(5, "Zone B", r#","resolved_image":{"source":"none"}"#),
+                    // A cache written before the feature, a null, and shapes
+                    // this build does not expect: no picture, and still a category.
+                    row(6, "Old cache", ""),
+                    row(7, "Null", r#","resolved_image":null"#),
+                    row(8, "Odd", r#","resolved_image":"soon""#),
+                    row(9, "Odder", r#","resolved_image":{"source":7}"#),
+                ]
+                .join(",")
+            ),
+        );
+        let (views, pictures) = categories_with_pictures(&store, "en").unwrap();
+        assert_eq!(views.len(), 9, "every category reads, whatever its picture");
+        let by_name = |n: &str| views.iter().find(|c| c.name == n).unwrap();
+        assert_eq!(by_name("Hot Drinks").image_source, "matched");
+        assert_eq!(by_name("Hot Drinks").image_catalog_key.as_deref(), Some("hot_drinks"));
+        assert_eq!(by_name("Pizza").image_source, "override_catalog");
+        assert_eq!(by_name("Pizza").image_catalog_key.as_deref(), Some("sushi"));
+        // Not the catalogue's: no key to draw, and the file is the snapshot's to find.
+        assert_eq!(by_name("Ours").image_source, "override_upload");
+        assert_eq!(by_name("Ours").image_catalog_key, None);
+        assert_eq!(pictures[&by_name("Ours").id].image_hash.as_deref(), Some("ab"));
+        assert_eq!(by_name("Zone A").image_source, "item");
+        assert_eq!(
+            pictures[&by_name("Zone A").id].item_id.as_deref(),
+            Some("00000000-0000-0000-0000-0000000000a1")
+        );
+        for name in ["Zone B", "Old cache", "Null", "Odd", "Odder"] {
+            let c = by_name(name);
+            assert_eq!((c.image_source.as_str(), &c.image_catalog_key), ("none", &None), "{name}");
+        }
+        assert!(views.iter().all(|c| c.local_image_path.is_none()));
+    }
+
+    #[test]
+    fn a_catalogue_kind_this_build_does_not_hold_is_not_drawn() {
+        // The server's catalogue may be newer than the till's.
+        let known = CategoryPicture { source: "matched".into(), catalog_key: Some("coffee".into()), ..Default::default() };
+        let newer = CategoryPicture { source: "matched".into(), catalog_key: Some("a_kind_from_next_year".into()), ..Default::default() };
+        // A key on a source that is not the catalogue's is not a kind to draw.
+        let stray = CategoryPicture { source: "item".into(), catalog_key: Some("coffee".into()), ..Default::default() };
+        assert_eq!(known.drawable_key().as_deref(), Some("coffee"));
+        assert_eq!(newer.drawable_key(), None);
+        assert_eq!(stray.drawable_key(), None);
     }
 
     #[test]

@@ -144,6 +144,9 @@ docs/CashMovementRequest.md
 docs/CashMovementSummaryRow.md
 docs/CatalogSyncResponse.md
 docs/Category.md
+docs/CategoryImage.md
+docs/CategoryImageCatalog.md
+docs/CategoryImageKind.md
 docs/CategoryRoute.md
 docs/CategoryRouteInput.md
 docs/CategorySales.md
@@ -824,6 +827,7 @@ docs/SessionPage.md
 docs/SessionRow.md
 docs/SessionTokenResponse.md
 docs/SetAssignmentsRequest.md
+docs/SetCategoryImageRequest.md
 docs/SetGrantRequest.md
 docs/SetOverrideRequest.md
 docs/SetParRequest.md
@@ -1217,6 +1221,9 @@ src/models/cash_movement_request.rs
 src/models/cash_movement_summary_row.rs
 src/models/catalog_sync_response.rs
 src/models/category.rs
+src/models/category_image.rs
+src/models/category_image_catalog.rs
+src/models/category_image_kind.rs
 src/models/category_route.rs
 src/models/category_route_input.rs
 src/models/category_sales.rs
@@ -1866,6 +1873,7 @@ src/models/session_page.rs
 src/models/session_row.rs
 src/models/session_token_response.rs
 src/models/set_assignments_request.rs
+src/models/set_category_image_request.rs
 src/models/set_grant_request.rs
 src/models/set_override_request.rs
 src/models/set_par_request.rs

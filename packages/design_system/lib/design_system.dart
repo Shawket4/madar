@@ -10,6 +10,7 @@ library;
 export 'src/banners.dart';
 export 'src/brand.dart';
 export 'src/brand_panel.dart';
+export 'src/category_art.dart';
 export 'src/chrome.dart';
 export 'src/clipped_text.dart';
 export 'src/controls.dart';

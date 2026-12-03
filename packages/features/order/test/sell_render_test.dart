@@ -29,6 +29,7 @@ import 'package:feature_order/src/item_detail_sheet.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/tables_screen.dart' show FloorCanvas;
+import 'package:feature_order/src/widgets.dart' show monogram;
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -40,6 +41,7 @@ import 'package:rust_bridge/rust_bridge.dart';
 
 part 'hold_hint_scenes.dart';
 part 'cart_layout_scenes.dart';
+part 'category_picture_scenes.dart';
 part 'sell_harness.dart';
 part 'sell_size_matrix.dart';
 
@@ -75,6 +77,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   setUpAll(_loadFonts);
+  group('Fast mode category pictures', _categoryPicturesMain);
   group('a tap after Clear', _clearThenTapMain);
   group('one tap on a combo with nothing to choose', _oneTapComboMain);
   group('a tap is never answered with nothing', _neverNothingMain);

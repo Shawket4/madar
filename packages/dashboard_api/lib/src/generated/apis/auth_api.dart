@@ -26,6 +26,33 @@ class AuthApi {
     );
   }
 
+  /// Whose PIN is this? For a manager's approval on a till.
+  ///
+  /// A till checks an approver's PIN against the list it caches for working
+  /// offline. When that list does not know the PIN (the manager has never signed
+  /// in on a till, or changed their PIN since the list was fetched) the till,
+  /// if it is online, asks here instead of refusing.
+  ///
+  /// It IDENTIFIES and nothing more: no session is made and no token returned.
+  /// Whether that person may approve the act is still the till's decision from
+  /// their grants, and the server's again when the act arrives. Only a signed-in
+  /// till of the branch may ask, and a wrong PIN counts against the same delay
+  /// as a wrong PIN sign-in, so this is no easier to grind than the sign-in
+  /// screen. A correct PIN also writes the person's offline verifier, so the
+  /// till's own list knows them from its next refresh.
+  ///
+  /// `POST /auth/approver` (auth_approver)
+  Future<ApproverResponse> authApprover({required ApproverRequest body}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'POST', path: '/auth/approver', body: body.toJson()),
+    );
+    return decodeResponse(
+      response,
+      'auth_approver',
+      (json) => decObject(json, 'auth_approver', ApproverResponse.fromJson),
+    );
+  }
+
   /// A kitchen screen's sign-in: no person, no account (owner, 2026-10-11). The
   /// screen was activated once with a code from the dashboard's branch plan and
   /// keeps the credential activation handed it; with it, this mints the

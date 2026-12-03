@@ -1015,6 +1015,19 @@ impl MadarCore {
                     .filter_map(|i| i.image_url),
             );
         }
+        // A category's own picture that never went through the asset
+        // pipeline (a bare URL, as an imported menu has): fetched and kept
+        // like an item's. One with a content hash comes in the bundle.
+        if let Ok(categories) = self.categories_with_their_pictures(&locale, &[]) {
+            let synced = self.synced_category_pictures();
+            urls.extend(
+                categories
+                    .into_iter()
+                    .filter(|c| c.image_source == menu::CategoryPicture::OVERRIDE_UPLOAD)
+                    .filter(|c| !synced.get(&c.id).is_some_and(|(_, own)| own.is_some()))
+                    .filter_map(|c| c.image_url),
+            );
+        }
         urls.extend(self.org_logo_url());
         urls.retain(|u| !u.is_empty());
         urls
@@ -4832,8 +4845,9 @@ impl MadarCore {
                 }
             }
         }
+        let categories = self.categories_with_their_pictures(&locale, &items)?;
         let snapshot = Arc::new(CatalogSnapshot {
-            categories: menu::categories(&self.store, &locale)?,
+            categories,
             addons: menu::addons(&self.store, &locale)?,
             addon_categories: menu::addon_categories(&self.store)?,
             unified,
@@ -4875,6 +4889,93 @@ impl MadarCore {
                 (!h.is_empty()).then_some((id, h))
             })
             .collect()
+    }
+
+    /// Each category with the picture the server resolved for it, found on
+    /// this device: the catalogue kind to draw, or the file of the shop's
+    /// upload or of the item whose picture stands for the category.
+    ///
+    /// The server's answer comes from the feed's `category` row when that
+    /// row carries one (it is re-sent within seconds of any change that can
+    /// move the picture: the shop's pick, an upload, an item gaining or
+    /// losing a picture), else from the list the last catalogue refresh
+    /// read. The till decides nothing here: no matching runs on the device.
+    fn categories_with_their_pictures(
+        &self,
+        locale: &str,
+        items: &[menu::MenuItemView],
+    ) -> Result<Vec<menu::CategoryView>, CoreError> {
+        use menu::CategoryPicture as P;
+        let (mut categories, mut listed) = menu::categories_with_pictures(&self.store, locale)?;
+        let synced = self.synced_category_pictures();
+        for c in &mut categories {
+            let row = synced.get(&c.id);
+            let picture = row
+                .and_then(|(picture, _)| picture.clone())
+                .or_else(|| listed.remove(&c.id));
+            let Some(picture) = picture else { continue };
+            c.image_source.clone_from(&picture.source);
+            c.image_catalog_key = picture.drawable_key();
+            c.local_image_path = match picture.source.as_str() {
+                P::OVERRIDE_UPLOAD => picture
+                    .image_hash
+                    .clone()
+                    // The row's own `image_hash` is the same file.
+                    .or_else(|| row.and_then(|(_, own)| own.clone()))
+                    .and_then(|h| self.local_path_for_hash(h))
+                    .or_else(|| c.image_url.as_deref().and_then(|u| self.images.path_if_cached(u))),
+                P::ITEM => picture
+                    .item_id
+                    .as_deref()
+                    .and_then(|id| items.iter().find(|i| i.id == id))
+                    .and_then(|i| i.local_image_path.clone()),
+                _ => None,
+            };
+        }
+        Ok(categories)
+    }
+
+    /// `category id → (the picture the server resolved, the row's own
+    /// image_hash)` from the feed's `category` rows on this device's branch.
+    /// A row from a server older than the feature has no picture.
+    fn synced_category_pictures(
+        &self,
+    ) -> std::collections::HashMap<String, (Option<menu::CategoryPicture>, Option<String>)> {
+        let Ok(branch) = self.session_branch_id() else {
+            return Default::default();
+        };
+        self.store
+            .with_conn(|c| {
+                let mut st = c
+                    .prepare("SELECT id, data FROM sync_rows WHERE branch_id=?1 AND type='category'")?;
+                let rows = st
+                    .query_map(rusqlite::params![branch], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(id, data)| {
+                let v: serde_json::Value = serde_json::from_str(&data).ok()?;
+                let picture = v.get("resolved_image").and_then(menu::CategoryPicture::from_value);
+                let own = v
+                    .get("image_hash")
+                    .and_then(|h| h.as_str())
+                    .filter(|h| !h.is_empty())
+                    .map(str::to_string);
+                Some((id, (picture, own)))
+            })
+            .collect()
+    }
+
+    /// The art of a kind of the built-in catalogue of category pictures, as
+    /// SVG text (one ink, meant to be tinted), or `None` for a kind this
+    /// build does not hold. Compiled in with madar-shared's `madar-catalog`,
+    /// so it is there with no network and matches the tag the core pins.
+    pub fn category_art(&self, key: String) -> Option<String> {
+        madar_catalog::category_image::art(&key).map(str::to_string)
     }
 
     fn invalidate_catalog_cache(&self) {
@@ -11310,6 +11411,157 @@ mod lifecycle_tests {
             "a row with a content hash costs no per-image request"
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A category's picture is what the SERVER resolved, found on this
+    /// device: the catalogue's art by kind, the shop's upload and an item's
+    /// picture from their files. The feed's row is fresher than the list the
+    /// last refresh read, and a picture whose file is not here yet shows none.
+    #[tokio::test]
+    async fn category_pictures_are_the_servers_answer_found_on_this_device() {
+        use sha2::Digest;
+        let dir = std::env::temp_dir().join(format!("madar-cat-img-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let core = MadarCore::new(MadarConfig {
+            base_url: "http://127.0.0.1:1".into(),
+            environment: "dev".into(),
+            db_path: dir.join("madar.db").to_string_lossy().into_owned(),
+            locale: "en".into(),
+            app_version: None,
+        })
+        .unwrap();
+        set_session(&core, Some(teller_session("u-1", Some("B"))));
+        let save = |bytes: &[u8]| {
+            let hash: String = sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+            assert!(assets::save_verified(&core.store, &core.assets_dir(), &hash, assets::EXT_IMAGE, bytes).unwrap());
+            hash
+        };
+        let own = save(b"RIFFwebp-the-shops-own");
+        let lent = save(b"RIFFwebp-an-items");
+        let not_here = "f".repeat(64);
+        let cat = |n: u8| format!("00000000-0000-0000-0000-0000000000c{n}");
+        let item = "00000000-0000-0000-0000-0000000000a1";
+        let row = |n: u8, name: &str, extra: String| {
+            format!(
+                r#"{{"created_at":"2026-06-19T10:00:00Z","updated_at":"2026-06-19T10:00:00Z",
+                "id":"{}","org_id":"00000000-0000-0000-0000-0000000000ff","is_active":true,
+                "name":"{name}","name_translations":{{}},"deleted_at":null,"display_order":{n}{extra}}}"#,
+                cat(n)
+            )
+        };
+        core.store
+            .kv_put(
+                menu::K_CATEGORIES,
+                &format!(
+                    "[{}]",
+                    [
+                        row(1, "Hot Drinks", r#","resolved_image":{"source":"matched","catalog_key":"hot_drinks"}"#.into()),
+                        row(2, "Ours", format!(r#","resolved_image":{{"source":"override_upload","image_hash":"{own}"}}"#)),
+                        row(3, "Zone A", format!(r#","resolved_image":{{"source":"item","item_id":"{item}"}}"#)),
+                        row(4, "Not here yet", format!(r#","resolved_image":{{"source":"override_upload","image_hash":"{not_here}"}}"#)),
+                        row(5, "Stale list", r#","resolved_image":{"source":"matched","catalog_key":"coffee"}"#.into()),
+                        row(6, "Bare URL", r#","image_url":"http://127.0.0.1:1/uploads/o/categories/c.jpg","resolved_image":{"source":"override_upload"}"#.into()),
+                        row(7, "Nothing", r#","resolved_image":{"source":"none"}"#.into()),
+                        row(8, "Old server", String::new()),
+                    ]
+                    .join(",")
+                ),
+            )
+            .unwrap();
+        core.store
+            .kv_put(
+                menu::K_MENU_ITEMS,
+                &format!(
+                    r#"[{{"id":"{item}","org_id":"00000000-0000-0000-0000-000000000001","category_id":"{}",
+                    "name":"Dune","name_translations":{{}},"base_price":5000,"is_active":true,"allowed_addon_ids":[]}}]"#,
+                    cat(3)
+                ),
+            )
+            .unwrap();
+        let put = |ty: &str, id: &str, data: serde_json::Value| {
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,'B',1,?3)",
+                        rusqlite::params![ty, id, data.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+        };
+        put("menu_item", item, serde_json::json!({ "image_hash": lent }));
+        // The feed heard of the shop's pick after the list was read.
+        put(
+            "category",
+            &cat(5),
+            serde_json::json!({ "resolved_image": { "source": "override_catalog", "catalog_key": "pizza" } }),
+        );
+        // A feed row from a server older than the feature decides nothing.
+        put("category", &cat(1), serde_json::json!({ "name": "Hot Drinks", "image_hash": null }));
+
+        let cats = core.list_categories().unwrap();
+        let by = |n: u8| cats.iter().find(|c| c.id == cat(n)).unwrap();
+        let file = |h: &str| assets::file_name(h, assets::EXT_IMAGE);
+
+        assert_eq!(by(1).image_source, "matched");
+        assert_eq!(by(1).image_catalog_key.as_deref(), Some("hot_drinks"));
+        assert_eq!(by(1).local_image_path, None);
+
+        assert_eq!(by(2).image_source, "override_upload");
+        assert_eq!(by(2).image_catalog_key, None);
+        assert!(by(2).local_image_path.as_deref().unwrap().ends_with(&file(&own)));
+
+        assert_eq!(by(3).image_source, "item");
+        assert!(by(3).local_image_path.as_deref().unwrap().ends_with(&file(&lent)));
+
+        // Resolved, but the file has not arrived: the box stays as it was.
+        assert_eq!(by(4).image_source, "override_upload");
+        assert_eq!((by(4).image_catalog_key.clone(), by(4).local_image_path.clone()), (None, None));
+
+        assert_eq!(by(5).image_source, "override_catalog");
+        assert_eq!(by(5).image_catalog_key.as_deref(), Some("pizza"));
+
+        for n in [7, 8] {
+            assert_eq!(by(n).image_source, "none", "{n}");
+            assert_eq!((by(n).image_catalog_key.clone(), by(n).local_image_path.clone()), (None, None), "{n}");
+        }
+
+        // A bare-URL picture is on the image phase's list (and none with a hash is).
+        let urls = core.catalog_image_urls();
+        assert!(urls.contains("http://127.0.0.1:1/uploads/o/categories/c.jpg"), "{urls:?}");
+        assert_eq!(urls.len(), 1, "{urls:?}");
+        // Once the image phase has stored it, the box shows it from disk.
+        assert_eq!(by(6).local_image_path, None);
+        core.images.store("http://127.0.0.1:1/uploads/o/categories/c.jpg", b"jpeg-bytes").unwrap();
+        core.invalidate_catalog_cache();
+        let cats = core.list_categories().unwrap();
+        assert!(cats.iter().find(|c| c.id == cat(6)).unwrap().local_image_path.is_some());
+
+        // The art itself: the pinned catalogue's bytes, none for a stranger.
+        assert_eq!(
+            core.category_art("hot_drinks".into()).as_deref(),
+            madar_catalog::category_image::art("hot_drinks")
+        );
+        assert!(core.category_art("hot_drinks".into()).unwrap().starts_with("<svg "));
+        assert_eq!(core.category_art("a_kind_from_next_year".into()), None);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Every kind of the pinned catalogue has art the till can hand the host.
+    #[test]
+    fn every_catalogue_kind_has_art_in_this_build() {
+        let core = MadarCore::new(MadarConfig {
+            base_url: "http://127.0.0.1:1".into(),
+            environment: "dev".into(),
+            db_path: String::new(),
+            locale: "en".into(),
+            app_version: None,
+        })
+        .unwrap();
+        assert!(madar_catalog::category_image::KINDS.len() >= 40);
+        for kind in madar_catalog::category_image::KINDS {
+            assert_eq!(core.category_art(kind.key.into()).as_deref(), Some(kind.art), "{}", kind.key);
+        }
     }
 
     fn seed_shift(core: &MadarCore, teller: uuid::Uuid, status: &str) {

@@ -10,6 +10,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         AssetGroupRefReadyGroupRef,
         BranchAddonOverride,
         BranchMenuOverride,
+        Category,
         DashboardApi,
         MenuItemWithCosts,
         PriceOverrideRequest;
@@ -21,11 +22,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../shared/category_picture.dart';
 import '../shared/menu_queries.dart';
 import 'items_data.dart';
 
 /// The card image tile's side (`size-11`).
 const double menuTileSize = 44;
+
+/// A category drawing inside that tile (`size-7`).
+const double menuTileArtSize = 28;
 
 // ── tabs ───────────────────────────────────────────────────────────────────
 
@@ -199,6 +204,53 @@ class MenuImageTile extends StatelessWidget {
               cacheWidth: dashThumbDecodeWidth(context, size),
               errorBuilder: (_, _, _) => glyph,
             ),
+    );
+  }
+}
+
+/// A category's tile (44 px on its card, 36 px in the reorder list): the
+/// picture the server resolved for it ([CategoryPicture]), else a tag. A
+/// server from before resolved pictures answers none: then the category's
+/// own picture, as before.
+class CategoryImageTile extends StatelessWidget {
+  const CategoryImageTile({
+    required this.category,
+    this.size = menuTileSize,
+    this.artSize = menuTileArtSize,
+    super.key,
+  });
+
+  final Category category;
+  final double size;
+
+  /// A drawing sits inside the tile, this much across.
+  final double artSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = category.resolvedImage;
+    if (resolved == null) {
+      return MenuImageTile(
+        url: menuImageUrl(category.image, category.imageUrl),
+        icon: 'tag',
+        size: size,
+      );
+    }
+    final c = context.madarColors;
+    return Container(
+      width: size,
+      height: size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: c.muted,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: CategoryPicture(
+        image: resolved,
+        artSize: artSize,
+        decodeExtent: size,
+        fallback: DashIcon('tag', size: IconSize.md, color: c.textSecondary),
+      ),
     );
   }
 }

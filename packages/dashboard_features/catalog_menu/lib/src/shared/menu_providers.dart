@@ -6,6 +6,7 @@
 /// | [ingredientCatalogProvider] | `useListCatalog` | item dialogs, recipe builder, studio, groups editor, bases, packaging |
 /// | [ingredientCategoriesProvider] | `useListIngredientCategories` | create-ingredient dialog, group editor |
 /// | [menuCategoriesProvider] | `useListCategories` | items, studio, packaging |
+/// | [categoryImageLibraryProvider] | `useListCategoryImages` | the category dialog's picture library |
 /// | [modifierGroupsProvider] | `useListGroups` | items (add-on and item dialogs), groups, studio |
 /// | [addonItemsProvider] | `useListAddonItems` | items (tab and item dialog) |
 /// | [recipeBasesProvider] | `useListBases` | bases page, studio base picker |
@@ -44,6 +45,14 @@ final menuCategoriesProvider = FutureProvider.autoDispose
       ref.webCache();
       watchMenuPath(ref, MenuPaths.categories);
       return ref.watch(apiProvider).menu.listCategories(orgId: orgId);
+    });
+
+/// `GET /category-images`: the built-in library of category pictures, the
+/// same for every shop.
+final categoryImageLibraryProvider =
+    FutureProvider.autoDispose<CategoryImageCatalog>((ref) {
+      ref.webCache();
+      return ref.watch(apiProvider).menu.listCategoryImages();
     });
 
 /// The arguments of [modifierGroupsProvider].

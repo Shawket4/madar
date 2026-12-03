@@ -10,6 +10,7 @@ library;
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
+import 'category_picture_mock.dart';
 import '../shared/menu_text.dart';
 
 void registerSharedMenuMocks(MockServer server, MockDb db) {
@@ -45,13 +46,14 @@ void registerSharedMenuMocks(MockServer server, MockDb db) {
   server.on('GET', '/categories', (req) {
     final org = req.q('org_id');
     req.requireSameOrg(org);
-    return MockResponse.ok(
-      db[MenuTables.categories].query(
+    return MockResponse.ok([
+      for (final c in db[MenuTables.categories].query(
         filters: {'org_id': org},
         where: (c) => c['deleted_at'] == null,
         sort: 'display_order',
-      ),
-    );
+      ))
+        categoryOut(db, c),
+    ]);
   });
 
   // GET /modifier-groups?org_id[&include_inactive] (require_same_org).

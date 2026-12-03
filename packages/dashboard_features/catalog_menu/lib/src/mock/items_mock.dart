@@ -18,8 +18,12 @@
 /// | `DELETE /menu-items/{id}` | `delete_menu_item` | `menu.items.delete` |
 /// | `POST /menu-items/{id}/duplicate` | `duplicate_item` | `menu.items.edit`, same org |
 /// | `POST /uploads/menu-items/{menu_item_id}` | `upload_menu_item_image` | `menu.items.edit`, org |
+/// | `POST /uploads/categories/{category_id}` | `upload_category_image` | `menu.categories.edit`, org |
 /// | `GET /assets/jobs/{id}` | `get_job` | the job's org |
 /// | `POST /categories`, `PATCH`/`DELETE /categories/{id}`, `PUT /categories/order` | category handlers | `menu.categories.create` / `.edit` / `.delete` / `.edit`, same org |
+///
+/// A category's picture (the library, the pick, and the `resolved_image`
+/// every category row answers with) is `category_picture_mock.dart`'s.
 ///
 /// The item dialog's other writes (`PUT /menu-items/{id}/sizes`,
 /// `PUT /menu-item-sizes/{size_id}/recipe`, `PUT /menu-items/{id}/modifier-groups`)
@@ -37,6 +41,7 @@ import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
 import '../shared/menu_text.dart';
+import 'category_picture_mock.dart';
 
 const String _read = 'menu.items.read';
 const String _create = 'menu.items.create';
@@ -198,8 +203,37 @@ void registerItemsMocks(MockServer server, MockDb db) {
     });
   });
 
+  // POST /uploads/categories/{category_id}: accepted for processing. The
+  // shop's own picture is its latest choice, so a pick made before it steps
+  // aside at once (the picture itself arrives when the job is done).
+  server.on('POST', '/uploads/categories/{category_id}', (req) {
+    req.requireCap('menu.categories.edit');
+    final id = req.param('category_id');
+    final c = b.category(id);
+    if (!req.persona.isPlatform && req.persona.orgId != c['org_id']) {
+      req.fail(MockResponse.forbidden('Category belongs to a different org'));
+    }
+    final file = req.file('image');
+    if (file == null || file.bytes.isEmpty) {
+      req.badRequest('No image field found in upload');
+    }
+    c['image_catalog_key'] = null;
+    final job = db[assetJobsTable].insert({
+      'org_id': c['org_id'],
+      'category_id': id,
+      'polls': 0,
+      'status': 'processing',
+      'error': null,
+    });
+    return MockResponse.ok({
+      'image_url': c['image_url'],
+      'asset_job_id': job['id'],
+      'status': 'processing',
+    });
+  });
+
   // GET /assets/jobs/{id}: processing on the first look, then done (the
-  // item's picture is set) unless a test marked it failed.
+  // item's or the category's picture is set) unless a test marked it failed.
   server.on('GET', '/assets/jobs/{id}', (req) {
     final job = db[assetJobsTable].get(req.param('id'), what: 'Job not found');
     req.requireSameOrg(job['org_id'] as String?);
@@ -212,7 +246,7 @@ void registerItemsMocks(MockServer server, MockDb db) {
     final body = req.json;
     final org = body['org_id'] as String?;
     req.requireSameOrg(org);
-    return MockResponse.created(b.createCategory(body, org!));
+    return MockResponse.created(categoryOut(db, b.createCategory(body, org!)));
   });
 
   // PUT /categories/order: exactly the org's live categories.
@@ -221,7 +255,9 @@ void registerItemsMocks(MockServer server, MockDb db) {
     final body = req.json;
     final org = body['org_id'] as String?;
     req.requireSameOrg(org);
-    return MockResponse.ok(b.reorderCategories(req, org!, body));
+    return MockResponse.ok([
+      for (final c in b.reorderCategories(req, org!, body)) categoryOut(db, c),
+    ]);
   });
 
   // PATCH /categories/{id}.
@@ -229,7 +265,7 @@ void registerItemsMocks(MockServer server, MockDb db) {
     req.requireCap('menu.categories.edit');
     final c = b.category(req.param('id'));
     req.requireSameOrg(c['org_id'] as String?);
-    return MockResponse.ok(b.updateCategory(c, req.json));
+    return MockResponse.ok(categoryOut(db, b.updateCategory(c, req.json)));
   });
 
   // DELETE /categories/{id}: soft; its items lose the category.
@@ -865,8 +901,13 @@ class ItemsBackend {
         } else {
           job['status'] = 'done';
           final url = 'https://cdn.madar.test/assets/${job['id']}/tile.webp';
-          final item = _items.find(job['item_id'] as String);
+          final item = _items.find(job['item_id'] as String? ?? '');
           if (item != null) item['image_url'] = url;
+          // A category's upload (`category_picture_mock.dart`).
+          final category = _categories.find(
+            job['category_id'] as String? ?? '',
+          );
+          if (category != null) category['image_url'] = url;
           job['url'] = url;
         }
       }
@@ -947,7 +988,15 @@ class ItemsBackend {
       );
     }
     if (body['is_active'] != null) c['is_active'] = body['is_active'];
-    if (body.containsKey('image_url')) c['image_url'] = body['image_url'];
+    if (body.containsKey('image_url')) {
+      final url = body['image_url'];
+      // A picture of the shop's own put in place of the old one is its
+      // latest choice: a pick made before it no longer stands over it.
+      if (url is String && url.trim().isNotEmpty && url != c['image_url']) {
+        c['image_catalog_key'] = null;
+      }
+      c['image_url'] = url;
+    }
     c['updated_at'] = db.nowIso;
     return c;
   }
