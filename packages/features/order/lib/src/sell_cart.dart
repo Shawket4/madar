@@ -2122,8 +2122,15 @@ class SellBar extends ConsumerWidget {
                         MadarHaptics.selection();
                         onOpen();
                       },
-                      child: SizedBox(
-                        height: Metrics.buttonHeight,
+                      // At least a button's height: the count and the
+                      // figure share a line while they fit, and go one over
+                      // the other where they do not. On one line always, the
+                      // figure took the room at larger text and left
+                      // "3 items" 10 points; a four-figure total overflowed.
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: Metrics.buttonHeight,
+                        ),
                         child: Row(
                           spacing: Space.sm,
                           children: [
@@ -2131,25 +2138,34 @@ class SellBar extends ConsumerWidget {
                               MadarGlyph.chevronUp,
                               color: colors.textSecondary,
                             ),
-                            Flexible(
-                              // Pops as the count rises — the bar's bump.
-                              child: Nudge(
-                                trigger: cta.itemCount,
-                                child: MadarClippedText(
-                                  '${cta.itemCount} ${bridge.tr(key: 'waiter.items')}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: MadarType.title.copyWith(
-                                    color: colors.textPrimary,
+                            Expanded(
+                              child: Wrap(
+                                spacing: Space.sm,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  // Pops as the count rises — the bar's bump.
+                                  Nudge(
+                                    trigger: cta.itemCount,
+                                    child: MadarClippedText(
+                                      '${cta.itemCount} ${bridge.tr(key: 'waiter.items')}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: MadarType.title.copyWith(
+                                        color: colors.textPrimary,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: AnimatedMoneyText(
+                                      figure,
+                                      currency: state.currency,
+                                      style: MadarType.money,
+                                      color: colors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                            AnimatedMoneyText(
-                              figure,
-                              currency: state.currency,
-                              style: MadarType.money,
-                              color: colors.textSecondary,
                             ),
                           ],
                         ),

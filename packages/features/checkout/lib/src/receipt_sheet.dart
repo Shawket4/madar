@@ -259,11 +259,31 @@ class PrintPreviewFrame extends ConsumerWidget {
                           half,
                     );
                     if (!fits) {
+                      // Alone on its row and still too long with its glyph
+                      // (a 320 panel, larger text): the words matter more.
+                      final bare =
+                          MadarButton.widthFor(
+                            context,
+                            printLabel,
+                            leading: true,
+                          ) >
+                          box.maxWidth;
                       return Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: Space.sm,
-                        children: [print, done],
+                        children: [
+                          if (bare)
+                            MadarButton(
+                              label: printLabel,
+                              variant: MadarButtonVariant.outline,
+                              loading: printing,
+                              onTap: onPrint,
+                            )
+                          else
+                            print,
+                          done,
+                        ],
                       );
                     }
                     return Row(

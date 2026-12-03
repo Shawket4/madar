@@ -401,13 +401,17 @@ class MadarButton extends StatelessWidget {
               ],
             );
           }
-          // A label cut for room shows itself on a long press.
-          final text = MadarClippedText(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: labelStyle,
-          );
+          // A few points short, the label steps down a size before it is
+          // cut ([_ButtonLabel]); cut for room, it shows itself on a long
+          // press.
+          final text = bounded
+              ? _ButtonLabel(label, style: labelStyle)
+              : MadarClippedText(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: labelStyle,
+                );
           return Row(
             mainAxisAlignment: trailing == null || size == MadarButtonSize.tool
                 ? MainAxisAlignment.center
@@ -463,6 +467,60 @@ class MadarButton extends StatelessWidget {
       );
     }
     return Semantics(button: true, enabled: active, child: button);
+  }
+}
+
+/// The least a button's label steps down to before it is cut: 85% of its
+/// size (a regular button's 17 to 14.5).
+const double _buttonLabelFloor = 0.85;
+
+/// A button's word in the width it is given: at its own size where it fits,
+/// a little smaller (never under [_buttonLabelFloor]) where it is a few points
+/// short, and cut with an ellipsis only past that.
+///
+/// "Send whole cart to kitchen" is two points wider than a 320 panel's
+/// button, and at its full size read "Send whole cart to kitch…". The tile
+/// names step down the same way (`SellTileName`).
+class _ButtonLabel extends StatelessWidget {
+  const _ButtonLabel(this.label, {required this.style});
+
+  final String label;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        var fitted = style;
+        final size = style.fontSize;
+        if (box.maxWidth.isFinite && size != null) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: label,
+              style: DefaultTextStyle.of(context).style.merge(style),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final need = painter.width;
+          painter.dispose();
+          if (need > box.maxWidth && need > 0) {
+            final step = (box.maxWidth / need).clamp(_buttonLabelFloor, 1.0);
+            // Half points, rounded down: the paragraph must fit, not nearly.
+            fitted = style.copyWith(
+              fontSize: (size * step * 2).floorToDouble() / 2,
+            );
+          }
+        }
+        return MadarClippedText(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: fitted,
+        );
+      },
+    );
   }
 }
 

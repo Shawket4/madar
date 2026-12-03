@@ -28,6 +28,7 @@ import 'package:feature_order/src/held_orders_strip.dart';
 import 'package:feature_order/src/item_detail_sheet.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/sell_screen.dart';
+import 'package:feature_order/src/tables_screen.dart' show FloorCanvas;
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -86,6 +87,7 @@ void main() {
   group('an item in several sizes', _sizesMain);
   group('the cart beside the menu needs room for both', _splitRuleMain);
   group('the item sheet in the room it is given', _itemSheetRoomMain);
+  group('larger text', _largerTextMain);
 
   group('assigning a held order to a table', () {
     Future<void> assignVia(WidgetTester tester, String chip) async {

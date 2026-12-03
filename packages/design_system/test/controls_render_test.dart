@@ -1008,6 +1008,53 @@ void main() {
     });
   }
 
+  testWidgets('a button label a few points short steps down a size; far '
+      'too long, it is cut at the floor', (tester) async {
+    const words = 'Send whole cart to kitchen';
+    Widget button(double width) => SizedBox(
+      width: width,
+      child: MadarButton(label: words, glyph: MadarGlyph.printer, onTap: () {}),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MadarTheme.light(),
+        home: Scaffold(
+          body: Column(
+            spacing: Space.md,
+            children: [button(340), button(288), button(200)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final labels = tester
+        .renderObjectList<RenderParagraph>(
+          find.descendant(
+            of: find.text(words),
+            matching: find.byType(RichText),
+          ),
+        )
+        .toList();
+    double sizeOf(RenderParagraph p) => p.text.style!.fontSize!;
+    // Room to spare: its own size, whole.
+    expect(sizeOf(labels[0]), 17);
+    expect(labels[0].didExceedMaxLines, isFalse);
+    // Two points short (a 320 panel's button): smaller, and whole.
+    expect(sizeOf(labels[1]), lessThan(17));
+    expect(sizeOf(labels[1]), greaterThanOrEqualTo(17 * 0.85));
+    expect(labels[1].didExceedMaxLines, isFalse);
+    // Far too long: no smaller than the floor, and cut.
+    expect(sizeOf(labels[2]), closeTo(17 * 0.85, 0.5));
+    expect(labels[2].didExceedMaxLines, isTrue);
+    // The button itself never changes height.
+    for (final b in find.byType(MadarButton).evaluate()) {
+      expect(
+        tester.getSize(find.byWidget(b.widget)).height,
+        Metrics.buttonHeight,
+      );
+    }
+  });
+
   testWidgets('a compact button with a glyph and no label stays square', (
     tester,
   ) async {
