@@ -1682,7 +1682,7 @@
  "inventory.settings.title": "إعدادات المخزون",
  "inventory.settings.subtitle": "قواعد المخزون على مستوى المؤسسة",
  "inventory.settings.varianceThreshold": "حد تفاوت الجرد",
- "inventory.settings.varianceThresholdHint": "يُميّز الصنف المعدود عندما يبلغ فرقه عن المخزون الدفتري هذه النسبة أو أكثر. الأصناف المميّزة تحتاج سببًا قبل اعتماد الجرد.",
+ "inventory.settings.varianceThresholdHint": "يُميّز الصنف المعدود عندما ينقص عن المخزون الدفتري بهذه النسبة أو أكثر. الصنف المعدود بأكثر من المخزون الدفتري لا يُميّز إلا إذا بلغ ضعفه أو أكثر. الأصناف المميّزة تحتاج سببًا قبل اعتماد الجرد.",
  "inventory.settings.percent": "نسبة مئوية",
  "inventory.settings.saved": "تم حفظ الإعدادات",
  "inventory.settings.categories": "فئات المكوّنات",

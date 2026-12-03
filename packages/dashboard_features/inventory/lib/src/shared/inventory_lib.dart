@@ -130,9 +130,11 @@ String jsNumberString(num n) {
 
 // ── Stock counts ───────────────────────────────────────────────────────────
 
-/// A counted row is flagged when |counted − book| is at least [thresholdPct]
-/// percent of book stock, or when stock appears from zero (madar-inventory
-/// through the core, exact in thousandths); an uncounted row never is.
+/// A counted row is flagged when it is SHORT of book stock by at least
+/// [thresholdPct] percent, or counted at double the book or more; a smaller
+/// surplus, stock counted where the book has none included, is not
+/// (madar-inventory v0.18.0 through the core, exact in thousandths). An
+/// uncounted row never is.
 bool isVarianceFlagged(num book, num? counted, num thresholdPct) =>
     counted != null &&
     rules.isVarianceFlagged(

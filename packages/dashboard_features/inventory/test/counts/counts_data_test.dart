@@ -82,8 +82,10 @@ void main() {
   });
 
   test('filters: to count, counted, flagged (at the threshold)', () {
-    final rows = [row('a'), row('b'), row('c'), row('d', book: 0)];
-    const counts = {'a': '10', 'b': '9.5', 'c': '', 'd': '1'};
+    // d: stock counted where the book has none, a surplus, not flagged.
+    // e: double the book, the one surplus that is.
+    final rows = [row('a'), row('b'), row('c'), row('d', book: 0), row('e')];
+    const counts = {'a': '10', 'b': '9.5', 'c': '', 'd': '1', 'e': '20'};
     List<String> v(CountFilter f, {String? cat}) => [
       for (final r in visibleCountRows(
         rows,
@@ -96,8 +98,8 @@ void main() {
         r.orgIngredientId,
     ];
     expect(v(CountFilter.uncounted), ['c']);
-    expect(v(CountFilter.counted), ['a', 'b', 'd']);
-    expect(v(CountFilter.flagged), ['b', 'd']);
+    expect(v(CountFilter.counted), ['a', 'b', 'd', 'e']);
+    expect(v(CountFilter.flagged), ['b', 'e']);
     expect(v(CountFilter.all, cat: 'zz'), isEmpty);
   });
 

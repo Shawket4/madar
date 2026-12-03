@@ -345,25 +345,32 @@ void main() {
       final h = await pumpOpen(tester);
       await typeCount(h, 'hibiscus', '5');
       expect(inRow('hibiscus', find.text('+5')), findsOneWidget);
-      expect(inRow('hibiscus', find.text('—')), findsOneWidget);
+      // The value, and the reason cell: stock from nothing asks for none.
+      expect(inRow('hibiscus', find.text('—')), findsWidgets);
       await waitAutosave(h);
     });
 
     testWidgets('INV-CNT-039/040 the flag rule: 5% of book (the count\'s '
-        'threshold), or stock out of nothing; a warning wash and a reason '
+        'threshold) short, or double the book; a warning wash and a reason '
         'list, red while empty', (tester) async {
       final h = await pumpOpen(tester);
       // Decaf: book 470. 446 is over 5% under: flagged; 447 is not.
       await typeCount(h, 'decaf', '447');
       expect(inRow('decaf', find.text('Flagged')), findsNothing);
       expect(inEditor(byKey('count-reason-${_id('decaf')}')), findsNothing);
+      // A surplus is flagged only at double the book: 939 is not, 940 is.
+      await typeCount(h, 'decaf', '939');
+      expect(inRow('decaf', find.text('Flagged')), findsNothing);
+      await typeCount(h, 'decaf', '940');
+      expect(inRow('decaf', find.text('Flagged')), findsOneWidget);
+      // Book 0: stock from nothing is a surplus, not flagged.
+      await typeCount(h, 'hibiscus', '1');
+      expect(inRow('hibiscus', find.text('Flagged')), findsNothing);
+      expect(inEditor(byKey('count-reason-${_id('hibiscus')}')), findsNothing);
       await typeCount(h, 'decaf', '446');
       expect(inRow('decaf', find.text('Flagged')), findsOneWidget);
-      // Book 0: any figure is flagged.
-      await typeCount(h, 'hibiscus', '1');
-      expect(inRow('hibiscus', find.text('Flagged')), findsOneWidget);
       final select = tester.widget<DashSelect<String>>(
-        inEditor(byKey('count-reason-${_id('hibiscus')}')),
+        inEditor(byKey('count-reason-${_id('decaf')}')),
       );
       expect(select.invalid, isTrue);
       expect(select.placeholder, 'Reason');
@@ -376,19 +383,15 @@ void main() {
         'Transfer error',
         'Other',
       ]);
-      final row = tester.widget<Container>(editorRow('hibiscus'));
+      final row = tester.widget<Container>(editorRow('decaf'));
       expect((row.decoration! as BoxDecoration).color, isNotNull);
       final plain = tester.widget<Container>(editorRow('oat'));
       expect((plain.decoration! as BoxDecoration).color, isNull);
-      await pick(
-        h,
-        inEditor(byKey('count-reason-${_id('hibiscus')}')),
-        'Other',
-      );
+      await pick(h, inEditor(byKey('count-reason-${_id('decaf')}')), 'Other');
       expect(
         tester
             .widget<DashSelect<String>>(
-              inEditor(byKey('count-reason-${_id('hibiscus')}')),
+              inEditor(byKey('count-reason-${_id('decaf')}')),
             )
             .invalid,
         isFalse,
@@ -407,10 +410,11 @@ void main() {
         findsOneWidget,
       );
       expect(inEditor(textHas('1 need a reason')), findsOneWidget);
-      await typeCount(h, 'oat', '7000');
-      // Oat now +740 × 12 = 8,880: −27,660; and Oat is flagged too.
+      await typeCount(h, 'oat', '5000');
+      // Oat now −1,260 × 12 = −15,120: −51,660; and Oat is flagged too (a
+      // shortage past 5%; a surplus that size would not be).
       expect(
-        inEditor(textHas('Net difference ${_minus}EGP 276.60')),
+        inEditor(textHas('Net difference ${_minus}EGP 516.60')),
         findsOneWidget,
       );
       expect(inEditor(textHas('2 need a reason')), findsOneWidget);
@@ -794,16 +798,17 @@ void main() {
       expect(inRow('sugar', find.text('0 g')), findsOneWidget);
       expect(inEditor(find.text('3/5 done')), findsOneWidget);
       expect(h.server.callsTo(itemsRoute), hasLength(1), reason: 'not yet');
-      // Book 0: counting it flags it; its value uses the catalog's cost.
+      // Book 0: a surplus, so no reason is asked; its value uses the
+      // catalog's cost.
       await typeCount(h, 'sugar', '100');
       expect(inRow('sugar', find.text('EGP 3.50')), findsOneWidget);
-      await pick(h, inEditor(byKey('count-reason-${_id('sugar')}')), 'Other');
+      expect(inEditor(byKey('count-reason-${_id('sugar')}')), findsNothing);
       await waitAutosave(h);
       final items = (lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List;
       expect(items.last, {
         'counted_qty': 100,
         'org_ingredient_id': _id('sugar'),
-        'variance_reason': 'other',
+        'variance_reason': null,
       });
       // The next read holds it: still one row.
       await h.tester.pump(const Duration(seconds: 30));
@@ -988,7 +993,8 @@ void main() {
         inEditor(byKey('count-reason-${_id('croissant')}')),
         'Spoilage',
       );
-      stockRow(s.db, SeedIds.newCairo, 'oat')!['on_hand'] = 5000.0;
+      // The book rises past the figure: Oat is now short by more than 5%.
+      stockRow(s.db, SeedIds.newCairo, 'oat')!['on_hand'] = 9000.0;
       await h.tap(_finalize);
       await h.expectToast(
         h.refusalWords(
