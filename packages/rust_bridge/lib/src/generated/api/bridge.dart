@@ -464,6 +464,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Open the cash spot: the full live till report (records the look).
   Future<CashSpotView> cashSpotView({ApprovalView? approval});
 
+  /// The art of a kind of the built-in catalogue of category pictures, as
+  /// SVG text in one ink (the host tints it), or null for a kind this build
+  /// does not hold. Compiled into the core: no network, no file.
+  String? categoryArt({required String key});
+
   /// Themed style (icon key + gradient palette) for a category/item name —
   /// the host maps `icon` to a glyph and paints the gradient. Pure; mirrors
   /// Flutter's `CatStyle.of`. `dark` picks the dark-mode palette.
