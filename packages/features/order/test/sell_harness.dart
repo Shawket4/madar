@@ -1287,12 +1287,24 @@ Future<ProviderContainer> _mount(
   _FakeBridge? bridge,
   bool dark = false,
   SellLayout layout = SellLayout.standard,
+  bool shell = false,
+  double textScale = 1,
+  FakeViewPadding? safeArea,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
+  if (safeArea != null) {
+    // A notch and a home indicator: the same numbers as both the padding
+    // and the view padding, as a device with no keyboard up reports them.
+    tester.view.padding = safeArea;
+    tester.view.viewPadding = safeArea;
+  }
+  if (textScale != 1) {
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  }
   addTearDown(() {
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
+    tester.view.reset();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
   });
   final fake = bridge ?? _FakeBridge();
   final container = ProviderContainer(
@@ -1315,9 +1327,21 @@ Future<ProviderContainer> _mount(
           locale: Locale(fake.rtl ? 'ar' : 'en'),
           supportedLocales: const [Locale('en'), Locale('ar')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          // In the shell: the app's own Done bar over the keyboard, where the
+          // app draws it (above the navigator).
+          builder: shell
+              ? (context, child) => MadarKeyboardDoneBar(
+                  child: Directionality(
+                    textDirection: fake.rtl
+                        ? TextDirection.rtl
+                        : TextDirection.ltr,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
+                )
+              : null,
           home: Directionality(
             textDirection: fake.rtl ? TextDirection.rtl : TextDirection.ltr,
-            child: screen,
+            child: shell ? _ShellFrame(rtl: fake.rtl, child: screen) : screen,
           ),
         ),
       ),
@@ -1329,6 +1353,74 @@ Future<ProviderContainer> _mount(
   return container;
 }
 
+/// The chrome the Sell tab really sits in (the app's `RoleShell`): the rail
+/// and the top bar on a tablet, the top bar and the tab bar on a phone. The
+/// body is the tab's own page stack with the insets the chrome already paid
+/// taken off, exactly as the shell hands it over. Without it a screen is
+/// measured 88 points wider and 56 taller than any teller ever sees it.
+class _ShellFrame extends StatefulWidget {
+  const _ShellFrame({required this.rtl, required this.child});
+
+  final bool rtl;
+  final Widget child;
+
+  @override
+  State<_ShellFrame> createState() => _ShellFrameState();
+}
+
+class _ShellFrameState extends State<_ShellFrame> {
+  final _stack = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = MadarLayout.of(context);
+    String w(String key) => coreWord(key, arabic: widget.rtl);
+    return Material(
+      color: context.madarColors.chrome,
+      child: MadarShellScaffold(
+        // The teller's tabs where a floor is authored.
+        tabs: [
+          MadarTab(key: 'sell', label: w('nav.sell'), glyph: MadarGlyph.bag),
+          MadarTab(key: 'floor', label: w('nav.floor'), glyph: MadarGlyph.grid),
+          MadarTab(
+            key: 'queue',
+            label: w('nav.queue'),
+            glyph: MadarGlyph.inbox,
+            badge: 2,
+          ),
+          MadarTab(
+            key: 'orders',
+            label: w('nav.orders'),
+            glyph: MadarGlyph.list,
+          ),
+          MadarTab(key: 'till', label: w('nav.till'), glyph: MadarGlyph.wallet),
+        ],
+        selectedIndex: 0,
+        onSelect: (_) {},
+        person: const MadarPerson(name: 'Sara', initial: 'S'),
+        topBar: MadarTopBar(
+          title: widget.rtl ? 'فرع وسط البلد' : 'Downtown',
+          subtitle: 'TILL-01',
+          pill: MadarOutboxPill(
+            state: OutboxState.synced,
+            label: w('chrome.online'),
+          ),
+        ),
+        body: MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          removeBottom: layout.isPhone,
+          child: MadarTabStack(
+            navigatorKey: _stack,
+            active: true,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> _capture(WidgetTester tester, String name) async {
   final error = tester.takeException();
   // Rendering: the picture is written BEFORE the layout check, so a frame
@@ -1337,7 +1429,12 @@ Future<void> _capture(WidgetTester tester, String name) async {
   expect(error, isNull, reason: '$name laid out cleanly');
 }
 
-Future<void> _writeFrame(WidgetTester tester, String name) async {
+Future<void> _writeFrame(
+  WidgetTester tester,
+  String name, {
+  double pixelRatio = 2,
+  String dir = 'build/render',
+}) async {
   final boundary =
       tester.renderObject(find.byKey(const ValueKey('shot')))
           as RenderRepaintBoundary;
@@ -1345,11 +1442,11 @@ Future<void> _writeFrame(WidgetTester tester, String name) async {
   // periodic timers (a minute clock, the gated poll), and awaiting an engine
   // future outside `runAsync` leaves the fake clock spinning them forever.
   final bytes = await tester.runAsync(() async {
-    final image = await boundary.toImage(pixelRatio: 2);
+    final image = await boundary.toImage(pixelRatio: pixelRatio);
     return await image.toByteData(format: ui.ImageByteFormat.png);
   });
-  final dir = Directory('build/render')..createSync(recursive: true);
-  File('${dir.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+  final out = Directory(dir)..createSync(recursive: true);
+  File('${out.path}/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
 }
 
 // ── make it a meal (T2 B3) ─────────────────────────────────────────────────

@@ -484,7 +484,7 @@ class SellCart extends ConsumerWidget {
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1552,7 +1552,7 @@ class _RowKitchenSheet extends ConsumerWidget {
         ) ??
         this.line;
     final note = line.kitchenNote?.trim();
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2122,8 +2122,17 @@ class SellBar extends ConsumerWidget {
                         MadarHaptics.selection();
                         onOpen();
                       },
-                      child: SizedBox(
-                        height: Metrics.buttonHeight,
+                      // At least a button's height. The count is never
+                      // cut: beside it the figure scales down a touch if it
+                      // must (on a 390 phone it was 3 points short, and the
+                      // count read "3 ite…"), and where that is not enough
+                      // (a 360 phone, larger text: "3 items" was left 10
+                      // points, a four-figure total overflowed) the figure
+                      // goes under the count.
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: Metrics.buttonHeight,
+                        ),
                         child: Row(
                           spacing: Space.sm,
                           children: [
@@ -2131,25 +2140,82 @@ class SellBar extends ConsumerWidget {
                               MadarGlyph.chevronUp,
                               color: colors.textSecondary,
                             ),
-                            Flexible(
-                              // Pops as the count rises — the bar's bump.
-                              child: Nudge(
-                                trigger: cta.itemCount,
-                                child: MadarClippedText(
-                                  '${cta.itemCount} ${bridge.tr(key: 'waiter.items')}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: MadarType.title.copyWith(
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, box) {
+                                  final words =
+                                      '${cta.itemCount} '
+                                      '${bridge.tr(key: 'waiter.items')}';
+                                  final wordsStyle = MadarType.title.copyWith(
                                     color: colors.textPrimary,
-                                  ),
-                                ),
+                                  );
+                                  double wide(String text, TextStyle style) {
+                                    final painter = TextPainter(
+                                      text: TextSpan(
+                                        text: text,
+                                        style: DefaultTextStyle.of(
+                                          context,
+                                        ).style.merge(style),
+                                      ),
+                                      textDirection: Directionality.of(context),
+                                      textScaler: MediaQuery.textScalerOf(
+                                        context,
+                                      ),
+                                      maxLines: 1,
+                                    )..layout();
+                                    final width = painter.width;
+                                    painter.dispose();
+                                    return width;
+                                  }
+
+                                  // Pops as the count rises: the bar's bump.
+                                  final count = Nudge(
+                                    trigger: cta.itemCount,
+                                    child: MadarClippedText(
+                                      words,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: wordsStyle,
+                                    ),
+                                  );
+                                  final money = FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: AnimatedMoneyText(
+                                      figure,
+                                      currency: state.currency,
+                                      style: MadarType.money,
+                                      color: colors.textSecondary,
+                                    ),
+                                  );
+                                  // One line while the figure keeps at least
+                                  // ~85% of its size beside the whole count.
+                                  final left =
+                                      box.maxWidth -
+                                      wide(words, wordsStyle) -
+                                      Space.sm;
+                                  final figureWidth = wide(
+                                    '${state.currency} '
+                                    '${Money.format(figure)}',
+                                    MadarType.money,
+                                  );
+                                  if (left >= figureWidth * 0.85) {
+                                    return Row(
+                                      spacing: Space.sm,
+                                      children: [
+                                        count,
+                                        Flexible(child: money),
+                                      ],
+                                    );
+                                  }
+                                  return Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [count, money],
+                                  );
+                                },
                               ),
-                            ),
-                            AnimatedMoneyText(
-                              figure,
-                              currency: state.currency,
-                              style: MadarType.money,
-                              color: colors.textSecondary,
                             ),
                           ],
                         ),
@@ -2220,7 +2286,10 @@ Future<void> editCartNote(
     maxWidth: Responsive.sheetCompactMaxWidth,
     builder: (sheetContext) => DisposesController(
       controller: controller,
-      child: Padding(
+      // It scrolls (as every form this cart opens does): with the keyboard
+      // up on a 600-tall till the panel's page is 147 points, shorter than
+      // a title, a field and Save.
+      child: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2350,37 +2419,39 @@ Future<void> editCartKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(
-            orderWord(bridge, 'sell.cart_kitchen_note_title'),
-            style: MadarType.h2,
-          ),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.cart_kitchen_note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(
+              orderWord(bridge, 'sell.cart_kitchen_note_title'),
+              style: MadarType.h2,
+            ),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.cart_kitchen_note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  // NOT disposed here: `Navigator.pop` completes this future before the
-  // sheet's own close animation is done, and that animation still rebuilds
-  // the field for a few more frames — disposing now throws "used after
-  // being disposed" mid-close. The controller is short-lived and ownerless
-  // once the sheet is gone, so it is left for the GC rather than raced.
+  // The controller goes with the sheet's own subtree (DisposesController):
+  // disposing it here raced the sheet's close animation, which still
+  // rebuilds the field for a few frames after this future completes, and
+  // leaving it for the GC (what this did before) never disposed it at all.
   if (saved == null) return;
   await bridge.cartSetKitchenNote(
     tableId: tableId,
@@ -2403,33 +2474,36 @@ Future<void> editLineKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(
-            orderWord(bridge, 'sell.kitchen_note_title'),
-            style: MadarType.h2,
-          ),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.kitchen_note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(
+              orderWord(bridge, 'sell.kitchen_note_title'),
+              style: MadarType.h2,
+            ),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.kitchen_note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  // See `editCartKitchenNote`'s note: not disposed here on purpose.
+  // The controller goes with the sheet (see `editCartKitchenNote`).
   if (saved == null) return;
   await bridge.cartSetLineKitchenNote(
     tableId: tableId,

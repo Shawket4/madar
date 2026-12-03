@@ -16,6 +16,10 @@
 // the window. The sheets are the same widgets with the same rules; only
 // where they are drawn changes. Standard used to open them as a drawer.
 //
+// A tablet too narrow for both (`Responsive.sellSplitFits`: a 600-wide
+// window leaves the panel 211 beside the rail and the cart) sells the way a
+// phone does: the cart behind a bar, sheets as sheets.
+//
 // The two layouts (a per-till setting, `sellLayoutProvider`, tablets only)
 // differ in what the menu looks like and where the cart sits:
 //   STANDARD: the menu first, every item on show under its category tabs,
@@ -191,22 +195,18 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   /// line changed while money is being taken would charge the old cart.
   bool _chargingInPanel = false;
 
-  /// Whether this screen sells in Fast mode right now: the cart first, the
-  /// menu as category boxes, a tapped line opening to edit. Where the sheets
-  /// open is not its business any more (see [_panel]).
-  bool _fastNow(BuildContext context) =>
-      MadarLayout.of(context).isTablet &&
-      ref.watch(sellLayoutProvider) == SellLayout.fast;
+  /// Whether the cart is a column beside the menu's panel right now: a tablet
+  /// whose page has the room for both ([Responsive.sellSplitFits]). Set by
+  /// [build] from the page's own width; a phone, and a tablet window too
+  /// narrow for the pair, keep the cart behind its bar.
+  bool _split = false;
 
-  /// Whether what this screen opens is drawn in the menu's place: on every
-  /// tablet, in both layouts. A phone has no room beside the cart's bar, so
-  /// its sheets stay sheets. Kept while a charge is up in the panel, so a
-  /// window resized mid-charge cannot tear the panel (and the charge in it)
-  /// away.
-  bool _panelNow(BuildContext context) =>
-      _chargingInPanel || MadarLayout.of(context).isTablet;
-
-  bool get _panel => _chargingInPanel || MadarLayout.of(context).isTablet;
+  /// Whether what this screen opens is drawn in the menu's place: wherever
+  /// the cart is a column, in both layouts. Elsewhere there is no room beside
+  /// the cart's bar, so its sheets stay sheets. Kept while a charge is up in
+  /// the panel, so a window resized mid-charge cannot tear the panel (and the
+  /// charge in it) away.
+  bool get _panel => _chargingInPanel || _split;
 
   /// Where this screen's sheets open: the panel on a tablet, the window
   /// otherwise.
@@ -607,23 +607,69 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       });
 
     final layout = MadarLayout.of(context);
-    final fast = _fastNow(context);
+    final wantsFast = ref.watch(sellLayoutProvider) == SellLayout.fast;
     final order = ref.watch(orderProvider);
     final cart = ref.watch(cartProvider(_tableId));
-    final header = orderHeaderFor(
-      bridge,
-      order,
-      cart,
-      dineIn: ref.watch(dineInProvider(_tableId)),
-      // The cart column (a tablet, Fast mode) carries its own Pickup /
-      // Dine in; on a phone the cart is a sheet, and the title is the only
-      // place the mode shows until it opens.
-      cartShowsMode: fast || layout.isTablet,
-    );
+    final dineIn = ref.watch(dineInProvider(_tableId));
     final counter =
         !order.isWaiter && _tableId == null && cartTicket(order, cart) == null;
     final drafts = order.drafts.length;
+    // 340 with the width to spare, 300 on a portrait or small tablet: the
+    // catalog keeps three columns.
+    final cartWidth = MadarRoom.of(context).cartColumnWidth;
+    final sideInsets = MediaQuery.paddingOf(context).horizontal;
 
+    // The page's OWN width decides whether the cart sits beside the menu:
+    // the window less the rail, which `MadarLayout` cannot see.
+    return LayoutBuilder(
+      builder: (context, page) {
+        final split =
+            layout.isTablet &&
+            Responsive.sellSplitFits(
+              page.maxWidth - sideInsets,
+              cartColumn: cartWidth,
+            );
+        _split = split;
+        final panel = _chargingInPanel || split;
+        // Fast: the cart first, the menu as category boxes, a tapped line
+        // opening to edit. Only where the cart is a column.
+        final fast = split && wantsFast;
+        final header = orderHeaderFor(
+          bridge,
+          order,
+          cart,
+          dineIn: dineIn,
+          // The cart column carries its own Pickup / Dine in; behind the bar
+          // the cart is a sheet, and the title is the only place the mode
+          // shows until it opens.
+          cartShowsMode: split,
+        );
+        return _page(
+          context,
+          bridge: bridge,
+          header: header,
+          split: split,
+          panel: panel,
+          fast: fast,
+          counter: counter,
+          drafts: drafts,
+          cartWidth: cartWidth,
+        );
+      },
+    );
+  }
+
+  Widget _page(
+    BuildContext context, {
+    required MadarBridge bridge,
+    required ({String title, String? subtitle}) header,
+    required bool split,
+    required bool panel,
+    required bool fast,
+    required bool counter,
+    required int drafts,
+    required double cartWidth,
+  }) {
     final headerActions = <Widget>[
       MadarGlyphTile(
         glyph: _searching ? MadarGlyph.close : MadarGlyph.search,
@@ -633,9 +679,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           if (!_searching) _search.clear();
         }),
       ),
-      // Narrow hides the cart (and its parked strip) behind a sheet, so this
+      // Behind its bar the cart (and its parked strip) is a sheet, so this
       // is that sheet's door — only with something parked.
-      if (counter && !layout.isTablet && drafts > 0)
+      if (counter && !split && drafts > 0)
         MadarButton(
           label: '$drafts',
           tooltip: orderWord(bridge, 'sell.parked'),
@@ -663,7 +709,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       query: _searching ? _search.text : null,
       onItemTap: (item, origin) => unawaited(_onTileTap(item, origin)),
       onItemLongPress: (item) => unawaited(_onTileLongPress(item)),
-      categoryBoxes: _fastNow(context),
+      categoryBoxes: fast,
     );
 
     // As a tab body the shell's top bar above it already paid the top inset;
@@ -684,17 +730,15 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           below: headerBelow,
           body: SafeArea(
             top: false,
-            child: _panelNow(context)
+            child: panel
                 ? _PanelSellBody(
                     panelNav: _panelNav,
                     hostKey: _hostKey,
-                    // 340 with the width to spare, 300 on a portrait or
-                    // small tablet: the catalog keeps three columns.
-                    cartWidth: MadarRoom.of(context).cartColumnWidth,
+                    cartWidth: cartWidth,
                     cartLocked: _chargingInPanel,
                     // Fast: the cart first. Standard: the menu first.
                     cartFirst: fast,
-                    backLabel: orderWord(ref.bridge, 'sell.back_to_menu'),
+                    backLabel: orderWord(bridge, 'sell.back_to_menu'),
                     catalog: catalog,
                     cart: SellCart(
                       tableId: _tableId,
@@ -703,19 +747,69 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
                       editOnSelect: fast,
                     ),
                   )
-                : Column(
-                    children: [
-                      Expanded(child: catalog),
-                      SellBar(
-                        tableId: _tableId,
-                        onOpen: () => unawaited(_openCartSheet()),
-                        onTerminal: () => unawaited(_terminal()),
-                      ),
-                    ],
+                : _BarSellBody(
+                    catalog: catalog,
+                    bar: SellBar(
+                      tableId: _tableId,
+                      onOpen: () => unawaited(_openCartSheet()),
+                      onTerminal: () => unawaited(_terminal()),
+                    ),
                   ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A body shorter than this cannot pin the cart's bar under the menu: the
+/// keyboard up while searching on a phone turned sideways leaves it ~16
+/// points, and the bar alone is 73.
+const double kSellBarPinsAbove = 200;
+
+/// A phone's body (and a tablet's too narrow for the cart column): the menu,
+/// and the cart's bar pinned at its foot.
+///
+/// In a body under [kSellBarPinsAbove] the two scroll as one instead: the
+/// menu keeps the height there is, and the bar is under it, a scroll away.
+/// Pinned there, the bar overflowed the page.
+class _BarSellBody extends StatefulWidget {
+  const _BarSellBody({required this.catalog, required this.bar});
+
+  final Widget catalog;
+  final Widget bar;
+
+  @override
+  State<_BarSellBody> createState() => _BarSellBodyState();
+}
+
+class _BarSellBodyState extends State<_BarSellBody> {
+  /// The menu keeps its state (the open category, where it is scrolled to)
+  /// when the keyboard coming up moves it from one arrangement to the other.
+  final GlobalKey _menu = GlobalKey();
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final menu = KeyedSubtree(key: _menu, child: widget.catalog);
+        if (box.maxHeight < kSellBarPinsAbove) {
+          return SingleChildScrollView(
+            child: Column(
+              children: [
+                SizedBox(height: box.maxHeight, child: menu),
+                widget.bar,
+              ],
+            ),
+          );
+        }
+        return Column(
+          children: [
+            Expanded(child: menu),
+            widget.bar,
+          ],
+        );
+      },
     );
   }
 }
@@ -1171,49 +1265,77 @@ class _CategoryBox extends StatelessWidget {
                   ),
                 ),
               ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // The square gives way before the words do: a name on two
-                  // lines leaves it a few points short of its 44, and it
-                  // shrinks to fit rather than push the count out of the box
-                  // (which is what a two-line name used to do).
-                  Flexible(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: AlignmentDirectional.topStart,
-                      child: _CategoryPicture(
-                        name: name,
-                        accent: accent,
-                        wash: wash,
-                        art: art,
-                        imagePath: imagePath,
+              LayoutBuilder(
+                builder: (context, box) {
+                  final nameStyle = MadarType.title.copyWith(
+                    color: colors.textPrimary,
+                  );
+                  final countStyle = MadarType.bodySm.copyWith(
+                    color: colors.textSecondary,
+                  );
+                  // The name takes two lines only where they fit: the square
+                  // above gives way to them (see below), but no further than
+                  // [_CategoryPicture.minSide]. In the narrowest panel a box
+                  // is 130 wide and a two-word name ("مشروبات ساخنة") takes
+                  // two lines over a 36 square; past the floor it would keep
+                  // one line and its ellipsis instead.
+                  double tall(String text, TextStyle style, int lines) {
+                    final painter = TextPainter(
+                      text: TextSpan(
+                        text: text,
+                        style: DefaultTextStyle.of(context).style.merge(style),
                       ),
-                    ),
-                  ),
-                  Column(
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                      maxLines: lines,
+                    )..layout(maxWidth: box.maxWidth);
+                    final height = painter.height;
+                    painter.dispose();
+                    return height;
+                  }
+
+                  final twoLines =
+                      _CategoryPicture.minSide +
+                          tall(name, nameStyle, 2) +
+                          tall(count, countStyle, 1) <=
+                      box.maxHeight;
+                  return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      MadarClippedText(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: MadarType.title.copyWith(
-                          color: colors.textPrimary,
+                      // The square gives way before the words do: a name on
+                      // two lines leaves it a few points short of its 44, and
+                      // it shrinks to fit rather than push the count out of
+                      // the box.
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.topStart,
+                          child: _CategoryPicture(
+                            name: name,
+                            accent: accent,
+                            wash: wash,
+                            art: art,
+                            imagePath: imagePath,
+                          ),
                         ),
                       ),
-                      Text(
-                        count,
-                        maxLines: 1,
-                        style: MadarType.bodySm.copyWith(
-                          color: colors.textSecondary,
-                        ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          MadarClippedText(
+                            name,
+                            maxLines: twoLines ? 2 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: nameStyle,
+                          ),
+                          Text(count, maxLines: 1, style: countStyle),
+                        ],
                       ),
                     ],
-                  ),
-                ],
+                  );
+                },
               ),
             ],
           ),
@@ -1248,6 +1370,10 @@ class _CategoryPicture extends StatelessWidget {
 
   /// The square's side: the monogram's, since the first build of the boxes.
   static const double side = 44;
+
+  /// The least the square shrinks to for a name on two lines: under this a
+  /// picture stops reading as one, and the name keeps to one line instead.
+  static const double minSide = 32;
 
   @override
   Widget build(BuildContext context) {
@@ -1676,11 +1802,16 @@ class SellTileName extends StatelessWidget {
       builder: (context, c) {
         var style = base;
         final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+        // Measured as the name is drawn: the ambient style under the tile's
+        // own. Material's adds a quarter point of tracking a letter, which
+        // the bare style does not carry, so "Cappuccino" measured to fit a
+        // 107-wide tile and then broke as "Cappuccin / o".
+        final ambient = DefaultTextStyle.of(context).style;
         double widest(TextStyle st) {
           var w = 0.0;
           for (final word in words) {
             final painter = TextPainter(
-              text: TextSpan(text: word, style: st),
+              text: TextSpan(text: word, style: ambient.merge(st)),
               textDirection: direction,
               textScaler: scaler,
               maxLines: 1,

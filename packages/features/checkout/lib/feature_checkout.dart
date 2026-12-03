@@ -18,7 +18,9 @@ export 'src/charge_sheet.dart'
         ChargeSheet,
         DoneCardCallback,
         chargeOpenProvider,
+        chargeTwoColumns,
         discountLabel,
+        kChargeTwoColumnMinWidth,
         paymentGlyph,
         showCartDiscountPicker,
         showCharge;

@@ -104,6 +104,7 @@ class TellerHeldStrip extends ConsumerWidget {
     ];
     if (fold && drafts.isNotEmpty) {
       return _FoldedParked(
+        count: drafts.length,
         label: orderWord(
           bridge,
           'sell.parked_count',
@@ -222,7 +223,7 @@ class TellerHeldStrip extends ConsumerWidget {
       maxWidth: Responsive.sheetCompactMaxWidth,
       builder: (sheetContext) => DisposesController(
         controller: controller,
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsetsDirectional.all(Space.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -304,6 +305,7 @@ class TellerHeldStrip extends ConsumerWidget {
 /// resumes it, the pencil renames it, the ✕ discards it (and still asks).
 class _FoldedParked extends StatelessWidget {
   const _FoldedParked({
+    required this.count,
     required this.label,
     required this.title,
     required this.renameLabel,
@@ -313,6 +315,10 @@ class _FoldedParked extends StatelessWidget {
 
   /// "2 parked".
   final String label;
+
+  /// How many are parked: the button's figure alone where its words do not
+  /// fit (a 300 cart column at larger text gave "4 parked" 14 points).
+  final int count;
 
   /// The list's heading ("Parked").
   final String title;
@@ -378,14 +384,39 @@ class _FoldedParked extends StatelessWidget {
                       color: colors.warning,
                     ),
                     Flexible(
-                      child: MadarClippedText(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MadarType.bodySm.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: colors.textPrimary,
-                        ),
+                      // The words while they fit; else the figure, with the
+                      // words still the button's spoken name and its hint.
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final style = MadarType.bodySm.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colors.textPrimary,
+                          );
+                          final painter = TextPainter(
+                            text: TextSpan(
+                              text: label,
+                              style: DefaultTextStyle.of(
+                                context,
+                              ).style.merge(style),
+                            ),
+                            textDirection: Directionality.of(context),
+                            textScaler: MediaQuery.textScalerOf(context),
+                            maxLines: 1,
+                          )..layout();
+                          final fits = painter.width <= box.maxWidth;
+                          painter.dispose();
+                          return MadarClippedText(
+                            fits ? label : '$count',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: fits
+                                ? style
+                                : MadarType.num.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.textPrimary,
+                                  ),
+                          );
+                        },
                       ),
                     ),
                     MadarGlyphIcon(
@@ -425,7 +456,7 @@ class _ParkedList extends StatelessWidget {
     final numbers = heldTabNumbers(tabs);
     final ordered = [...tabs]
       ..sort((a, b) => (numbers[a.key] ?? 0).compareTo(numbers[b.key] ?? 0));
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -525,7 +556,7 @@ Future<void> editLiveOrderName(
     maxWidth: Responsive.sheetCompactMaxWidth,
     builder: (sheetContext) => DisposesController(
       controller: controller,
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,

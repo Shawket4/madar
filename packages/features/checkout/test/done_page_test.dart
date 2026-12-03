@@ -230,12 +230,16 @@ Future<void> _mount(
   WidgetTester tester, {
   required _Fake bridge,
   bool dark = false,
+  Size size = _ipad,
+  double textScale = 1,
 }) async {
   tester.view.devicePixelRatio = 1.0;
-  tester.view.physicalSize = _ipad;
+  tester.view.physicalSize = size;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(() {
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
   });
   await tester.pumpWidget(
     RepaintBoundary(
@@ -521,6 +525,85 @@ void main() {
     await _settle(tester);
     expect(_page, findsOneWidget);
     expect(_inPage(find.text(coreWord('charge.not_printed'))), findsOneWidget);
+  });
+
+  // The page in a portrait tablet's panel: 355 wide on an iPad mini beside
+  // its 300 cart (here 354 beside the harness's 340). Beside the sale, the
+  // print state left "Sale #1043" and its amount 27 points, and a table's
+  // question shared 307 points with its two buttons.
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('a narrow panel (text ×$scale): the print state goes under '
+        "the sale, a table's answers under its question", (tester) async {
+      const narrow = Size(_cartWidth + 1 + 354, 1100);
+      final bridge = _Fake();
+      await _mount(tester, bridge: bridge, size: narrow, textScale: scale);
+      final pending = showDonePage(_hostContext(tester), _table());
+      await _settle(tester);
+      expect(tester.takeException(), isNull, reason: 'nothing overflowed');
+
+      final page = tester.getRect(_page);
+      final headline = tester.getRect(
+        find.byKey(const ValueKey('done-headline')),
+      );
+      expect(headline.width, greaterThan(100), reason: 'the sale has room');
+      final amount = tester.getRect(_money(17500));
+      expect(amount.left, greaterThanOrEqualTo(page.left));
+      expect(amount.right, lessThanOrEqualTo(page.right));
+
+      // The question, then Cleared and Not yet sharing the row under it.
+      final cleared = find.byKey(const ValueKey('done-cleared'));
+      final notYet = find.byKey(const ValueKey('done-not-yet'));
+      final question = tester.getRect(
+        _inPage(find.textContaining(coreWord('charge.cleared_q'))),
+      );
+      for (final answer in [cleared, notYet]) {
+        expect(answer.hitTestable(), findsOneWidget);
+        final rect = tester.getRect(answer);
+        expect(rect.top, greaterThanOrEqualTo(question.bottom));
+        expect(rect.height, Metrics.buttonHeight);
+        expect(rect.left, greaterThanOrEqualTo(page.left));
+        expect(rect.right, lessThanOrEqualTo(page.right));
+        final label = tester.renderObject<RenderParagraph>(
+          find.descendant(of: answer, matching: find.byType(RichText)).first,
+        );
+        expect(label.didExceedMaxLines, isFalse, reason: 'its word is whole');
+      }
+      // Side by side while each word fits its half; at larger text, one
+      // over the other.
+      if (scale == 1.0) {
+        expect(
+          tester.getCenter(cleared).dy,
+          closeTo(tester.getCenter(notYet).dy, 0.5),
+        );
+      } else {
+        expect(
+          tester.getRect(notYet).top,
+          greaterThanOrEqualTo(tester.getRect(cleared).bottom),
+        );
+      }
+      await _capture(tester, 'done-page-table-narrow-x${(scale * 10).round()}');
+
+      await tester.tap(notYet);
+      await _settle(tester);
+      expect(await pending, DoneCardResult.notYet);
+    });
+  }
+
+  testWidgets('an iPad: the print state stays beside the sale, the answers '
+      'beside the question', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    final pending = showDonePage(_hostContext(tester), _table());
+    await _settle(tester);
+    final question = tester.getRect(
+      _inPage(find.textContaining(coreWord('charge.cleared_q'))),
+    );
+    final cleared = tester.getRect(find.byKey(const ValueKey('done-cleared')));
+    expect(cleared.left, greaterThanOrEqualTo(question.right));
+    expect(cleared.center.dy, closeTo(question.center.dy, 12));
+    await tester.tap(find.byKey(const ValueKey('done-not-yet')));
+    await _settle(tester);
+    expect(await pending, DoneCardResult.notYet);
   });
 
   testWidgets('dark: the table page lays out', (tester) async {

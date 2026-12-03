@@ -8,6 +8,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -27,6 +28,7 @@ import 'package:feature_order/src/held_orders_strip.dart';
 import 'package:feature_order/src/item_detail_sheet.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/sell_screen.dart';
+import 'package:feature_order/src/tables_screen.dart' show FloorCanvas;
 import 'package:feature_order/src/widgets.dart' show monogram;
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
@@ -41,6 +43,7 @@ part 'hold_hint_scenes.dart';
 part 'cart_layout_scenes.dart';
 part 'category_picture_scenes.dart';
 part 'sell_harness.dart';
+part 'sell_size_matrix.dart';
 
 const Size _ipadPortrait = Size(834, 1194);
 const Size _desktop = Size(1280, 800);
@@ -85,6 +88,11 @@ void main() {
   group('hold hints', _holdHintsMain);
   group('the cart column layout', _cartLayoutMain);
   group('an item in several sizes', _sizesMain);
+  group('the cart beside the menu needs room for both', _splitRuleMain);
+  group('the item sheet in the room it is given', _itemSheetRoomMain);
+  group('larger text', _largerTextMain);
+  group('the keyboard up', _keyboardRoomMain);
+  group('a sheet owns its text controller', _ownedControllersMain);
 
   group('assigning a held order to a table', () {
     Future<void> assignVia(WidgetTester tester, String chip) async {

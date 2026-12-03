@@ -1,3 +1,4 @@
+import 'package:design_system/src/input.dart';
 import 'package:design_system/src/tokens/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -117,6 +118,24 @@ abstract final class Responsive {
   /// A sell grid column narrower than this (its usable width) takes the
   /// compact tile band ([MadarRoom] snug widths, a phone).
   static const double sellGridCompact = 480;
+
+  /// The narrowest the Sell screen's menu panel may be beside the cart
+  /// column. What opens in the panel (an item's choices, a combo, Charge,
+  /// Done) is a sheet drawn at the panel's width, and a sheet is drawn for
+  /// nothing narrower than the narrowest phone: 320. It is also what keeps
+  /// two columns of tiles on the menu (two compact tiles and the gutters are
+  /// 284).
+  static const double sellPanelMinWidth = 320;
+
+  /// Whether a Sell page [pageWidth] wide (the window less the rail) has room
+  /// for a [cartColumn] AND a menu panel beside it. Where it has not, the
+  /// screen sells the way a phone does: the menu across the page, the cart
+  /// behind a bar at its foot, sheets as sheets.
+  ///
+  /// A window can be a tablet by [MadarLayout] and still too narrow for
+  /// this: 600 wide leaves the panel 211 beside the rail and a 300 cart.
+  static bool sellSplitFits(double pageWidth, {required double cartColumn}) =>
+      pageWidth - cartColumn - 1 >= sellPanelMinWidth;
 
   /// The Bill, centred on a tablet.
   static const double billMaxWidth = 640;
@@ -391,7 +410,12 @@ extension MadarRoomX on BuildContext {
 /// modal (the Charge drawer on a tablet) shrinks to the space that is left
 /// instead of sitting half under the keys. A sheet already does this itself
 /// (`showMadarSheet`); a page's `Scaffold` does it too. This is for the
-/// dialog surfaces that lay their own card.
+/// dialog surfaces that lay their own card, and for a page of a panel.
+///
+/// Above the Done bar too, while it is drawn (a number pad has no return key,
+/// so the app draws a 44-point bar over it: [MadarKeyboardDone.heightOver]).
+/// Without that the bar sat on the last 44 points of the page: on Charge, on
+/// the bar that takes the money.
 class MadarKeyboardInset extends StatelessWidget {
   const MadarKeyboardInset({required this.child, super.key});
 
@@ -400,10 +424,19 @@ class MadarKeyboardInset extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    return AnimatedPadding(
-      duration: MotionSpec.standardDuration,
-      curve: MotionSpec.standardCurve,
-      padding: EdgeInsets.only(bottom: inset),
+    // The bar is over the keyboard whoever paid the keyboard's own inset: in
+    // a page's `Scaffold` that is the Scaffold, and [inset] here is 0.
+    final keyboard = MadarKeyboardDone.keyboardIn(context);
+    return ValueListenableBuilder<FocusNode?>(
+      valueListenable: MadarKeyboardDone.node,
+      builder: (context, _, child) => AnimatedPadding(
+        duration: MotionSpec.standardDuration,
+        curve: MotionSpec.standardCurve,
+        padding: EdgeInsets.only(
+          bottom: inset + MadarKeyboardDone.heightOver(keyboard),
+        ),
+        child: child,
+      ),
       child: MediaQuery.removeViewInsets(
         context: context,
         removeBottom: true,

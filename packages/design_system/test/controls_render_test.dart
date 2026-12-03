@@ -931,6 +931,130 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // Charge's bar sits in a 340 figures column (292 inside its inset): a
+  // four-figure total, or larger text, used to cut the verb to "Ch…".
+  for (final scale in [1.0, 1.3, 1.6]) {
+    testWidgets('the money bar never cuts its verb: the figure scales down '
+        '(text ×$scale)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MadarTheme.light(),
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 292,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: Space.md,
+                    children: [
+                      MadarMoneyBar(
+                        key: const ValueKey('figure'),
+                        label: 'Charge',
+                        amountMinor: 146490,
+                        currency: 'EGP',
+                        onTap: () {},
+                      ),
+                      MadarMoneyBar(
+                        key: const ValueKey('reason'),
+                        label: 'Charge',
+                        amountMinor: 146490,
+                        currency: 'EGP',
+                        enabled: false,
+                        reason: 'Pick how they are paying',
+                        onTap: () {},
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      for (final key in const ['figure', 'reason']) {
+        final bar = find.byKey(ValueKey(key));
+        final verb = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.descendant(of: bar, matching: find.text('Charge')),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(verb.didExceedMaxLines, isFalse, reason: '$key: the verb');
+        expect(tester.getSize(bar).height, Metrics.moneyBarHeight);
+      }
+      // The figure is whole, inside the bar.
+      final bar = tester.getRect(find.byKey(const ValueKey('figure')));
+      final figure = tester.getRect(
+        find.descendant(
+          of: find.byKey(const ValueKey('figure')),
+          matching: find.byType(FittedBox),
+        ),
+      );
+      expect(figure.left, greaterThanOrEqualTo(bar.left));
+      expect(figure.right, lessThanOrEqualTo(bar.right));
+      // The reason is said in full at the size the till ships with.
+      if (scale == 1.0) {
+        final why = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text('Pick how they are paying'),
+            matching: find.byType(RichText),
+          ),
+        );
+        expect(why.didExceedMaxLines, isFalse);
+      }
+    });
+  }
+
+  testWidgets('a button label a few points short steps down a size; far '
+      'too long, it is cut at the floor', (tester) async {
+    const words = 'Send whole cart to kitchen';
+    Widget button(double width) => SizedBox(
+      width: width,
+      child: MadarButton(label: words, glyph: MadarGlyph.printer, onTap: () {}),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MadarTheme.light(),
+        home: Scaffold(
+          body: Column(
+            spacing: Space.md,
+            children: [button(340), button(288), button(200)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final labels = tester
+        .renderObjectList<RenderParagraph>(
+          find.descendant(
+            of: find.text(words),
+            matching: find.byType(RichText),
+          ),
+        )
+        .toList();
+    double sizeOf(RenderParagraph p) => p.text.style!.fontSize!;
+    // Room to spare: its own size, whole.
+    expect(sizeOf(labels[0]), 17);
+    expect(labels[0].didExceedMaxLines, isFalse);
+    // Two points short (a 320 panel's button): smaller, and whole.
+    expect(sizeOf(labels[1]), lessThan(17));
+    expect(sizeOf(labels[1]), greaterThanOrEqualTo(17 * 0.85));
+    expect(labels[1].didExceedMaxLines, isFalse);
+    // Far too long: no smaller than the floor, and cut.
+    expect(sizeOf(labels[2]), closeTo(17 * 0.85, 0.5));
+    expect(labels[2].didExceedMaxLines, isTrue);
+    // The button itself never changes height.
+    for (final b in find.byType(MadarButton).evaluate()) {
+      expect(
+        tester.getSize(find.byWidget(b.widget)).height,
+        Metrics.buttonHeight,
+      );
+    }
+  });
+
   testWidgets('a compact button with a glyph and no label stays square', (
     tester,
   ) async {

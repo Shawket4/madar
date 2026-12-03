@@ -4,6 +4,12 @@ part of 'done_card.dart';
 /// size a page gives them.
 const double _pageMarkSize = 64;
 
+/// The page lays its print state beside the sale, and a table's question
+/// beside its two answers, only when it is this wide. Narrower (a portrait
+/// tablet's panel: 355 on an iPad mini) each goes under instead: beside, the
+/// print state left "Sale #1043" and its amount 27 points.
+const double _pageRowMinWidth = 480;
+
 /// Present Done as a PAGE of the screen's panel (the Sell screen's Fast
 /// mode): it replaces the menu beside the cart, as Charge did, and "Back to
 /// menu", New sale, Cleared or Not yet give the menu back. Dismissing it
@@ -132,42 +138,66 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
       style: MadarType.body.copyWith(color: colors.textSecondary),
     );
 
-    final status = Row(
+    final sale = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Space.lg,
+      spacing: Space.sm,
       children: [
-        // The card's marks: the settle mark strikes its check once; a sale
-        // parked for the network gets the living amber clock.
-        SizedBox.square(
-          dimension: _pageMarkSize,
-          child: _queued
-              ? const QueuedMark(size: _pageMarkSize)
-              : const SettleMark(size: _pageMarkSize),
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.sm,
-            children: [
-              headline,
-              MoneyText(
-                o.amountMinor,
-                currency: o.currency,
-                style: MadarType.moneyDisplay,
-                color: colors.textPrimary,
-              ),
-              detail,
-            ],
+        headline,
+        // One line, scaled down before it wraps or runs off a narrow page.
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: MoneyText(
+            o.amountMinor,
+            currency: o.currency,
+            style: MadarType.moneyDisplay,
+            color: colors.textPrimary,
           ),
         ),
-        _PrintStatus(
-          state: _print,
-          hasReceipt: _receipt != null,
-          tr: tr,
-          bridge: bridge,
-          onPrinterSettings: widget.onPrinterSettings,
-        ),
+        detail,
       ],
+    );
+    final printed = _PrintStatus(
+      state: _print,
+      hasReceipt: _receipt != null,
+      tr: tr,
+      bridge: bridge,
+      onPrinterSettings: widget.onPrinterSettings,
+    );
+    final scale = math.max<double>(
+      1,
+      MediaQuery.textScalerOf(context).scale(1),
+    );
+    final status = LayoutBuilder(
+      builder: (context, box) {
+        final beside = box.maxWidth >= _pageRowMinWidth * scale;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.lg,
+          children: [
+            // The card's marks: the settle mark strikes its check once; a
+            // sale parked for the network gets the living amber clock.
+            SizedBox.square(
+              dimension: _pageMarkSize,
+              child: _queued
+                  ? const QueuedMark(size: _pageMarkSize)
+                  : const SettleMark(size: _pageMarkSize),
+            ),
+            Expanded(
+              child: beside
+                  ? sale
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: Space.md,
+                      children: [sale, printed],
+                    ),
+            ),
+            // Never wider than half of what the mark leaves: the sale keeps
+            // the rest.
+            if (beside) Flexible(child: printed),
+          ],
+        );
+      },
     );
 
     final actions = <Widget>[
@@ -197,41 +227,79 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
       // keeps the table waiting for a bus: the default never lies about
       // the room.
       final label = o.tableLabel;
-      foot = Row(
-        spacing: Space.md,
-        children: [
-          Expanded(
-            child: Text.rich(
-              label == null
-                  ? TextSpan(text: bridge.tr(key: 'tables.clear_ask_generic'))
-                  : TextSpan(
-                      children: [
-                        TextSpan(
-                          text: label,
-                          style: MadarType.numLg.copyWith(
-                            fontWeight: MadarType.heaviest,
-                          ),
-                        ),
-                        TextSpan(text: ' ${tr('charge.cleared_q')}'),
-                      ],
+      final question = Text.rich(
+        label == null
+            ? TextSpan(text: bridge.tr(key: 'tables.clear_ask_generic'))
+            : TextSpan(
+                children: [
+                  TextSpan(
+                    text: label,
+                    style: MadarType.numLg.copyWith(
+                      fontWeight: MadarType.heaviest,
                     ),
-              style: MadarType.title.copyWith(color: colors.textPrimary),
-            ),
-          ),
-          MadarButton(
-            key: const ValueKey('done-cleared'),
-            label: tr('charge.cleared'),
-            glyph: MadarGlyph.check,
-            loading: _clearing,
-            onTap: () => unawaited(_clear(table)),
-          ),
-          MadarButton(
-            key: const ValueKey('done-not-yet'),
-            label: tr('charge.not_yet'),
-            variant: MadarButtonVariant.ghost,
-            onTap: () => _finish(DoneCardResult.notYet),
-          ),
-        ],
+                  ),
+                  TextSpan(text: ' ${tr('charge.cleared_q')}'),
+                ],
+              ),
+        style: MadarType.title.copyWith(color: colors.textPrimary),
+      );
+      final cleared = MadarButton(
+        key: const ValueKey('done-cleared'),
+        label: tr('charge.cleared'),
+        glyph: MadarGlyph.check,
+        loading: _clearing,
+        onTap: () => unawaited(_clear(table)),
+      );
+      final notYet = MadarButton(
+        key: const ValueKey('done-not-yet'),
+        label: tr('charge.not_yet'),
+        variant: MadarButtonVariant.ghost,
+        onTap: () => _finish(DoneCardResult.notYet),
+      );
+      foot = LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth >= _pageRowMinWidth * scale) {
+            return Row(
+              spacing: Space.md,
+              children: [
+                Expanded(child: question),
+                cleared,
+                notYet,
+              ],
+            );
+          }
+          // The question, then its two answers sharing the row under it —
+          // or one over the other where half the row cuts a word.
+          final half = (box.maxWidth - Space.md) / 2;
+          final shared =
+              MadarButton.widthFor(
+                    context,
+                    tr('charge.cleared'),
+                    leading: true,
+                  ) <=
+                  half &&
+              MadarButton.widthFor(context, tr('charge.not_yet')) <= half;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.md,
+            children: [
+              question,
+              if (shared)
+                Row(
+                  spacing: Space.md,
+                  children: [
+                    Expanded(child: cleared),
+                    Expanded(child: notYet),
+                  ],
+                )
+              else ...[
+                cleared,
+                notYet,
+              ],
+            ],
+          );
+        },
       );
     } else {
       foot = MadarButton(
