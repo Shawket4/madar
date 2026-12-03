@@ -379,6 +379,10 @@
     "total_worked_minutes": 7
    }
   ],
+  "auth_approver": {
+   "name": "text",
+   "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "authz_keys": [
    {
     "kid": "text",
@@ -1311,6 +1315,34 @@
    "status": "text",
    "work_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "clear_category_image": {
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "deleted_at": "2026-10-08T07:00:00.000Z",
+   "display_order": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "image": {
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "status": "text"
+   },
+   "image_catalog_key": "text",
+   "image_url": "text",
+   "is_active": true,
+   "name": "text",
+   "name_translations": {
+    "a": 1
+   },
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "resolved_image": {
+    "catalog_key": "text",
+    "image_hash": "text",
+    "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "matched_by": "text",
+    "source": "text",
+    "url": "text"
+   },
+   "updated_at": "2026-10-08T07:00:00.000Z"
+  },
   "close_preview": {
    "expected_cash": 7,
    "last_till_warning": {
@@ -1780,6 +1812,7 @@
     "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "status": "text"
    },
+   "image_catalog_key": "text",
    "image_url": "text",
    "is_active": true,
    "name": "text",
@@ -1787,6 +1820,14 @@
     "a": 1
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "resolved_image": {
+    "catalog_key": "text",
+    "image_hash": "text",
+    "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "matched_by": "text",
+    "source": "text",
+    "url": "text"
+   },
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "create_code": {
@@ -7539,6 +7580,7 @@
      "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "status": "text"
     },
+    "image_catalog_key": "text",
     "image_url": "text",
     "is_active": true,
     "name": "text",
@@ -7546,9 +7588,30 @@
      "a": 1
     },
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "resolved_image": {
+     "catalog_key": "text",
+     "image_hash": "text",
+     "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "matched_by": "text",
+     "source": "text",
+     "url": "text"
+    },
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
+  "list_category_images": {
+   "kinds": [
+    {
+     "image_url": "text",
+     "key": "text",
+     "name": "text",
+     "name_translations": {
+      "a": 1
+     }
+    }
+   ],
+   "version": 7
+  },
   "list_channel_addon_overrides": [
    {
     "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -11809,6 +11872,9 @@
      "name": "text",
      "name_translations": {
       "a": 1
+     },
+     "resolved_image": {
+      "source": "text"
      }
     }
    ],
@@ -12075,6 +12141,9 @@
      "name": "text",
      "name_translations": {
       "a": 1
+     },
+     "resolved_image": {
+      "source": "text"
      }
     }
    ],
@@ -13971,6 +14040,7 @@
      "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "status": "text"
     },
+    "image_catalog_key": "text",
     "image_url": "text",
     "is_active": true,
     "name": "text",
@@ -13978,6 +14048,14 @@
      "a": 1
     },
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "resolved_image": {
+     "catalog_key": "text",
+     "image_hash": "text",
+     "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "matched_by": "text",
+     "source": "text",
+     "url": "text"
+    },
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
@@ -14528,6 +14606,34 @@
    "locked_reason": "text",
    "name": "text",
    "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "set_category_image": {
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "deleted_at": "2026-10-08T07:00:00.000Z",
+   "display_order": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "image": {
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "status": "text"
+   },
+   "image_catalog_key": "text",
+   "image_url": "text",
+   "is_active": true,
+   "name": "text",
+   "name_translations": {
+    "a": 1
+   },
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "resolved_image": {
+    "catalog_key": "text",
+    "image_hash": "text",
+    "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "matched_by": "text",
+    "source": "text",
+    "url": "text"
+   },
+   "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "set_override": {
    "assignments": [
@@ -15564,6 +15670,7 @@
     "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "status": "text"
    },
+   "image_catalog_key": "text",
    "image_url": "text",
    "is_active": true,
    "name": "text",
@@ -15571,6 +15678,14 @@
     "a": 1
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "resolved_image": {
+    "catalog_key": "text",
+    "image_hash": "text",
+    "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "matched_by": "text",
+    "source": "text",
+    "url": "text"
+   },
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "update_combo": {
@@ -17021,6 +17136,14 @@
    "sizes_seen": 7,
    "sizes_with_manual_packaging": 7,
    "sizes_with_rule": 7
+  },
+  "ApproverRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "pin": "text"
+  },
+  "ApproverResponse": {
+   "name": "text",
+   "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "ArchiveFilter": "active",
   "ArchiveIngredientRequest": {
@@ -18973,6 +19096,7 @@
     "job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "status": "text"
    },
+   "image_catalog_key": "text",
    "image_url": "text",
    "is_active": true,
    "name": "text",
@@ -18980,7 +19104,44 @@
     "a": 1
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "resolved_image": {
+    "catalog_key": "text",
+    "image_hash": "text",
+    "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "matched_by": "text",
+    "source": "text",
+    "url": "text"
+   },
    "updated_at": "2026-10-08T07:00:00.000Z"
+  },
+  "CategoryImage": {
+   "catalog_key": "text",
+   "image_hash": "text",
+   "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "matched_by": "text",
+   "source": "text",
+   "url": "text"
+  },
+  "CategoryImageCatalog": {
+   "kinds": [
+    {
+     "image_url": "text",
+     "key": "text",
+     "name": "text",
+     "name_translations": {
+      "a": 1
+     }
+    }
+   ],
+   "version": 7
+  },
+  "CategoryImageKind": {
+   "image_url": "text",
+   "key": "text",
+   "name": "text",
+   "name_translations": {
+    "a": 1
+   }
   },
   "CategoryRoute": {
    "category_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21127,6 +21288,9 @@
      "name": "text",
      "name_translations": {
       "a": 1
+     },
+     "resolved_image": {
+      "source": "text"
      }
     }
    ],
@@ -21210,6 +21374,14 @@
    "name": "text",
    "name_translations": {
     "a": 1
+   },
+   "resolved_image": {
+    "catalog_key": "text",
+    "image_hash": "text",
+    "item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "matched_by": "text",
+    "source": "text",
+    "url": "text"
    }
   },
   "DeliveryMenuDiscount": {
@@ -23619,6 +23791,9 @@
      "name": "text",
      "name_translations": {
       "a": 1
+     },
+     "resolved_image": {
+      "source": "text"
      }
     }
    ],
@@ -29226,6 +29401,9 @@
      "role_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ]
+  },
+  "SetCategoryImageRequest": {
+   "catalog_key": "text"
   },
   "SetGrantRequest": {
    "capability": "text",

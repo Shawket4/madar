@@ -2057,6 +2057,103 @@
         }
       }
     },
+    "/auth/approver": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Whose PIN is this? For a manager's approval on a till.",
+        "description": "A till checks an approver's PIN against the list it caches for working\noffline. When that list does not know the PIN (the manager has never signed\nin on a till, or changed their PIN since the list was fetched) the till,\nif it is online, asks here instead of refusing.\n\nIt IDENTIFIES and nothing more: no session is made and no token returned.\nWhether that person may approve the act is still the till's decision from\ntheir grants, and the server's again when the act arrives. Only a signed-in\ntill of the branch may ask, and a wrong PIN counts against the same delay\nas a wrong PIN sign-in, so this is no easier to grind than the sign-in\nscreen. A correct PIN also writes the person's offline verifier, so the\ntill's own list knows them from its next refresh.",
+        "operationId": "auth_approver",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproverResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/auth/authz-keys": {
       "get": {
         "tags": [
@@ -9001,6 +9098,384 @@
             "bearer_jwt": []
           }
         ]
+      }
+    },
+    "/categories/{id}/image": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "set_category_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Category ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCategoryImageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The category, pinned to the catalogue kind",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "clear_category_image",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Category ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The category, back on its automatic picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Category"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/category-images": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "list_category_images",
+        "responses": {
+          "200": {
+            "description": "The built-in catalogue of category pictures",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryImageCatalog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/category-images/{file}": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "get_category_image_art",
+        "parameters": [
+          {
+            "name": "file",
+            "in": "path",
+            "description": "`<key>.svg`, a kind of the catalogue",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The kind's art",
+            "content": {
+              "image/svg+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/combos": {
@@ -73400,6 +73875,41 @@
           }
         }
       },
+      "ApproverRequest": {
+        "type": "object",
+        "description": "Who a PIN belongs to, asked by a till for a manager's approval.",
+        "required": [
+          "pin",
+          "branch_id"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The till's branch. The organization is derived from it."
+          },
+          "pin": {
+            "type": "string",
+            "description": "The PIN the approver typed."
+          }
+        }
+      },
+      "ApproverResponse": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ArchiveFilter": {
         "type": "string",
         "description": "Which ingredients a catalog or stock list returns, by archive state.",
@@ -78062,6 +78572,13 @@
               }
             ]
           },
+          "image_catalog_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The kind of the built-in catalogue the shop pinned this category to\n(`PUT /categories/{id}/image`); null when it pinned none."
+          },
           "image_url": {
             "type": [
               "string",
@@ -78081,9 +78598,120 @@
             "type": "string",
             "format": "uuid"
           },
+          "resolved_image": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CategoryImage",
+                "description": "The picture the category shows and why (`menu::category_image`): the\nshop's catalogue pick, its own upload (`image`), the automatic match,\none of its items' pictures, or none. Absent from a server older than\nthe feature."
+              }
+            ]
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "CategoryImage": {
+        "type": "object",
+        "description": "The picture a category resolves to.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "catalog_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The catalogue kind (`override_catalog`, `matched`): draw its art."
+          },
+          "image_hash": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`override_upload` and `item`: the content hash of the picture's file\nas a till's asset bundle carries it (the `tile`, or the `full` of a\npicture smaller than a tile). Absent for a picture that was never\nthrough the asset pipeline (a bare URL)."
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`item` only: the menu item whose picture this is."
+          },
+          "matched_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`matched` only: `name` (the category's own name matched) or `items`\n(a clear majority of its items did)."
+          },
+          "source": {
+            "type": "string",
+            "description": "Why this picture: `override_catalog` (the shop picked a catalogue\nkind), `override_upload` (the shop's own picture), `matched` (picked\nautomatically), `item` (the picture of one of its items) or `none`.\nA client that meets a value it does not know shows no picture."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the picture is: the catalogue art, or the signed address of the\nuploaded or item picture (its `tile` size, or the whole picture when\nit is smaller than a tile). Absent on the till's feed rows, which\ncarry `image_hash` instead."
+          }
+        }
+      },
+      "CategoryImageCatalog": {
+        "type": "object",
+        "description": "The built-in catalogue of category pictures.",
+        "required": [
+          "version",
+          "kinds"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryImageKind"
+            },
+            "description": "Every kind, in the order to list them."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Raised whenever a kind, its terms or its art changes.",
+            "minimum": 0
+          }
+        }
+      },
+      "CategoryImageKind": {
+        "type": "object",
+        "description": "One kind of the built-in catalogue.",
+        "required": [
+          "key",
+          "name",
+          "name_translations",
+          "image_url"
+        ],
+        "properties": {
+          "image_url": {
+            "type": "string",
+            "description": "Where its art is (an SVG in one ink, meant to be tinted)."
+          },
+          "key": {
+            "type": "string",
+            "description": "Stable. What `PUT /categories/{id}/image` takes."
+          },
+          "name": {
+            "type": "string",
+            "description": "The kind's English name."
+          },
+          "name_translations": {
+            "type": "object",
+            "description": "Its name by language (`en`, `ar`)."
           }
         }
       },
@@ -84327,6 +84955,17 @@
           },
           "name_translations": {
             "type": "object"
+          },
+          "resolved_image": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CategoryImage",
+                "description": "The picture the category resolves to (`menu::category_image`): the\nshop's catalogue pick, its own upload (`image_url`), the automatic\nmatch, one of its items' pictures, or none. Additive: a page that\nshows only `image_url` is unchanged."
+              }
+            ]
           }
         }
       },
@@ -106160,6 +106799,18 @@
             "items": {
               "$ref": "#/components/schemas/AssignmentInput"
             }
+          }
+        }
+      },
+      "SetCategoryImageRequest": {
+        "type": "object",
+        "required": [
+          "catalog_key"
+        ],
+        "properties": {
+          "catalog_key": {
+            "type": "string",
+            "description": "A key of the built-in catalogue (`GET /category-images`)."
           }
         }
       },

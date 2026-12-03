@@ -323,6 +323,63 @@ class MenuApi {
     );
   }
 
+  /// `DELETE /categories/{id}/image` (clear_category_image)
+  Future<Category> clearCategoryImage({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/categories/${pathSegment(id)}/image',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'clear_category_image',
+      (json) => decObject(json, 'clear_category_image', Category.fromJson),
+    );
+  }
+
+  /// `PUT /categories/{id}/image` (set_category_image)
+  Future<Category> setCategoryImage({
+    required String id,
+    required SetCategoryImageRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/categories/${pathSegment(id)}/image',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'set_category_image',
+      (json) => decObject(json, 'set_category_image', Category.fromJson),
+    );
+  }
+
+  /// `GET /category-images` (list_category_images)
+  Future<CategoryImageCatalog> listCategoryImages() async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/category-images'),
+    );
+    return decodeResponse(
+      response,
+      'list_category_images',
+      (json) => decObject(
+        json,
+        'list_category_images',
+        CategoryImageCatalog.fromJson,
+      ),
+    );
+  }
+
+  /// `GET /category-images/{file}` (get_category_image_art)
+  Future<List<int>> getCategoryImageArt({required String file}) async {
+    return (await _transport.send(
+      ApiRequest(method: 'GET', path: '/category-images/${pathSegment(file)}'),
+    )).bodyBytes;
+  }
+
   /// `GET /combos` (list_combos)
   Future<PaginatedCombos> listCombos({
     String? q,
