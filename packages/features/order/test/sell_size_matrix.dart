@@ -19,8 +19,11 @@
 // `--dart-define=MADAR_RENDER=true` writes `build/render/sizes/<case>-<step>.png`.
 // `--dart-define=MADAR_SIZE_REPORT=true` writes one line of JSON per case to
 // `build/size-matrix/<case>.json` (the widths measured and every finding).
-// `--dart-define=MADAR_SIZES=full` runs every language and text scale at
-// every size; without it each size runs once per layout (see [_sizeCases]).
+// `--dart-define=MADAR_SIZES=full` runs both languages at text ×1.0 and ×1.3
+// at every size (308 cases); without it each size runs twice per layout, one
+// language at ×1.0 and the other at ×1.3 (154 cases; see [_sizeCases]). Five
+// sizes also run at ×1.6. The cases are split over sell_sizes_0..3_test.dart
+// so they run side by side.
 part of 'sell_render_test.dart';
 
 const _sizeReport = bool.fromEnvironment('MADAR_SIZE_REPORT');
