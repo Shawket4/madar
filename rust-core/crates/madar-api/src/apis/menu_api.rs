@@ -32,6 +32,13 @@ pub struct CatalogSyncParams {
     pub since: Option<i64>,
 }
 
+/// struct for passing parameters to the method [`clear_category_image`]
+#[derive(Clone, Debug)]
+pub struct ClearCategoryImageParams {
+    /// Category ID
+    pub id: String,
+}
+
 /// struct for passing parameters to the method [`combo_economics`]
 #[derive(Clone, Debug)]
 pub struct ComboEconomicsParams {
@@ -257,6 +264,13 @@ pub struct DeleteSizeParams {
 pub struct DuplicateItemParams {
     /// Menu item ID to duplicate
     pub id: String,
+}
+
+/// struct for passing parameters to the method [`get_art`]
+#[derive(Clone, Debug)]
+pub struct GetArtParams {
+    /// `<key>.svg`, a kind of the catalogue
+    pub file: String,
 }
 
 /// struct for passing parameters to the method [`get_base`]
@@ -629,6 +643,14 @@ pub struct ReorderCategoriesParams {
     pub reorder_categories_request: models::ReorderCategoriesRequest,
 }
 
+/// struct for passing parameters to the method [`set_category_image`]
+#[derive(Clone, Debug)]
+pub struct SetCategoryImageParams {
+    /// Category ID
+    pub id: String,
+    pub set_category_image_request: models::SetCategoryImageRequest,
+}
+
 /// struct for passing parameters to the method [`update_addon_item`]
 #[derive(Clone, Debug)]
 pub struct UpdateAddonItemParams {
@@ -749,6 +771,19 @@ pub enum BulkMenuError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CatalogSyncError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`clear_category_image`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ClearCategoryImageError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1183,6 +1218,19 @@ pub enum DuplicateItemError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`get_art`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetArtError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`get_base`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1200,6 +1248,19 @@ pub enum GetBaseError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetBaseUsageError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_catalog`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetCatalogError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1796,6 +1857,19 @@ pub enum ReorderCategoriesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`set_category_image`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SetCategoryImageError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`update_addon_item`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -2080,6 +2154,55 @@ pub async fn catalog_sync(
     } else {
         let content = resp.text().await?;
         let entity: Option<CatalogSyncError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn clear_category_image(
+    configuration: &configuration::Configuration,
+    params: ClearCategoryImageParams,
+) -> Result<models::Category, Error<ClearCategoryImageError>> {
+    let uri_str = format!(
+        "{}/categories/{id}/image",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Category`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Category`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ClearCategoryImageError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -3399,6 +3522,50 @@ pub async fn duplicate_item(
     }
 }
 
+pub async fn get_art(
+    configuration: &configuration::Configuration,
+    params: GetArtParams,
+) -> Result<String, Error<GetArtError>> {
+    let uri_str = format!(
+        "{}/category-images/{file}",
+        configuration.base_path,
+        file = crate::apis::urlencode(params.file)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `String`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `String`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetArtError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn get_base(
     configuration: &configuration::Configuration,
     params: GetBaseParams,
@@ -3485,6 +3652,48 @@ pub async fn get_base_usage(
     } else {
         let content = resp.text().await?;
         let entity: Option<GetBaseUsageError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_catalog(
+    configuration: &configuration::Configuration,
+) -> Result<models::CategoryImageCatalog, Error<GetCatalogError>> {
+    let uri_str = format!("{}/category-images", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CategoryImageCatalog`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CategoryImageCatalog`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetCatalogError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -5616,6 +5825,54 @@ pub async fn reorder_categories(
     } else {
         let content = resp.text().await?;
         let entity: Option<ReorderCategoriesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn set_category_image(
+    configuration: &configuration::Configuration,
+    params: SetCategoryImageParams,
+) -> Result<models::Category, Error<SetCategoryImageError>> {
+    let uri_str = format!(
+        "{}/categories/{id}/image",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.set_category_image_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Category`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Category`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<SetCategoryImageError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

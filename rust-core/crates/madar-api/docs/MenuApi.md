@@ -7,6 +7,7 @@ Method | HTTP request | Description
 [**apply_rules**](MenuApi.md#apply_rules) | **POST** /packaging-rules/apply | 
 [**bulk_menu**](MenuApi.md#bulk_menu) | **POST** /menu/bulk | 
 [**catalog_sync**](MenuApi.md#catalog_sync) | **GET** /catalog/sync | 
+[**clear_category_image**](MenuApi.md#clear_category_image) | **DELETE** /categories/{id}/image | 
 [**combo_economics**](MenuApi.md#combo_economics) | **POST** /combos/economics | 
 [**create_addon_item**](MenuApi.md#create_addon_item) | **POST** /addon-items | 
 [**create_addon_slot**](MenuApi.md#create_addon_slot) | **POST** /menu-items/{id}/addon-slots | 
@@ -39,8 +40,10 @@ Method | HTTP request | Description
 [**delete_rule**](MenuApi.md#delete_rule) | **DELETE** /packaging-rules/{id} | 
 [**delete_size**](MenuApi.md#delete_size) | **DELETE** /menu-items/{id}/sizes/{sid} | 
 [**duplicate_item**](MenuApi.md#duplicate_item) | **POST** /menu-items/{id}/duplicate | 
+[**get_art**](MenuApi.md#get_art) | **GET** /category-images/{file} | 
 [**get_base**](MenuApi.md#get_base) | **GET** /recipe-bases/{id} | 
 [**get_base_usage**](MenuApi.md#get_base_usage) | **GET** /recipe-bases/{id}/usage | 
+[**get_catalog**](MenuApi.md#get_catalog) | **GET** /category-images | 
 [**get_combo**](MenuApi.md#get_combo) | **GET** /combos/{id} | 
 [**get_group_usage**](MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 [**get_item_cost**](MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
@@ -86,6 +89,7 @@ Method | HTTP request | Description
 [**put_size_recipe**](MenuApi.md#put_size_recipe) | **PUT** /menu-item-sizes/{size_id}/recipe | 
 [**put_sizes**](MenuApi.md#put_sizes) | **PUT** /menu-items/{id}/sizes | 
 [**reorder_categories**](MenuApi.md#reorder_categories) | **PUT** /categories/order | 
+[**set_category_image**](MenuApi.md#set_category_image) | **PUT** /categories/{id}/image | 
 [**update_addon_item**](MenuApi.md#update_addon_item) | **PATCH** /addon-items/{id} | 
 [**update_addon_slot**](MenuApi.md#update_addon_slot) | **PATCH** /menu-items/{id}/addon-slots/{slot_id} | 
 [**update_category**](MenuApi.md#update_category) | **PATCH** /categories/{id} | 
@@ -171,6 +175,34 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::CatalogSyncResponse**](CatalogSyncResponse.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## clear_category_image
+
+> models::Category clear_category_image(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Category ID | [required] |
+
+### Return type
+
+[**models::Category**](Category.md)
 
 ### Authorization
 
@@ -1090,6 +1122,34 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## get_art
+
+> String get_art(file)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**file** | **String** | `<key>.svg`, a kind of the catalogue | [required] |
+
+### Return type
+
+**String**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: image/svg+xml, application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## get_base
 
 > models::RecipeBaseOut get_base(id)
@@ -1133,6 +1193,31 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::RecipeBaseUsage**](RecipeBaseUsage.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## get_catalog
+
+> models::CategoryImageCatalog get_catalog()
+
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+[**models::CategoryImageCatalog**](CategoryImageCatalog.md)
 
 ### Authorization
 
@@ -2437,6 +2522,35 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::Category>**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## set_category_image
+
+> models::Category set_category_image(id, set_category_image_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Category ID | [required] |
+**set_category_image_request** | [**SetCategoryImageRequest**](SetCategoryImageRequest.md) |  | [required] |
+
+### Return type
+
+[**models::Category**](Category.md)
 
 ### Authorization
 
