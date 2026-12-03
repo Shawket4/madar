@@ -64,8 +64,8 @@ final categoryArtProvider = FutureProvider.autoDispose
       return utf8.decode(bytes);
     });
 
-/// A drawing of the library in one [color], [size] across; [fallback] until
-/// it is read and when it cannot be.
+/// A drawing of the library in one [color], [size] across: empty while it
+/// is being read (no flash of something else), [fallback] when it cannot be.
 class CategoryArt extends ConsumerWidget {
   const CategoryArt({
     required this.art,
@@ -82,9 +82,13 @@ class CategoryArt extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final svg = ref.watch(categoryArtProvider(art)).value;
+    final read = ref.watch(categoryArtProvider(art));
+    final svg = read.value;
     if (svg == null) {
-      return SizedBox.square(dimension: size, child: fallback);
+      return SizedBox.square(
+        dimension: size,
+        child: read.hasError ? fallback : null,
+      );
     }
     return MadarCategoryArt(
       svg: svg,

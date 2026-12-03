@@ -4,7 +4,7 @@
 // category shows and why, and the three things an owner can do about it:
 // pick one from the built-in library, upload their own, go back to
 // automatic. Driven through the real shell on the mock backend.
-import 'dart:ui' show Tristate;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
@@ -345,6 +345,23 @@ void main() {
       },
     );
 
+    testWidgets('MENU-ITEMS-119 (intent) pointing at Choose from the library '
+        'warms the library; opening it asks nothing more', (tester) async {
+      final h = await _open(tester);
+      await _edit(h, 'Bakery');
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      expect(callsOf(h, 'GET', _library), isEmpty);
+      final choose = _inField(find.text('Choose from the library'));
+      await mouse.moveTo(tester.getCenter(choose.hitTestable()));
+      await h.settle();
+      expect(callsOf(h, 'GET', _library), hasLength(1));
+      await h.tap(choose);
+      expect(_libraryGrid, findsOneWidget);
+      expect(callsOf(h, 'GET', _library), hasLength(1));
+    });
+
     testWidgets(
       'MENU-ITEMS-120 a pick the server refuses says why and keeps the '
       'library open',
@@ -576,13 +593,16 @@ void main() {
         final h = await _open(tester, seeded: s);
         await _edit(h, 'Bakery');
         final refusal = MockResponse.error(500, 'boom');
-        s.server.fail('GET', _library, refusal);
+        s.server.fail('GET', _library, refusal, times: null);
         await h.tap(_inField(find.text('Choose from the library')));
         expect(_libraryGrid, findsNothing);
         expect(_inField(find.text(h.refusalWords(refusal))), findsOneWidget);
+        expect(_inField(find.text('No picture matches')), findsNothing);
+        s.server.clearFailures();
+        final reads = callsOf(h, 'GET', _library).length;
         await h.tap(_inField(find.text('Retry')));
         expect(_libraryGrid, findsOneWidget);
-        expect(callsOf(h, 'GET', _library), hasLength(2));
+        expect(callsOf(h, 'GET', _library), hasLength(reads + 1));
       },
     );
 

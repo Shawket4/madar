@@ -47,8 +47,12 @@ const double _libraryHeight = 256;
 
 // ── search ─────────────────────────────────────────────────────────────────
 
-final RegExp _marks = RegExp('[ً-ٰٟـ]');
-final RegExp _alefs = RegExp('[أإآٱ]');
+// Written as code points: vowel marks do not read in a source file.
+// U+064B..U+065F and U+0670 are the marks, U+0640 the tatweel; U+0623,
+// U+0625, U+0622 and U+0671 are the alef forms, folded to U+0627; U+0629
+// (taa marbuta) to U+0647 (haa); U+0649 (alef maqsura) to U+064A (yaa).
+final RegExp _marks = RegExp('[\u064B-\u065F\u0670\u0640]');
+final RegExp _alefs = RegExp('[\u0623\u0625\u0622\u0671]');
 final RegExp _spaces = RegExp(r'\s+');
 
 /// [s] as the library's search compares it (`foldForSearch`): lower case,
@@ -57,9 +61,9 @@ final RegExp _spaces = RegExp(r'\s+');
 String foldForSearch(String s) => s
     .toLowerCase()
     .replaceAll(_marks, '')
-    .replaceAll(_alefs, 'ا')
-    .replaceAll('ة', 'ه')
-    .replaceAll('ى', 'ي')
+    .replaceAll(_alefs, '\u0627')
+    .replaceAll('\u0629', '\u0647')
+    .replaceAll('\u0649', '\u064A')
     .replaceAll(_spaces, ' ')
     .trim();
 
@@ -426,6 +430,8 @@ class CategoryImageField extends ConsumerWidget {
               icon: 'layout-grid',
               variant: DashButtonVariant.outline,
               size: DashButtonSize.compact,
+              // About to open it: the library is read while the hand moves.
+              onIntent: () => ref.warm(categoryImageLibraryProvider),
               onPressed: ctl.togglePicking,
             ),
             DashButton(
