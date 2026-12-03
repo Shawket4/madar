@@ -498,6 +498,45 @@ void _largerTextMain() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets("the phone's bar at the size the till ships with: the count "
+      'and the figure share the line, and the count is whole', (tester) async {
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _phone,
+      bridge: _SizeBridge(),
+      shell: true,
+    );
+    await _settle(tester);
+    final count = find.descendant(
+      of: find.byType(SellBar),
+      matching: find.text('3 items'),
+    );
+    final figure = find.descendant(
+      of: find.byType(SellBar),
+      matching: find.byType(AnimatedMoneyText),
+    );
+    // On a 390 phone the figure was 3 points short of fitting beside it,
+    // and the count gave way: "3 ite…".
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: count, matching: find.byType(RichText)),
+          )
+          .didExceedMaxLines,
+      isFalse,
+    );
+    expect(
+      tester.getCenter(count).dy,
+      closeTo(tester.getCenter(figure).dy, 2),
+      reason: 'one line, as it was',
+    );
+    expect(
+      tester.getRect(figure).left,
+      greaterThanOrEqualTo(tester.getRect(count).right),
+    );
+  });
+
   testWidgets('the parked button in a 300 cart at text ×1.6 says its figure, '
       'and still opens the parked orders', (tester) async {
     await _mount(

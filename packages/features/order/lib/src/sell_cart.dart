@@ -2122,11 +2122,13 @@ class SellBar extends ConsumerWidget {
                         MadarHaptics.selection();
                         onOpen();
                       },
-                      // At least a button's height: the count and the
-                      // figure share a line while they fit, and go one over
-                      // the other where they do not. On one line always, the
-                      // figure took the room at larger text and left
-                      // "3 items" 10 points; a four-figure total overflowed.
+                      // At least a button's height. The count is never
+                      // cut: beside it the figure scales down a touch if it
+                      // must (on a 390 phone it was 3 points short, and the
+                      // count read "3 ite…"), and where that is not enough
+                      // (a 360 phone, larger text: "3 items" was left 10
+                      // points, a four-figure total overflowed) the figure
+                      // goes under the count.
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(
                           minHeight: Metrics.buttonHeight,
@@ -2139,32 +2141,80 @@ class SellBar extends ConsumerWidget {
                               color: colors.textSecondary,
                             ),
                             Expanded(
-                              child: Wrap(
-                                spacing: Space.sm,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  // Pops as the count rises — the bar's bump.
-                                  Nudge(
+                              child: LayoutBuilder(
+                                builder: (context, box) {
+                                  final words =
+                                      '${cta.itemCount} '
+                                      '${bridge.tr(key: 'waiter.items')}';
+                                  final wordsStyle = MadarType.title.copyWith(
+                                    color: colors.textPrimary,
+                                  );
+                                  double wide(String text, TextStyle style) {
+                                    final painter = TextPainter(
+                                      text: TextSpan(
+                                        text: text,
+                                        style: DefaultTextStyle.of(
+                                          context,
+                                        ).style.merge(style),
+                                      ),
+                                      textDirection: Directionality.of(context),
+                                      textScaler: MediaQuery.textScalerOf(
+                                        context,
+                                      ),
+                                      maxLines: 1,
+                                    )..layout();
+                                    final width = painter.width;
+                                    painter.dispose();
+                                    return width;
+                                  }
+
+                                  // Pops as the count rises: the bar's bump.
+                                  final count = Nudge(
                                     trigger: cta.itemCount,
                                     child: MadarClippedText(
-                                      '${cta.itemCount} ${bridge.tr(key: 'waiter.items')}',
+                                      words,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: MadarType.title.copyWith(
-                                        color: colors.textPrimary,
-                                      ),
+                                      style: wordsStyle,
                                     ),
-                                  ),
-                                  FittedBox(
+                                  );
+                                  final money = FittedBox(
                                     fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
                                     child: AnimatedMoneyText(
                                       figure,
                                       currency: state.currency,
                                       style: MadarType.money,
                                       color: colors.textSecondary,
                                     ),
-                                  ),
-                                ],
+                                  );
+                                  // One line while the figure keeps at least
+                                  // ~85% of its size beside the whole count.
+                                  final left =
+                                      box.maxWidth -
+                                      wide(words, wordsStyle) -
+                                      Space.sm;
+                                  final figureWidth = wide(
+                                    '${state.currency} '
+                                    '${Money.format(figure)}',
+                                    MadarType.money,
+                                  );
+                                  if (left >= figureWidth * 0.85) {
+                                    return Row(
+                                      spacing: Space.sm,
+                                      children: [
+                                        count,
+                                        Flexible(child: money),
+                                      ],
+                                    );
+                                  }
+                                  return Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [count, money],
+                                  );
+                                },
                               ),
                             ),
                           ],

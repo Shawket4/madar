@@ -1686,11 +1686,16 @@ class SellTileName extends StatelessWidget {
       builder: (context, c) {
         var style = base;
         final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+        // Measured as the name is drawn: the ambient style under the tile's
+        // own. Material's adds a quarter point of tracking a letter, which
+        // the bare style does not carry, so "Cappuccino" measured to fit a
+        // 107-wide tile and then broke as "Cappuccin / o".
+        final ambient = DefaultTextStyle.of(context).style;
         double widest(TextStyle st) {
           var w = 0.0;
           for (final word in words) {
             final painter = TextPainter(
-              text: TextSpan(text: word, style: st),
+              text: TextSpan(text: word, style: ambient.merge(st)),
               textDirection: direction,
               textScaler: scaler,
               maxLines: 1,
