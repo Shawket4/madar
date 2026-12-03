@@ -21,6 +21,10 @@
 /// | `GET /assets/jobs/{id}` | `get_job` | the job's org |
 /// | `POST /categories`, `PATCH`/`DELETE /categories/{id}`, `PUT /categories/order` | category handlers | `menu.categories.create` / `.edit` / `.delete` / `.edit`, same org |
 ///
+/// A category's picture (the library, the pick, the upload, and the
+/// `resolved_image` every category row answers with) is
+/// `category_picture_mock.dart`'s.
+///
 /// The item dialog's other writes (`PUT /menu-items/{id}/sizes`,
 /// `PUT /menu-item-sizes/{size_id}/recipe`, `PUT /menu-items/{id}/modifier-groups`)
 /// and `GET /menu-items/{id}/studio` (the branch switch reads it) are the
@@ -36,6 +40,7 @@ library;
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
+import 'category_picture_mock.dart';
 import '../shared/menu_text.dart';
 
 const String _read = 'menu.items.read';
@@ -212,7 +217,7 @@ void registerItemsMocks(MockServer server, MockDb db) {
     final body = req.json;
     final org = body['org_id'] as String?;
     req.requireSameOrg(org);
-    return MockResponse.created(b.createCategory(body, org!));
+    return MockResponse.created(categoryOut(db, b.createCategory(body, org!)));
   });
 
   // PUT /categories/order: exactly the org's live categories.
@@ -221,7 +226,9 @@ void registerItemsMocks(MockServer server, MockDb db) {
     final body = req.json;
     final org = body['org_id'] as String?;
     req.requireSameOrg(org);
-    return MockResponse.ok(b.reorderCategories(req, org!, body));
+    return MockResponse.ok([
+      for (final c in b.reorderCategories(req, org!, body)) categoryOut(db, c),
+    ]);
   });
 
   // PATCH /categories/{id}.
@@ -229,7 +236,7 @@ void registerItemsMocks(MockServer server, MockDb db) {
     req.requireCap('menu.categories.edit');
     final c = b.category(req.param('id'));
     req.requireSameOrg(c['org_id'] as String?);
-    return MockResponse.ok(b.updateCategory(c, req.json));
+    return MockResponse.ok(categoryOut(db, b.updateCategory(c, req.json)));
   });
 
   // DELETE /categories/{id}: soft; its items lose the category.
@@ -865,8 +872,13 @@ class ItemsBackend {
         } else {
           job['status'] = 'done';
           final url = 'https://cdn.madar.test/assets/${job['id']}/tile.webp';
-          final item = _items.find(job['item_id'] as String);
+          final item = _items.find(job['item_id'] as String? ?? '');
           if (item != null) item['image_url'] = url;
+          // A category's upload (`category_picture_mock.dart`).
+          final category = _categories.find(
+            job['category_id'] as String? ?? '',
+          );
+          if (category != null) category['image_url'] = url;
           job['url'] = url;
         }
       }
@@ -947,7 +959,15 @@ class ItemsBackend {
       );
     }
     if (body['is_active'] != null) c['is_active'] = body['is_active'];
-    if (body.containsKey('image_url')) c['image_url'] = body['image_url'];
+    if (body.containsKey('image_url')) {
+      final url = body['image_url'];
+      // A picture of the shop's own put in place of the old one is its
+      // latest choice: a pick made before it no longer stands over it.
+      if (url is String && url.trim().isNotEmpty && url != c['image_url']) {
+        c['image_catalog_key'] = null;
+      }
+      c['image_url'] = url;
+    }
     c['updated_at'] = db.nowIso;
     return c;
   }
