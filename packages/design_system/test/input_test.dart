@@ -604,7 +604,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
       tester.view.viewInsets = const FakeViewPadding(bottom: keys);
       addTearDown(tester.view.resetViewInsets);
-      await tester.pumpAndSettle(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
     }
