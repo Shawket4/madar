@@ -1125,7 +1125,9 @@ mod core_tests {
         let r = &cmd.request;
         assert_eq!(r.sold_by, Some(Some(uuid::Uuid::parse_str(MONA).unwrap())));
         let wire = r.serve_split.clone().flatten().expect("the split rides the sale");
-        let by_line: Vec<(Option<u32>, Vec<(String, i32)>)> = wire
+        // (the line's place in `items`, who served it and how many units)
+        type ByLine = (Option<u32>, Vec<(String, i32)>);
+        let by_line: Vec<ByLine> = wire
             .lines
             .unwrap_or_default()
             .into_iter()
