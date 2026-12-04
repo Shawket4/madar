@@ -172,12 +172,21 @@ void _combinedCategoriesMain() {
           (w) => w is SellTile && w.item.id == 'iced-latte',
         ),
       );
-      expect(iced.top, greaterThan(tester.getRect(_combinedHeading('cold')).bottom));
-      expect(iced.bottom, lessThan(tester.getRect(_combinedHeading('hot')).top));
+      expect(
+        iced.top,
+        greaterThan(tester.getRect(_combinedHeading('cold')).bottom),
+      );
+      expect(
+        iced.bottom,
+        lessThan(tester.getRect(_combinedHeading('hot')).top),
+      );
       final espresso = tester.getRect(
         find.byWidgetPredicate((w) => w is SellTile && w.item.id == 'espresso'),
       );
-      expect(espresso.top, greaterThan(tester.getRect(_combinedHeading('hot')).bottom));
+      expect(
+        espresso.top,
+        greaterThan(tester.getRect(_combinedHeading('hot')).bottom),
+      );
       // Food is not in it.
       expect(find.text('Club sandwich'), findsNothing);
       await _capture(tester, 'combined-fast-open-ipad-en');
@@ -385,7 +394,10 @@ void _combinedCategoriesMain() {
     final heading = tester.getRect(_combinedHeading('cold'));
     final words = tester.getRect(
       find
-          .descendant(of: _combinedHeading('cold'), matching: find.byType(RichText))
+          .descendant(
+            of: _combinedHeading('cold'),
+            matching: find.byType(RichText),
+          )
           .first,
     );
     expect(words.right, closeTo(heading.right, 1));
