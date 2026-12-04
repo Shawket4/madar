@@ -1037,6 +1037,32 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
   Widget build(BuildContext context) {
     final layout = MadarLayout.of(context);
     final searching = widget.query != null;
+    final grid = _grid(context, layout, searching: searching);
+    if (searching) return grid;
+    // The order flow: orders not handed over yet, over the catalogue in both
+    // layouts. No room at all while the branch's switch is off or nothing
+    // waits (`FlowStrip`).
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FlowStrip(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            layout.gutter,
+            Space.md,
+            layout.gutter,
+            0,
+          ),
+        ),
+        Expanded(child: grid),
+      ],
+    );
+  }
+
+  Widget _grid(
+    BuildContext context,
+    MadarLayout layout, {
+    required bool searching,
+  }) {
     if (widget.categoryBoxes && !searching) {
       final open = _categoryId;
       if (open == null) {

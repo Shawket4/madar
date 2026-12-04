@@ -23,6 +23,7 @@ export 'src/generated/api/floor.dart';
 export 'src/generated/api/kds.dart';
 export 'src/generated/api/loyalty.dart';
 export 'src/generated/api/metrics.dart';
+export 'src/generated/api/order_flow.dart';
 export 'src/generated/api/orders.dart';
 export 'src/generated/api/plan.dart';
 export 'src/generated/api/printing.dart';

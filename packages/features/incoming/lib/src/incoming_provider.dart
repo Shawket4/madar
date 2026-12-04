@@ -32,7 +32,10 @@ const List<int> kPrepOffsets = [0, 10, 25, 40];
 /// rounds to the TILL (mode `till` or `both`) — see [tillShowsKitchen]. In
 /// `kds` mode the kitchen owns its board and the counter must not bump
 /// behind it, so the segment is not offered at all.
-enum QueueSegment { bills, online, kitchen }
+///
+/// `orders` is the order flow's list (paid, preparing, ready, handed over);
+/// it exists only while the branch's switch is on.
+enum QueueSegment { bills, online, kitchen, orders }
 
 /// copyWith sentinel — lets callers CLEAR the nullable `error` by passing an
 /// explicit `null`.

@@ -21,6 +21,8 @@ pub struct _FlowSettings {
     pub receipt_qr: bool,
     /// Minutes before a waiting order shows as late.
     pub late_after_minutes: i32,
+    /// How long the "handed over" toast offers Undo, in seconds.
+    pub undo_toast_seconds: i32,
 }
 
 /// One thing a customer waits for, as a screen shows it.

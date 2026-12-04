@@ -54,6 +54,8 @@ pub struct FlowSettings {
     /// Minutes before a waiting order shows as late (the branch's setting or
     /// the shared default).
     pub late_after_minutes: i32,
+    /// How long the "handed over" toast offers Undo, in seconds (madar-flow).
+    pub undo_toast_seconds: i32,
 }
 
 /// One thing a customer waits for, as a screen shows it.
@@ -300,6 +302,7 @@ impl MadarCore {
                 && self.flow_setting(F_RECEIPT_QR).and_then(|v| v.as_bool()).unwrap_or(false)
                 && self.flow_track_origin().is_some(),
             late_after_minutes: late::late_after_minutes(setting),
+            undo_toast_seconds: i32::try_from(flow::UNDO_TOAST_SECONDS).unwrap_or(6),
         }
     }
 

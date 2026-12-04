@@ -21,6 +21,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_incoming/src/bills_segment.dart';
 import 'package:feature_incoming/src/incoming_provider.dart';
 import 'package:feature_incoming/src/online_segment.dart';
+import 'package:feature_incoming/src/orders_segment.dart';
 import 'package:feature_incoming/src/queue_strings.dart';
 import 'package:feature_kds/feature_kds.dart';
 import 'package:flutter/material.dart';
@@ -108,9 +109,18 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     // The mode (or the plan) can change under a teller who is standing on the
     // segment. Fall back rather than leave the control pointing at an item it
     // no longer has.
+    // The order flow's list: only while the branch's switch is on. Counted
+    // only then (the provider is empty and holds no beat while it is off).
+    final showOrders = ref.watch(
+      orderFlowSettingsProvider.select((s) => s.enabled),
+    );
+    final ordersCount = showOrders
+        ? ref.watch(orderFlowUnitsProvider.select((units) => units.length))
+        : 0;
     final available = [
       if (showBills) QueueSegment.bills,
       if (showOnline) QueueSegment.online,
+      if (showOrders) QueueSegment.orders,
       if (showKitchen) QueueSegment.kitchen,
     ];
     if (available.isNotEmpty && !available.contains(segment)) {
@@ -142,6 +152,13 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
             bridge.trOr(QueueKeys.online),
             count: onlineCount,
             glyph: MadarGlyph.bike,
+          ),
+        if (showOrders)
+          MadarSegmentItem(
+            QueueSegment.orders,
+            bridge.trOr(QueueKeys.orders),
+            count: ordersCount,
+            glyph: MadarGlyph.bag,
           ),
         if (showKitchen)
           MadarSegmentItem(
@@ -213,6 +230,7 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
                     // Bills if the mode changed out from under a selected
                     // segment.
                     QueueSegment.kitchen => const KdsBoardBody(stationId: null),
+                    QueueSegment.orders => const OrdersSegment(),
                   },
                 ),
               ),
