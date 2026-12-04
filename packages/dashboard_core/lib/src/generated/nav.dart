@@ -35,15 +35,6 @@ const List<NavGroup> dashNav = <NavGroup>[
         module: 'pos',
       ),
       NavLeaf(
-        to: '/order-flow',
-        labelKey: 'nav.orderFlow',
-        fallback: 'In progress',
-        icon: 'list.bullet.rectangle',
-        lucide: 'clipboard-list',
-        caps: <String>['orders.read'],
-        module: 'pos',
-      ),
-      NavLeaf(
         to: '/floor',
         labelKey: 'nav.floor',
         fallback: 'Floor',
@@ -68,6 +59,15 @@ const List<NavGroup> dashNav = <NavGroup>[
         icon: 'wallet',
         lucide: 'wallet',
         caps: <String>['till.read'],
+        module: 'pos',
+      ),
+      NavLeaf(
+        to: '/order-flow',
+        labelKey: 'nav.orderFlow',
+        fallback: 'In progress',
+        icon: 'list.bullet.rectangle',
+        lucide: 'clipboard-list',
+        caps: <String>['orders.read'],
         module: 'pos',
       ),
       NavLeaf(
