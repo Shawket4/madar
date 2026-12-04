@@ -1373,9 +1373,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
         for (final a in g.addons) a.addonItemId,
       for (final d in config.doses) d.optionId,
     };
-    final hasMore = widget.addons.any(
-      (a) => !assigned.contains(a.addonItemId),
-    );
+    final hasMore = widget.addons.any((a) => !assigned.contains(a.addonItemId));
 
     // Pricing — the core's, for exactly this selection (swap families
     // collapsed the way the cart will collapse them). Until the first answer
