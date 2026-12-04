@@ -907,6 +907,7 @@ final Map<String, Object Function(Map<String, Object?> json)> schemaDecoders = {
   'VoidOrderRequest': VoidOrderRequest.fromJson,
   'WaiterStats': WaiterStats.fromJson,
   'WaiterStatsReport': WaiterStatsReport.fromJson,
+  'WaitingTap': WaitingTap.fromJson,
   'WaiveDeductionRequest': WaiveDeductionRequest.fromJson,
   'WalletProvider': WalletProvider.fromJson,
   'WalletStatus': WalletStatus.fromJson,

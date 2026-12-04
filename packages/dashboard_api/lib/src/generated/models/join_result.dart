@@ -26,6 +26,7 @@ class JoinResult {
     required this.nextRewardCost,
     this.passes,
     this.stampUnit,
+    this.tap,
     this.tracks,
     required this.verifyRequired,
     this.explicitNulls = const {},
@@ -46,6 +47,7 @@ class JoinResult {
     ),
     passes: decObjectN(json['passes'], 'JoinResult.passes', PassLinks.fromJson),
     stampUnit: decStringN(json['stamp_unit'], 'JoinResult.stamp_unit'),
+    tap: decObjectN(json['tap'], 'JoinResult.tap', WaitingTap.fromJson),
     tracks: decListN<MemberTrack>(
       json['tracks'],
       'JoinResult.tracks',
@@ -96,6 +98,8 @@ class JoinResult {
   /// shop); absent for points. The join info's rule (`earn::StampUnit`).
   final String? stampUnit;
 
+  final WaitingTap? tap;
+
   /// Every stamp track of the member's card, when there is more than one:
   /// the card page's `CardView.tracks`, the same loader. Absent for a
   /// one-track card or points, and while `verify_required`.
@@ -127,6 +131,7 @@ class JoinResult {
       'passes': passes?.toJson(),
     if (stampUnit != null || explicitNulls.contains('stamp_unit'))
       'stamp_unit': stampUnit,
+    if (tap != null || explicitNulls.contains('tap')) 'tap': tap?.toJson(),
     if (tracks != null || explicitNulls.contains('tracks'))
       'tracks': tracks?.map((e) => e.toJson()).toList(),
     'verify_required': verifyRequired,

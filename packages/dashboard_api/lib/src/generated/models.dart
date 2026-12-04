@@ -948,6 +948,7 @@ part 'models/void_order_request.dart';
 part 'models/void_reason.dart';
 part 'models/waiter_stats.dart';
 part 'models/waiter_stats_report.dart';
+part 'models/waiting_tap.dart';
 part 'models/waive_deduction_request.dart';
 part 'models/wallet.dart';
 part 'models/wallet_provider.dart';

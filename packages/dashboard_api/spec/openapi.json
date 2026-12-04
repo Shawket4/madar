@@ -34078,6 +34078,47 @@
               "type": "string",
               "format": "date-time"
             }
+          },
+          {
+            "name": "order_type",
+            "in": "query",
+            "description": "Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list).\nThe dashboards always sent the list's filter here; until 2026-12-04 it\nwas ignored and a list filtered to delivery exported every order.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "description": "Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Read the export a page at a time: at most this many orders (1 to\n[`EXPORT_ORDERS_MAX_PAGE`]; more is clamped), newest first. Absent, the\nanswer is every matching order in one body, as it always was. `total`\nand `summary` describe the whole export on every page;\n`ingredient_costs` covers the orders of the page it comes with.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 2000,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Orders to skip before the page (with `limit`; default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -89376,6 +89417,17 @@
             "description": "What one stamp stands for: `order`, `item` or `stamp` (a counter\nshop); absent for points. The join info's rule (`earn::StampUnit`).",
             "example": "item"
           },
+          "tap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WaitingTap",
+                "description": "Tap to identify: this browser tapped a stand before it had a card, and\nthe till was rung now that it has one. The page shows the tap's outcome\n(`/tapped/{code}?r={outcome}`). Absent when no tap was waiting."
+              }
+            ]
+          },
           "tracks": {
             "type": [
               "array",
@@ -110961,6 +111013,17 @@
               "string",
               "null"
             ]
+          },
+          "tap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WaitingTap",
+                "description": "The tap this browser made before it was linked, rung now: the page\nsays its outcome instead of asking for another tap. Absent when no tap\nwas waiting."
+              }
+            ]
           }
         }
       },
@@ -115172,6 +115235,24 @@
             "items": {
               "$ref": "#/components/schemas/WaiterStats"
             }
+          }
+        }
+      },
+      "WaitingTap": {
+        "type": "object",
+        "description": "The tap a browser made before the stand knew it, rung now that it is\n`member`: what the page is to say, and for which stand.",
+        "required": [
+          "code",
+          "outcome"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The stand's code: the page shows `/tapped/{code}?r={outcome}`."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`sent` | `waiting` | `cooldown` | `busy` | `offline`, as the tap's own\nredirect says them."
           }
         }
       },
