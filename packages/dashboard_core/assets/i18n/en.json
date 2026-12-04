@@ -4832,7 +4832,7 @@
  "loyalty.tap.doneTitleNoName": "Done.",
  "loyalty.tap.doneBody": "Tap the stand again.",
  "loyalty.tap.noCardTitle": "This number has no card here yet.",
- "loyalty.tap.noCardBody": "Get your card first, then tap the stand.",
+ "loyalty.tap.noCardBody": "Get your card and it goes straight on the till.",
  "loyalty.tap.otherNumber": "Use another number",
  "loyalty.tap.notName": "Not {{name}}?",
  "loyalty.tap.notYou": "Not you?",

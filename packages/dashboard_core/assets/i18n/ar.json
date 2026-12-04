@@ -4995,7 +4995,7 @@
  "loyalty.tap.doneTitleNoName": "تم.",
  "loyalty.tap.doneBody": "المس الحامل مرة أخرى.",
  "loyalty.tap.noCardTitle": "هذا الرقم ليس لديه بطاقة هنا بعد.",
- "loyalty.tap.noCardBody": "احصل على بطاقتك أولًا، ثم المس الحامل.",
+ "loyalty.tap.noCardBody": "احصل على بطاقتك وستظهر على الكاشير مباشرة.",
  "loyalty.tap.otherNumber": "استخدام رقم آخر",
  "loyalty.tap.notName": "لست {{name}}؟",
  "loyalty.tap.notYou": "لست أنت؟",
