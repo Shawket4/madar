@@ -1436,8 +1436,7 @@ void main() {
     await _open(tester);
     expect(find.byKey(const ValueKey('make-it-a-meal')), findsNothing);
     // The extras card opens on a tap, then the add-on is picked.
-    await tester.tap(find.text('EXTRAS'));
-    await tester.pumpAndSettle();
+    // The item's only group opens with the sheet: nothing to unfold.
     await tester.tap(find.text('Extra shot'));
     await tester.pumpAndSettle();
     await tester.tap(find.text(coreWord('combo.done')));
