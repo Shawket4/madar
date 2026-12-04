@@ -168,6 +168,9 @@ abstract class DashboardBridgeApiImplPlatform
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
   UnitSpec dco_decode_box_autoadd_unit_spec(dynamic raw);
 
   @protected
@@ -286,6 +289,9 @@ abstract class DashboardBridgeApiImplPlatform
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
 
   @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
@@ -361,6 +367,9 @@ abstract class DashboardBridgeApiImplPlatform
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
+  BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
   UnitSpec? dco_decode_opt_box_autoadd_unit_spec(dynamic raw);
 
   @protected
@@ -368,6 +377,9 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  PagingView dco_decode_paging_view(dynamic raw);
 
   @protected
   PayPeriod dco_decode_pay_period(dynamic raw);
@@ -407,6 +419,9 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   int dco_decode_u_32(dynamic raw);
+
+  @protected
+  BigInt dco_decode_u_64(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -567,6 +582,9 @@ abstract class DashboardBridgeApiImplPlatform
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
   UnitSpec sse_decode_box_autoadd_unit_spec(SseDeserializer deserializer);
 
   @protected
@@ -693,6 +711,9 @@ abstract class DashboardBridgeApiImplPlatform
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
 
   @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
@@ -792,6 +813,9 @@ abstract class DashboardBridgeApiImplPlatform
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
   UnitSpec? sse_decode_opt_box_autoadd_unit_spec(SseDeserializer deserializer);
 
   @protected
@@ -799,6 +823,9 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  PagingView sse_decode_paging_view(SseDeserializer deserializer);
 
   @protected
   PayPeriod sse_decode_pay_period(SseDeserializer deserializer);
@@ -838,6 +865,9 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
+
+  @protected
+  BigInt sse_decode_u_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -1047,6 +1077,9 @@ abstract class DashboardBridgeApiImplPlatform
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_unit_spec(
     UnitSpec self,
     SseSerializer serializer,
@@ -1203,6 +1236,12 @@ abstract class DashboardBridgeApiImplPlatform
   );
 
   @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
@@ -1326,6 +1365,9 @@ abstract class DashboardBridgeApiImplPlatform
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_unit_spec(
     UnitSpec? self,
     SseSerializer serializer,
@@ -1342,6 +1384,9 @@ abstract class DashboardBridgeApiImplPlatform
     Uint8List? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_paging_view(PagingView self, SseSerializer serializer);
 
   @protected
   void sse_encode_pay_period(PayPeriod self, SseSerializer serializer);
@@ -1393,6 +1438,9 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_64(BigInt self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
