@@ -162,6 +162,10 @@ class CartLineView {
   final PlatformInt64 dealCutMinor;
   final String? dealName;
 
+  /// The line's OWN dine-in (true) / takeaway (false); `None` goes the
+  /// cart's way.
+  final bool? dineIn;
+
   const CartLineView({
     required this.key,
     required this.itemId,
@@ -179,6 +183,7 @@ class CartLineView {
     required this.parts,
     required this.dealCutMinor,
     this.dealName,
+    this.dineIn,
   });
 
   @override
@@ -198,7 +203,8 @@ class CartLineView {
       kind.hashCode ^
       parts.hashCode ^
       dealCutMinor.hashCode ^
-      dealName.hashCode;
+      dealName.hashCode ^
+      dineIn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -220,7 +226,8 @@ class CartLineView {
           kind == other.kind &&
           parts == other.parts &&
           dealCutMinor == other.dealCutMinor &&
-          dealName == other.dealName;
+          dealName == other.dealName &&
+          dineIn == other.dineIn;
 }
 
 /// What `switch_to_draft` left in hand.

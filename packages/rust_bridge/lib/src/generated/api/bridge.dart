@@ -279,6 +279,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String lineKey,
   });
 
+  /// The cart's own dine-in switch was flipped: every line goes its way.
+  Future<List<CartLineView>> cartClearLineModes({String? tableId});
+
   /// A combo line in the cart as a draft to edit on the sheet.
   Future<ComboDraft> cartComboDraft({String? tableId, required String lineKey});
 
@@ -411,6 +414,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Set or clear (None / blank) the CART-level kitchen note (the
   /// whole-cart kitchen print's own note). Local only.
   Future<void> cartSetKitchenNote({String? tableId, String? note});
+
+  /// Say ONE cart line's own dine-in (true) / takeaway (false); `None` lets
+  /// it go the cart's way again. Returns the cart (the line's key changes).
+  Future<List<CartLineView>> cartSetLineDineIn({
+    String? tableId,
+    required String lineKey,
+    bool? dineIn,
+  });
 
   /// Set or clear (None / blank) ONE cart line's KITCHEN-ONLY note (by its
   /// [`CartLineView.key`]). Local only — never checkout, never the receipt.
