@@ -12,6 +12,7 @@ pub mod floor;
 pub mod kds;
 pub mod loyalty;
 pub mod metrics;
+pub mod order_flow;
 pub mod orders;
 pub mod plan;
 pub mod printing;

@@ -6,6 +6,7 @@ import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/charge_strings.dart';
 import 'package:feature_checkout/src/charge_target.dart';
 import 'package:feature_checkout/src/loyalty_award_sheet.dart';
+import 'package:feature_checkout/src/order_flow.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
 import 'package:feature_checkout/src/tap_award.dart';
 import 'package:flutter/material.dart';
@@ -208,6 +209,11 @@ class _DoneCardState extends ConsumerState<DoneCard> with _DoneSale<DoneCard> {
           loading: _print == PrintState.printing,
           onTap: () => unawaited(_reprint()),
         ),
+      // The order flow: rounds of this bill still to serve, closed in one
+      // tap right after it is charged. Nothing while the flow is off or
+      // nothing waits.
+      if (o.target case BillChargeTarget(:final ticket))
+        FlowCloseAllButton(ticketId: ticket.id),
     ];
 
     final table = o.tableId;

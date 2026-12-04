@@ -36,6 +36,8 @@ part 'apis/loyalty_public_api.dart';
 part 'apis/menu_api.dart';
 part 'apis/metrics_api.dart';
 part 'apis/open_tickets_api.dart';
+part 'apis/order_flow_api.dart';
+part 'apis/order_flow_public_api.dart';
 part 'apis/order_now_api.dart';
 part 'apis/orders_api.dart';
 part 'apis/orgs_api.dart';

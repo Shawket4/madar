@@ -50,6 +50,10 @@ madar-catalog = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.19
 # Which rewards a sale may take: the server's rules, trimming here, same tag.
 madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.19.3" }
 madar-plan = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.19.3" }
+# The order flow (paid, preparing, ready, handed over): the fold over a unit's
+# events, the late rule, the online mapping and the ids a till derives offline.
+# The server folds with the same crate, same tag.
+madar-flow = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.19.3" }
 # Proc-macro UniFFI (no .udl). "cli" gates uniffi_bindgen_main for the bin below;
 # "tokio" lets us export `async fn`s with `async_runtime = "tokio"`.
 uniffi = { version = "0.32", features = ["cli", "tokio"], optional = true }
@@ -150,6 +154,9 @@ thiserror = "2"
 # embedded Cairo fonts, so `std` + `swash` (rasterizer) is all we need. `image`
 # is trimmed to png/jpeg (the org-logo formats) to avoid pulling every codec.
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+# The order flow's tracking QR on the receipt (the matrix only: the receipt
+# draws the modules itself, so no image backend).
+qrcode = { version = "0.14", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 # UniFFI is the ARCHIVED natives' FFI — off by default so the Flutter

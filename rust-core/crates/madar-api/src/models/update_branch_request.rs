@@ -72,6 +72,30 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub old_bill_hours: Option<Option<u32>>,
+    /// The order flow's switch (see [`Branch`]). Absent (or `null`) leaves it as it is. Turning it off closes what is still waiting.
+    #[serde(
+        rename = "order_flow_enabled",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_enabled: Option<Option<bool>>,
+    /// Minutes before a waiting order shows as late, 1..240. Explicit `null` returns the branch to the default; absent leaves it as it is.
+    #[serde(
+        rename = "order_flow_late_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_late_minutes: Option<Option<u32>>,
+    /// The receipt's tracking QR. Absent (or `null`) leaves it as it is.
+    #[serde(
+        rename = "order_flow_receipt_qr",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_receipt_qr: Option<Option<bool>>,
     #[serde(
         rename = "phone",
         default,
@@ -172,6 +196,9 @@ impl UpdateBranchRequest {
             longitude: None,
             name: None,
             old_bill_hours: None,
+            order_flow_enabled: None,
+            order_flow_late_minutes: None,
+            order_flow_receipt_qr: None,
             phone: None,
             pick_teller_at_checkout: None,
             printer_brand: None,

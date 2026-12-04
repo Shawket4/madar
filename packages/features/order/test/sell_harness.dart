@@ -449,6 +449,11 @@ class _FakeBridge implements MadarBridge {
   }) : role = 'teller',
        drafts = drafts ?? _drafts;
 
+  /// The order flow: off (no strip) unless a scene switches it on and gives
+  /// it orders that wait.
+  bool flowOn = false;
+  List<FlowUnitView> flowUnits = const [];
+
   /// "Who's serving?": off unless a scene says the branch asks.
   final TellerPick pick;
 
@@ -590,6 +595,25 @@ class _FakeBridge implements MadarBridge {
     final picker = fakeTellerPickInvocation(invocation, pick);
     if (picker != null) return picker;
     final name = invocation.memberName;
+    // The order flow, as the core answers it: off, or the scene's units.
+    if (name == #orderFlowSettings) {
+      return FlowSettings(
+        enabled: flowOn,
+        receiptQr: false,
+        lateAfterMinutes: 10,
+        undoToastSeconds: 6,
+      );
+    }
+    if (name == #orderFlowUnits) {
+      return flowOn ? flowUnits : const <FlowUnitView>[];
+    }
+    if (name == #orderFlowOpenOfTicket) return const <FlowUnitView>[];
+    if (name == #orderFlowReceiptQr) return null;
+    if (name == #orderFlowHandOver ||
+        name == #orderFlowReopen ||
+        name == #orderFlowCloseAll) {
+      return Future<void>.value();
+    }
     // Charge, drawn in Fast mode's panel: the core's tender figures restated
     // (checkout's own tests pin the real ones), cash only.
     if (name == #tenderSummary) {

@@ -41,6 +41,8 @@ class DashboardApi {
   late final MenuApi menu = MenuApi(transport);
   late final MetricsApi metrics = MetricsApi(transport);
   late final OpenTicketsApi openTickets = OpenTicketsApi(transport);
+  late final OrderFlowApi orderFlow = OrderFlowApi(transport);
+  late final OrderFlowPublicApi orderFlowPublic = OrderFlowPublicApi(transport);
   late final OrderNowApi orderNow = OrderNowApi(transport);
   late final OrdersApi orders = OrdersApi(transport);
   late final OrgsApi orgs = OrgsApi(transport);

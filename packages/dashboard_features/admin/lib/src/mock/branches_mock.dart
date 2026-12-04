@@ -48,6 +48,8 @@ const List<String> _coalesced = [
   'geo_radius_meters',
   'old_bill_hours',
   'pick_teller_at_checkout',
+  'order_flow_enabled',
+  'order_flow_receipt_qr',
 ];
 
 /// The double-option fields (absent keeps, an explicit null clears).
@@ -63,6 +65,7 @@ const List<String> _clearable = [
   'service_charge_taxable',
   'require_table_for_orders',
   'standard_float',
+  'order_flow_late_minutes',
 ];
 
 void registerBranchesMocks(MockServer server, MockDb db) {
@@ -99,6 +102,9 @@ void registerBranchesMocks(MockServer server, MockDb db) {
       'geo_radius_meters': body.geoRadiusMeters,
       'old_bill_hours': 3,
       'pick_teller_at_checkout': false,
+      'order_flow_enabled': false,
+      'order_flow_receipt_qr': false,
+      'order_flow_late_minutes': null,
       'kind': kind,
       'created_at': now,
       'updated_at': now,

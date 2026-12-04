@@ -2025,6 +2025,8 @@ fn escpos_ctx(_core: &MadarCore) -> receipt::EscPosCtx {
             thank_you: l("Thank you!"),
             powered_by: Some(l("Powered by")),
             get_madar: true,
+            track_caption: "Track your order".into(),
+            track_url: None,
             locale: l("en"),
             tz: chrono_tz::UTC,
         },

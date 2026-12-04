@@ -68,6 +68,10 @@ const RS_URL: f32 = 30.0;
 /// Dots per QR module: whole dots keep the edges crisp on a 1-bit head, and
 /// 29 × 7 = 203 dots is 25 mm on 80 mm paper (scaled on 58 mm).
 const QR_MODULE: i32 = 7;
+/// Dots per module of the order tracking QR. Its address is longer than the
+/// fixed one above (a version 5 or 6 code, 37 to 41 modules): 5 dots keeps it
+/// about 25 mm wide.
+const TRACK_QR_MODULE: i32 = 5;
 /// `https://{GET_URL}` as QR version 3, error correction M (`#` = dark),
 /// made with segno 1.6.1: `segno.make(url, error="m", boost_error=False)`.
 /// The on-screen preview draws the same rows (`_getMadarQr`, receipt_paper.dart).
@@ -503,6 +507,25 @@ impl Renderer {
         self.center_in(PLEX_MONO, GET_URL, RS_URL, Weight::BOLD);
     }
 
+    /// The order's tracking QR under its caption. Whole dots per module, with
+    /// three modules of paper around it as the quiet zone. An address that
+    /// cannot be encoded prints nothing rather than a code that will not scan.
+    fn track_qr(&mut self, url: &str, caption: &str) {
+        let Some(rows) = crate::order_flow::qr_rows(url) else { return };
+        self.gap(self.sx(14));
+        self.center(caption, RS_BODY, Weight::BOLD);
+        let m = self.sx(TRACK_QR_MODULE).max(2);
+        let side = rows.len() as i32 * m;
+        let (x0, y0) = ((self.width - side) / 2, self.y + 3 * m);
+        for (r, row) in rows.iter().enumerate() {
+            for (c, _) in row.bytes().enumerate().filter(|&(_, b)| b == b'#') {
+                let (x, y) = (x0 + c as i32 * m, y0 + r as i32 * m);
+                self.canvas.rule(x, x + m, y, m);
+            }
+        }
+        self.y = y0 + side + 3 * m;
+    }
+
     /// Walk the receipt top-to-bottom, mirroring `ReceiptPaper.kt`.
     fn build(&mut self, r: &ReceiptView, ctx: &EscPosCtx, logo: Option<&[u8]>) {
         let cur = &ctx.currency;
@@ -692,6 +715,10 @@ impl Renderer {
         self.center(&r.payment_label.to_uppercase(), RS_BODY, Weight::BOLD);
         self.gap(self.sx(6));
         self.center(&lab.thank_you, RS_BODY, Weight::BOLD);
+        // The order flow: where the customer follows this order.
+        if let Some(url) = &lab.track_url {
+            self.track_qr(url, &lab.track_caption);
+        }
         // `powered_by` is the Settings › Printer switch; the chit carries its
         // own words, in every language.
         if lab.powered_by.is_some() {
@@ -1313,6 +1340,8 @@ mod tests {
                 thank_you: "Thank you!".into(),
                 powered_by: Some("Powered by".into()),
                 get_madar: true,
+                track_caption: "Track your order".into(),
+                track_url: None,
                 locale: "en".into(),
                 tz: chrono_tz::UTC,
             },
@@ -2185,6 +2214,30 @@ mod tests {
                 assert_eq!(&GET_QR[y0 + i][x0..x0 + 7], *want, "finder at ({x0}, {y0}) row {i}");
             }
         }
+    }
+
+    /// The order flow's tracking QR prints under its caption, after the
+    /// thank-you and above the stub; without an address nothing is added.
+    #[test]
+    fn the_order_tracking_qr_prints_under_its_caption() {
+        let mut with = ctx();
+        with.labels.track_url =
+            Some("https://order.madar-pos.cloud/track/o/6b72c5aa-be72-5ea4-8b4e-8329fd06b76b".into());
+        let mut r = Renderer::new(PRINT_WIDTH);
+        r.build(&receipt(), &with, None);
+        let caption = r.shaped.iter().position(|t| *t == with.labels.track_caption).expect("the caption is shaped");
+        let thanks = r.shaped.iter().position(|t| *t == with.labels.thank_you).unwrap();
+        assert!(caption > thanks, "the caption follows the thank-you");
+        let plain = render_receipt(&receipt(), &ctx(), None, PRINT_WIDTH).rows;
+        let tracked = render_receipt(&receipt(), &with, None, PRINT_WIDTH).rows;
+        let modules = crate::order_flow::qr_rows(with.labels.track_url.as_deref().unwrap()).unwrap().len();
+        assert!(
+            tracked >= plain + (modules as u32) * (TRACK_QR_MODULE as u32),
+            "the paper grew by at least the code: {plain} -> {tracked} ({modules} modules)"
+        );
+        let mut no_caption = Renderer::new(PRINT_WIDTH);
+        no_caption.build(&receipt(), &ctx(), None);
+        assert!(!no_caption.shaped.contains(&with.labels.track_caption), "no address, no caption");
     }
 
     /// With the sub-toggle off, the chit still prints but nothing under it:

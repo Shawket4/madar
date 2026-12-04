@@ -16,6 +16,9 @@ class Branch {
     this.longitude,
     required this.name,
     required this.oldBillHours,
+    this.orderFlowEnabled,
+    this.orderFlowLateMinutes,
+    this.orderFlowReceiptQr,
     required this.orgId,
     this.orgLogoUrl,
     this.orgReceiptFooter,
@@ -50,6 +53,18 @@ class Branch {
     longitude: decDoubleN(json['longitude'], 'Branch.longitude'),
     name: decString(json['name'], 'Branch.name'),
     oldBillHours: decInt(json['old_bill_hours'], 'Branch.old_bill_hours'),
+    orderFlowEnabled: decBoolN(
+      json['order_flow_enabled'],
+      'Branch.order_flow_enabled',
+    ),
+    orderFlowLateMinutes: decIntN(
+      json['order_flow_late_minutes'],
+      'Branch.order_flow_late_minutes',
+    ),
+    orderFlowReceiptQr: decBoolN(
+      json['order_flow_receipt_qr'],
+      'Branch.order_flow_receipt_qr',
+    ),
     orgId: decString(json['org_id'], 'Branch.org_id'),
     orgLogoUrl: decStringN(json['org_logo_url'], 'Branch.org_logo_url'),
     orgReceiptFooter: decStringN(
@@ -117,6 +132,19 @@ class Branch {
   /// A bill left open longer than this many hours is flagged as OLD (till
   /// open notice, close warning, Z report). 1..168, default 3.
   final int oldBillHours;
+
+  /// The order flow (paid, preparing, ready, handed over) is on at this
+  /// branch: sales and fired rounds are tracked until handed over. Off by
+  /// default; while off the branch behaves exactly as before. Additive.
+  final bool? orderFlowEnabled;
+
+  /// Minutes an order may wait before it shows as late. `null` = the
+  /// default (10). Additive.
+  final int? orderFlowLateMinutes;
+
+  /// Print the order's tracking QR on the receipt. Its own switch, read
+  /// only while `order_flow_enabled` is on. Additive.
+  final bool? orderFlowReceiptQr;
 
   final String orgId;
 
@@ -191,6 +219,15 @@ class Branch {
       'longitude': longitude,
     'name': name,
     'old_bill_hours': oldBillHours,
+    if (orderFlowEnabled != null ||
+        explicitNulls.contains('order_flow_enabled'))
+      'order_flow_enabled': orderFlowEnabled,
+    if (orderFlowLateMinutes != null ||
+        explicitNulls.contains('order_flow_late_minutes'))
+      'order_flow_late_minutes': orderFlowLateMinutes,
+    if (orderFlowReceiptQr != null ||
+        explicitNulls.contains('order_flow_receipt_qr'))
+      'order_flow_receipt_qr': orderFlowReceiptQr,
     'org_id': orgId,
     if (orgLogoUrl != null || explicitNulls.contains('org_logo_url'))
       'org_logo_url': orgLogoUrl,

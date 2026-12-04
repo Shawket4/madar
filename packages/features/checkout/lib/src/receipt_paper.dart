@@ -404,6 +404,9 @@ class ReceiptPaper extends ConsumerWidget {
               ),
             ],
           ),
+          // The order flow's tracking QR, exactly when the printer draws it
+          // (the same rows, from the core).
+          if (_trackQr(bridge, r.localOrderId) case final qr?) _TrackQr(qr),
           // As printed: only when the device prints it (Settings › Printer).
           if (device.receiptStub) ...[
             Padding(
@@ -419,6 +422,52 @@ class ReceiptPaper extends ConsumerWidget {
             ),
             if (device.receiptGetMadar) const _GetMadar(),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The tracking QR this receipt prints, or null when it prints none (the
+/// branch's order flow or its receipt QR is off, or the sale is not in it).
+FlowReceiptQr? _trackQr(MadarBridge bridge, String orderId) {
+  try {
+    return bridge.orderFlowReceiptQr(orderId: orderId);
+    // A core that cannot answer prints none.
+    // ignore: avoid_catches_without_on_clauses
+  } catch (_) {
+    return null;
+  }
+}
+
+/// The printed module of the tracking QR is 5 dots to the footer's 7.
+const double _trackQrModule = _qrModule * 5 / 7;
+
+/// "Track your order" over the order's tracking QR, centred, as printed.
+class _TrackQr extends StatelessWidget {
+  const _TrackQr(this.qr);
+
+  final FlowReceiptQr qr;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = _trackQrModule * qr.rows.length;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: Space.sm),
+      child: Column(
+        children: [
+          _Mono(qr.caption, size: _rowSize, weight: FontWeight.w700),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: _trackQrModule * 3),
+            child: Semantics(
+              label: qr.caption,
+              image: true,
+              child: CustomPaint(
+                size: Size.square(side),
+                painter: _QrPainter(rows: qr.rows, module: _trackQrModule),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -454,18 +503,22 @@ class _GetMadar extends StatelessWidget {
   }
 }
 
-/// [_getMadarQr], one ink square per dark module.
+/// A QR code ([_getMadarQr] unless told otherwise), one ink square per dark
+/// module.
 class _QrPainter extends CustomPainter {
-  const _QrPainter();
+  const _QrPainter({this.rows = _getMadarQr, this.module = _qrModule});
+
+  final List<String> rows;
+  final double module;
 
   @override
   void paint(Canvas canvas, Size size) {
     final ink = Paint()..color = Paper.ink;
-    for (var y = 0; y < _getMadarQr.length; y++) {
-      for (var x = 0; x < _getMadarQr[y].length; x++) {
-        if (_getMadarQr[y][x] == '#') {
+    for (var y = 0; y < rows.length; y++) {
+      for (var x = 0; x < rows[y].length; x++) {
+        if (rows[y][x] == '#') {
           canvas.drawRect(
-            Rect.fromLTWH(x * _qrModule, y * _qrModule, _qrModule, _qrModule),
+            Rect.fromLTWH(x * module, y * module, module, module),
             ink,
           );
         }
@@ -474,7 +527,8 @@ class _QrPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_QrPainter old) => false;
+  bool shouldRepaint(_QrPainter old) =>
+      old.module != module || !identical(old.rows, rows);
 }
 
 /// One receipt line, as printed: the base price for ONE unit, each paid

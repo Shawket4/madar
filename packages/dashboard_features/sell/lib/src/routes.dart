@@ -19,6 +19,7 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'bookings/bookings_page.dart';
 import 'customers/customers_page.dart';
 import 'floor/floor_page.dart';
+import 'order_flow/order_flow_page.dart';
 import 'orders/orders_page.dart';
 import 'tills/tills_page.dart';
 
@@ -30,6 +31,16 @@ const List<DashRoute> sellRoutes = [
     titleFallback: 'Orders',
     module: OrgModule.pos,
     prefetch: OrdersPage.prefetch,
+  ),
+  // The order flow's live view (web `/order-flow`): `orders.read`, checked
+  // by the page's own `<Restricted>`.
+  DashRoute(
+    path: '/order-flow',
+    builder: OrderFlowPage.route,
+    prefetch: OrderFlowPage.prefetch,
+    titleKey: 'orderFlow.title',
+    titleFallback: 'Orders in progress',
+    module: OrgModule.pos,
   ),
   DashRoute(
     path: '/floor',

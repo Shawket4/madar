@@ -636,6 +636,34 @@ class ReportsApi {
     );
   }
 
+  /// How long orders take from paid to handed over, by branch, hour and person,
+  /// and how many ran late or were closed at till close.
+  ///
+  /// `GET /reports/order-flow/speed` (order_flow_speed_report)
+  Future<FlowSpeedReport> orderFlowSpeedReport({
+    required String from,
+    required String to,
+    String? branchId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/reports/order-flow/speed',
+        query: {
+          'from': [queryValue(from)],
+          'to': [queryValue(to)],
+          if (branchId != null) 'branch_id': [queryValue(branchId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'order_flow_speed_report',
+      (json) =>
+          decObject(json, 'order_flow_speed_report', FlowSpeedReport.fromJson),
+    );
+  }
+
   /// `GET /reports/orgs/{org_id}/attendance-corrections-audit` (attendance_corrections_audit)
   Future<AuditReport> attendanceCorrectionsAudit({
     required String orgId,

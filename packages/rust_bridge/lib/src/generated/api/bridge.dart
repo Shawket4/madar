@@ -18,6 +18,7 @@ import 'floor.dart';
 import 'kds.dart';
 import 'loyalty.dart';
 import 'metrics.dart';
+import 'order_flow.dart';
 import 'orders.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'plan.dart';
@@ -1126,6 +1127,38 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Fetch a synced order's full detail (lines + modifiers) — the expanded
   /// history row. Offline-durable for any order seen online (cached).
   Future<OrderDetailView> orderDetail({required String orderId});
+
+  /// Hand over every round of one bill in one tap. Queued and shown at once.
+  Future<void> orderFlowCloseAll({required String trackToken});
+
+  /// Hand a unit over (one tap). Queued and shown at once; it never waits
+  /// on the network.
+  Future<void> orderFlowHandOver({required String unitId});
+
+  /// The rounds of one bill still waiting, for "close all" right after it is
+  /// charged. Local; no network.
+  List<FlowUnitView> orderFlowOpenOfTicket({required String ticketId});
+
+  /// The tracking QR of a sale's receipt, for the on-screen preview (the
+  /// printer draws the same rows). `None` exactly when the receipt prints
+  /// none: the branch's order flow or its receipt QR is off, or the sale is
+  /// not in the flow. Derived on the till; no network, so a sale rung
+  /// offline has it too.
+  FlowReceiptQr? orderFlowReceiptQr({required String orderId});
+
+  /// Undo a hand over. Queued and shown at once.
+  Future<void> orderFlowReopen({required String unitId});
+
+  /// The branch's order-flow settings. Local; no network. The host re-reads
+  /// on the `catalog` table tick (the settings row rides it).
+  FlowSettings orderFlowSettings();
+
+  /// The branch's orders not yet handed over, oldest first; with
+  /// `include_recent`, also those handed over recently enough to undo.
+  /// Empty while the switch is off. Local; no network. The host re-reads on
+  /// the `order_flow` and `delivery` table ticks, and on a slow beat while
+  /// any is shown (waits and "late" move with the clock).
+  List<FlowUnitView> orderFlowUnits({required bool includeRecent});
 
   /// Project a synced order into a ReceiptView (no bytes) — for an on-screen
   /// receipt preview before reprinting. Offline-durable for any order seen online.

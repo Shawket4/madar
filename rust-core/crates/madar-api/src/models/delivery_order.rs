@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DeliveryOrder {
+    /// When the order first left `received` (set once). The order flow measures the wait from here. Additive.
+    #[serde(
+        rename = "accepted_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub accepted_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
     /// The saved address it was sent to, when it was saved.
     #[serde(
         rename = "address_id",
@@ -307,6 +315,7 @@ impl DeliveryOrder {
         updated_at: chrono::DateTime<chrono::FixedOffset>,
     ) -> DeliveryOrder {
         DeliveryOrder {
+            accepted_at: None,
             address_id: None,
             address_line: None,
             branch_id,

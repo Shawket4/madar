@@ -218,6 +218,11 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
           loading: _print == PrintState.printing,
           onTap: () => unawaited(_reprint()),
         ),
+      // The order flow: rounds of this bill still to serve, closed in one
+      // tap right after it is charged. Nothing while the flow is off or
+      // nothing waits.
+      if (o.target case BillChargeTarget(:final ticket))
+        FlowCloseAllButton(ticketId: ticket.id),
     ];
 
     final table = o.tableId;

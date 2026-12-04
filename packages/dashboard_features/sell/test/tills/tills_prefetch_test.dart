@@ -19,6 +19,16 @@ void main() {
       of: find.byType(DashSidebar),
       matching: find.text(h.t('nav.tills')),
     );
+    // The Sell group folds what does not fit; Tills is behind "N more" since
+    // the order flow's "In progress" joined the group.
+    if (row.evaluate().isEmpty) {
+      await h.tap(
+        find.descendant(
+          of: find.byType(DashSidebar),
+          matching: find.textContaining(RegExp(r'^\d+ more$')),
+        ),
+      );
+    }
     await tester.scrollUntilVisible(
       row,
       200,

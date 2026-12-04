@@ -950,7 +950,7 @@ void main() {
     expect(DateTime.parse(scope.from), today.subtract(const Duration(days: 6)));
   });
 
-  testWidgets('SELL-ALL-001 the Sell group, its five leaves, by capability', (
+  testWidgets('SELL-ALL-001 the Sell group, its six leaves, by capability', (
     tester,
   ) async {
     final h = await pumpOrders(tester);
@@ -959,10 +959,18 @@ void main() {
       matching: find.text(text),
     );
     expect(side('Sell'), findsOneWidget);
-    // The group folds what does not fit under "1 more".
-    if (side('Customers').evaluate().isEmpty) await h.tap(side('1 more'));
+    // The group folds what does not fit under "N more" (two, since the order
+    // flow's "In progress" joined it).
+    if (side('Customers').evaluate().isEmpty) await h.tap(side('2 more'));
     final ys = [
-      for (final w in ['Orders', 'Floor', 'Bookings', 'Tills', 'Customers'])
+      for (final w in [
+        'Orders',
+        'Floor',
+        'Bookings',
+        'Tills',
+        'In progress',
+        'Customers',
+      ])
         tester.getTopLeft(side(w)).dy,
     ];
     expect(ys, [...ys]..sort());

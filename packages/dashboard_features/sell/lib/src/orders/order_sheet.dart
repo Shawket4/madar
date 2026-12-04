@@ -25,6 +25,7 @@ import '../customers/customer_sheet.dart';
 import '../shared/customer_link.dart';
 import '../shared/phone.dart';
 import '../shared/sheets.dart' show customerSheetOpener;
+import '../order_flow/order_flow_steps.dart';
 import 'order_lines.dart';
 import 'orders_providers.dart';
 
@@ -485,6 +486,9 @@ class _OrderBody extends ConsumerWidget {
             ),
           ),
         if (deliveryOrder != null) _DeliveryTimeline(order: deliveryOrder!),
+        // The order flow's steps (paid, preparing, ready, handed over);
+        // nothing when the sale was never tracked.
+        OrderFlowSteps(orderId: o.id),
         if (o.items.isNotEmpty)
           _Card(
             key: const ValueKey('order-sheet-items'),

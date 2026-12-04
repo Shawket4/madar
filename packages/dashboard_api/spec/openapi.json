@@ -33691,6 +33691,298 @@
         }
       }
     },
+    "/order-flow/events": {
+      "post": {
+        "tags": [
+          "order-flow"
+        ],
+        "summary": "Tap an order: hand it over, undo that, or close every round of a bill.",
+        "description": "Needs `orders.create` at the branch, or `tickets.edit` (a waiter). Never\nrefused for state: a tap that changes nothing answers 200 with no units.",
+        "operationId": "order_flow_tap",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowTapBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowTapResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/order-flow/live": {
+      "get": {
+        "tags": [
+          "order-flow"
+        ],
+        "summary": "A branch's orders not yet handed over (the dashboards' live view; the till\nreads the same rows from its feed, type `order_flow`).",
+        "operationId": "order_flow_live",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowLive"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/order-flow/orders/{order_id}": {
+      "get": {
+        "tags": [
+          "order-flow"
+        ],
+        "summary": "The steps of one sale, with times and who tapped.",
+        "operationId": "order_flow_order_steps",
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "description": "Order ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowOrderSteps"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/orders": {
       "get": {
         "tags": [
@@ -42286,6 +42578,100 @@
         }
       }
     },
+    "/public/order-flow/{token}": {
+      "get": {
+        "tags": [
+          "order-flow-public"
+        ],
+        "summary": "The order a receipt's tracking QR points at: its steps, for the customer.",
+        "description": "The token is on the receipt and names nothing else. 404 for a token that\nwas never issued.",
+        "operationId": "order_flow_track",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "description": "The receipt's tracking token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowTrack"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/public/order-now/{token}": {
       "get": {
         "tags": [
@@ -50601,6 +50987,124 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ComboMix"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/reports/order-flow/speed": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "How long orders take from paid to handed over, by branch, hour and person,\nand how many ran late or were closed at till close.",
+        "operationId": "order_flow_speed_report",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First branch-local day, `YYYY-MM-DD` (inclusive).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last branch-local day, `YYYY-MM-DD` (inclusive).",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "description": "One branch. Absent: every branch the caller may read.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowSpeedReport"
                 }
               }
             }
@@ -75706,6 +76210,25 @@
             "maximum": 168,
             "minimum": 1
           },
+          "order_flow_enabled": {
+            "type": "boolean",
+            "description": "The order flow (paid, preparing, ready, handed over) is on at this\nbranch: sales and fired rounds are tracked until handed over. Off by\ndefault; while off the branch behaves exactly as before. Additive."
+          },
+          "order_flow_late_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes an order may wait before it shows as late. `null` = the\ndefault (10). Additive.",
+            "example": 10,
+            "maximum": 240,
+            "minimum": 1
+          },
+          "order_flow_receipt_qr": {
+            "type": "boolean",
+            "description": "Print the order's tracking QR on the receipt. Its own switch, read\nonly while `order_flow_enabled` is on. Additive."
+          },
           "org_id": {
             "type": "string",
             "format": "uuid"
@@ -85346,6 +85869,14 @@
           "updated_at"
         ],
         "properties": {
+          "accepted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the order first left `received` (set once). The order flow\nmeasures the wait from here. Additive."
+          },
           "address_id": {
             "type": [
               "string",
@@ -87741,6 +88272,628 @@
           "width": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "FlowHistoryEntry": {
+        "type": "object",
+        "description": "One event in a unit's history, in the order the fold applied them.",
+        "required": [
+          "id",
+          "action",
+          "at",
+          "source",
+          "applied",
+          "step"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "`ready`, `unready`, `hand_over`, `close_all`, `reopen`, `till_close`,\n`cancel`."
+          },
+          "applied": {
+            "type": "boolean",
+            "description": "Whether it changed the unit. An event that did not (a second tap, a\nclose that found nothing open) stays in the history, unapplied."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source": {
+            "type": "string",
+            "description": "`till`, `kitchen`, `dashboard`, `system`."
+          },
+          "step": {
+            "type": "string",
+            "description": "The unit's step after this event."
+          }
+        }
+      },
+      "FlowLive": {
+        "type": "object",
+        "description": "A branch's orders in progress.",
+        "required": [
+          "branch_id",
+          "enabled",
+          "receipt_qr",
+          "late_after_minutes",
+          "now",
+          "units"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The branch's switch. Off: `units` is empty."
+          },
+          "late_after_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes before a waiting unit shows as late (the branch's setting, or\nthe default)."
+          },
+          "now": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The server's clock for this answer: waits are measured against it."
+          },
+          "receipt_qr": {
+            "type": "boolean",
+            "description": "Print the tracking QR on the receipt (read only while `enabled`)."
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowUnit"
+            },
+            "description": "Not yet handed over, oldest first: counter sales, dine-in rounds and\nonline orders."
+          }
+        }
+      },
+      "FlowOrderSteps": {
+        "type": "object",
+        "description": "The flow of one sale: its unit (a counter sale), the rounds of its bill (a\ndine-in sale) or its online order. Empty when the sale never entered the\nflow (the branch's switch was off).",
+        "required": [
+          "order_id",
+          "units"
+        ],
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowUnitSteps"
+            }
+          }
+        }
+      },
+      "FlowSpeedFigures": {
+        "type": "object",
+        "description": "The figures of one group (madar-flow `speed::Figures`). Times run from the\nunit's start (payment, fire time or acceptance) to the hand over.",
+        "required": [
+          "handed_over",
+          "late",
+          "closed_at_till_close",
+          "open"
+        ],
+        "properties": {
+          "avg_ready_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Start to ready, where something set ready."
+          },
+          "avg_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "closed_at_till_close": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Nobody tapped them; the last till's close closed them. Not timed.",
+            "minimum": 0
+          },
+          "handed_over": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Units handed over: the only ones that are timed.",
+            "minimum": 0
+          },
+          "late": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Handed over after the branch's late threshold.",
+            "minimum": 0
+          },
+          "median_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Still waiting.",
+            "minimum": 0
+          },
+          "p90_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "FlowSpeedGroup": {
+        "type": "object",
+        "required": [
+          "figures"
+        ],
+        "properties": {
+          "figures": {
+            "$ref": "#/components/schemas/FlowSpeedFigures"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch's or the person's id. Absent in \"by person\": nobody is named\non the hand over (an online order)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch's or the person's name."
+          }
+        }
+      },
+      "FlowSpeedHour": {
+        "type": "object",
+        "required": [
+          "hour",
+          "figures"
+        ],
+        "properties": {
+          "figures": {
+            "$ref": "#/components/schemas/FlowSpeedFigures"
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The hour the unit started in, on the branch's own clock (0-23).",
+            "minimum": 0
+          }
+        }
+      },
+      "FlowSpeedKind": {
+        "type": "object",
+        "required": [
+          "kind",
+          "figures"
+        ],
+        "properties": {
+          "figures": {
+            "$ref": "#/components/schemas/FlowSpeedFigures"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`counter`, `round` or `online`."
+          }
+        }
+      },
+      "FlowSpeedReport": {
+        "type": "object",
+        "description": "The speed report (madar-flow `speed::report`). Cancelled units (a void, a\nfull refund) are left out of every figure.",
+        "required": [
+          "total",
+          "by_branch",
+          "by_hour",
+          "by_person",
+          "by_kind"
+        ],
+        "properties": {
+          "by_branch": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowSpeedGroup"
+            }
+          },
+          "by_hour": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowSpeedHour"
+            }
+          },
+          "by_kind": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowSpeedKind"
+            }
+          },
+          "by_person": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowSpeedGroup"
+            }
+          },
+          "total": {
+            "$ref": "#/components/schemas/FlowSpeedFigures"
+          }
+        }
+      },
+      "FlowTapBody": {
+        "type": "object",
+        "description": "The live route's body: the tap and the branch it was made at.",
+        "required": [
+          "branch_id",
+          "event_id",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "example": "hand_over"
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "event_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "track_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "unit_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "FlowTapResponse": {
+        "type": "object",
+        "description": "The units the tap moved, as they stand now. Empty when it changed nothing\n(already done, not applicable, or its unit has not arrived yet): that is\nnot an error.",
+        "required": [
+          "units"
+        ],
+        "properties": {
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowUnit"
+            }
+          }
+        }
+      },
+      "FlowTrack": {
+        "type": "object",
+        "description": "What a receipt's tracking page shows. Nothing personal: no customer name,\nno phone, no prices, nobody's name.",
+        "required": [
+          "shop_name",
+          "branch_name",
+          "timezone",
+          "now",
+          "units"
+        ],
+        "properties": {
+          "branch_name": {
+            "type": "string"
+          },
+          "now": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The server's clock for this answer."
+          },
+          "order_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "order_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shop_name": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The branch's effective time zone (IANA name): the page shows every\ntime on the shop's clock, never the phone's."
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowTrackUnit"
+            },
+            "description": "The order's units, oldest first (one for a counter sale; one per fired\nround for a dine-in bill)."
+          }
+        }
+      },
+      "FlowTrackItem": {
+        "type": "object",
+        "required": [
+          "name",
+          "quantity"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FlowTrackUnit": {
+        "type": "object",
+        "required": [
+          "kind",
+          "step",
+          "started_at",
+          "items"
+        ],
+        "properties": {
+          "done_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowTrackItem"
+            }
+          },
+          "kind": {
+            "type": "string",
+            "description": "`counter` or `round`."
+          },
+          "ready_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "round_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "step": {
+            "type": "string",
+            "description": "`preparing`, `ready`, `handed_over`, `closed_at_till_close`, `cancelled`."
+          }
+        }
+      },
+      "FlowUnit": {
+        "type": "object",
+        "description": "One thing a customer waits for, in the flow's words.",
+        "required": [
+          "id",
+          "branch_id",
+          "kind",
+          "step",
+          "started_at",
+          "on_the_way",
+          "late",
+          "updated_at"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delivery_order_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "done_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "done_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "done_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The unit's id (derived from the till's key). For an online order: the\ndelivery order's id."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`counter` (a counter sale), `round` (one fired round of a dine-in bill)\nor `online` (a pickup or delivery order, read from its own steps).",
+            "example": "counter"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Waiting longer than the branch's threshold (madar-flow's `late` rule),\nas of the answer's time."
+          },
+          "on_the_way": {
+            "type": "boolean",
+            "description": "An online order that has left for delivery (shown as ready)."
+          },
+          "open_ticket_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "order_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "order_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "order_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ready_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "round_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "round_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "step": {
+            "type": "string",
+            "description": "`preparing`, `ready`, `handed_over`, `closed_at_till_close`, `cancelled`.",
+            "example": "preparing"
+          },
+          "table_label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "track_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The receipt's tracking token; also what groups the rounds of one bill\n(\"close all\" names it). Absent for an online order."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FlowUnitSteps": {
+        "type": "object",
+        "required": [
+          "unit",
+          "history"
+        ],
+        "properties": {
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowHistoryEntry"
+            },
+            "description": "Empty for an online order: its steps are the unit's own times."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FlowUnit"
           }
         }
       },
@@ -113566,6 +114719,30 @@
             "maximum": 168,
             "minimum": 1
           },
+          "order_flow_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The order flow's switch (see [`Branch`]). Absent (or `null`) leaves it\nas it is. Turning it off closes what is still waiting."
+          },
+          "order_flow_late_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes before a waiting order shows as late, 1..240. Explicit `null`\nreturns the branch to the default; absent leaves it as it is.",
+            "maximum": 240,
+            "minimum": 1
+          },
+          "order_flow_receipt_qr": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The receipt's tracking QR. Absent (or `null`) leaves it as it is."
+          },
           "phone": {
             "type": [
               "string",
@@ -116211,6 +117388,14 @@
     {
       "name": "realtime",
       "description": "The unified per-branch SSE bus — one connection multiplexing delivery/kitchen/tickets/orders, filtered by topic + permission."
+    },
+    {
+      "name": "order-flow",
+      "description": "The order flow: every paid order tracked until the customer has it (paid, preparing, ready, handed over). The tap, the live view and an order's steps."
+    },
+    {
+      "name": "order-flow-public",
+      "description": "The receipt's order tracking page (public; the token on the receipt is the only key)."
     },
     {
       "name": "kitchen",

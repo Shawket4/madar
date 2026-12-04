@@ -1783,6 +1783,7 @@ class _SizeProbe {
     await _settle(tester);
     for (final (name, step) in <(String, Future<void> Function())>[
       ('rest', _rest),
+      ('flow', _flow),
       ('search', _search),
       ('item', _item),
       ('long', _longItem),
@@ -1952,6 +1953,105 @@ class _SizeProbe {
     final pinned = tester.getSize(_cart).height >= kCartScrollsBelow;
     measured['cartPinned'] = pinned;
     if (pinned) _primary('Charge in the cart', charge);
+  }
+
+  /// The order flow's strip over the catalogue: orders that wait (one late,
+  /// one with a long name, a table's round, an online order), in the menu's
+  /// own width, checked like every other state; and gone, giving the room
+  /// back, when nothing waits.
+  Future<void> _flow() async {
+    FlowUnitView unit(
+      String id, {
+      String kind = 'counter',
+      String step = 'preparing',
+      String? number,
+      String? customer,
+      String? table,
+      int? round,
+      int waited = 120,
+      bool late = false,
+      bool onTheWay = false,
+    }) => FlowUnitView(
+      id: id,
+      kind: kind,
+      step: step,
+      displayNumber: number,
+      customerName: customer,
+      tableLabel: table,
+      roundNumber: round,
+      startedAtMs: 0,
+      onTheWay: onTheWay,
+      waitedSeconds: waited,
+      late_: late,
+      canHandOver: kind != 'online',
+      canReopen: false,
+      queued: false,
+    );
+    void reread() {
+      container.read(catalogTickProvider.notifier).bump();
+      container.read(orderFlowTickProvider.notifier).bump();
+    }
+
+    final before = tester.getRect(_menu);
+    bridge
+      ..flowOn = true
+      ..flowUnits = [
+        unit('f1', number: 'A-41', waited: 780, late: true),
+        unit(
+          'f2',
+          number: 'A-42',
+          customer: ar
+              ? 'عبد الرحمن عبد العزيز المصري'
+              : 'Abdelrahman Abdelaziz Elmasry',
+        ),
+        unit('f3', kind: 'round', step: 'ready', table: 'T12', round: 3),
+        unit(
+          'f4',
+          kind: 'online',
+          step: 'ready',
+          number: 'D-9',
+          onTheWay: true,
+        ),
+        unit('f5', number: 'A-43', waited: 20),
+        unit('f6', number: 'A-44', waited: 5),
+      ];
+    reread();
+    await _settle(tester);
+    final strip = find.byKey(const ValueKey('flow-strip'));
+    if (strip.evaluate().isEmpty) {
+      _fail('the orders strip is not shown');
+    } else {
+      final r = tester.getRect(strip);
+      measured['flowStripHeight'] = r.height;
+      final menu = tester.getRect(_menu);
+      if (r.left < menu.left - 0.5 || r.right > menu.right + 0.5) {
+        _fail('the orders strip ($r) leaves the menu ($menu)');
+      }
+      _whole(
+        'the first waiting order',
+        find.byKey(const ValueKey('flow-chip:f1')),
+      );
+    }
+    await _check();
+    // One tap hands the first one over (the core answers; the fake keeps it).
+    final chip = find.byKey(const ValueKey('flow-chip:f1'));
+    if (chip.evaluate().isNotEmpty) {
+      await tester.tap(chip);
+      await _settle(tester);
+      await _check(picture: false);
+    }
+    bridge
+      ..flowUnits = const []
+      ..flowOn = false;
+    reread();
+    await _settle(tester);
+    if (strip.evaluate().isNotEmpty) {
+      _fail('the orders strip stays with nothing waiting');
+    }
+    final after = tester.getRect(_menu);
+    if (after != before) {
+      _fail('the menu did not get its room back: $before -> $after');
+    }
   }
 
   Future<void> _search() async {

@@ -13,6 +13,7 @@ import '../area_seed.dart';
 import 'bookings_mock.dart';
 import 'customers_mock.dart';
 import 'floor_mock.dart';
+import 'order_flow_mock.dart';
 import 'orders_mock.dart';
 import 'tills_mock.dart';
 
@@ -23,4 +24,5 @@ void registerSellMocks(MockServer server, MockDb db) {
   registerBookingsMocks(server, db);
   registerTillsMocks(server, db);
   registerCustomersMocks(server, db);
+  registerOrderFlowMocks(server, db);
 }

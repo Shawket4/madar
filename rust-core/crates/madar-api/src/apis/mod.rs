@@ -140,6 +140,8 @@ pub mod loyalty_public_api;
 pub mod menu_api;
 pub mod metrics_api;
 pub mod open_tickets_api;
+pub mod order_flow_api;
+pub mod order_flow_public_api;
 pub mod order_now_api;
 pub mod orders_api;
 pub mod orgs_api;

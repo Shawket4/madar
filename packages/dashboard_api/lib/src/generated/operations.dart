@@ -2275,6 +2275,34 @@ const List<ApiOperation> apiOperations = [
     'publicTableMenu',
   ),
   ApiOperation(
+    'order_flow_tap',
+    'POST',
+    '/order-flow/events',
+    'order-flow',
+    'orderFlowTap',
+  ),
+  ApiOperation(
+    'order_flow_live',
+    'GET',
+    '/order-flow/live',
+    'order-flow',
+    'orderFlowLive',
+  ),
+  ApiOperation(
+    'order_flow_order_steps',
+    'GET',
+    '/order-flow/orders/{order_id}',
+    'order-flow',
+    'orderFlowOrderSteps',
+  ),
+  ApiOperation(
+    'order_flow_track',
+    'GET',
+    '/public/order-flow/{token}',
+    'order-flow-public',
+    'orderFlowTrack',
+  ),
+  ApiOperation(
     'order_now_context',
     'GET',
     '/public/order-now/{token}',
@@ -3046,6 +3074,13 @@ const List<ApiOperation> apiOperations = [
     '/reports/bundles/combos/{id}/mix',
     'reports',
     'comboMix',
+  ),
+  ApiOperation(
+    'order_flow_speed_report',
+    'GET',
+    '/reports/order-flow/speed',
+    'reports',
+    'orderFlowSpeedReport',
   ),
   ApiOperation(
     'attendance_corrections_audit',
