@@ -1037,8 +1037,35 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
   Widget build(BuildContext context) {
     final layout = MadarLayout.of(context);
     final searching = widget.query != null;
+    // The open entry is one the row still holds: a category or a combined
+    // category a sync took away is no longer open.
+    final open = ref.watch(
+      orderProvider.select(
+        (s) =>
+            s.categoryRow.any((e) => e.id == _categoryId) ? _categoryId : null,
+      ),
+    );
+    // A combined category opens every item of its member categories, under a
+    // heading per category, instead of one category's grid.
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedById(open) != null),
+    );
+    Widget items(String? categoryId, String query) =>
+        combined && categoryId != null && query.isEmpty
+        ? _CombinedCatalog(
+            tableId: widget.tableId,
+            combinedId: categoryId,
+            onItemTap: widget.onItemTap,
+            onItemLongPress: widget.onItemLongPress,
+          )
+        : _Catalog(
+            tableId: widget.tableId,
+            categoryId: categoryId,
+            query: query,
+            onItemTap: widget.onItemTap,
+            onItemLongPress: widget.onItemLongPress,
+          );
     if (widget.categoryBoxes && !searching) {
-      final open = _categoryId;
       if (open == null) {
         return _CategoryBoxes(onOpen: (id) => setState(() => _categoryId = id));
       }
@@ -1050,15 +1077,7 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
             onBack: () => setState(() => _categoryId = null),
           ),
           const MadarHairline(light: true),
-          Expanded(
-            child: _Catalog(
-              tableId: widget.tableId,
-              categoryId: open,
-              query: '',
-              onItemTap: widget.onItemTap,
-              onItemLongPress: widget.onItemLongPress,
-            ),
-          ),
+          Expanded(child: items(open, '')),
         ],
       );
     }
@@ -1076,25 +1095,18 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
               0,
             ),
             child: _CategoryChips(
-              selected: _categoryId,
+              selected: open,
               onSelect: (id) => setState(() => _categoryId = id),
             ),
           ),
-        Expanded(
-          child: _Catalog(
-            tableId: widget.tableId,
-            categoryId: searching ? null : _categoryId,
-            query: widget.query ?? '',
-            onItemTap: widget.onItemTap,
-            onItemLongPress: widget.onItemLongPress,
-          ),
-        ),
+        Expanded(child: items(searching ? null : open, widget.query ?? '')),
       ],
     );
   }
 }
 
-/// All · the categories, as chips in a horizontal strip.
+/// All · the category row, as chips in a horizontal strip: the combined
+/// categories first, then the categories (the core's order).
 class _CategoryChips extends ConsumerWidget {
   const _CategoryChips({required this.selected, required this.onSelect});
 
@@ -1104,7 +1116,16 @@ class _CategoryChips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
+    final row = ref.watch(orderProvider.select((s) => s.categoryRow));
     final categories = ref.watch(orderProvider.select((s) => s.categories));
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedCategories),
+    );
+    String label(CategoryRowEntryView e) =>
+        (e.kind == kRowCombined
+            ? combined.where((c) => c.id == e.id).firstOrNull?.name
+            : categories.where((c) => c.id == e.id).firstOrNull?.name) ??
+        '';
     return SizedBox(
       height: Metrics.chipHeight,
       child: ListView(
@@ -1115,12 +1136,13 @@ class _CategoryChips extends ConsumerWidget {
             selected: selected == null,
             onTap: () => onSelect(null),
           ),
-          for (final c in categories.where((c) => c.isActive)) ...[
+          for (final e in row) ...[
             const SizedBox(width: Space.sm),
             MadarChip(
-              label: c.name,
-              selected: selected == c.id,
-              onTap: () => onSelect(c.id),
+              key: ValueKey('${e.kind}-chip-${e.id}'),
+              label: label(e),
+              selected: selected == e.id,
+              onTap: () => onSelect(e.id),
             ),
           ],
         ],
@@ -1128,6 +1150,9 @@ class _CategoryChips extends ConsumerWidget {
     );
   }
 }
+
+/// The category row's entry kinds, as the core names them.
+const String kRowCombined = 'combined';
 
 /// Fast mode's front page: every active category as a box — its picture (or
 /// its monogram on a wash of its colour), its name, how many items it holds.
@@ -1149,13 +1174,15 @@ class _CategoryBoxes extends ConsumerWidget {
     final notifier = ref.read(orderProvider.notifier);
     final layout = MadarLayout.of(context);
     final loading = ref.watch(orderProvider.select((s) => s.isLoadingCatalog));
-    final categories = ref.watch(
-      orderProvider.select(
-        (s) => s.categories.where((c) => c.isActive).toList(growable: false),
-      ),
+    // The row in the core's order: a combined category (one box that opens
+    // the items of several categories) first, then every category that is on.
+    final row = ref.watch(orderProvider.select((s) => s.categoryRow));
+    final categories = ref.watch(orderProvider.select((s) => s.categories));
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedCategories),
     );
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
-    if (!loading && categories.isEmpty) {
+    if (!loading && row.isEmpty) {
       return EmptyState(
         icon: 'tray',
         title: bridge.tr(key: 'order.empty'),
@@ -1177,9 +1204,25 @@ class _CategoryBoxes extends ConsumerWidget {
         mainAxisSpacing: kSellTileGap,
         crossAxisSpacing: kSellTileGap,
       ),
-      itemCount: categories.length,
+      itemCount: row.length,
       itemBuilder: (context, i) {
-        final c = categories[i];
+        final entry = row[i];
+        if (entry.kind == kRowCombined) {
+          final k = combined.where((c) => c.id == entry.id).firstOrNull;
+          if (k == null) return const SizedBox.shrink();
+          final kind = k.imageCatalogKey;
+          return _CategoryBox(
+            key: ValueKey('combined-box-${k.id}'),
+            name: k.name,
+            count: '${k.itemCount} $itemsWord',
+            accent: hexColor(notifier.categoryStyle(k.name, dark: dark).accent),
+            art: kind == null ? null : notifier.categoryArt(kind),
+            imagePath: k.localImagePath,
+            onTap: () => onOpen(k.id),
+          );
+        }
+        final c = categories.where((c) => c.id == entry.id).firstOrNull;
+        if (c == null) return const SizedBox.shrink();
         final count = items
             .where((it) => it.isActive && it.categoryId == c.id)
             .length;
@@ -1453,16 +1496,21 @@ class _CategoryBar extends ConsumerWidget {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     final layout = MadarLayout.of(context);
+    // A combined category says its own name and how many items it opens.
     final name = ref.watch(
       orderProvider.select(
-        (s) => s.categories.where((c) => c.id == categoryId).firstOrNull?.name,
+        (s) =>
+            s.combinedById(categoryId)?.name ??
+            s.categories.where((c) => c.id == categoryId).firstOrNull?.name,
       ),
     );
     final count = ref.watch(
       orderProvider.select(
-        (s) => s.menuItems
-            .where((i) => i.isActive && i.categoryId == categoryId)
-            .length,
+        (s) =>
+            s.combinedById(categoryId)?.itemCount ??
+            s.menuItems
+                .where((i) => i.isActive && i.categoryId == categoryId)
+                .length,
       ),
     );
     return Padding(
@@ -1505,6 +1553,131 @@ class _CategoryBar extends ConsumerWidget {
   }
 }
 
+/// The tile grid's columns and tile height for a menu column [width] wide
+/// (gutters included): one rule for a category's grid and for each section of
+/// a combined category.
+SliverGridDelegate _sellGridDelegate(
+  MadarLayout layout,
+  double width,
+  TextScaler textScaler,
+) {
+  final usable = width - layout.gutter * 2;
+  final columns = sellGridColumns(
+    usable,
+    compact: layout.isTablet && usable < Responsive.sellGridCompact,
+  );
+  final tileWidth = (usable - kSellTileGap * (columns - 1)) / columns;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    // Height from the width AND the text scale: a larger type setting
+    // grows the card instead of clipping its second line.
+    mainAxisExtent: sellTileExtent(tileWidth, textScaler),
+    mainAxisSpacing: kSellTileGap,
+    crossAxisSpacing: kSellTileGap,
+  );
+}
+
+/// What a combined category opens: every item of its member categories, laid
+/// out category by category in the manager's order, each under a small
+/// heading that is the category's name. The sections and their items are the
+/// core's (madar-shared's rule); this draws them with the catalog's own tiles
+/// and grid, in one scroll.
+class _CombinedCatalog extends ConsumerWidget {
+  const _CombinedCatalog({
+    required this.tableId,
+    required this.combinedId,
+    required this.onItemTap,
+    required this.onItemLongPress,
+  });
+
+  final String? tableId;
+  final String combinedId;
+  final void Function(MenuItemView item, Offset origin) onItemTap;
+  final ValueChanged<MenuItemView> onItemLongPress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    final notifier = ref.read(orderProvider.notifier);
+    final colors = context.madarColors;
+    final layout = MadarLayout.of(context);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final currency = ref.watch(orderProvider.select((s) => s.currency));
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedById(combinedId)),
+    );
+    final items = ref.watch(orderProvider.select((s) => s.menuItems));
+    final cartLines = ref.watch(cartProvider(tableId).select((c) => c.lines));
+    final sections = combined?.sections ?? const <CombinedSectionView>[];
+    final byId = {for (final i in items) i.id: i};
+    int inCart(String id) =>
+        cartLines.where((l) => l.itemId == id).fold(0, (n, l) => n + l.qty);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final itemsWord = bridge.tr(key: 'order.items');
+    return LayoutBuilder(
+      builder: (context, box) {
+        final delegate = _sellGridDelegate(layout, box.maxWidth, textScaler);
+        return CustomScrollView(
+          key: PageStorageKey('sell-combined-$combinedId'),
+          slivers: [
+            for (final (n, section) in sections.indexed) ...[
+              SliverPadding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  layout.gutter,
+                  n == 0 ? layout.gutter : Space.sm,
+                  layout.gutter,
+                  Space.sm,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: MadarSectionHeader(
+                    key: ValueKey('combined-heading-${section.categoryId}'),
+                    text: section.name,
+                    trailing: Text(
+                      '${section.itemIds.length} $itemsWord',
+                      style: MadarType.bodySm.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  layout.gutter,
+                  0,
+                  layout.gutter,
+                  layout.gutter,
+                ),
+                sliver: SliverGrid.builder(
+                  gridDelegate: delegate,
+                  itemCount: section.itemIds.length,
+                  itemBuilder: (context, i) {
+                    final item = byId[section.itemIds[i]];
+                    if (item == null) return const SizedBox.shrink();
+                    return SellTile(
+                      item: item,
+                      currency: currency,
+                      inCart: inCart(item.id),
+                      accent: hexColor(
+                        notifier.categoryStyle(section.name, dark: dark).accent,
+                      ),
+                      badge: item.kind == 'combo'
+                          ? bridge.tr(key: 'combo.badge')
+                          : null,
+                      onTap: (origin) => onItemTap(item, origin),
+                      onLongPress: () => onItemLongPress(item),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// The tile grid, filtered by category and search.
 class _Catalog extends ConsumerWidget {
   const _Catalog({
@@ -1537,22 +1710,8 @@ class _Catalog extends ConsumerWidget {
     // the window minus the rail minus the cart, not the window — so the same
     // rule holds on a phone, a split iPad and a 13".
     final textScaler = MediaQuery.textScalerOf(context);
-    SliverGridDelegate delegateFor(double width) {
-      final usable = width - layout.gutter * 2;
-      final columns = sellGridColumns(
-        usable,
-        compact: layout.isTablet && usable < Responsive.sellGridCompact,
-      );
-      final tileWidth = (usable - kSellTileGap * (columns - 1)) / columns;
-      return SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        // Height from the width AND the text scale: a larger type setting
-        // grows the card instead of clipping its second line.
-        mainAxisExtent: sellTileExtent(tileWidth, textScaler),
-        mainAxisSpacing: kSellTileGap,
-        crossAxisSpacing: kSellTileGap,
-      );
-    }
+    SliverGridDelegate delegateFor(double width) =>
+        _sellGridDelegate(layout, width, textScaler);
 
     // Card-shaped placeholders in the grid the cards will land in (the
     // pre-rebuild catalog's skeleton), not a list of rows.

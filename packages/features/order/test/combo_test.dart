@@ -525,6 +525,8 @@ class _Fake implements MadarBridge {
       lines = [_croissants()];
       return Future<List<CartLineView>>.value(lines);
     }
+    final categoryRow = fakeCategoryRowInvocation(invocation, () => const []);
+    if (categoryRow != null) return categoryRow;
     if (name == #listCategories) {
       return Future<List<CategoryView>>.value(const []);
     }

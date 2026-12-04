@@ -1124,6 +1124,68 @@ class _SizeBridge extends _FakeBridge {
       ),
       _pictured('food', _t('Food', 'مأكولات')),
     ];
+    // Two combined categories stand first in the row (a box in Fast mode, a
+    // chip in Standard): one with the catalogue's art and a name that takes
+    // two lines, one with none; each opens its categories' items under a
+    // heading per category.
+    combined = [
+      CombinedCategoryView(
+        id: 'k-drinks',
+        name: _t('Drinks and coffee', 'مشروبات ساخنة وباردة'),
+        itemCount: 8,
+        imageSource: 'matched',
+        imageCatalogKey: 'coffee',
+        sections: [
+          CombinedSectionView(
+            categoryId: 'cold',
+            name: _t('Cold', 'مشروبات باردة'),
+            itemIds: const ['iced-latte', 'lemonade'],
+          ),
+          CombinedSectionView(
+            categoryId: 'hot',
+            name: _t('Hot', 'مشروبات ساخنة'),
+            itemIds: const [
+              'espresso',
+              'latte',
+              'flat',
+              'mocha',
+              'cappuccino',
+              'americano',
+            ],
+          ),
+        ],
+      ),
+      CombinedCategoryView(
+        id: 'k-all',
+        name: _t('Everything', 'كل الأصناف'),
+        itemCount: 12,
+        imageSource: 'none',
+        sections: [
+          CombinedSectionView(
+            categoryId: 'food',
+            name: _t('Food', 'مأكولات'),
+            itemIds: const ['cake', 'croissant', 'sandwich', 'salad'],
+          ),
+          CombinedSectionView(
+            categoryId: 'hot',
+            name: _t('Hot', 'مشروبات ساخنة'),
+            itemIds: const [
+              'espresso',
+              'latte',
+              'flat',
+              'mocha',
+              'cappuccino',
+              'americano',
+            ],
+          ),
+          CombinedSectionView(
+            categoryId: 'cold',
+            name: _t('Cold', 'مشروبات باردة'),
+            itemIds: const ['iced-latte', 'lemonade'],
+          ),
+        ],
+      ),
+    ];
   }
 
   String _t(String en, String ar) => rtl ? ar : en;
@@ -1783,6 +1845,7 @@ class _SizeProbe {
     await _settle(tester);
     for (final (name, step) in <(String, Future<void> Function())>[
       ('rest', _rest),
+      ('combined', _combined),
       ('search', _search),
       ('item', _item),
       ('long', _longItem),
@@ -1878,7 +1941,7 @@ class _SizeProbe {
       final boxes = find.byWidgetPredicate(
         (x) =>
             x.key is ValueKey<String> &&
-            (x.key! as ValueKey<String>).value.startsWith('category-box-'),
+            (x.key! as ValueKey<String>).value.contains('-box-'),
       );
       measured['boxColumns'] = _firstRow(boxes);
       if (_firstRow(boxes) < 2) {
@@ -1941,6 +2004,130 @@ class _SizeProbe {
     }
     if (columns < 2) _fail('the tiles are $columns across');
     await _check();
+  }
+
+  /// A combined category: its entry stands first in the row (a box in Fast
+  /// mode, a chip in Standard), whole and tappable; it opens the items of its
+  /// categories under a heading per category, the grid keeping its columns;
+  /// the last section can be reached. Then the screen is put back as [_rest]
+  /// left it (Fast: the Hot category open; Standard: every item on show).
+  Future<void> _combined() async {
+    final fastNow = fast;
+    final back = find.byKey(const ValueKey('category-back'));
+    if (fastNow) {
+      if (!await _tap('back to the boxes', back)) return;
+      // First in the row: before every real category, in reading order.
+      final first = find.byKey(const ValueKey('combined-box-k-drinks'));
+      final hot = find.byKey(const ValueKey('category-box-hot'));
+      if (first.evaluate().isEmpty || hot.evaluate().isEmpty) {
+        return _fail('the combined box is not in the row');
+      }
+      final a = tester.getRect(first);
+      final b = tester.getRect(hot);
+      final before =
+          a.top < b.top - 0.5 ||
+          ((a.top - b.top).abs() < 0.5 &&
+              (ar ? a.center.dx > b.center.dx : a.center.dx < b.center.dx));
+      if (!before) _fail('the combined box ($a) is not before Hot ($b)');
+      // Its picture and its words, whole, as a category's box.
+      for (final (id, key) in const [
+        ('k-drinks', 'category-art'),
+        ('k-all', 'category-monogram'),
+      ]) {
+        final box = find.byKey(ValueKey('combined-box-$id'));
+        final picture = _in(box, find.byKey(ValueKey(key)));
+        if (picture.evaluate().isEmpty) {
+          _fail('the $id box does not draw its $key');
+          continue;
+        }
+        final frame = tester.getRect(box);
+        final rect = tester.getRect(picture.first);
+        if (!_contains(frame, rect)) {
+          _fail('the $id picture ($rect) is outside its box ($frame)');
+        }
+        if (rect.shortestSide < 32 - 0.5) {
+          _fail(
+            'the $id picture is squeezed to '
+            '${rect.shortestSide.toStringAsFixed(1)}',
+          );
+        }
+      }
+      await _check();
+      if (!await _tap('the combined box', first)) return;
+    } else {
+      final chip = find.byKey(const ValueKey('combined-chip-k-drinks'));
+      final hot = find.byKey(const ValueKey('category-chip-hot'));
+      if (chip.evaluate().isEmpty) return _fail('no combined chip');
+      if (hot.evaluate().isNotEmpty) {
+        final a = tester.getRect(chip).center.dx;
+        final b = tester.getRect(hot).center.dx;
+        if (ar ? a < b : a > b) _fail('the combined chip is after Hot');
+      }
+      if (!await _tap('the combined chip', chip)) return;
+    }
+    // The headed page.
+    final cold = find.byKey(const ValueKey('combined-heading-cold'));
+    final hotHeading = find.byKey(const ValueKey('combined-heading-hot'));
+    if (cold.evaluate().isEmpty) {
+      _fail('no heading over the first section');
+    } else {
+      _whole('the first heading', cold);
+      // The heading is as wide as the grid under it, and says its name whole.
+      final p = tester.renderObject<RenderParagraph>(
+        _in(cold, find.byType(RichText)).first,
+      );
+      if (p.didExceedMaxLines) _fail('the heading is cut');
+      final firstTile = _tile('iced-latte');
+      if (firstTile.evaluate().isEmpty) {
+        _fail('the first section has no tile under its heading');
+      } else if (tester.getRect(firstTile).top <
+          tester.getRect(cold).bottom - 0.5) {
+        _fail('the first tile is over its heading');
+      }
+    }
+    final columns = _firstRow(find.byType(SellTile));
+    measured['combinedTileColumns'] = columns;
+    if (columns < 2) _fail('the tiles are $columns across');
+    // A headed section keeps the grid a category has: the same tile width.
+    if (find.byType(SellTile).evaluate().isNotEmpty) {
+      final width = tester.getSize(find.byType(SellTile).first).width;
+      measured['combinedTileWidth'] = width;
+      if (measured['tileWidth'] case final double rest
+          when (rest - width).abs() > 0.5) {
+        _fail('a tile is $width wide, not the $rest of a category');
+      }
+    }
+    await _check();
+    // The second section is a scroll away at most, and whole once there.
+    if (hotHeading.evaluate().isEmpty) {
+      // Built lazily: bring the end of the page into view.
+      await tester.drag(
+        find.byType(CustomScrollView).last,
+        const Offset(0, -600),
+      );
+      await _settle(tester);
+    }
+    if (hotHeading.evaluate().isEmpty) {
+      _fail('the second section cannot be reached');
+    } else {
+      await tester.ensureVisible(hotHeading);
+      await _settle(tester);
+      _whole('the second heading', hotHeading);
+    }
+    await _check(picture: false);
+    // Put the screen back.
+    if (fastNow) {
+      await _tap('back to the boxes', back);
+      await _tap(
+        'the Hot category',
+        find.byKey(const ValueKey('category-box-hot')),
+      );
+    } else {
+      await _tap(
+        'the All chip',
+        find.widgetWithText(MadarChip, w('order.all')),
+      );
+    }
   }
 
   /// The cart's own action. In a column too short to pin its footer the cart

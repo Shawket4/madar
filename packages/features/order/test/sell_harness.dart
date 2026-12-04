@@ -484,6 +484,10 @@ class _FakeBridge implements MadarBridge {
   /// not here is one this build does not hold (the core answers null).
   Map<String, String> art = const {};
 
+  /// The combined categories the core shows (none unless a test sets them):
+  /// the row puts them before [categories].
+  List<CombinedCategoryView> combined = const [];
+
   /// The tables parked orders were moved to.
   final List<String?> assigned = [];
 
@@ -694,6 +698,12 @@ class _FakeBridge implements MadarBridge {
     if (name == #currentTill || name == #refreshTill) {
       return Future<TillView?>.value(_till);
     }
+    final categoryRow = fakeCategoryRowInvocation(
+      invocation,
+      () => categories,
+      combined,
+    );
+    if (categoryRow != null) return categoryRow;
     if (name == #listCategories) {
       return Future<List<CategoryView>>.value(categories);
     }

@@ -42,6 +42,7 @@ import 'package:rust_bridge/rust_bridge.dart';
 part 'hold_hint_scenes.dart';
 part 'cart_layout_scenes.dart';
 part 'category_picture_scenes.dart';
+part 'combined_category_scenes.dart';
 part 'sell_harness.dart';
 part 'sell_size_matrix.dart';
 
@@ -78,6 +79,7 @@ Future<void> _settle(WidgetTester tester) async {
 void main() {
   setUpAll(_loadFonts);
   group('Fast mode category pictures', _categoryPicturesMain);
+  group('Combined categories', _combinedCategoriesMain);
   group('a tap after Clear', _clearThenTapMain);
   group('one tap on a combo with nothing to choose', _oneTapComboMain);
   group('a tap is never answered with nothing', _neverNothingMain);

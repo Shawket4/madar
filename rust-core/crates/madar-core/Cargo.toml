@@ -194,6 +194,10 @@ name = "cash_spot_backend"
 required-features = ["backend-tests"]
 
 [[test]]
+name = "combined_backend"
+required-features = ["backend-tests"]
+
+[[test]]
 name = "combos_backend"
 required-features = ["backend-tests"]
 
