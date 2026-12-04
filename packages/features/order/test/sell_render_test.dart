@@ -26,6 +26,7 @@ import 'package:feature_order/feature_order.dart';
 import 'package:feature_order/src/combo_sheet.dart';
 import 'package:feature_order/src/held_orders_strip.dart';
 import 'package:feature_order/src/item_detail_sheet.dart';
+import 'package:feature_order/src/menu_sections.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/tables_screen.dart' show FloorCanvas;
@@ -40,6 +41,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 part 'hold_hint_scenes.dart';
+part 'menu_heading_scenes.dart';
 part 'cart_layout_scenes.dart';
 part 'category_picture_scenes.dart';
 part 'sell_harness.dart';
@@ -78,6 +80,7 @@ Future<void> _settle(WidgetTester tester) async {
 void main() {
   setUpAll(_loadFonts);
   group('Fast mode category pictures', _categoryPicturesMain);
+  group('the menu under category headings', _menuHeadingsMain);
   group('a tap after Clear', _clearThenTapMain);
   group('one tap on a combo with nothing to choose', _oneTapComboMain);
   group('a tap is never answered with nothing', _neverNothingMain);
@@ -1672,6 +1675,11 @@ void _neverNothingMain() {
   testWidgets('a combo this till cannot show says so', (tester) async {
     final (container, bridge) = await mount(tester);
     bridge.comboGone = true;
+    // Under the category headings the last block is a scroll away.
+    await _scrollMenuTo(
+      tester,
+      find.widgetWithText(SellTile, 'Coffee & Treat'),
+    );
     await tester.tap(tile('Coffee & Treat').first);
     await _settle(tester);
     expect(toast(container), "This combo isn't available right now.");
@@ -1966,8 +1974,8 @@ void _oneTapComboMain() {
       await tester.tap(find.byKey(const ValueKey('category-box-food')));
       await _settle(tester);
     }
-    await tester.ensureVisible(inMenu(find.text('Lunch deal')));
-    await _settle(tester);
+    // Under the category headings the last block is a scroll away.
+    await _scrollMenuTo(tester, inMenu(find.text('Lunch deal')));
   }
 
   for (final layout in SellLayout.values) {
