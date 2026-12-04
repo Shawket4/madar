@@ -90,6 +90,8 @@ pub mod api_cache;
 pub mod obs;
 /// Order history reads — synced + still-queued orders for the shift.
 pub mod orders;
+/// The order flow: paid, preparing, ready, handed over (rules: madar-flow).
+pub mod order_flow;
 /// A queued op the server refused, worded in the till's language (B-POS-6).
 pub(crate) mod outbox_words;
 /// Client of the unified realtime bus — ONE SSE connection per device, hand-rolled
@@ -2147,6 +2149,16 @@ impl MadarCore {
             // A LAN mirror-relay backup: the payload IS the `/sync/replay` envelope
             // (verbatim from the originating device, with the ORIGINAL teller_id), so
             // it posts as-is and dedups server-side against the originator's own copy.
+            // ── The order flow: one tap ───────────────────────────────────────
+            // The server stores it and folds; it never refuses a tap for
+            // state, so a 409/404 here is an answer, not a stuck row.
+            order_flow::OP => {
+                let cmd: order_flow::TapCommand = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                (order_flow::replay_envelope(&cmd, &teller_id, delta), Idem::Yes(&[]))
+            }
             "lan_mirror" => {
                 let envelope: serde_json::Value = match serde_json::from_str(&item.payload) {
                     Ok(v) => v,
@@ -2361,6 +2373,15 @@ impl MadarCore {
                     // bill's row in the feed decides who it is for.
                     "set_ticket_customer" => {
                         self.note_ticket_customer_sent(&item.payload, *seq_out);
+                        SendOutcome::Acked(None)
+                    }
+                    // The units the tap moved, as the server folded them: put
+                    // into the rows the strip reads, so nothing flips back
+                    // between this ack and the pull it sets off.
+                    order_flow::OP => {
+                        if let Ok(branch) = self.session_branch_id() {
+                            order_flow::fold_tap_answer(&self.store, &branch, obj);
+                        }
                         SendOutcome::Acked(None)
                     }
                     _ => SendOutcome::Acked(None),
@@ -4006,6 +4027,7 @@ impl MadarCore {
                 "refund_order" => ("orders", "order.refunded"),
                 "cash_movement" => ("orders", "till.cash_movement"),
                 "record_staff_drink" => ("orders", "staff_drink.recorded"),
+                order_flow::OP => ("orders", order_flow::EVENT),
                 _ => continue,
             };
             let Ok((envelope, _)) = self.replay_envelope(&item) else { continue };
@@ -14930,6 +14952,11 @@ mod lifecycle_tests {
                 json(serde_json::json!({ "request": {
                 "id": u(16), "branch_id": branch, "till_id": till, "menu_item_id": u(17),
                 "item_name": "Latte", "size_label": "M", "quantity": 1, "note": "Omar", "recorded_at": at } })),
+            ),
+            (
+                "order_flow_event",
+                json(serde_json::json!({ "branch_id": branch, "event_id": u(41), "action": "hand_over",
+                "unit_id": u(42), "track_token": null, "at": at })),
             ),
             (
                 "award_loyalty_points",
