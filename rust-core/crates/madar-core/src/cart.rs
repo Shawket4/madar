@@ -148,6 +148,11 @@ pub(crate) struct StoredLine {
     /// The name of the deal that took `deal_cut` (the last applied).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     deal_name: Option<String>,
+    /// This line's OWN dine-in (true) or takeaway (false), when the teller
+    /// said so for the line; `None` goes the cart's way. Part of the line's
+    /// key, so the same drink can sit in the cart once each way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dine_in: Option<bool>,
 }
 
 fn is_zero(v: &i64) -> bool {
@@ -363,6 +368,9 @@ pub struct CartLineView {
     /// cut under it and the totals are already net of it.
     pub deal_cut_minor: i64,
     pub deal_name: Option<String>,
+    /// The line's OWN dine-in (true) / takeaway (false); `None` goes the
+    /// cart's way.
+    pub dine_in: Option<bool>,
 }
 
 /// A cart line's staff-drink mark, as the host renders it.
@@ -674,6 +682,16 @@ fn staff_comp(l: &StoredLine) -> i64 {
 /// The line key: a deterministic signature over the full selection. Option-less
 /// lines key by `item_id` so the basic add/qty/remove path stays stable.
 fn signature(l: &StoredLine) -> String {
+    let config = config_signature(l);
+    match l.dine_in {
+        Some(true) => format!("{config}#in"),
+        Some(false) => format!("{config}#out"),
+        None => config,
+    }
+}
+
+/// The line's key before its own dine-in / takeaway: what was picked.
+fn config_signature(l: &StoredLine) -> String {
     // A staff drink is its own line: it never merges with a paid twin, and two
     // marks are two drinks. The mark's id keeps the key stable across edits.
     match &l.staff_drink {
@@ -773,6 +791,7 @@ fn view(lines: &[StoredLine]) -> Vec<CartLineView> {
             parts: l.combo.as_ref().map(parts_view).unwrap_or_default(),
             deal_cut_minor: deal_cut(l),
             deal_name: l.deal_name.clone().filter(|_| deal_cut(l) > 0),
+            dine_in: l.dine_in,
         })
         .collect()
 }
@@ -955,6 +974,7 @@ pub(crate) fn resolve_line_dosed(
         combo: None,
         deal_cut: 0,
         deal_name: None,
+        dine_in: None,
     }
 }
 
@@ -1027,6 +1047,7 @@ pub(crate) fn resolve_combo_line(
         combo: Some(StoredCombo { picks: stored }),
         deal_cut: 0,
         deal_name: None,
+        dine_in: None,
     })
 }
 
@@ -1812,6 +1833,8 @@ pub(crate) fn replace_resolved(
     if line.item_id == old.item_id {
         line.staff_drink = old.staff_drink;
     }
+    // Where the line is going is not part of what was picked: an edit keeps it.
+    line.dine_in = old.dine_in;
     let sig = signature(&line);
     match lines.iter_mut().find(|l| signature(l) == sig) {
         Some(l) => l.qty += line.qty,
@@ -1819,6 +1842,48 @@ pub(crate) fn replace_resolved(
     }
     save(store, ctx, &lines)?;
     Ok(view(&lines))
+}
+
+/// Say ONE line's own dine-in (true) / takeaway (false), or `None` to let it
+/// go the cart's way again. The line keeps its place; if that makes it the
+/// same as another line, the two merge (qty added), as an edit does.
+pub(crate) fn set_line_dine_in(
+    store: &Store,
+    ctx: Ctx<'_>,
+    line_key: &str,
+    dine_in: Option<bool>,
+) -> CoreResult<Vec<CartLineView>> {
+    let mut lines = load(store, ctx)?;
+    let Some(at) = lines.iter().position(|l| signature(l) == line_key) else {
+        return Err(CoreError::Validation {
+            field: "line".into(),
+            detail: "that line is no longer in the cart".into(),
+        });
+    };
+    let mut line = lines.remove(at);
+    line.dine_in = dine_in;
+    let sig = signature(&line);
+    match lines.iter_mut().find(|l| signature(l) == sig) {
+        Some(l) => l.qty += line.qty,
+        None => lines.insert(at.min(lines.len()), line),
+    }
+    save(store, ctx, &lines)?;
+    Ok(view(&lines))
+}
+
+/// Every line goes the cart's way again (the cart's own switch was flipped).
+pub(crate) fn clear_line_modes(store: &Store, ctx: Ctx<'_>) -> CoreResult<Vec<CartLineView>> {
+    let mut merged: Vec<StoredLine> = Vec::new();
+    for mut line in load(store, ctx)? {
+        line.dine_in = None;
+        let sig = signature(&line);
+        match merged.iter_mut().find(|l| signature(l) == sig) {
+            Some(l) => l.qty += line.qty,
+            None => merged.push(line),
+        }
+    }
+    save(store, ctx, &merged)?;
+    Ok(view(&merged))
 }
 
 /// What a configured line WOULD cost, without adding it — the item sheet's
@@ -2015,6 +2080,7 @@ pub(crate) fn add(
             combo: None,
             deal_cut: 0,
             deal_name: None,
+            dine_in: None,
         },
     )
 }
@@ -3026,6 +3092,7 @@ mod tests {
             combo: None,
             deal_cut: 0,
             deal_name: None,
+            dine_in: None,
         }
     }
 
@@ -3581,6 +3648,55 @@ mod tests {
         assert_eq!(names(&v), vec!["Teax1", "Lattex2", "Cakex1"]);
         assert!(v[1].key.contains("whole"), "the new milk: {}", v[1].key);
         assert!(!v.iter().any(|l| l.key == key), "the old line is gone");
+    }
+
+    /// Dine in or takeaway per line: a line that says its own way keeps its
+    /// place and gets its own key, so the same drink rung again is a second
+    /// line going the cart's way; saying the same for both merges them; an
+    /// edit keeps the line's way; flipping the cart's switch clears them all.
+    #[test]
+    fn a_line_says_its_own_dine_in_and_the_same_drink_can_go_both_ways() {
+        let s = store();
+        add(&s, None, "tea", "Tea", 2000).unwrap();
+        let v = add(&s, None, "cake", "Cake", 3000).unwrap();
+        assert!(v.iter().all(|l| l.dine_in.is_none()));
+        let v = set_line_dine_in(&s, None, "tea", Some(true)).unwrap();
+        assert_eq!(names(&v), vec!["Teax1", "Cakex1"]);
+        assert_eq!((v[0].key.as_str(), v[0].dine_in), ("tea#in", Some(true)));
+        // The same tea again: a second line, going the cart's way.
+        let v = add(&s, None, "tea", "Tea", 2000).unwrap();
+        assert_eq!(names(&v), vec!["Teax1", "Cakex1", "Teax1"]);
+        assert_eq!(v[2].dine_in, None);
+        // The wire: only the line that said so carries a mode.
+        let wire = crate::checkout::lines_to_wire_items(&v).unwrap();
+        assert_eq!(wire[0].service_mode, Some(Some("dine_in".to_string())));
+        assert_eq!(wire[2].service_mode, None);
+        // It also going in: one line of two.
+        let v = set_line_dine_in(&s, None, "tea", Some(true)).unwrap();
+        assert_eq!(names(&v), vec!["Teax2", "Cakex1"]);
+        // "Takeaway" said outright is its own way too.
+        let v = set_line_dine_in(&s, None, "cake", Some(false)).unwrap();
+        assert_eq!((v[1].key.as_str(), v[1].dine_in), ("cake#out", Some(false)));
+        // A line that is gone refuses.
+        assert!(matches!(set_line_dine_in(&s, None, "tea", None), Err(CoreError::Validation { .. })));
+        // An edit keeps the line's way.
+        let v = add_resolved(&s, None, configured("almond", 1)).unwrap();
+        let key = v[2].key.clone();
+        let v = set_line_dine_in(&s, None, &key, Some(true)).unwrap();
+        let v = replace_resolved(&s, None, &v[2].key.clone(), configured("whole", 1)).unwrap();
+        assert_eq!(v[2].dine_in, Some(true));
+        assert!(v[2].key.ends_with("#in"), "{}", v[2].key);
+        // The cart's own switch flipped: every line goes its way again.
+        add(&s, None, "tea", "Tea", 2000).unwrap();
+        let v = clear_line_modes(&s, None).unwrap();
+        assert!(v.iter().all(|l| l.dine_in.is_none()));
+        assert_eq!(names(&v), vec!["Teax3", "Cakex1", "Lattex1"]);
+        // A stored cart from before this reads as before.
+        let old: StoredLine = serde_json::from_str(
+            r#"{"item_id":"tea","name":"Tea","unit_price_minor":2000,"qty":1}"#,
+        )
+        .unwrap();
+        assert_eq!((old.dine_in, signature(&old)), (None, "tea".to_string()));
     }
 
     /// The bug: a failed edit used to delete the line. A key the cart no longer

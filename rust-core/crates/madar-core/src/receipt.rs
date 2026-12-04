@@ -3092,6 +3092,7 @@ mod kitchen_chit_tests {
             parts: vec![],
             deal_cut_minor: 0,
             deal_name: None,
+            dine_in: None,
         }
     }
 

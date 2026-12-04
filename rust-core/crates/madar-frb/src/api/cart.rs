@@ -162,6 +162,9 @@ pub struct _CartLineView {
     /// `line_total_minor` stays the normal price.
     pub deal_cut_minor: i64,
     pub deal_name: Option<String>,
+    /// The line's OWN dine-in (true) / takeaway (false); `None` goes the
+    /// cart's way.
+    pub dine_in: Option<bool>,
 }
 
 /// One item of a combo line, drawn indented under the combo.
@@ -710,6 +713,27 @@ impl MadarBridge {
         self.inner
             .cart_set_line_kitchen_note(table_id, line_key, note)
             .map_err(MadarError::from)
+    }
+
+    /// Say ONE cart line's own dine-in (true) / takeaway (false); `None` lets
+    /// it go the cart's way again. Returns the cart (the line's key changes).
+    pub fn cart_set_line_dine_in(
+        &self,
+        table_id: Option<String>,
+        line_key: String,
+        dine_in: Option<bool>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_set_line_dine_in(table_id, line_key, dine_in)
+            .map_err(MadarError::from)
+    }
+
+    /// The cart's own dine-in switch was flipped: every line goes its way.
+    pub fn cart_clear_line_modes(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner.cart_clear_line_modes(table_id).map_err(MadarError::from)
     }
 
     /// Clear one line's kitchen note — call once that line's chit has

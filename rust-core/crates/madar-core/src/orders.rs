@@ -498,6 +498,14 @@ pub(crate) fn order_detail_view(o: &models::OrderFull, locale: &str) -> OrderDet
     }
 }
 
+/// A sold line's note as a reprint shows it: its own dine in / pickup in
+/// front when the line went a different way from its order.
+fn line_note(o: &models::OrderFull, it: &models::OrderItemFull, locale: &str) -> Option<String> {
+    let own = it.service_mode.clone().flatten().map(|m| m == "dine_in");
+    let order = o.service_mode.as_deref() == Some("dine_in");
+    crate::checkout::note_with_mode(crate::checkout::note_text(it.notes.as_deref()), own, order, locale)
+}
+
 /// A combo header and its parts as one receipt line (C12): `n × <name> ……
 /// n×P`, then each part with its size, its surcharge and its add-ons — the
 /// same layout the till printed when it sold it.
@@ -545,7 +553,7 @@ fn combo_receipt_line(
             })
             .collect(),
         deal_minor: 0,
-        note: crate::checkout::note_text(header.notes.as_deref()),
+        note: line_note(o, header, locale),
     }
 }
 
@@ -642,7 +650,7 @@ pub(crate) fn order_to_receipt_with(
                 unit_price_minor: it.unit_price as i64,
                 parts: vec![],
                 deal_minor: it.deal_minor.unwrap_or(0).max(0) as i64,
-                note: crate::checkout::note_text(it.notes.as_deref()),
+                note: line_note(o, it, locale),
             }
         })
         .map(|mut l| {

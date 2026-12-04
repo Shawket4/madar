@@ -621,9 +621,15 @@ pub(crate) fn lines_to_wire_items(
             item.menu_item_id = uuid::Uuid::parse_str(&l.item_id).ok().map(Some);
             item.size_label = Some(l.size_label.clone());
             item.unit_price = Some(Some(wire_i32(l.unit_price_minor, "unit_price")?));
+            item.service_mode = line_service_mode(l);
             Ok(item)
         })
         .collect()
+}
+
+/// A line's own way on the wire; absent when it goes the cart's.
+fn line_service_mode(l: &cart::CartLineView) -> Option<Option<String>> {
+    l.dine_in.map(|d| Some(if d { "dine_in" } else { "takeaway" }.to_string()))
 }
 
 use rust_decimal::prelude::ToPrimitive;
@@ -969,6 +975,7 @@ pub(crate) fn prepare(
             .enumerate()
             .map(|(i, l)| {
                 let mut line = receipt_line_from_cart(l);
+                line.note = note_with_mode(line.note.take(), l.dine_in, input.dine_in, locale);
                 let units = reward_units.get(&i).copied().unwrap_or(0);
                 if units > 0 {
                     line.line_total_minor -=
@@ -1175,6 +1182,41 @@ pub(crate) fn note_text(note: Option<&str>) -> Option<String> {
     note.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
+/// A line that goes its OWN way (dine in / pickup) says so in front of its
+/// note, wherever a line's note prints: the receipt, a reprint, the kitchen
+/// slip. A line going the order's way (`line` absent or equal) is untouched.
+pub(crate) fn note_with_mode(
+    note: Option<String>,
+    line: Option<bool>,
+    order_dine_in: bool,
+    locale: &str,
+) -> Option<String> {
+    let Some(dine_in) = line.filter(|d| *d != order_dine_in) else {
+        return note;
+    };
+    let word = crate::i18n::tr(locale, if dine_in { "charge.dine_in" } else { "charge.pickup" });
+    Some(match note {
+        Some(n) => format!("{word} — {n}"),
+        None => word,
+    })
+}
+
+#[cfg(test)]
+mod line_mode_tests {
+    use super::note_with_mode;
+
+    #[test]
+    fn a_line_going_its_own_way_says_so_in_front_of_its_note() {
+        let n = |note: Option<&str>, line, order| note_with_mode(note.map(str::to_string), line, order, "en");
+        assert_eq!(n(None, None, false), None);
+        assert_eq!(n(Some("no sugar"), Some(false), false).as_deref(), Some("no sugar"));
+        assert_eq!(n(None, Some(true), false).as_deref(), Some("Dine in"));
+        assert_eq!(n(Some("no sugar"), Some(true), false).as_deref(), Some("Dine in — no sugar"));
+        assert_eq!(n(None, Some(false), true).as_deref(), Some("Pickup"));
+        assert_eq!(n(None, Some(true), true), None);
+    }
+}
+
 /// A combo line on the wire (COMBOS_CONTRACT §3.1): the combo's id at its
 /// price P as charged, and its picks — each with its size (explicit, so the
 /// server prices the same part), its add-ons at their charged prices, and
@@ -1185,6 +1227,7 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
     let mut item = models::OrderItemInput::new(wire_i32(l.qty, "quantity")?);
     item.menu_item_id = uuid::Uuid::parse_str(&l.item_id).ok().map(Some);
     item.unit_price = Some(Some(wire_i32(l.unit_price_minor, "unit_price")?));
+    item.service_mode = line_service_mode(l);
     let mut picks = Vec::with_capacity(l.parts.len());
     for p in &l.parts {
         let (Ok(item_id), Ok(slot_id)) =
@@ -3126,6 +3169,7 @@ mod tests {
             parts: vec![],
             deal_cut_minor: 0,
             deal_name: None,
+            dine_in: None,
         };
         let r = receipt_line_from_cart(&line);
         let printed: Vec<String> = r
@@ -3161,6 +3205,7 @@ mod tests {
             parts: vec![],
             deal_cut_minor: 0,
             deal_name: None,
+            dine_in: None,
         };
         let receipt_line = receipt_line_from_cart(&line);
         assert!(

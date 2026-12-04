@@ -4409,6 +4409,8 @@ impl MadarCore {
             .find(|l| l.key == line_key)
             .ok_or_else(|| CoreError::Validation { field: "line_key".into(), detail: "cart line not found".into() })?;
         let teller = self.chit_teller(sold_by.as_deref());
+        // The line's own way, when it has one, is the chit's.
+        let dine_in = line.dine_in.unwrap_or(dine_in);
         self.build_line_chit(&line, table_id.as_deref(), table_label, ticket_ref, service_mode_of(dine_in), width, till_brand, false, teller)
     }
 
@@ -4443,6 +4445,7 @@ impl MadarCore {
             .find(|l| l.key == line_key)
             .ok_or_else(|| CoreError::Validation { field: "line_key".into(), detail: "cart line not found".into() })?;
         let teller = self.chit_teller(None);
+        let dine_in = line.dine_in.unwrap_or(dine_in);
         self.build_line_chit(&line, table_id.as_deref(), table_label, ticket_ref, service_mode_of(dine_in), width, till_brand, true, teller)
     }
 
@@ -4693,7 +4696,16 @@ impl MadarCore {
             teller,
             top_notes: receipt::top_notes(order_note.clone(), cart_note.clone()),
             service_mode: service_mode_of(dine_in),
-            items: lines.iter().flat_map(|l| receipt::slip_items_for_cart_line(l, &loc)).collect(),
+            items: lines
+                .iter()
+                .flat_map(|l| {
+                    let mut items = receipt::slip_items_for_cart_line(l, &loc);
+                    for it in &mut items {
+                        it.note = checkout::note_with_mode(it.note.take(), l.dine_in, dine_in, &loc);
+                    }
+                    items
+                })
+                .collect(),
         };
         let labels = self.kitchen_chit_labels();
         let preview = receipt::kitchen_slip_preview(&slip, &labels, width);
@@ -6564,6 +6576,25 @@ impl MadarCore {
         note: Option<String>,
     ) -> Result<(), CoreError> {
         cart::set_line_kitchen_note(&self.store, table_id.as_deref(), &line_key, note.as_deref())
+    }
+    /// Say ONE cart line's own dine-in (true) / takeaway (false); `None` lets
+    /// it go the cart's way again. Returns the cart: the line's key changes.
+    pub fn cart_set_line_dine_in(
+        &self,
+        table_id: Option<String>,
+        line_key: String,
+        dine_in: Option<bool>,
+    ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
+        cart::set_line_dine_in(&self.store, table_id.as_deref(), &line_key, dine_in)
+    }
+    /// The cart's own dine-in switch was flipped: every line goes its way.
+    pub fn cart_clear_line_modes(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<cart::CartLineView>, CoreError> {
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
+        cart::clear_line_modes(&self.store, table_id.as_deref())
     }
     /// Clear one line's kitchen note — call once that line's chit has
     /// actually printed (not on preview alone).
