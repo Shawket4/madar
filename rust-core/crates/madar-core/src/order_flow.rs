@@ -780,8 +780,7 @@ mod core_tests {
             .pending()
             .unwrap()
             .into_iter()
-            .filter(|o| o.op_type == "create_order")
-            .next_back()
+            .rfind(|o| o.op_type == "create_order")
             .expect("the sale is queued");
         let cmd: CheckoutCommand = serde_json::from_str(&op.payload).unwrap();
         cmd.request.idempotency_key.flatten().expect("a sale carries its key")
