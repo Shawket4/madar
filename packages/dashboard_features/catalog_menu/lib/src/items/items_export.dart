@@ -57,9 +57,6 @@ Future<void> exportMenu(
   } on ExportCancelled catch (e) {
     if (context.mounted) DashToast.info(context, e.message(t));
     return;
-  } on ExportTooLargeError catch (e) {
-    if (context.mounted) DashToast.error(context, e.message(t));
-    return;
   } on Object catch (e) {
     if (context.mounted) DashToast.error(context, errorMessage(e, t));
     return;

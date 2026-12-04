@@ -1010,35 +1010,65 @@ void main() {
       expect(calls, 1);
     });
 
-    test(
-      'refuses past the ceiling, on the first page when the total says so',
-      () async {
-        var calls = 0;
-        await expectLater(
-          fetchAllPages<int>((o, l) async {
-            calls++;
-            return ExportPage(const [1], total: exportRowCeiling + 1);
-          }),
-          throwsA(
-            isA<ExportTooLargeError>().having(
-              (e) => e.rows,
-              'rows',
-              exportRowCeiling + 1,
+    test('no row cap: a walk far past 50,000 rows returns every row', () async {
+      const total = 120300;
+      final all = await fetchAllPages<int>(
+        (o, l) async => ExportPage([
+          for (var i = o; i < o + l && i < total; i++) i,
+        ], total: total),
+      );
+      expect(all, hasLength(total));
+      expect(all.last, total - 1);
+      // The same with no total reported: it ends on the empty page.
+      final blind = await fetchAllPages<int>(
+        (o, l) async =>
+            ExportPage([for (var i = o; i < o + l && i < 60200; i++) i]),
+      );
+      expect(blind, hasLength(60200));
+      expect(exportRequestHeaders, {'X-Madar-Export': '1'});
+    });
+
+    test('a table longer than one Excel sheet continues on further sheets, '
+        'losing no row', () {
+      final book = exporter().workbookSpec(
+        ExcelConfig(
+          filename: 'x',
+          sheets: [
+            ExcelSheet<int>(
+              name: 'A very long sheet name of thirty-one+',
+              title: 'T',
+              totals: true,
+              rows: const [1, 2, 3, 4, 5],
+              columns: [
+                ExcelColumn<int>(
+                  header: 'N',
+                  accessor: (r) => r,
+                  type: ExcelColumnType.number,
+                  total: true,
+                ),
+              ],
             ),
-          ),
-        );
-        expect(calls, 1);
-        await expectLater(
-          fetchAllPages<int>((o, l) async => ExportPage(List.filled(l, 0))),
-          throwsA(isA<ExportTooLargeError>()),
-        );
-        expect(
-          const ExportTooLargeError(61234).message(Translator(strings, 'en')),
-          allOf(contains('61,234'), contains('50,000')),
-        );
-        expect(exportRequestHeaders, {'X-Madar-Export': '1'});
-      },
-    );
+          ],
+        ),
+        maxRows: 2,
+      );
+      expect(book.sheets, hasLength(3));
+      expect(
+        [
+          for (final s in book.sheets) ...[for (final r in s.rows) r.single],
+        ],
+        [1, 2, 3, 4, 5],
+      );
+      expect({for (final s in book.sheets) s.name}, hasLength(3));
+      expect(book.sheets.every((s) => s.name.length <= 31), isTrue);
+      expect(book.sheets.last.name, endsWith(' (3)'));
+      // Each part sums its own rows.
+      expect(
+        (book.sheets.last.totalsRow!.first! as ExcelFormula).formula,
+        'SUM(A8:A8)',
+      );
+      expect(excelSheetDataRows, 1048568);
+    });
   });
 
   group('download.ts', () {

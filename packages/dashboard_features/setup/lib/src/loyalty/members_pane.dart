@@ -553,12 +553,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
     } on ExportCancelled catch (e) {
       if (mounted) DashToast.info(context, e.message(t));
     } on Object catch (e) {
-      if (mounted) {
-        DashToast.error(
-          context,
-          e is ExportTooLargeError ? e.message(t) : errorMessage(e, t),
-        );
-      }
+      if (mounted) DashToast.error(context, errorMessage(e, t));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

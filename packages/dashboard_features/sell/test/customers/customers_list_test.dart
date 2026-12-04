@@ -625,24 +625,28 @@ void main() {
       expect(tester.widget<DashButton>(export).loading, isFalse);
     });
 
-    testWidgets('SELL-CUS-019 refuses past 50,000 rows', (tester) async {
+    testWidgets('SELL-CUS-019 no row cap: 50,500 customers all export', (
+      tester,
+    ) async {
       final s = customersServer();
       final page = [
         for (final c in s.db['customers'].rows.take(1)) {...c},
       ];
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      // A huge list: every export page comes back full.
+      // A huge list (the endpoint reports no total, so no dialog asks).
       s.server.on('GET', '/customers', (req) {
         final limit = req.qInt('limit') ?? 50;
+        final offset = req.qInt('offset') ?? 0;
         return MockResponse.ok([
-          for (var i = 0; i < limit; i++) {...page.first, 'id': 'c$i'},
+          for (var i = offset; i < offset + limit && i < 50500; i++)
+            {...page.first, 'id': 'c$i'},
         ]);
       });
       await h.exportVia();
-      await h.expectToast(
-        h.t('export.tooLarge', args: {'rows': '50,500', 'max': '50,000'}),
-      );
-      expect(h.files.saved, isEmpty);
+      await h.settle();
+      expect(h.exports.built.single.sheets.single.rows, hasLength(50500));
+      expect(h.files.saved, hasLength(1));
+      await h.flushTimers();
     });
 
     testWidgets('SELL-CUS-019 / SELL-ALL-018 the export throttle toasts its '

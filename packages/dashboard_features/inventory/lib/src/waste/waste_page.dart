@@ -73,8 +73,6 @@ class _WastePageState extends ConsumerState<WastePage> {
       await inventoryExportExcel(context, ref, _config(t, rows));
     } on ExportCancelled catch (e) {
       if (mounted) DashToast.info(context, e.message(t));
-    } on ExportTooLargeError catch (e) {
-      if (mounted) DashToast.error(context, e.message(t));
     } on Object catch (e) {
       if (mounted) DashToast.error(context, errorMessage(e, t));
     } finally {

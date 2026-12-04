@@ -161,10 +161,7 @@ class _KitchenRoutingPageState extends ConsumerState<KitchenRoutingPage>
         if (e is ExportCancelled) {
           DashToast.info(context, e.message(t));
         } else {
-          DashToast.error(
-            context,
-            e is ExportTooLargeError ? e.message(t) : errorMessage(e, t),
-          );
+          DashToast.error(context, errorMessage(e, t));
         }
       }
       return;

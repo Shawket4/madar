@@ -2,8 +2,8 @@
 /// workbook, and a PDF or CSV of one of its sheets), `src/lib/csv.ts` (the
 /// CSV writer, `csv.dart`), `src/lib/export-format.ts` (which of the three
 /// every export makes) and
-/// `src/lib/export-all.ts` (walking a paged list to the end, with a hard
-/// ceiling).
+/// `src/lib/export-all.ts` (walking a paged list to the end: every row, no
+/// row cap).
 ///
 /// Everything excel.ts decides (cell values, number formats, the banner,
 /// subtitle, stat pills, zebra rows, the SUM totals row; for a sheet of
@@ -34,7 +34,6 @@ import 'package:dashboard_api/dashboard_api.dart'
         PrintStat,
         PublicBrand;
 import 'package:dashboard_core/src/format/format.dart';
-import 'package:dashboard_core/src/format/icu_number.dart';
 import 'package:dashboard_core/src/format/tz.dart';
 import 'package:dashboard_core/src/gateways/files.dart';
 import 'package:dashboard_core/src/gateways/preferences.dart';
@@ -145,6 +144,28 @@ class ExcelSheet<T> extends AnyExcelSheet {
 
   @override
   int get size => rows.length;
+
+  /// This sheet as sheets of at most [max] rows each, in order (itself when
+  /// it fits): the rows past one Excel sheet continue on `name (2)`, ….
+  List<ExcelSheet<T>> parts(int max) {
+    if (rows.length <= max) return [this];
+    final clean = cleanSheetName(name);
+    return [
+      for (var i = 0, n = 1; i < rows.length; i += max, n++)
+        ExcelSheet<T>(
+          // Excel names are 31 characters at most and must differ.
+          name: n == 1
+              ? name
+              : '${clean.substring(0, math.min(clean.length, 31 - ' ($n)'.length))} ($n)',
+          title: title,
+          columns: columns,
+          rows: rows.sublist(i, math.min(i + max, rows.length)),
+          subtitle: subtitle,
+          stats: stats,
+          totals: totals,
+        ),
+    ];
+  }
 
   /// Each row's raw values, column by column (typed here, where `T` is known).
   List<List<Object?>> rawRows() => [
@@ -945,15 +966,24 @@ class DashExporter {
   /// `-YYYY-MM-DD` (UTC, as `new Date().toISOString().slice(0, 10)`).
   String _stamp() => isoString(_now).substring(0, 10);
 
-  /// The spec [exportFile] builds for [config]'s workbook.
-  WorkbookSpec workbookSpec(ExcelConfig config) =>
-      WorkbookSpec.of(logoUrl: config.logoUrl, [
-        for (final s in config.sheets)
-          switch (s) {
-            ExcelSheet() => _sheetSpec(s, config.meta),
-            ExcelBlockSheet() => _blockSheetSpec(s, config.meta),
-          },
-      ]);
+  /// The spec [exportFile] builds for [config]'s workbook. A table longer
+  /// than one Excel sheet ([maxRows]) continues on further sheets, each with
+  /// its own totals row: no row is dropped.
+  WorkbookSpec workbookSpec(
+    ExcelConfig config, {
+    int maxRows = excelSheetDataRows,
+  }) => WorkbookSpec.of(
+    logoUrl: config.logoUrl,
+    [
+      for (final s in config.sheets)
+        switch (s) {
+          ExcelSheet() => [
+            for (final p in s.parts(maxRows)) _sheetSpec(p, config.meta),
+          ],
+          ExcelBlockSheet() => [_blockSheetSpec(s, config.meta)],
+        },
+    ].expand((l) => l).toList(),
+  );
 
   /// Row 2 of every sheet (`drawHead`): its subtitle, the meta, and when.
   String _subtitle(String? subtitle, String? meta) {
@@ -1403,8 +1433,10 @@ class DashExporter {
 
 // ── export-all.ts ─────────────────────────────────────────────────────────
 
-/// The most rows one file may carry (`EXPORT_ROW_CEILING`).
-const int exportRowCeiling = 50000;
+/// The data rows one Excel sheet holds: its 1,048,576 rows less the seven
+/// above the data ([SheetSpec.firstDataRow]) and the totals row. A technical
+/// limit of the file format, not a cap: [ExcelSheet.parts] continues past it.
+const int excelSheetDataRows = 1048576 - 8;
 
 /// Rows asked for per request while walking (`PAGE`).
 const int exportPageSize = 500;
@@ -1439,28 +1471,6 @@ class _HeaderTransport implements ApiTransport {
 
   @override
   Stream<String> stream(ApiRequest request) => inner.stream(_with(request));
-}
-
-/// Raised when a dataset is too large to export (`ExportTooLargeError`).
-class ExportTooLargeError implements Exception {
-  const ExportTooLargeError(this.rows);
-
-  final int rows;
-
-  /// `export.tooLarge`, with the counts grouped.
-  String message(Translator t) => t(
-    'export.tooLarge',
-    args: {
-      'rows': icuDecimal('en-US', rows),
-      'max': icuDecimal('en-US', exportRowCeiling),
-    },
-    defaultValue:
-        'That is about {{rows}} rows, and a spreadsheet built in the browser '
-        'tops out around {{max}}. Narrow the dates or the branch and try again.',
-  );
-
-  @override
-  String toString() => 'ExportTooLargeError($rows rows)';
 }
 
 /// One slice of a paged list.
@@ -1523,8 +1533,8 @@ class ExportCancelled implements Exception {
 
 /// Walks a paged endpoint to the end (`fetchAllPages`): stops on an EMPTY
 /// page (never a short one: endpoints clamp the limit), advances by what
-/// arrived, refuses past [exportRowCeiling] (on the first page when a total
-/// is reported). With [run] (`ref.read(exportRunProvider.notifier)`) each
+/// arrived, and never refuses or stops on a row count (owner, 2026-12-04: a
+/// large export is confirmed first, never capped). With [run] (`ref.read(exportRunProvider.notifier)`) each
 /// page is reported and the walk can be cancelled ([ExportCancelled]).
 Future<List<T>> fetchAllPages<T>(
   Future<ExportPage<T>> Function(int offset, int limit) page, {
@@ -1537,14 +1547,10 @@ Future<List<T>> fetchAllPages<T>(
     for (;;) {
       final p = await page(offset, exportPageSize);
       final total = p.total;
-      if (total != null && total > exportRowCeiling) {
-        throw ExportTooLargeError(total);
-      }
       out.addAll(p.rows);
       run?._report(out.length, total);
       if (p.rows.isEmpty) break;
       if (total != null && out.length >= total) break;
-      if (out.length > exportRowCeiling) throw ExportTooLargeError(out.length);
       offset += p.rows.length;
     }
   } finally {
