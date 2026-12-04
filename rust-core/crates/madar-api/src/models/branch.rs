@@ -66,6 +66,23 @@ pub struct Branch {
     /// A bill left open longer than this many hours is flagged as OLD (till open notice, close warning, Z report). 1..168, default 3.
     #[serde(rename = "old_bill_hours")]
     pub old_bill_hours: u32,
+    /// The order flow (paid, preparing, ready, handed over) is on at this branch: sales and fired rounds are tracked until handed over. Off by default; while off the branch behaves exactly as before. Additive.
+    #[serde(rename = "order_flow_enabled", skip_serializing_if = "Option::is_none")]
+    pub order_flow_enabled: Option<bool>,
+    /// Minutes an order may wait before it shows as late. `null` = the default (10). Additive.
+    #[serde(
+        rename = "order_flow_late_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_late_minutes: Option<Option<u32>>,
+    /// Print the order's tracking QR on the receipt. Its own switch, read only while `order_flow_enabled` is on. Additive.
+    #[serde(
+        rename = "order_flow_receipt_qr",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_receipt_qr: Option<bool>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     /// Convenience field — populated from the parent org's `logo_url`.
@@ -194,6 +211,9 @@ impl Branch {
             longitude: None,
             name,
             old_bill_hours,
+            order_flow_enabled: None,
+            order_flow_late_minutes: None,
+            order_flow_receipt_qr: None,
             org_id,
             org_logo_url: None,
             org_receipt_footer: None,

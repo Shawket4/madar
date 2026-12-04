@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**accepted_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the order first left `received` (set once). The order flow measures the wait from here. Additive. | [optional]
 **address_id** | Option<**uuid::Uuid**> | The saved address it was sent to, when it was saved. | [optional]
 **address_line** | Option<**String**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 

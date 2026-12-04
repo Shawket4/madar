@@ -64,6 +64,14 @@ pub struct JoinResult {
         skip_serializing_if = "Option::is_none"
     )]
     pub stamp_unit: Option<Option<String>>,
+    /// Tap to identify: this browser tapped a stand before it had a card, and the till was rung now that it has one. The page shows the tap's outcome (`/tapped/{code}?r={outcome}`). Absent when no tap was waiting.
+    #[serde(
+        rename = "tap",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tap: Option<Option<Box<models::WaitingTap>>>,
     /// Every stamp track of the member's card, when there is more than one: the card page's `CardView.tracks`, the same loader. Absent for a one-track card or points, and while `verify_required`.
     #[serde(
         rename = "tracks",
@@ -101,6 +109,7 @@ impl JoinResult {
             next_reward_cost,
             passes: None,
             stamp_unit: None,
+            tap: None,
             tracks: None,
             verify_required,
         }

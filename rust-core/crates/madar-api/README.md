@@ -351,7 +351,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**put_deal_branch**](docs/MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**put_item_options**](docs/MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 *MenuApi* | [**put_meal**](docs/MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
-*MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item.
+*MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
 *MenuApi* | [**put_modifier_group_amount**](docs/MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 *MenuApi* | [**put_modifier_groups**](docs/MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 *MenuApi* | [**put_option_recipe**](docs/MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
@@ -388,6 +388,10 @@ Class | Method | HTTP request | Description
 *OpenTicketsApi* | [**settle_open_ticket**](docs/OpenTicketsApi.md#settle_open_ticket) | **POST** /open-tickets/{id}/settle | 
 *OpenTicketsApi* | [**void_open_ticket**](docs/OpenTicketsApi.md#void_open_ticket) | **POST** /open-tickets/{id}/void | 
 *OpenTicketsApi* | [**void_ticket_line**](docs/OpenTicketsApi.md#void_ticket_line) | **POST** /open-tickets/{id}/items/{item_id}/void | 
+*OrderFlowApi* | [**order_flow_live**](docs/OrderFlowApi.md#order_flow_live) | **GET** /order-flow/live | A branch's orders not yet handed over (the dashboards' live view; the till reads the same rows from its feed, type `order_flow`).
+*OrderFlowApi* | [**order_flow_order_steps**](docs/OrderFlowApi.md#order_flow_order_steps) | **GET** /order-flow/orders/{order_id} | The steps of one sale, with times and who tapped.
+*OrderFlowApi* | [**order_flow_tap**](docs/OrderFlowApi.md#order_flow_tap) | **POST** /order-flow/events | Tap an order: hand it over, undo that, or close every round of a bill.
+*OrderFlowPublicApi* | [**order_flow_track**](docs/OrderFlowPublicApi.md#order_flow_track) | **GET** /public/order-flow/{token} | The order a receipt's tracking QR points at: its steps, for the customer.
 *OrderNowApi* | [**order_now_combine**](docs/OrderNowApi.md#order_now_combine) | **POST** /public/order-now/{token}/combine | Merge the profile that already holds the new phone into this card's profile.
 *OrderNowApi* | [**order_now_context**](docs/OrderNowApi.md#order_now_context) | **GET** /public/order-now/{token} | \"Order now\" from a wallet card: the member's last branch and channel, to prefill an order.
 *OrderNowApi* | [**order_now_replace_identity**](docs/OrderNowApi.md#order_now_replace_identity) | **POST** /public/order-now/{token}/replace-identity | Change the phone number on a card's customer profile.
@@ -518,6 +522,7 @@ Class | Method | HTTP request | Description
 *ReportsApi* | [**discounts_audit**](docs/ReportsApi.md#discounts_audit) | **GET** /reports/orgs/{org_id}/discounts-audit | 
 *ReportsApi* | [**loyalty_adjustments_audit**](docs/ReportsApi.md#loyalty_adjustments_audit) | **GET** /reports/orgs/{org_id}/loyalty-adjustments-audit | 
 *ReportsApi* | [**manual_deductions_audit**](docs/ReportsApi.md#manual_deductions_audit) | **GET** /reports/orgs/{org_id}/manual-deductions-audit | 
+*ReportsApi* | [**order_flow_speed_report**](docs/ReportsApi.md#order_flow_speed_report) | **GET** /reports/order-flow/speed | How long orders take from paid to handed over, by branch, hour and person, and how many ran late or were closed at till close.
 *ReportsApi* | [**org_branch_comparison**](docs/ReportsApi.md#org_branch_comparison) | **GET** /reports/orgs/{org_id}/comparison | 
 *ReportsApi* | [**org_consumption**](docs/ReportsApi.md#org_consumption) | **GET** /reports/orgs/{org_id}/consumption | 
 *ReportsApi* | [**org_inventory_valuation**](docs/ReportsApi.md#org_inventory_valuation) | **GET** /reports/orgs/{org_id}/inventory-valuation | 
@@ -1073,6 +1078,21 @@ Class | Method | HTTP request | Description
  - [FinalizeResponse](docs/FinalizeResponse.md)
  - [FloorSection](docs/FloorSection.md)
  - [FloorTable](docs/FloorTable.md)
+ - [FlowHistoryEntry](docs/FlowHistoryEntry.md)
+ - [FlowLive](docs/FlowLive.md)
+ - [FlowOrderSteps](docs/FlowOrderSteps.md)
+ - [FlowSpeedFigures](docs/FlowSpeedFigures.md)
+ - [FlowSpeedGroup](docs/FlowSpeedGroup.md)
+ - [FlowSpeedHour](docs/FlowSpeedHour.md)
+ - [FlowSpeedKind](docs/FlowSpeedKind.md)
+ - [FlowSpeedReport](docs/FlowSpeedReport.md)
+ - [FlowTapBody](docs/FlowTapBody.md)
+ - [FlowTapResponse](docs/FlowTapResponse.md)
+ - [FlowTrack](docs/FlowTrack.md)
+ - [FlowTrackItem](docs/FlowTrackItem.md)
+ - [FlowTrackUnit](docs/FlowTrackUnit.md)
+ - [FlowUnit](docs/FlowUnit.md)
+ - [FlowUnitSteps](docs/FlowUnitSteps.md)
  - [ForceCloseRequest](docs/ForceCloseRequest.md)
  - [FulfillTransferRequest](docs/FulfillTransferRequest.md)
  - [GoodsReceipt](docs/GoodsReceipt.md)
@@ -1326,6 +1346,7 @@ Class | Method | HTTP request | Description
  - [PreviewBalance](docs/PreviewBalance.md)
  - [PreviewCost](docs/PreviewCost.md)
  - [PreviewDeduction](docs/PreviewDeduction.md)
+ - [PreviewDose](docs/PreviewDose.md)
  - [PreviewIngredient](docs/PreviewIngredient.md)
  - [PreviewOptionPrice](docs/PreviewOptionPrice.md)
  - [PreviewPrice](docs/PreviewPrice.md)
@@ -1701,6 +1722,7 @@ Class | Method | HTTP request | Description
  - [VoidReason](docs/VoidReason.md)
  - [WaiterStats](docs/WaiterStats.md)
  - [WaiterStatsReport](docs/WaiterStatsReport.md)
+ - [WaitingTap](docs/WaitingTap.md)
  - [WaiveDeductionRequest](docs/WaiveDeductionRequest.md)
  - [Wallet](docs/Wallet.md)
  - [WalletProvider](docs/WalletProvider.md)

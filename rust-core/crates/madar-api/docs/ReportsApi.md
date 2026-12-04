@@ -32,6 +32,7 @@ Method | HTTP request | Description
 [**discounts_audit**](ReportsApi.md#discounts_audit) | **GET** /reports/orgs/{org_id}/discounts-audit | 
 [**loyalty_adjustments_audit**](ReportsApi.md#loyalty_adjustments_audit) | **GET** /reports/orgs/{org_id}/loyalty-adjustments-audit | 
 [**manual_deductions_audit**](ReportsApi.md#manual_deductions_audit) | **GET** /reports/orgs/{org_id}/manual-deductions-audit | 
+[**order_flow_speed_report**](ReportsApi.md#order_flow_speed_report) | **GET** /reports/order-flow/speed | How long orders take from paid to handed over, by branch, hour and person, and how many ran late or were closed at till close.
 [**org_branch_comparison**](ReportsApi.md#org_branch_comparison) | **GET** /reports/orgs/{org_id}/comparison | 
 [**org_consumption**](ReportsApi.md#org_consumption) | **GET** /reports/orgs/{org_id}/consumption | 
 [**org_inventory_valuation**](ReportsApi.md#org_inventory_valuation) | **GET** /reports/orgs/{org_id}/inventory-valuation | 
@@ -898,6 +899,36 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::AuditReport**](AuditReport.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## order_flow_speed_report
+
+> models::FlowSpeedReport order_flow_speed_report(from, to, branch_id)
+How long orders take from paid to handed over, by branch, hour and person, and how many ran late or were closed at till close.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**from** | **chrono::NaiveDate** | First branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
+**to** | **chrono::NaiveDate** | Last branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
+**branch_id** | Option<**uuid::Uuid**> | One branch. Absent: every branch the caller may read. |  |
+
+### Return type
+
+[**models::FlowSpeedReport**](FlowSpeedReport.md)
 
 ### Authorization
 

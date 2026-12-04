@@ -15,6 +15,9 @@ Name | Type | Description | Notes
 **longitude** | Option<**f64**> | WGS-84 longitude for geofenced branch resolution. | [optional]
 **name** | **String** |  | 
 **old_bill_hours** | **u32** | A bill left open longer than this many hours is flagged as OLD (till open notice, close warning, Z report). 1..168, default 3. | 
+**order_flow_enabled** | Option<**bool**> | The order flow (paid, preparing, ready, handed over) is on at this branch: sales and fired rounds are tracked until handed over. Off by default; while off the branch behaves exactly as before. Additive. | [optional]
+**order_flow_late_minutes** | Option<**u32**> | Minutes an order may wait before it shows as late. `null` = the default (10). Additive. | [optional]
+**order_flow_receipt_qr** | Option<**bool**> | Print the order's tracking QR on the receipt. Its own switch, read only while `order_flow_enabled` is on. Additive. | [optional]
 **org_id** | **uuid::Uuid** |  | 
 **org_logo_url** | Option<**String**> | Convenience field — populated from the parent org's `logo_url`. | [optional]
 **org_receipt_footer** | Option<**String**> | Convenience field — the parent org's receipt footer text (dashboard org settings). `None` → the POS prints its default footer. | [optional]

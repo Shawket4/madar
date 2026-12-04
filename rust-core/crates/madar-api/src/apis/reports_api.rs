@@ -275,6 +275,17 @@ pub struct ManualDeductionsAuditParams {
     pub limit: Option<i64>,
 }
 
+/// struct for passing parameters to the method [`order_flow_speed_report`]
+#[derive(Clone, Debug)]
+pub struct OrderFlowSpeedReportParams {
+    /// First branch-local day, `YYYY-MM-DD` (inclusive).
+    pub from: chrono::NaiveDate,
+    /// Last branch-local day, `YYYY-MM-DD` (inclusive).
+    pub to: chrono::NaiveDate,
+    /// One branch. Absent: every branch the caller may read.
+    pub branch_id: Option<String>,
+}
+
 /// struct for passing parameters to the method [`org_branch_comparison`]
 #[derive(Clone, Debug)]
 pub struct OrgBranchComparisonParams {
@@ -786,6 +797,19 @@ pub enum LoyaltyAdjustmentsAuditError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ManualDeductionsAuditError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`order_flow_speed_report`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum OrderFlowSpeedReportError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -2546,6 +2570,54 @@ pub async fn manual_deductions_audit(
     } else {
         let content = resp.text().await?;
         let entity: Option<ManualDeductionsAuditError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn order_flow_speed_report(
+    configuration: &configuration::Configuration,
+    params: OrderFlowSpeedReportParams,
+) -> Result<models::FlowSpeedReport, Error<OrderFlowSpeedReportError>> {
+    let uri_str = format!("{}/reports/order-flow/speed", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("from", &params.from.to_string())]);
+    req_builder = req_builder.query(&[("to", &params.to.to_string())]);
+    if let Some(ref param_value) = params.branch_id {
+        req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::FlowSpeedReport`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::FlowSpeedReport`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<OrderFlowSpeedReportError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
