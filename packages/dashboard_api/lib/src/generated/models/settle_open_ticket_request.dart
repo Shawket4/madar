@@ -22,6 +22,7 @@ class SettleOpenTicketRequest {
     this.loyaltyRedemptions,
     required this.paymentMethod,
     this.paymentSplits,
+    this.serveSplit,
     this.settledAt,
     this.soldBy,
     required this.tillId,
@@ -114,6 +115,11 @@ class SettleOpenTicketRequest {
             PaymentSplitInput.fromJson,
           ),
         ),
+        serveSplit: decObjectN(
+          json['serve_split'],
+          'SettleOpenTicketRequest.serve_split',
+          ServeSplitInput.fromJson,
+        ),
         settledAt: decDateTimeN(
           json['settled_at'],
           'SettleOpenTicketRequest.settled_at',
@@ -203,6 +209,8 @@ class SettleOpenTicketRequest {
   /// order's payment legs like a counter sale's; they must sum to the total.
   final List<PaymentSplitInput>? paymentSplits;
 
+  final ServeSplitInput? serveSplit;
+
   /// When the bill was paid, as the till says. An offline settle replayed
   /// later keeps its real time — it becomes the order's `created_at` and the
   /// ticket's `settled_at`, one instant on both rows. Absent means now; a
@@ -281,6 +289,8 @@ class SettleOpenTicketRequest {
     'payment_method': paymentMethod,
     if (paymentSplits != null || explicitNulls.contains('payment_splits'))
       'payment_splits': paymentSplits?.map((e) => e.toJson()).toList(),
+    if (serveSplit != null || explicitNulls.contains('serve_split'))
+      'serve_split': serveSplit?.toJson(),
     if (settledAt != null || explicitNulls.contains('settled_at'))
       'settled_at': encDateTimeN(settledAt),
     if (soldBy != null || explicitNulls.contains('sold_by')) 'sold_by': soldBy,

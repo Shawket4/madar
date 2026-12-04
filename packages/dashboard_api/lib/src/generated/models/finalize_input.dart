@@ -6,6 +6,7 @@ part of '../models.dart';
 class FinalizeInput {
   const FinalizeInput({
     required this.paymentMethod,
+    this.serveSplit,
     this.soldBy,
     required this.tillId,
     this.explicitNulls = const {},
@@ -16,12 +17,19 @@ class FinalizeInput {
       json['payment_method'],
       'FinalizeInput.payment_method',
     ),
+    serveSplit: decObjectN(
+      json['serve_split'],
+      'FinalizeInput.serve_split',
+      ServeSplitInput.fromJson,
+    ),
     soldBy: decStringN(json['sold_by'], 'FinalizeInput.sold_by'),
     tillId: decString(json['till_id'], 'FinalizeInput.till_id'),
   );
 
   /// The actual method the customer paid (overrides the hint). Must be an org method.
   final String paymentMethod;
+
+  final ServeSplitInput? serveSplit;
 
   /// Who was picked as serving at checkout, on a branch that asks
   /// (`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an
@@ -37,6 +45,8 @@ class FinalizeInput {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'payment_method': paymentMethod,
+    if (serveSplit != null || explicitNulls.contains('serve_split'))
+      'serve_split': serveSplit?.toJson(),
     if (soldBy != null || explicitNulls.contains('sold_by')) 'sold_by': soldBy,
     'till_id': tillId,
   };

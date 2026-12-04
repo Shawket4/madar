@@ -2718,6 +2718,7 @@
      "reward_source": "text",
      "reward_track": 7,
      "reward_units": 7,
+     "served_by": [],
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -2743,6 +2744,21 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_shares": [
+    {
+     "delivery_fee": 7,
+     "discount": 7,
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "refunded": 7,
+     "service_charge": 7,
+     "subtotal": 7,
+     "tax": 7,
+     "tip": 7,
+     "total": 7,
+     "units": 7
+    }
+   ],
    "service_charge_amount": 7,
    "service_charge_rate_applied": 1.5,
    "service_charge_taxable_applied": true,
@@ -4069,6 +4085,7 @@
      "payments": [],
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
      "service_charge_taxable_applied": true,
@@ -6101,6 +6118,7 @@
      "reward_source": "text",
      "reward_track": 7,
      "reward_units": 7,
+     "served_by": [],
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -6126,6 +6144,21 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_shares": [
+    {
+     "delivery_fee": 7,
+     "discount": 7,
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "refunded": 7,
+     "service_charge": 7,
+     "subtotal": 7,
+     "tax": 7,
+     "tip": 7,
+     "total": 7,
+     "units": 7
+    }
+   ],
    "service_charge_amount": 7,
    "service_charge_rate_applied": 1.5,
    "service_charge_taxable_applied": true,
@@ -8558,6 +8591,7 @@
      "payment_method": "text",
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
      "service_charge_taxable_applied": true,
@@ -9710,7 +9744,11 @@
   },
   "loyalty_card_tap_link": {
    "linked": true,
-   "name": "text"
+   "name": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   }
   },
   "loyalty_counter_birthday_gift": {
    "already": true,
@@ -9860,6 +9898,10 @@
     "google_url": "text"
    },
    "stamp_unit": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   },
    "tracks": [
     {
      "balance": 7,
@@ -10074,7 +10116,11 @@
   },
   "loyalty_tap_link": {
    "linked": true,
-   "name": "text"
+   "name": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   }
   },
   "loyalty_tap_stand": {
    "active": true,
@@ -14898,6 +14944,21 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_shares": [
+    {
+     "delivery_fee": 7,
+     "discount": 7,
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "refunded": 7,
+     "service_charge": 7,
+     "subtotal": 7,
+     "tax": 7,
+     "tip": 7,
+     "total": 7,
+     "units": 7
+    }
+   ],
    "service_charge_amount": 7,
    "service_charge_rate_applied": 1.5,
    "service_charge_taxable_applied": true,
@@ -16449,6 +16510,21 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_shares": [
+    {
+     "delivery_fee": 7,
+     "discount": 7,
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "refunded": 7,
+     "service_charge": 7,
+     "subtotal": 7,
+     "tax": 7,
+     "tip": 7,
+     "total": 7,
+     "units": 7
+    }
+   ],
    "service_charge_amount": 7,
    "service_charge_rate_applied": 1.5,
    "service_charge_taxable_applied": true,
@@ -20473,6 +20549,17 @@
      "reference": "text"
     }
    ],
+   "serve_split": {
+    "lines": [
+     {}
+    ],
+    "tips": [
+     {
+      "amount": 7,
+      "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ]
+   },
    "service_mode": "text",
    "sold_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "started_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21976,6 +22063,7 @@
      "payments": [],
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
      "service_charge_taxable_applied": true,
@@ -22118,6 +22206,17 @@
   },
   "FinalizeInput": {
    "payment_method": "text",
+   "serve_split": {
+    "lines": [
+     {}
+    ],
+    "tips": [
+     {
+      "amount": 7,
+      "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ]
+   },
    "sold_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -22781,6 +22880,10 @@
     "google_url": "text"
    },
    "stamp_unit": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   },
    "tracks": [
     {
      "balance": 7,
@@ -24847,6 +24950,21 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_shares": [
+    {
+     "delivery_fee": 7,
+     "discount": 7,
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "refunded": 7,
+     "service_charge": 7,
+     "subtotal": 7,
+     "tax": 7,
+     "tip": 7,
+     "total": 7,
+     "units": 7
+    }
+   ],
    "service_charge_amount": 7,
    "service_charge_rate_applied": 1.5,
    "service_charge_taxable_applied": true,
@@ -24978,6 +25096,7 @@
      "reward_source": "text",
      "reward_track": 7,
      "reward_units": 7,
+     "served_by": [],
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25011,6 +25130,21 @@
    ],
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_shares": [
+    {
+     "delivery_fee": 7,
+     "discount": 7,
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "refunded": 7,
+     "service_charge": 7,
+     "subtotal": 7,
+     "tax": 7,
+     "tip": 7,
+     "total": 7,
+     "units": 7
+    }
+   ],
    "service_charge_amount": 7,
    "service_charge_rate_applied": 1.5,
    "service_charge_taxable_applied": true,
@@ -25133,6 +25267,7 @@
      "reward_source": "text",
      "reward_track": 7,
      "reward_units": 7,
+     "served_by": [],
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25158,6 +25293,21 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_shares": [
+    {
+     "delivery_fee": 7,
+     "discount": 7,
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "refunded": 7,
+     "service_charge": 7,
+     "subtotal": 7,
+     "tax": 7,
+     "tip": 7,
+     "total": 7,
+     "units": 7
+    }
+   ],
    "service_charge_amount": 7,
    "service_charge_rate_applied": 1.5,
    "service_charge_taxable_applied": true,
@@ -25327,6 +25477,13 @@
    "reward_source": "text",
    "reward_track": 7,
    "reward_units": 7,
+   "served_by": [
+    {
+     "name": "text",
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "units": 7
+    }
+   ],
    "size_label": "text",
    "staff_comp_minor": 7,
    "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25842,6 +25999,7 @@
      "payment_method": "text",
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
      "service_charge_taxable_applied": true,
@@ -25946,6 +26104,7 @@
      "payment_method": "text",
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
      "service_charge_taxable_applied": true,
@@ -29349,6 +29508,57 @@
    "count": 7,
    "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "ServeShare": {
+   "delivery_fee": 7,
+   "discount": 7,
+   "name": "text",
+   "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "refunded": 7,
+   "service_charge": 7,
+   "subtotal": 7,
+   "tax": 7,
+   "tip": 7,
+   "total": 7,
+   "units": 7
+  },
+  "ServeSplitInput": {
+   "lines": [
+    {
+     "item_index": 7,
+     "served_by": [],
+     "ticket_line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
+   "tips": [
+    {
+     "amount": 7,
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ]
+  },
+  "ServeSplitLineInput": {
+   "item_index": 7,
+   "served_by": [
+    {
+     "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "units": 7
+    }
+   ],
+   "ticket_line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "ServeTipInput": {
+   "amount": 7,
+   "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "ServedBy": {
+   "name": "text",
+   "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "units": 7
+  },
+  "ServedByInput": {
+   "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "units": 7
+  },
   "ServiceModeSales": {
    "orders": 7,
    "revenue": 7,
@@ -29510,6 +29720,17 @@
      "reference": "text"
     }
    ],
+   "serve_split": {
+    "lines": [
+     {}
+    ],
+    "tips": [
+     {
+      "amount": 7,
+      "person": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+     }
+    ]
+   },
    "settled_at": "2026-10-08T07:00:00.000Z",
    "sold_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -30786,7 +31007,11 @@
   },
   "TapLinkResult": {
    "linked": true,
-   "name": "text"
+   "name": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   }
   },
   "TapSettings": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -32087,6 +32312,10 @@
      "waiter_name": "text"
     }
    ]
+  },
+  "WaitingTap": {
+   "code": "text",
+   "outcome": "text"
   },
   "WaiveDeductionRequest": {
    "reason": "text"
