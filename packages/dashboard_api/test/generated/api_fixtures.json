@@ -2743,6 +2743,7 @@
      "reward_track": 7,
      "reward_units": 7,
      "served_by": [],
+     "service_mode": "text",
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -6148,6 +6149,7 @@
      "reward_track": 7,
      "reward_units": 7,
      "served_by": [],
+     "service_mode": "text",
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -17187,6 +17189,7 @@
      "notes": "text",
      "optional_field_ids": [],
      "quantity": 7,
+     "service_mode": "text",
      "size_label": "text",
      "staff_drink": {
       "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -20771,6 +20774,7 @@
      "notes": "text",
      "optional_field_ids": [],
      "quantity": 7,
+     "service_mode": "text",
      "size_label": "text",
      "staff_drink": {
       "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -20839,6 +20843,7 @@
      "notes": "text",
      "optional_field_ids": [],
      "quantity": 7,
+     "service_mode": "text",
      "size_label": "text",
      "staff_drink": {
       "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25735,6 +25740,7 @@
      "reward_track": 7,
      "reward_units": 7,
      "served_by": [],
+     "service_mode": "text",
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -25906,6 +25912,7 @@
      "reward_track": 7,
      "reward_units": 7,
      "served_by": [],
+     "service_mode": "text",
      "size_label": "text",
      "staff_comp_minor": 7,
      "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -26122,6 +26129,7 @@
      "units": 7
     }
    ],
+   "service_mode": "text",
    "size_label": "text",
    "staff_comp_minor": 7,
    "staff_drink_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -26151,6 +26159,7 @@
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
    "quantity": 7,
+   "service_mode": "text",
    "size_label": "text",
    "staff_drink": {
     "comp_minor": 7,
@@ -27928,6 +27937,7 @@
      "notes": "text",
      "optional_field_ids": [],
      "quantity": 7,
+     "service_mode": "text",
      "size_label": "text",
      "staff_drink": {
       "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -31605,6 +31615,7 @@
      "notes": "text",
      "optional_field_ids": [],
      "quantity": 7,
+     "service_mode": "text",
      "size_label": "text",
      "staff_drink": {
       "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",

@@ -97666,6 +97666,13 @@
                   "$ref": "#/components/schemas/ServedBy"
                 },
                 "description": "Who served this line's units, on a sale split across people\n(`orders::serve_split`): the units add up to `quantity`. On a combo it\nsits on the header line. Absent on every other line. Additive."
+              },
+              "service_mode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "This line's own `takeaway` / `dine_in`, when it differs from the\norder's `service_mode`. Absent ⇒ as the order says. On a combo it sits\non the header line. Additive."
               }
             }
           }
@@ -97717,6 +97724,13 @@
           "quantity": {
             "type": "integer",
             "format": "int32"
+          },
+          "service_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where THIS line is going, when it differs from the cart:\n`\"takeaway\"` or `\"dine_in\"`. Absent (or anything else) ⇒ as the order's\n`service_mode` says. Same single effect: no packaging comes off stock\nfor a dine-in line. Additive; older tills omit it."
           },
           "size_label": {
             "type": [

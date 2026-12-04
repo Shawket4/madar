@@ -11,6 +11,7 @@ class OrderItemInput {
     this.notes,
     this.optionalFieldIds,
     required this.quantity,
+    this.serviceMode,
     this.sizeLabel,
     this.staffDrink,
     this.unitPrice,
@@ -36,6 +37,10 @@ class OrderItemInput {
       (e) => decString(e, 'OrderItemInput.optional_field_ids[]'),
     ),
     quantity: decInt(json['quantity'], 'OrderItemInput.quantity'),
+    serviceMode: decStringN(
+      json['service_mode'],
+      'OrderItemInput.service_mode',
+    ),
     sizeLabel: decStringN(json['size_label'], 'OrderItemInput.size_label'),
     staffDrink: decObjectN(
       json['staff_drink'],
@@ -56,6 +61,12 @@ class OrderItemInput {
   final List<String>? optionalFieldIds;
 
   final int quantity;
+
+  /// Where THIS line is going, when it differs from the cart:
+  /// `"takeaway"` or `"dine_in"`. Absent (or anything else) ⇒ as the order's
+  /// `service_mode` says. Same single effect: no packaging comes off stock
+  /// for a dine-in line. Additive; older tills omit it.
+  final String? serviceMode;
 
   final String? sizeLabel;
 
@@ -85,6 +96,8 @@ class OrderItemInput {
         explicitNulls.contains('optional_field_ids'))
       'optional_field_ids': optionalFieldIds,
     'quantity': quantity,
+    if (serviceMode != null || explicitNulls.contains('service_mode'))
+      'service_mode': serviceMode,
     if (sizeLabel != null || explicitNulls.contains('size_label'))
       'size_label': sizeLabel,
     if (staffDrink != null || explicitNulls.contains('staff_drink'))

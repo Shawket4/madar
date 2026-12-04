@@ -10,6 +10,7 @@ Name | Type | Description | Notes
 **notes** | Option<**String**> |  | [optional]
 **optional_field_ids** | Option<**Vec<uuid::Uuid>**> |  | [optional]
 **quantity** | **i32** |  | 
+**service_mode** | Option<**String**> | Where THIS line is going, when it differs from the cart: `\"takeaway\"` or `\"dine_in\"`. Absent (or anything else) ⇒ as the order's `service_mode` says. Same single effect: no packaging comes off stock for a dine-in line. Additive; older tills omit it. | [optional]
 **size_label** | Option<**String**> |  | [optional]
 **staff_drink** | Option<[**models::StaffDrinkLine**](StaffDrinkLine.md)> | Put this line on the branch's STAFF POOL: a normal sale whose base configuration (cheapest size + the default of each required choice) is comped, extras still charged. Needs `orders.staff_drink.record`. The server prices the comp; see `docs/staff-drink-comp-contract.md`. Additive — a client that omits it rings an ordinary paid line. Not carried by a ticket's line. | [optional]
 **unit_price** | Option<**i32**> | What the customer was actually charged, in piastres.  Read ONLY when a queued offline sale is replayed — see [`ClientPrices`]. On the live path the server prices the line and this is ignored, so a till cannot charge a price of its own choosing and no manual override exists to let anyone try. | [optional]

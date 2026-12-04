@@ -38,6 +38,7 @@ class OrderItemFull {
     required this.optionals,
     this.rewardSource,
     this.servedBy,
+    this.serviceMode,
     this.explicitNulls = const {},
   });
 
@@ -121,6 +122,7 @@ class OrderItemFull {
       'OrderItemFull.served_by',
       (e) => decObject(e, 'OrderItemFull.served_by[]', ServedBy.fromJson),
     ),
+    serviceMode: decStringN(json['service_mode'], 'OrderItemFull.service_mode'),
   );
 
   /// A part: its header's `id`.
@@ -228,6 +230,11 @@ class OrderItemFull {
   /// sits on the header line. Absent on every other line. Additive.
   final List<ServedBy>? servedBy;
 
+  /// This line's own `takeaway` / `dine_in`, when it differs from the
+  /// order's `service_mode`. Absent ⇒ as the order says. On a combo it sits
+  /// on the header line. Additive.
+  final String? serviceMode;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -288,6 +295,8 @@ class OrderItemFull {
       'reward_source': rewardSource,
     if (servedBy != null || explicitNulls.contains('served_by'))
       'served_by': servedBy?.map((e) => e.toJson()).toList(),
+    if (serviceMode != null || explicitNulls.contains('service_mode'))
+      'service_mode': serviceMode,
   };
 
   @override

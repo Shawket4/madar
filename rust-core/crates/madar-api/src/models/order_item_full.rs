@@ -110,6 +110,14 @@ pub struct OrderItemFull {
     /// Who served this line's units, on a sale split across people (`orders::serve_split`): the units add up to `quantity`. On a combo it sits on the header line. Absent on every other line. Additive.
     #[serde(rename = "served_by", skip_serializing_if = "Option::is_none")]
     pub served_by: Option<Vec<models::ServedBy>>,
+    /// This line's own `takeaway` / `dine_in`, when it differs from the order's `service_mode`. Absent ⇒ as the order says. On a combo it sits on the header line. Additive.
+    #[serde(
+        rename = "service_mode",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub service_mode: Option<Option<String>>,
 }
 
 impl OrderItemFull {
@@ -160,6 +168,7 @@ impl OrderItemFull {
             optionals,
             reward_source: None,
             served_by: None,
+            service_mode: None,
         }
     }
 }

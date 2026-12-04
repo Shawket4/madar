@@ -41,6 +41,14 @@ pub struct OrderItemInput {
     pub optional_field_ids: Option<Vec<uuid::Uuid>>,
     #[serde(rename = "quantity")]
     pub quantity: i32,
+    /// Where THIS line is going, when it differs from the cart: `\"takeaway\"` or `\"dine_in\"`. Absent (or anything else) ⇒ as the order's `service_mode` says. Same single effect: no packaging comes off stock for a dine-in line. Additive; older tills omit it.
+    #[serde(
+        rename = "service_mode",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub service_mode: Option<Option<String>>,
     #[serde(
         rename = "size_label",
         default,
@@ -75,6 +83,7 @@ impl OrderItemInput {
             notes: None,
             optional_field_ids: None,
             quantity,
+            service_mode: None,
             size_label: None,
             staff_drink: None,
             unit_price: None,
