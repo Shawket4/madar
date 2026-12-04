@@ -4,6 +4,7 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/charge_target.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
+import 'package:feature_checkout/src/tap_award.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -901,11 +902,21 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     TicketBillView? billPolicy,
   }) async {
     final bridge = _bridge;
-    // From the till's own list; a customer it does not hold is simply not
-    // shown — the server still has them on the bill.
+    // From the till's own list. A customer it does not hold yet (someone who
+    // joined at the stand a minute ago) is taken from the tap queue, as the
+    // tap itself described them: without that the sale went out with NO
+    // customer, so no name on the receipt and no points (Sash, 2026-12-04).
+    // Anyone else the till does not hold is simply not shown — the server
+    // still has them on the bill.
     final linked = customerId == null
         ? null
-        : _tryCore(() => bridge.customerById(id: customerId));
+        : _tryCore(() => bridge.customerById(id: customerId)) ??
+              ref
+                  .read(tapQueueProvider)
+                  .where(
+                    (c) => c.id == customerId || tapMemberId(c) == customerId,
+                  )
+                  .firstOrNull;
     final methods = await _loadMethods(session);
     final discounts = loadDiscounts
         ? await _quiet(bridge.listDiscounts) ?? const <DiscountView>[]
