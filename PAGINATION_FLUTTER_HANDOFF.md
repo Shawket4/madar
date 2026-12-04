@@ -34,7 +34,8 @@ tagged or released):
 | Repo | Commits on the branch |
 |---|---|
 | madar-shared | `b56e92d` madar-paging: one pagination rule for both dashboards; `651d861` a large export starts at 5,000 rows (measured), not 10,000 |
-| MadarDashboard | `03756f7b` One pagination system: the shared pager, usePaging, and exports that are every row (later commits may follow; `git log origin/main..origin/feat/pagination`) |
+| MadarDashboard | `03756f7b` One pagination system: the shared pager, usePaging, and exports that are every row; `443e62f4` more lists; `2297d7e9` generated client; `27bb770f` exports have no row cap (later commits may follow; `git log origin/main..origin/feat/pagination`) |
+| MadarRust | `bd6ed51` exports have no row cap: paged orders export, paced export pages; `178812f` `openapi.json` (generated). Section 7a. |
 | madar (this) | `b4453944` WIP: bridge exposes the rules + `paging.dart` started; `9d8714a8` WIP: the regenerated dashboard bridge; then this file |
 
 madar `origin/main` was `5e723ad2` (POS 0.20.4) when the branch was cut.
@@ -384,12 +385,75 @@ rows only? a cap?).
   cancelLabel:)` (`overlays.dart`), which resolves false on Cancel, Escape or a tap outside:
   it fits this dialog as it is.
 
-**Open on the web, will be reported to the owner:** `export-all.ts` still has a hard stop from
-before this change, `EXPORT_ROW_CEILING = 50_000` (`ExportTooLargeError`, key `export.tooLarge`):
-a walk whose total is above 50,000 rows is refused on its first request because the workbook
-is built in the browser tab. It refuses, it does not truncate. Whether "never a block" also
-removes that ceiling is the owner's call; do not copy or remove the Flutter equivalent without
-that answer. This file will say what was decided.
+**The old hard stop is gone.** `export-all.ts` used to refuse a walk above 50,000 rows
+(`EXPORT_ROW_CEILING`). The owner decided against any hard cap: see section 7a, which now
+governs.
+
+## 7a. NO HARD CAPS on exports (owner, 2026-12-04, after section 7 was written)
+
+**The owner's decision:** "The exports should be all with a warning popup, not flat out capped."
+The large-export dialog (section 7) is the ONLY gate. No export may refuse, stop early or
+truncate because of a row count: at or above the threshold the user confirms, then the export
+writes every row, however many there are. This replaces the "Open on the web" paragraph at the
+end of section 7: the web's `EXPORT_ROW_CEILING = 50_000` is REMOVED. Remove the Flutter
+equivalent too (`dashboard_core/lib/src/gateways/export.dart` says it ports `export-all.ts`
+"with a hard ceiling"), and any other cap that refuses or cuts an export.
+
+**What the web does now (MadarDashboard `27bb770f`), to mirror:**
+- `fetchAllPages` has no ceiling: the walk ends on an empty page (or when the rows gathered
+  reach the endpoint's total). Progress and Cancel as in section 7.
+- **A paced walk waits, it does not fail.** The backend (below) serves an export's pages past
+  its first 300 as ordinary requests; when the person's general allowance is spent the answer
+  is `429` with body code `RATE_LIMITED` and a `Retry-After` header (seconds). The walk waits
+  that long (2 s when the header is missing; never less than 250 ms or more than 30 s), asks
+  for the SAME page again, and gives up only after 20 waits in a row on one page. Cancel
+  during a wait stops at once. A `429` with code `EXPORT_RATE_LIMITED` ("too many exports in a
+  minute": more than 10 separate exports) is still a refusal and is not retried.
+- **Excel's own limit, 1,048,576 rows a sheet:** a longer sheet continues on further sheets of
+  the same workbook, in order, no row dropped: `Orders`, `Orders (2)`, `Orders (3)` (the name
+  cut so it stays inside 31 characters). Each part has the banner, the header row and its own
+  totals row. A flat sheet's data starts on row 8, so a sheet carries 1,048,569 data rows, or
+  1,048,568 with a totals row. The done toast then reads
+  `Exported {{rows}} rows on {{sheets}} sheets: one Excel sheet holds {{max}} rows.`
+  (AR: `تم تصدير {{rows}} صف على {{sheets}} أوراق: ورقة Excel الواحدة تتسع لـ {{max}} صف.`),
+  key `excel.doneSheets`.
+- **The PDF printer's limit, 10,000 rows a document** (`POST /exports/pdf`, MadarRust
+  `src/exports/pdf.rs` `MAX_ROWS`, counted as: a group band 1, a table its rows + footer rows
+  + 1; it answers 400 above that): a longer PDF is sent as several documents, each within the
+  limit, saved as `<name>-part-1-of-3.pdf`, `…-part-2-of-3.pdf`, …; a table that does not fit
+  continues in the next file under the same header, its footer and totals stay with its last
+  rows; a small table is never cut (it starts the next file). Toast, key `excel.donePdfParts`:
+  `Exported {{rows}} rows as {{files}} PDF files: one PDF holds {{max}} rows.`
+  (AR: `تم تصدير {{rows}} صف في {{files}} ملفات PDF: ملف PDF الواحد يتسع لـ {{max}} صف.`).
+- **A CSV has no limit**; the web writes it in slices of 5,000 rows rather than one string.
+- The removed string: `export.tooLarge` (EN and AR) no longer exists.
+
+**Backend changes the Flutter exports must use (MadarRust `feat/pagination` ``bd6ed51` (code) and `178812f` (openapi.json)`;
+additive, old clients unaffected):**
+- `GET /orders/export` no longer refuses above 50,000 orders, and takes two new optional
+  query params: `limit` (1 to 2,000; more is clamped) and `offset` (default 0). With `limit`
+  the answer is one page, newest first (`created_at DESC, id DESC`, stable across pages);
+  `total` and `summary` describe the WHOLE export on every page; `ingredient_costs` covers the
+  orders of that page (merge the maps across pages if you read it). Without `limit` it is
+  every order in one body, as before. **Walk it by pages** (the web asks 500 a page) so a
+  large export shows progress, can be cancelled and never holds one huge response; drop a
+  repeated order id (an order rung up mid-walk shifts the pages by one).
+- `GET /orders/export` now also honours `order_type` (`dine_in` / `delivery`) and `channel`
+  (`in_mall` / `outside`) exactly as `GET /orders` does. Until now they were ignored, so a list
+  filtered to delivery exported every order: send the list's own filters.
+- Export pages (`X-Madar-Export: 1`) past the first 300 of one export are no longer refused
+  with `EXPORT_RATE_LIMITED`; they are served as ordinary requests (see "A paced walk").
+  `Retry-After` is exposed to browsers (CORS).
+- `openapi.json` on that branch has the new params: regenerate the madar-core API crate and
+  the Flutter dashboard's Dart client from it (the Linux session regenerated only the web's
+  orval client).
+
+**Still limited on the server, not changed, reported to the owner** (the files hold exactly
+what the screen's report holds; do not work around them in Flutter): the Operations reports
+answer at most 1,000 rows (`src/reports/sales.rs` clamp); the legal audit report's history is
+its latest 500 entries and its breakdowns the top 10 (`src/reports/legal.rs`); the till
+sessions report refuses a range with more than 5,000 sessions (`src/reports/handlers.rs`
+`MAX_TILL_SESSIONS`).
 
 ## 8. Flutter dashboard lists: an inventory (LEAD, from a grep on this branch, not verified)
 
