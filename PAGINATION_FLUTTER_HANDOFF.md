@@ -33,7 +33,7 @@ tagged or released):
 
 | Repo | Commits on the branch |
 |---|---|
-| madar-shared | `b56e92d` madar-paging: one pagination rule for both dashboards |
+| madar-shared | `b56e92d` madar-paging: one pagination rule for both dashboards; `651d861` a large export starts at 5,000 rows (measured), not 10,000 |
 | MadarDashboard | `03756f7b` One pagination system: the shared pager, usePaging, and exports that are every row (later commits may follow; `git log origin/main..origin/feat/pagination`) |
 | madar (this) | `b4453944` WIP: bridge exposes the rules + `paging.dart` started; `9d8714a8` WIP: the regenerated dashboard bridge; then this file |
 
@@ -55,8 +55,8 @@ No I/O, every function total (no input panics). Pages are **1-based** everywhere
 | `SIZES` | `[u32; 5]` | `[10, 25, 50, 100, 200]` |
 | `DEFAULT_SIZE` | `u32` | `25` |
 | `MIN_SLOTS` | `u32` | `5` (first, gap, current, gap, last) |
-| `LARGE_EXPORT_ROWS` | `u64` | `10_000` |
-| `is_large_export` | `(rows: u64) -> bool` | `rows >= 10_000`. 9,999 → false, 10,000 → true |
+| `LARGE_EXPORT_ROWS` | `u64` | `5_000` (was `10_000` until madar-shared `651d861`) |
+| `is_large_export` | `(rows: u64) -> bool` | `rows >= 5_000`. 4,999 → false, 5,000 → true |
 | `normalize_size` | `(requested: i64) -> u32` | one of the five stays; anything else (0, -5, 1, 20, 24, 26, 201, 500, 1000) → 25 |
 | `page_count` | `(total: u64, size: i64) -> u32` | `ceil(total / normalize_size(size))`, never below 1: 0 rows → 1 page; 1240 at 25 → 50; 1240 at 200 → 7; `(100, 20)` → 4 (20 is not allowed, counts at 25) |
 | `clamp_page` | `(page: i64, page_count: u32) -> u32` | held in `1..=max(page_count,1)`: 0 / negative → 1, 51 of 50 → 50 |
@@ -112,10 +112,14 @@ The vectors file is hand-computed: `sizes`, `default_size`, `large_export_rows`,
 `normalize_size`, `resize`, `go_to`, `window`, `view` (28 named cases). The format is documented
 in `crates/madar-paging/src/vectors.rs`.
 
-**The threshold.** `LARGE_EXPORT_ROWS = 10_000` is in the crate now. The Linux session is
-measuring the web export to decide whether to keep 10,000; if the number changes it changes in
-this one constant (and the vector file), this file will be updated, and neither dashboard holds
-its own copy. Always call `is_large_export`, never compare with a literal.
+**The threshold: 5,000 rows (changed 2026-12-04, madar-shared `651d861`).** `LARGE_EXPORT_ROWS`
+was the 10,000 fallback; the Linux session measured the web exports (real browser, local backend,
+no network): the slowest lists take 0.6 to 1 second per 1,000 rows (10,400 tills read 200 a
+request: 7.6 s CSV, 8.7 s Excel; 10,700 orders: 6.3 s CSV, 10.4 s Excel; 12,500 customers read
+500 a request: 2.6 to 3.4 s), so 5,000 rows is where an export starts to take more than a few
+seconds. It is this one constant (and the vector file); neither dashboard holds its own copy, so
+the Flutter side needs no code change, only a madar-shared checkout at `651d861` or later.
+The owner may still change the number. Always call `is_large_export`, never compare with a literal.
 
 ## 3. How each dashboard reaches the rule
 
@@ -358,7 +362,7 @@ rows only? a cap?).
 
 **The dialog** (`LargeExportDialog` in `export-button.tsx`), exact behaviour:
 - It opens when the user presses Download in the Export panel **and** the file's row count is
-  known up front **and** `is_large_export(rows)` is true (`rows >= 10,000`). The count is what
+  known up front **and** `is_large_export(rows)` is true (`rows >= 5,000`). The count is what
   the screen already knows: the list's server total, or the number of rows held in memory
   (`rowCount` on `ExportButton` / `ExportFile`). The orders export uses its own approximate
   total the same way.
@@ -485,4 +489,4 @@ kind (it sent the window's status instead of the status tab); check the Flutter 
 Page and size in the URL (`?page=`, `?size=`) where the route allows, the device preference as
 the default when the URL names no size; exports, prefetchers, top-N widgets and count probes
 keep their own sizes; a pager is hidden on a single page of ten rows or fewer; the window uses
-7 cells; the threshold is 10,000 rows.
+7 cells; the threshold is 5,000 rows (measured; the fallback was 10,000).
