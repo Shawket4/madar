@@ -443,6 +443,27 @@ void main() {
     },
   );
 
+  testWidgets('the export walks by pages (limit, offset, marked as an export) '
+      'and can be cancelled while it walks: nothing is saved', (tester) async {
+    final h = await _openExport(tester);
+    final gate = h.server.hold('GET', exportRoute);
+    await h.tap(_run);
+    final call = h.server.callsTo(exportRoute).last;
+    expect(call.query['limit'], ['500']);
+    expect(call.query['offset'], ['0']);
+    expect(call.headers['X-Madar-Export'], '1');
+    final cancel = find.byKey(const ValueKey('export-cancel'));
+    expect(tester.widget<DashButton>(cancel).label, 'Cancel export');
+    await h.tap(cancel);
+    gate.release();
+    h.server.clearFailures();
+    await h.settle();
+    await h.expectToast('Export cancelled. Nothing was saved.');
+    expect(h.files.saved, isEmpty);
+    expect(find.byType(OrdersExportSheet), findsOneWidget);
+    await h.flushTimers();
+  });
+
   testWidgets(
     'SELL-ORD-070 while exporting: Close and Cancel off, Escape ignored',
     (tester) async {

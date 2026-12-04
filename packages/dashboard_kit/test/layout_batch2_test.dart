@@ -87,15 +87,18 @@ void main() {
   });
 
   group('DashDataTable', () {
-    Widget table(List<_Row> rows) => Scaffold(
-      body: SingleChildScrollView(
-        child: DashDataTable<_Row>(
-          columns: [
-            DashColumn<_Row>(id: 'name', label: 'Name', text: (r) => r.name),
-          ],
-          rows: rows,
-          rowKey: (r) => r.id,
-          searchPlaceholder: 'Search rows',
+    Widget table(List<_Row> rows) => DashPageSizeHost(
+      initial: 10,
+      child: Scaffold(
+        body: SingleChildScrollView(
+          child: DashDataTable<_Row>(
+            columns: [
+              DashColumn<_Row>(id: 'name', label: 'Name', text: (r) => r.name),
+            ],
+            rows: rows,
+            rowKey: (r) => r.id,
+            searchPlaceholder: 'Search rows',
+          ),
         ),
       ),
     );
@@ -115,23 +118,23 @@ void main() {
       );
       await tester.tap(find.bySemanticsLabel('Next'));
       await tester.pumpAndSettle();
-      expect(find.text('Page 2 of 3'), findsOneWidget);
+      expect(dashPagerLabel(tester), '11–20 of 25');
 
       // A refetch: a new list, the same rows.
       set(() => rows = [..._rows]);
       await tester.pumpAndSettle();
-      expect(find.text('Page 2 of 3'), findsOneWidget);
+      expect(dashPagerLabel(tester), '11–20 of 25');
 
       // A filter: other rows.
       set(() => rows = _rows.where((r) => r.id != 'r3').toList());
       await tester.pumpAndSettle();
-      expect(find.text('Page 1 of 3'), findsOneWidget);
+      expect(dashPagerLabel(tester), '1–10 of 24');
       expect(find.text('Row 0'), findsOneWidget);
     });
 
     testWidgets('the search is trimmed and Escape clears it', (tester) async {
       await pumpDashApp(tester, table(_rows));
-      await tester.enterText(find.byType(EditableText), '  Row 12  ');
+      await tester.enterText(find.byType(EditableText).first, '  Row 12  ');
       await tester.pumpAndSettle();
       expect(find.text('Row 12'), findsOneWidget);
       expect(find.text('Row 0'), findsNothing);

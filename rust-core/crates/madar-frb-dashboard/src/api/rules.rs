@@ -856,3 +856,107 @@ pub fn replace_sentence(org_name: String, lang: String) -> String {
 pub fn confirms_replace(org_name: String, typed: String) -> bool {
     madar_menu::confirms_replace(&org_name, &typed)
 }
+
+// ── Paged lists (madar-paging) ────────────────────────────────────────
+
+/// The rows-per-page choices, the same on every list.
+#[frb(sync)]
+pub fn paging_sizes() -> Vec<u32> {
+    madar_paging::SIZES.to_vec()
+}
+
+/// Rows per page where nobody chose: 25.
+#[frb(sync)]
+pub fn paging_default_size() -> u32 {
+    madar_paging::DEFAULT_SIZE
+}
+
+/// A stored or requested size as an allowed one (anything else is the
+/// default).
+#[frb(sync)]
+pub fn paging_normalize_size(requested: i64) -> u32 {
+    madar_paging::normalize_size(requested)
+}
+
+/// The page (1-based) that keeps the first visible row on screen when the
+/// size changes.
+#[frb(sync)]
+pub fn paging_resize(page: i64, old_size: i64, new_size: i64) -> u32 {
+    madar_paging::page_after_resize(page, old_size, new_size)
+}
+
+/// What was typed into "Go to page", clamped into `1..=last_page`; `None`
+/// when it is not a whole number (rejected: the list stays where it is).
+#[frb(sync)]
+pub fn paging_go_to(typed: String, last_page: u32) -> Option<u32> {
+    madar_paging::go_to(&typed, last_page)
+}
+
+/// Everything a pager draws (madar-paging `View`). Pages are 1-based;
+/// `window` holds page numbers, and `0` for a gap.
+pub struct PagingView {
+    pub page: u32,
+    pub size: u32,
+    /// `None` when the total is unknown.
+    pub page_count: Option<u32>,
+    /// The last page "Go to page" may reach.
+    pub last_page: u32,
+    /// The first and last row shown, counted from 1; both 0 on an empty page.
+    pub from: u64,
+    pub to: u64,
+    /// `None` when unknown.
+    pub total: Option<u64>,
+    pub has_prev: bool,
+    pub has_next: bool,
+    pub window: Vec<u32>,
+}
+
+/// The pager for a list. `total` is the row count of the whole filtered
+/// list, or `None` when the list cannot know it (then `shown`, the rows on
+/// this page, and `has_more`, rows exist past it, stand in); with `has_more`
+/// a `total` is only the rows loaded so far. `slots` is how many cells the
+/// numbered window may use.
+#[frb(sync)]
+pub fn paging_view(
+    page: i64,
+    size: i64,
+    total: Option<i64>,
+    shown: u32,
+    has_more: bool,
+    slots: u32,
+) -> PagingView {
+    let v = madar_paging::view(&madar_paging::Query {
+        page,
+        size,
+        total: total.map(|t| u64::try_from(t).unwrap_or(0)),
+        shown,
+        has_more,
+        slots,
+    });
+    PagingView {
+        page: v.page,
+        size: v.size,
+        page_count: v.page_count,
+        last_page: v.last_page,
+        from: v.from,
+        to: v.to,
+        total: v.total,
+        has_prev: v.has_prev,
+        has_next: v.has_next,
+        window: v.window.into_iter().map(u32::from).collect(),
+    }
+}
+
+/// The row count from which an export is large (the dashboards ask before
+/// starting it).
+#[frb(sync)]
+pub fn large_export_rows() -> u32 {
+    u32::try_from(madar_paging::LARGE_EXPORT_ROWS).unwrap_or(u32::MAX)
+}
+
+/// Whether an export of `rows` rows is large: confirmed first, never
+/// refused.
+#[frb(sync)]
+pub fn is_large_export(rows: i64) -> bool {
+    madar_paging::is_large_export(u64::try_from(rows).unwrap_or(0))
+}

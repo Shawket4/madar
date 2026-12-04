@@ -1077,10 +1077,11 @@ void main() {
         for (var i = 0; i < 12; i++)
           drink(id: 'd-$i', note: 'Note ${i + 1}', comp: 7000, extras: 0),
       ]);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpPool(tester, s: s);
       expect(inTable(find.text('Note 10')), findsOneWidget);
       expect(inTable(find.text('Note 11')), findsNothing);
-      expect(find.text('Page 1 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       await h.tapLabel('Next');
       expect(inTable(find.text('Note 11')), findsOneWidget);
       await h.tapText('Columns');

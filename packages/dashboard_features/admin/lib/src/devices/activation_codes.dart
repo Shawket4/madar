@@ -102,7 +102,6 @@ class ActivationCodesSection extends ConsumerWidget {
             retrying: q.isLoading,
             onRetry: () => ref.invalidate(activationCodesProvider(branchId)),
             hideViewOptions: true,
-            pageSize: 10,
             rowActionsWidth: DashMetrics.target * 2, // "Withdraw" uncut
             rowActions: (context, r) => r.state == ActivationCodeState.free
                 ? DashButton(

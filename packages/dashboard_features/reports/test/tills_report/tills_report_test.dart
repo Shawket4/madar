@@ -444,7 +444,6 @@ void main() {
         'Closed at',
       ];
       expect([for (final c in table.columns) c.label], labels);
-      expect(table.pageSize, 50);
       expect(table.searchPlaceholder, 'Search branch or user');
       final before = {
         for (final l in labels) l: find.text(l).evaluate().length,
@@ -641,13 +640,15 @@ void main() {
       expect(shown(), 4);
     });
 
-    testWidgets('REP-TIL-015 fifty rows a page', (tester) async {
+    testWidgets('REP-TIL-015 a page of rows (the device size, 25)', (
+      tester,
+    ) async {
       final h = await pumpTills(tester);
       final n = _sessionsIn(h);
       expect(n, greaterThan(50));
-      final pages = (n / 50).ceil();
-      expect(pageText('Page 1 of $pages'), findsOneWidget);
-      expect(tester.widgetList(inPage(find.byType(TillVariance))).length, 50);
+      final pages = (n / 25).ceil();
+      expect(dashPagerPage(tester, of: tillsPage), 'Page 1 of $pages');
+      expect(tester.widgetList(inPage(find.byType(TillVariance))).length, 25);
     });
   });
 

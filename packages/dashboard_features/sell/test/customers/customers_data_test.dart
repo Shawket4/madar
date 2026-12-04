@@ -82,7 +82,6 @@ void main() {
       ),
       'العميل غير موجود',
     );
-    expect(sellErrorText(const ExportTooLargeError(60000), _t), isNotEmpty);
   });
 
   test(

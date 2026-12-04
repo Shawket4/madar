@@ -200,7 +200,7 @@ void main() {
       }
     });
 
-    testWidgets('ADM-DEV-025 twenty a page', (tester) async {
+    testWidgets('ADM-DEV-025 the clients page', (tester) async {
       final backend = DevicesBackend();
       final now = backend.db.clock.now;
       for (var i = 0; i < 20; i++) {
@@ -216,9 +216,13 @@ void main() {
           'legacy_kinds': const <String>[],
         }, timestamps: false);
       }
+      DashHarness.pageSizeForTest = 10;
       await pumpDevices(tester, query: '$_clients&all=true', backend: backend);
-      expect(clientRows(), findsNWidgets(20));
-      expect(inClients(find.text('Page 1 of 2')), findsOneWidget);
+      expect(clientRows(), findsNWidgets(10));
+      expect(
+        dashPagerPage(tester, of: find.byKey(const ValueKey('clients-table'))),
+        'Page 1 of 4', // the seed's 12 and these 20
+      );
     });
   });
 

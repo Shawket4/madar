@@ -263,15 +263,16 @@ void main() {
           ).toJson(),
         );
       }
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpOrgs(tester, server: s.server, db: s.db);
-      expect(find.text('Page 1 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(find.text('Zahra Bakery 7'), findsNothing);
       await h.tapLabel('Next');
-      expect(find.text('Page 2 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       expect(find.text('Zahra Bakery 7'), findsOneWidget);
       expect(find.text('Zahra Bakery 8'), findsOneWidget);
       await h.tapLabel('Previous');
-      expect(find.text('Page 1 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
     });
 
     testWidgets('ADM-ORG-017 a phone shows each organization as a card led '

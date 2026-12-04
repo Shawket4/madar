@@ -350,7 +350,6 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
         errorMessage: q.failed ? errorMessage(q.error, t) : null,
         onRetry: retry,
         hideViewOptions: true,
-        pageSize: 50,
         toolbar: _toolbar(context, rows),
         empty: DashEmptyState(
           title: _flagged
@@ -413,6 +412,7 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
           compact: true,
           loading: _exporting,
           enabled: rows.isNotEmpty,
+          rowCount: rows.length,
           onExport: (_) => _exportExcel(rows),
         ),
       ],

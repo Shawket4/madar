@@ -271,19 +271,19 @@ void main() {
 
   testWidgets('TEAM-ALL-020 / TEAM-RPT-051 pages of 10, no search box and no '
       'Columns menu', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpReports(tester);
     final table = tester.widget<DashDataTable>(inPage(tables));
-    expect(table.pageSize, 10);
     expect(table.hideViewOptions, isTrue);
     expect(table.searchPlaceholder, isNull);
     expect(pageText('Columns'), findsNothing);
     expect(table.rows.length, greaterThan(10));
     final pages = (table.rows.length / 10).ceil();
-    expect(pageText('Page 1 of $pages'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of $pages');
     await h.tap(inPage(find.bySemanticsLabel('Next')));
-    expect(pageText('Page 2 of $pages'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 2 of $pages');
     await h.tap(inPage(find.bySemanticsLabel('Previous')));
-    expect(pageText('Page 1 of $pages'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of $pages');
   });
 
   testWidgets('TEAM-RPT-050 / TEAM-ALL-020 phone: stat cards two across, '

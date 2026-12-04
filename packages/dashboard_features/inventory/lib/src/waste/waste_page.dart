@@ -64,11 +64,15 @@ class _WastePageState extends ConsumerState<WastePage> {
     final transport = ref.read(transportProvider);
     setState(() => _exporting = true);
     try {
-      final rows = await fetchWholeWasteLog(transport, branchId);
+      final rows = await fetchWholeWasteLog(
+        transport,
+        branchId,
+        run: ref.read(exportRunProvider.notifier),
+      );
       if (!mounted) return;
       await inventoryExportExcel(context, ref, _config(t, rows));
-    } on ExportTooLargeError catch (e) {
-      if (mounted) DashToast.error(context, e.message(t));
+    } on ExportCancelled catch (e) {
+      if (mounted) DashToast.info(context, e.message(t));
     } on Object catch (e) {
       if (mounted) DashToast.error(context, errorMessage(e, t));
     } finally {
@@ -207,13 +211,9 @@ class _WastePageState extends ConsumerState<WastePage> {
       errorText: log.failedFirst ? errorMessage(log.error, t) : null,
       onRetry: () => ref.invalidate(wasteLogProvider(windowKey)),
       retrying: log.isLoading && !widening,
-      loadMore: DashLoadMore(
+      more: DashRowWindow(
         hasMore: hasMore,
-        loading: widening,
-        onIntent: () => ref.warm(
-          wasteLogProvider((branchId: logKey, limit: _limit + wasteWindow)),
-        ),
-        onLoadMore: () => setState(
+        onMore: () => setState(
           () => _limit = (_limit + wasteWindow).clamp(
             wasteWindow,
             wasteWindowMax,
@@ -272,12 +272,12 @@ class WasteTable extends ConsumerWidget {
     required this.errorText,
     required this.onRetry,
     this.retrying = false,
-    this.loadMore,
+    this.more,
     super.key,
   });
 
   /// The "Load more" footer (the log is a window from the newest).
-  final DashLoadMore? loadMore;
+  final DashRowWindow? more;
   final List<StockMovement> rows;
   final bool allBranches;
   final bool loading;
@@ -326,7 +326,7 @@ class WasteTable extends ConsumerWidget {
     return DashDataTable<StockMovement>(
       key: const ValueKey('waste-table'),
       rows: rows,
-      loadMore: loadMore,
+      more: more,
       rowKey: (m) => m.id,
       loading: loading,
       errorMessage: errorText,

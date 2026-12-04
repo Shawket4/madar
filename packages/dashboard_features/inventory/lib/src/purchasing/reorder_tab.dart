@@ -152,7 +152,6 @@ class ReorderTab extends ConsumerWidget {
                 columns: columns,
                 rows: g.lines,
                 rowKey: (l) => l.orgIngredientId,
-                pageSize: 50,
                 hideViewOptions: true,
               ),
             ],

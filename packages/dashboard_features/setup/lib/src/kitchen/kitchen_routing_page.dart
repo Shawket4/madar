@@ -143,22 +143,26 @@ class _KitchenRoutingPageState extends ConsumerState<KitchenRoutingPage>
     setState(() => _exporting = true);
     final List<MenuItemWithCosts> items;
     try {
-      items = await fetchAllPages<MenuItemWithCosts>((offset, limit) async {
-        final res = await api.menu.listMenuCatalog(
-          orgId: orgId,
-          search: search,
-          page: offset ~/ limit + 1,
-          perPage: limit,
-        );
-        return ExportPage(res.data, total: res.total);
-      });
+      items = await fetchAllPages<MenuItemWithCosts>(
+        run: ref.read(exportRunProvider.notifier),
+        (offset, limit) async {
+          final res = await api.menu.listMenuCatalog(
+            orgId: orgId,
+            search: search,
+            page: offset ~/ limit + 1,
+            perPage: limit,
+          );
+          return ExportPage(res.data, total: res.total);
+        },
+      );
     } on Object catch (e) {
       if (mounted) {
         setState(() => _exporting = false);
-        DashToast.error(
-          context,
-          e is ExportTooLargeError ? e.message(t) : errorMessage(e, t),
-        );
+        if (e is ExportCancelled) {
+          DashToast.info(context, e.message(t));
+        } else {
+          DashToast.error(context, errorMessage(e, t));
+        }
       }
       return;
     }
@@ -371,6 +375,8 @@ class _KitchenRoutingPageState extends ConsumerState<KitchenRoutingPage>
           DashExportButton(
             key: const ValueKey('routing-export'),
             loading: _exporting,
+            // The by-item sheet's rows, once that list has been read.
+            rowCount: _lastCatalog?.total,
             // The two sheets, in the workbook's order (a PDF or CSV is one).
             sheets: [
               DashExportSheet(t('kitchen.byCategory')),
@@ -450,7 +456,6 @@ class _KitchenRoutingPageState extends ConsumerState<KitchenRoutingPage>
     final shown = failed ? null : catalogQ?.value ?? _lastCatalog;
     final loading = !failed && shown == null && catalogQ != null;
     final items = shown?.data ?? const <MenuItemWithCosts>[];
-    final pageCount = shown?.totalPages ?? 0;
     Widget list;
     if (failed) {
       list = DashErrorState(
@@ -500,13 +505,14 @@ class _KitchenRoutingPageState extends ConsumerState<KitchenRoutingPage>
           style: DashType.body.copyWith(color: c.textSecondary),
         ),
         list,
-        if (pageCount > 1 && !failed)
-          DashPagination(
+        if (shown != null && !failed)
+          DashListPager(
             key: const ValueKey('routing-pager'),
             pageIndex: _page,
-            pageCount: pageCount,
-            onChanged: (p) => setState(() => _page = p),
-            onIntent: (p) => ref.warm(
+            total: shown.total,
+            shown: items.length,
+            onPageChanged: (p) => setState(() => _page = p),
+            onPageIntent: (p) => ref.warm(
               kitchenCatalogProvider((
                 orgId: catalogKey!.orgId,
                 search: catalogKey.search,

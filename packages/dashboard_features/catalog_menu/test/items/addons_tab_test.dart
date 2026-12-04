@@ -124,7 +124,7 @@ void main() {
     expect(inPage(find.text('Oat milk')), findsOneWidget);
     expect(inPage(find.text('Skimmed')), findsOneWidget);
     expect(inPage(find.text('Extra shot')), findsNothing);
-    expect(inPage(find.textContaining('Page ')), findsNothing);
+    expect(inPage(find.byType(DashPagination)), findsNothing);
   });
 
   testWidgets('MENU-ITEMS-044 type filter: All types + each raw type', (
@@ -160,15 +160,15 @@ void main() {
     expect(find.byKey(const ValueKey('filter-addon-type')), findsNothing);
   });
 
-  testWidgets('MENU-ITEMS-045 client pager past 24', (tester) async {
+  testWidgets('MENU-ITEMS-045 client pager past 25', (tester) async {
     final s = itemsServer();
     _moreExtras(s.db, 10);
     final h = await _open(tester, seeded: s);
     final total = CatalogMenuData(s.db).addonItems().length;
-    expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 2');
     await h.tap(find.bySemanticsLabel('Next'));
-    expect(inPage(find.text('Page 2 of 2')), findsOneWidget);
-    expect(total, greaterThan(24));
+    expect(dashPagerPage(tester), 'Page 2 of 2');
+    expect(total, greaterThan(25));
   });
 
   testWidgets('MENU-ITEMS-046 card: Tag tile, translated title, Type / Price '

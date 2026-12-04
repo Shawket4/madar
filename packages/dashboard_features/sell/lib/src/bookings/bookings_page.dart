@@ -673,7 +673,6 @@ class _BookingsList extends ConsumerWidget {
             if (isActiveBooking(b.status)) onEditIntent(b);
           },
           rowSemanticLabel: (b) => b.guestName,
-          pageSize: 50,
           hideViewOptions: true,
           empty: all.isEmpty
               ? DashEmptyState(

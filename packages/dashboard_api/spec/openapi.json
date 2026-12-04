@@ -34078,6 +34078,47 @@
               "type": "string",
               "format": "date-time"
             }
+          },
+          {
+            "name": "order_type",
+            "in": "query",
+            "description": "Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list).\nThe dashboards always sent the list's filter here; until 2026-12-04 it\nwas ignored and a list filtered to delivery exported every order.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel",
+            "in": "query",
+            "description": "Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Read the export a page at a time: at most this many orders (1 to\n[`EXPORT_ORDERS_MAX_PAGE`]; more is clamped), newest first. Absent, the\nanswer is every matching order in one body, as it always was. `total`\nand `summary` describe the whole export on every page;\n`ingredient_costs` covers the orders of the page it comes with.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 2000,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Orders to skip before the page (with `limit`; default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
           }
         ],
         "responses": {

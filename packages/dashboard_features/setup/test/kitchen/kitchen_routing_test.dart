@@ -60,6 +60,8 @@ List<MockCall> _catalog(DashHarness h) =>
     h.server.callsTo(KitchenRoutes.catalog, method: 'GET');
 
 /// Adds [n] items so the catalogue runs past one page of 50.
+Finder get _pager => inRouting(byKey('routing-pager'));
+
 void _moreItems(MockDb db, int n) {
   final template = db['menu_items'].rows.first;
   for (var i = 1; i <= n; i++) {
@@ -375,7 +377,8 @@ void main() {
       expect(inRouting(find.text(h.t('kitchen.byItemHint'))), findsOneWidget);
     });
 
-    testWidgets('SET-KRT-011 read only on this tab: 50 a page, then the '
+    testWidgets('SET-KRT-011 read only on this tab: the device size (25) a '
+        'page, then the '
         'search 300 ms after typing', (tester) async {
       final h = await pumpKitchen(tester, path: routingPath);
       expect(_catalog(h), isEmpty);
@@ -383,14 +386,14 @@ void main() {
       expect(_catalog(h).single.query, {
         'org_id': [SeedIds.sabahOrg],
         'page': ['1'],
-        'per_page': ['50'],
+        'per_page': ['25'],
       });
       expect(
         find.descendant(
           of: inRouting(byKey('routing-items')),
           matching: find.byType(DashListRow),
         ),
-        findsNWidgets(40),
+        findsNWidgets(25),
       );
       await h.enterText(inRouting(byKey('routing-search')), 'croiss');
       expect(_catalog(h), hasLength(1), reason: 'debounced');
@@ -413,13 +416,14 @@ void main() {
         'one loads', (tester) async {
       final m = setupMockServer();
       _moreItems(m.db, 15);
+      DashHarness.pageSizeForTest = 50;
       final h = await pumpKitchen(tester, path: routingPath, backend: m);
       await _perItem(h);
       final gate = m.server.hold('GET', KitchenRoutes.catalog);
       await h.tap(inRouting(find.bySemanticsLabel('Next')));
       expect(inRouting(byKey('routing-items')), findsOneWidget);
       expect(inRouting(byKey('routing-skeleton')), findsNothing);
-      expect(inRouting(find.text('Page 2 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: _pager), 'Page 2 of 2');
       gate.release();
       await h.settle();
       expect(
@@ -433,6 +437,8 @@ void main() {
 
     testWidgets('SET-KRT-012 item rows: Overridden / Inherits <station> / No '
         'category station, and the override select', (tester) async {
+      // The 40 seeded items on one page, as the rows named here need.
+      DashHarness.pageSizeForTest = 50;
       final h = await pumpKitchen(tester, path: routingPath);
       await _perItem(h);
       String meta(String key) => tester
@@ -568,13 +574,11 @@ void main() {
     ) async {
       final m = setupMockServer();
       _moreItems(m.db, 15);
+      DashHarness.pageSizeForTest = 50;
       final h = await pumpKitchen(tester, path: routingPath, backend: m);
       await _perItem(h);
       final pager = inRouting(byKey('routing-pager'));
-      expect(
-        find.descendant(of: pager, matching: find.text('Page 1 of 2')),
-        findsOneWidget,
-      );
+      expect(dashPagerPage(tester, of: _pager), 'Page 1 of 2');
       DashIconButton btn(String label) => tester.widget<DashIconButton>(
         find.descendant(
           of: pager,
@@ -594,24 +598,20 @@ void main() {
       await h.flushTimers();
       expect(_catalog(h).last.query['page'], ['1']);
       expect(_catalog(h).last.query['search'], ['Zaatar']);
-      expect(inRouting(byKey('routing-pager')), findsNothing);
+      // 15 matches: one page, and past ten rows the pager stays.
+      expect(dashPagerPage(tester, of: _pager), 'Page 1 of 1');
     });
 
     testWidgets('SET-KRT-017 a new branch goes back to page 1', (tester) async {
       final m = setupMockServer();
       _moreItems(m.db, 15);
+      DashHarness.pageSizeForTest = 50;
       final h = await pumpKitchen(tester, path: routingPath, backend: m);
       await _perItem(h);
       await h.tap(inRouting(find.bySemanticsLabel('Next')));
       expect(_catalog(h).last.query['page'], ['2']);
       await h.go('$routingPath$heliopolis');
-      expect(
-        find.descendant(
-          of: inRouting(byKey('routing-pager')),
-          matching: find.text('Page 1 of 2'),
-        ),
-        findsOneWidget,
-      );
+      expect(dashPagerPage(tester, of: _pager), 'Page 1 of 2');
     });
 
     testWidgets('SET-KRT-019 an override to an inactive station reads '
@@ -644,6 +644,7 @@ void main() {
         'category', (tester) async {
       final m = setupMockServer();
       _moreItems(m.db, 15);
+      DashHarness.pageSizeForTest = 50;
       final h = await pumpKitchen(tester, path: routingPath, backend: m);
       await _perItem(h);
       await h.tap(inRouting(find.bySemanticsLabel('Next')));
@@ -655,13 +656,7 @@ void main() {
       );
       expect(inRouting(byKey('routing-categories')), findsOneWidget);
       await _perItem(h);
-      expect(
-        find.descendant(
-          of: inRouting(byKey('routing-pager')),
-          matching: find.text('Page 2 of 2'),
-        ),
-        findsOneWidget,
-      );
+      expect(dashPagerPage(tester, of: _pager), 'Page 2 of 2');
     });
   });
 
@@ -850,6 +845,7 @@ void main() {
         'Next warms page 2; the presses ask nothing more', (tester) async {
       final m = setupMockServer();
       _moreItems(m.db, 15);
+      DashHarness.pageSizeForTest = 50;
       final h = await pumpKitchen(tester, path: routingPath, backend: m);
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await mouse.addPointer(location: Offset.zero);
@@ -874,7 +870,7 @@ void main() {
       expect(_catalog(h).last.query['page'], ['2']);
       await h.tap(next);
       expect(_catalog(h), hasLength(2), reason: 'page 2 came from the cache');
-      expect(inRouting(find.text('Page 2 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: _pager), 'Page 2 of 2');
     });
   });
 }

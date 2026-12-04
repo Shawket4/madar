@@ -1,5 +1,5 @@
 // Intent warming on Customers: a row warms its sheet, a filter option, the
-// Members only switch and Load more warm the list they ask for, and in the
+// Members only switch and the pager's Next warm the list they ask for, and in the
 // sheet Merge into… warms the dialog's suggestions and an order link the
 // order sheet; each press then asks the server nothing more.
 import 'package:dashboard_core/testing.dart';
@@ -45,7 +45,7 @@ Future<void> restThenPress(
 }
 
 void main() {
-  testWidgets('the list: a row, Load more, Members only and a source option '
+  testWidgets('the list: a row, Next, Members only and a source option '
       'warm what they read', (tester) async {
     final h = await pumpCustomers(tester);
 
@@ -62,14 +62,18 @@ void main() {
 
     await restThenPress(
       h,
-      pageText('Load more'),
-      () => asked(h, {'limit': '100', 'offset': '0'}),
-      'the wider window',
+      inPage(
+        find.byWidgetPredicate(
+          (w) => w is DashIconButton && w.semanticLabel == 'Next',
+        ),
+      ),
+      () => asked(h, {'limit': '26', 'offset': '25'}),
+      'the next page',
     );
     await restThenPress(
       h,
       pageText('Members only'),
-      () => asked(h, {'member': 'true', 'limit': '50', 'offset': '0'}),
+      () => asked(h, {'member': 'true', 'limit': '26', 'offset': '0'}),
       'the members',
     );
     await h.tap(pageText('Any source'));
@@ -79,7 +83,7 @@ void main() {
       () => asked(h, {
         'member': 'true',
         'source': 'booking',
-        'limit': '50',
+        'limit': '26',
         'offset': '0',
       }),
       'the source',

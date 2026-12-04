@@ -68,30 +68,6 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('MENU-ITEMS-030 too many rows: the too-large words', (
-      tester,
-    ) async {
-      final s = itemsServer();
-      final h = await pumpItems(tester, seeded: s);
-      s.server.fail(
-        'GET',
-        catalogPath,
-        MockResponse.ok({
-          'data': const <Object?>[],
-          'total': 60000,
-          'page': 1,
-          'per_page': 500,
-          'total_pages': 120,
-        }),
-      );
-      await _exportMenu(h);
-      await h.expectToast(
-        'That is about 60,000 rows, and a spreadsheet built in the browser '
-        'tops out around 50,000. Narrow the dates or the branch and try again.',
-      );
-      expect(h.exports.built, isEmpty);
-    });
-
     testWidgets('MENU-ITEMS-031 / 114 the workbook: name, three sheets, '
         'columns, totals, the org logo', (tester) async {
       final s = itemsServer();

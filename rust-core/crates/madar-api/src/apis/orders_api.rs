@@ -31,6 +31,14 @@ pub struct ExportOrdersParams {
     pub status: Option<String>,
     pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
     pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    /// Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list). The dashboards always sent the list's filter here; until 2026-12-04 it was ignored and a list filtered to delivery exported every order.
+    pub order_type: Option<String>,
+    /// Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list).
+    pub channel: Option<String>,
+    /// Read the export a page at a time: at most this many orders (1 to [`EXPORT_ORDERS_MAX_PAGE`]; more is clamped), newest first. Absent, the answer is every matching order in one body, as it always was. `total` and `summary` describe the whole export on every page; `ingredient_costs` covers the orders of the page it comes with.
+    pub limit: Option<u64>,
+    /// Orders to skip before the page (with `limit`; default 0).
+    pub offset: Option<u64>,
 }
 
 /// struct for passing parameters to the method [`get_order`]
@@ -233,6 +241,18 @@ pub async fn export_orders(
     }
     if let Some(ref param_value) = params.to {
         req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.order_type {
+        req_builder = req_builder.query(&[("order_type", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.channel {
+        req_builder = req_builder.query(&[("channel", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.limit {
+        req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.offset {
+        req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

@@ -117,9 +117,13 @@ void main() {
           'revoked_at': null,
         }, timestamps: false);
       }
+      DashHarness.pageSizeForTest = 10;
       await pumpDevices(tester, query: _zamalek, backend: backend);
       expect(codeCells(), findsNWidgets(10));
-      expect(inCodes(find.text('Page 1 of 2')), findsOneWidget);
+      expect(
+        dashPagerPage(tester, of: find.byKey(const ValueKey('codes-table'))),
+        'Page 1 of 2',
+      );
     });
   });
 

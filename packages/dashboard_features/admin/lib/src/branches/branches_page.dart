@@ -210,6 +210,7 @@ class _BranchesPageState extends ConsumerState<BranchesPage> {
           onExport: (_) => _export(branches),
           loading: _exporting,
           enabled: branches.isNotEmpty,
+          rowCount: branches.length,
         ),
         DashButton(
           key: const ValueKey('branches-new-warehouse'),

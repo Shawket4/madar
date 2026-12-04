@@ -424,20 +424,20 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
 
   Widget _pager(
     int page,
-    int count,
+    int total,
+    int shown,
     ValueChanged<int> onChanged,
     ValueChanged<int> onIntent,
-  ) => count > 1
-      ? Padding(
-          padding: const EdgeInsets.only(top: Space.lg),
-          child: DashPagination(
-            pageIndex: page,
-            pageCount: count,
-            onChanged: onChanged,
-            onIntent: onIntent,
-          ),
-        )
-      : const SizedBox.shrink();
+  ) => Padding(
+    padding: const EdgeInsets.only(top: Space.lg),
+    child: DashListPager(
+      pageIndex: page,
+      total: total,
+      shown: shown,
+      onPageChanged: onChanged,
+      onPageIntent: onIntent,
+    ),
+  );
 
   // ── items tab ───────────────────────────────────────────────────────────
 
@@ -494,7 +494,8 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
         content,
         _pager(
           _itemsPage,
-          data.totalPages,
+          data.total,
+          list.length,
           (p) => setState(() => _itemsPage = p),
           (p) => ref.warm(
             menuCatalogProvider(pricingCatalogKey(org, key.search, p + 1)),
@@ -996,7 +997,8 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
         content,
         _pager(
           _addonsPage,
-          data.totalPages,
+          data.total,
+          data.data.length,
           (p) => setState(() => _addonsPage = p),
           (p) => ref.warm(
             pricingAddonCatalogProvider(

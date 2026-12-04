@@ -150,10 +150,12 @@ final replenishmentProvider = FutureProvider.autoDispose
 /// walked 500 at a time and declared as an export (`X-Madar-Export: 1`).
 Future<List<StockTransfer>> fetchAllTransfers(
   ApiTransport transport,
-  TransfersKey k,
-) {
+  TransfersKey k, {
+  ExportRun? run,
+}) {
   final api = apiWithHeaders(transport, exportRequestHeaders);
   return fetchAllPages(
+    run: run,
     (offset, limit) async => ExportPage(
       await api.inventory.listTransfers(
         branchId: k.branchId,

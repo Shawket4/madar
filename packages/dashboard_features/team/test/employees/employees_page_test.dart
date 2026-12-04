@@ -335,6 +335,7 @@ void main() {
 
   testWidgets('TEAM-EMP-012 End employment: confirm, DELETE, toast, the row '
       'reads Terminated and loses the action', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpEmployees(tester);
     final ends = inPage(find.bySemanticsLabel('End employment'));
     expect(ends, findsNWidgets(10));
@@ -394,6 +395,7 @@ void main() {
 
   testWidgets('TEAM-EMP-073 phone: each person a card titled by name and job '
       'title, actions on the card; the profile a centred card', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpEmployees(tester, size: DashSize.phone);
     expect(inPage(find.byType(DashCard)), findsNWidgets(10));
     expect(row('Mariam Fathy'), findsOneWidget);
@@ -532,14 +534,15 @@ void main() {
 
   testWidgets('TEAM-ALL-020 pages of 10: "Page 1 of 2", Next/Previous; the '
       'Columns menu lists every column', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpEmployees(tester);
-    expect(pageText('Page 1 of 2'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 2');
     expect(row('Omar Khaled'), findsNothing);
     await h.tap(inPage(find.bySemanticsLabel('Next')));
-    expect(pageText('Page 2 of 2'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 2 of 2');
     expect(row('Omar Khaled'), findsOneWidget);
     await h.tap(inPage(find.bySemanticsLabel('Previous')));
-    expect(pageText('Page 1 of 2'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 2');
     await h.tap(inPage(find.text('Columns')));
     for (final c in [
       'Name',

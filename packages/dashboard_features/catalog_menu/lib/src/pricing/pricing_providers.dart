@@ -21,7 +21,8 @@ import '../items/items_providers.dart';
 import '../shared/menu_queries.dart';
 import 'pricing_model.dart';
 
-/// `{org_id, search, page, per_page: 24}` (search null when blank).
+/// `{org_id, search, page}` (search null when blank), at the device's rows
+/// per page.
 typedef PricingPageKey = ({String orgId, String? search, int page});
 
 /// `GET /addon-items/catalog`: one page of the org's add-ons.
@@ -36,7 +37,7 @@ final pricingAddonCatalogProvider = FutureProvider.autoDispose
             orgId: k.orgId,
             search: k.search,
             page: k.page,
-            perPage: pricingPerPage,
+            perPage: ref.watch(pageSizeProvider),
           );
     });
 

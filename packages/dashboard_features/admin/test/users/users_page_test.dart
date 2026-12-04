@@ -4,6 +4,7 @@
 import 'package:dashboard_api/dashboard_api.dart' show MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/shell.dart' show DashSidebar;
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart' show MadarClippedText;
 import 'package:flutter/gestures.dart';
@@ -201,8 +202,9 @@ void main() {
     });
 
     testWidgets('ADM-USR-009 pages of 10, the Columns menu', (tester) async {
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpUsers(tester);
-      expect(onPage('Page 1 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(onPage('Adham Reda'), findsOneWidget);
       expect(onPage('Ziad Amr'), findsNothing);
       await h.tap(labelled('Next').first);

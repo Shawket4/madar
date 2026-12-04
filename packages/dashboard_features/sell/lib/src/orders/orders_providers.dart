@@ -22,9 +22,6 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
-/// Rows per page (`pageSize` on the web, `ORDERS_PER_PAGE` in its prefetch).
-const int ordersPerPage = 20;
-
 /// The list's key: the scope, the filters and the page (1-based).
 typedef OrdersKey = ({
   String? branchId,
@@ -98,7 +95,7 @@ final ordersListProvider = FutureProvider.autoDispose
             excludeItems: k.exclude,
             tillId: k.till,
             page: k.page,
-            perPage: ordersPerPage,
+            perPage: ref.watch(pageSizeProvider),
           );
     });
 

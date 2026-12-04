@@ -361,7 +361,7 @@ void main() {
   testWidgets('SELL-TIL-015/056 All branches: the Branch column, no KPIs, no '
       'Open now, no Open till; only the list is read', (tester) async {
     final h = await pumpTills(tester, allBranches: true);
-    // Only the list endpoint: the page of 20 and the menus' window of 200.
+    // Only the list endpoint: the page of 25 and the menus' window of 200.
     // No flagged count (there are no KPIs to feed).
     final reads = h.server.callsTo(tillsList);
     expect(reads, hasLength(2));
@@ -369,8 +369,8 @@ void main() {
       '/tills/branches/$allBranchesId',
     });
     expect(reads.map((c) => c.query['per_page']!.single).toList()..sort(), [
-      '20',
       '200',
+      '25',
     ]);
     expect(reads.any((c) => c.query.containsKey('flagged')), isFalse);
     expect(h.server.callsTo(tillsCurrent), isEmpty);
@@ -481,44 +481,45 @@ void main() {
     expect(find.text('Till Report'), findsOneWidget);
   });
 
-  testWidgets('SELL-TIL-024 server paging: 20 a page from the server, '
-      '?page= in the URL, a filter change is page 1, no Columns menu', (
-    tester,
-  ) async {
-    final h = await pumpTills(tester);
-    final pages = (tillsAt(h.db!, _helio).length / 20).ceil();
-    expect(pages, greaterThan(1), reason: 'the seed needs a second page');
-    expect(inKey('tills-table', find.text('Page 1 of $pages')), findsOneWidget);
-    expect(inKey('tills-table', find.text('Columns')), findsNothing);
-    final next = find.descendant(
-      of: find.byType(DashPagination),
-      matching: find.bySemanticsLabel('Next'),
-    );
-    await h.tap(next);
-    expect(h.location.queryParameters['page'], '2');
-    expect(pageReads(h).last.query, pageQuery({}, 2));
-    expect(inKey('tills-table', find.text('Page 2 of $pages')), findsOneWidget);
-    expect(pageReads(h), hasLength(2));
-    // The total and the Flagged KPI are the server's, whatever the page.
-    expect(
-      inKey('all-tills', find.text('${tillsAt(h.db!, _helio).length}')),
-      findsOneWidget,
-    );
-    await pickFilter(h, 'filter-status', 'Closed');
-    expect(h.location.queryParameters.containsKey('page'), isFalse);
-    expect(
-      pageReads(h).last.query,
-      pageQuery({
-        'status': ['closed'],
-      }),
-    );
-  });
+  testWidgets(
+    'SELL-TIL-024 server paging: the device size a page from the server, '
+    '?page= in the URL, a filter change is page 1, no Columns menu',
+    (tester) async {
+      final h = await pumpTills(tester);
+      final pages = (tillsAt(h.db!, _helio).length / tillsPerPage).ceil();
+      expect(pages, greaterThan(1), reason: 'the seed needs a second page');
+      expect(dashPagerPage(tester), 'Page 1 of $pages');
+      expect(inKey('tills-table', find.text('Columns')), findsNothing);
+      final next = find.descendant(
+        of: find.byType(DashPagination),
+        matching: find.bySemanticsLabel('Next'),
+      );
+      await h.tap(next);
+      expect(h.location.queryParameters['page'], '2');
+      expect(pageReads(h).last.query, pageQuery({}, 2));
+      expect(dashPagerPage(tester), 'Page 2 of $pages');
+      expect(pageReads(h), hasLength(2));
+      // The total and the Flagged KPI are the server's, whatever the page.
+      expect(
+        inKey('all-tills', find.text('${tillsAt(h.db!, _helio).length}')),
+        findsOneWidget,
+      );
+      await pickFilter(h, 'filter-status', 'Closed');
+      expect(h.location.queryParameters.containsKey('page'), isFalse);
+      expect(
+        pageReads(h).last.query,
+        pageQuery({
+          'status': ['closed'],
+        }),
+      );
+    },
+  );
 
   testWidgets('SELL-TIL-024 a page past the end goes to the last page', (
     tester,
   ) async {
     final h = await pumpTills(tester, query: 'page=999');
-    final pages = (tillsAt(h.db!, _helio).length / 20).ceil();
+    final pages = (tillsAt(h.db!, _helio).length / tillsPerPage).ceil();
     await h.settle();
     expect(h.location.queryParameters['page'], '$pages');
   });
@@ -594,8 +595,8 @@ void main() {
     expect(reads, hasLength(3));
     expect(reads.map((c) => c.query['per_page']!.single).toList()..sort(), [
       '1',
-      '20',
       '200',
+      '25',
     ]);
     expect(reads.where((c) => c.query.containsKey('flagged')), hasLength(1));
   });
@@ -692,6 +693,42 @@ void main() {
         },
       ],
     );
+  });
+
+  testWidgets('SELL-TIL-058 a list on page 2 at 10 rows a page still exports '
+      'every row', (tester) async {
+    DashHarness.pageSizeForTest = 10;
+    final h = await pumpTills(tester);
+    final all = tillsAt(h.db!, _helio).length;
+    expect(all, greaterThan(20), reason: 'the seed needs a third page');
+    expect(dashPagerPage(tester), 'Page 1 of ${(all / 10).ceil()}');
+    await h.tap(
+      find.descendant(
+        of: find.byType(DashPagination),
+        matching: find.bySemanticsLabel('Next'),
+      ),
+    );
+    expect(dashPagerPage(tester), 'Page 2 of ${(all / 10).ceil()}');
+    int readsAt(int perPage) => h.server
+        .callsTo(tillsList)
+        .where((c) => c.query['per_page']?.single == '$perPage')
+        .length;
+    // The two pages shown so far, and the menus' window of 200.
+    expect(readsAt(10), 2);
+    final wide = readsAt(200);
+    await h.exportVia('Excel', find.byKey(const ValueKey('tills-export')));
+    await h.expectToast('Exported $all rows');
+    final sheet = h.exports.built.single.sheets.single;
+    expect(sheet.name, 'Tills');
+    // Every till of the branch, not the ten on screen.
+    expect(sheet.rows, hasLength(all));
+    // The file walks the server's pages at its own size, from page 1.
+    expect(readsAt(10), 2);
+    expect(readsAt(200), wide + 1);
+    expect(h.server.callsTo(tillsList).last.query, {
+      'page': ['1'],
+      'per_page': ['200'],
+    });
   });
 
   testWidgets('SELL-TIL-058 Export failure toasts', (tester) async {

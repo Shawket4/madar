@@ -43,7 +43,7 @@ Name | Type | Description  | Required | Notes
 
 ## export_orders
 
-> models::ExportResponse export_orders(branch_id, till_id, teller_name, waiter_name, payment_method, status, from, to)
+> models::ExportResponse export_orders(branch_id, till_id, teller_name, waiter_name, payment_method, status, from, to, order_type, channel, limit, offset)
 
 
 ### Parameters
@@ -59,6 +59,10 @@ Name | Type | Description  | Required | Notes
 **status** | Option<**String**> |  |  |
 **from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
 **to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**order_type** | Option<**String**> | Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list). The dashboards always sent the list's filter here; until 2026-12-04 it was ignored and a list filtered to delivery exported every order. |  |
+**channel** | Option<**String**> | Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list). |  |
+**limit** | Option<**u64**> | Read the export a page at a time: at most this many orders (1 to [`EXPORT_ORDERS_MAX_PAGE`]; more is clamped), newest first. Absent, the answer is every matching order in one body, as it always was. `total` and `summary` describe the whole export on every page; `ingredient_costs` covers the orders of the page it comes with. |  |
+**offset** | Option<**u64**> | Orders to skip before the page (with `limit`; default 0). |  |
 
 ### Return type
 

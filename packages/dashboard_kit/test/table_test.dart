@@ -46,49 +46,52 @@ Widget _table({
   String? search,
   ValueChanged<Set<Object>>? onSelection,
   Widget Function(BuildContext, List<_Order>, VoidCallback)? bulk,
-}) => Scaffold(
-  body: SingleChildScrollView(
-    padding: const EdgeInsets.all(16),
-    child: DashDataTable<_Order>(
-      columns: _cols(),
-      rows: rows ?? _rows,
-      rowKey: (o) => o.id,
-      onRowTap: onTap,
-      selectable: selectable,
-      loading: loading,
-      errorMessage: error,
-      onRetry: onRetry,
-      searchPlaceholder: search,
-      onSelectionChanged: onSelection,
-      bulkActions: bulk,
+}) => DashPageSizeHost(
+  initial: 10,
+  child: Scaffold(
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: DashDataTable<_Order>(
+        columns: _cols(),
+        rows: rows ?? _rows,
+        rowKey: (o) => o.id,
+        onRowTap: onTap,
+        selectable: selectable,
+        loading: loading,
+        errorMessage: error,
+        onRetry: onRetry,
+        searchPlaceholder: search,
+        onSelectionChanged: onSelection,
+        bulkActions: bulk,
+      ),
     ),
   ),
 );
 
 void main() {
-  testWidgets('pages ten at a time with Page X of Y, previous and next', (
+  testWidgets('pages ten at a time with the range, previous and next', (
     tester,
   ) async {
     await pumpDashApp(tester, _table());
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '1–10 of 23');
     expect(find.text(_rows[0].name), findsOneWidget);
     expect(find.text(_rows[10].name), findsNothing);
     await tester.tap(find.bySemanticsLabel('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '11–20 of 23');
     expect(find.text(_rows[10].name), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Page 3 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '21–23 of 23');
     expect(find.text(_rows[22].name), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Previous'));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '11–20 of 23');
   });
 
   testWidgets('no pager for a single page', (tester) async {
     await pumpDashApp(tester, _table(rows: _rows.take(4).toList()));
-    expect(find.textContaining('Page '), findsNothing);
+    expect(find.byType(DashPagination), findsNothing);
   });
 
   testWidgets('a header tap sorts ascending, then descending, then ascending', (
@@ -143,15 +146,18 @@ void main() {
     var page = 0;
     await pumpDashApp(
       tester,
-      StatefulBuilder(
-        builder: (context, set) => Scaffold(
-          body: DashDataTable<_Order>(
-            columns: _cols(),
-            rows: _rows.skip(page * 10).take(10).toList(),
-            rowKey: (o) => o.id,
-            pageIndex: page,
-            pageCount: 3,
-            onPageChanged: (p) => set(() => page = p),
+      DashPageSizeHost(
+        initial: 10,
+        child: StatefulBuilder(
+          builder: (context, set) => Scaffold(
+            body: DashDataTable<_Order>(
+              columns: _cols(),
+              rows: _rows.skip(page * 10).take(10).toList(),
+              rowKey: (o) => o.id,
+              pageIndex: page,
+              total: 23,
+              onPageChanged: (p) => set(() => page = p),
+            ),
           ),
         ),
       ),
@@ -159,43 +165,49 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Next'));
     await tester.pumpAndSettle();
     expect(page, 1);
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '11–20 of 23');
     expect(find.text(_rows[10].name), findsOneWidget);
   });
 
-  testWidgets('row tap opens the record; Load more only while there is more', (
-    tester,
-  ) async {
+  testWidgets('row tap opens the record; a window of rows widens when paged '
+      'past, and keeps the page', (tester) async {
     _Order? opened;
-    var more = 0;
+    var held = 10;
+    var widened = 0;
     await pumpDashApp(
       tester,
-      Scaffold(
-        body: DashDataTable<_Order>(
-          columns: _cols(),
-          rows: _rows.take(3).toList(),
-          rowKey: (o) => o.id,
-          onRowTap: (o) => opened = o,
-          loadMore: DashLoadMore(hasMore: true, onLoadMore: () => more++),
+      DashPageSizeHost(
+        initial: 10,
+        child: StatefulBuilder(
+          builder: (context, set) => Scaffold(
+            body: SingleChildScrollView(
+              child: DashDataTable<_Order>(
+                columns: _cols(),
+                rows: _rows.take(held).toList(),
+                rowKey: (o) => o.id,
+                onRowTap: (o) => opened = o,
+                more: DashRowWindow(
+                  hasMore: held < _rows.length,
+                  onMore: () => set(() {
+                    widened++;
+                    held = 23;
+                  }),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
     await tester.tap(find.text(_rows[1].name));
     expect(opened, _rows[1]);
-    await tester.tap(find.text('Load more'));
-    expect(more, 1);
-    await pumpDashApp(
-      tester,
-      Scaffold(
-        body: DashDataTable<_Order>(
-          columns: _cols(),
-          rows: _rows.take(3).toList(),
-          rowKey: (o) => o.id,
-          loadMore: DashLoadMore(hasMore: false, onLoadMore: () => more++),
-        ),
-      ),
-    );
-    expect(find.text('Load more'), findsNothing);
+    // The total is not known while more rows exist: no "of".
+    expect(dashPagerLabel(tester), '1–10');
+    await tester.tap(find.bySemanticsLabel('Next'));
+    await tester.pumpAndSettle();
+    expect(widened, 1);
+    expect(dashPagerLabel(tester), '11–20 of 23');
+    expect(find.text(_rows[10].name), findsOneWidget);
   });
 
   testWidgets('selection: a row, select all, the bulk bar, clear', (
@@ -258,11 +270,11 @@ void main() {
 
   testWidgets('search filters the rows on their text', (tester) async {
     await pumpDashApp(tester, _table(search: 'Search orders'));
-    await tester.enterText(find.byType(TextField), _rows[13].name);
+    await tester.enterText(find.byType(TextField).first, _rows[13].name);
     await tester.pumpAndSettle();
     expect(find.text(_rows[13].name), findsNWidgets(2));
     expect(find.text(_rows[0].name), findsNothing);
-    expect(find.textContaining('Page '), findsNothing);
+    expect(find.byType(DashPagination), findsNothing);
   });
 
   testWidgets('loading draws skeleton rows, never the empty state', (
@@ -374,10 +386,10 @@ void main() {
     tester,
   ) async {
     await pumpDashApp(tester, _table(), lang: 'ar');
-    expect(find.text('صفحة 1 من 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '1–10 من 23');
     await tester.tap(find.bySemanticsLabel('التالي'));
     await tester.pumpAndSettle();
-    expect(find.text('صفحة 2 من 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '11–20 من 23');
   });
 
   testWidgets(
@@ -430,7 +442,6 @@ void main() {
             columns: _cols(),
             rows: _rows,
             rowKey: (o) => o.id,
-            pageSize: 50,
             expand: true,
           ),
         ),

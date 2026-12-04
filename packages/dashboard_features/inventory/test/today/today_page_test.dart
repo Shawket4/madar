@@ -583,7 +583,6 @@ void main() {
           );
         }
         final table = lowTable(tester);
-        expect(table.pageSize, 12);
         expect(table.hideViewOptions, isTrue);
         expect(table.searchPlaceholder, isNull);
         expect(find.text('Columns'), findsNothing);
@@ -642,7 +641,7 @@ void main() {
       );
     });
 
-    testWidgets('INV-TOD-012 INV-ALL-016 12 rows a page, then a pager', (
+    testWidgets('INV-TOD-012 INV-ALL-016 a page of rows, then a pager', (
       tester,
     ) async {
       final s = todayServer();
@@ -658,23 +657,25 @@ void main() {
       ]) {
         setStock(s.db, SeedIds.zamalek, k, onHand: 1, parMin: 100000);
       }
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpToday(
         tester,
         server: s.server,
         db: s.db,
         branch: SeedIds.zamalek,
       );
+      final low = find.byType(DashDataTable<LowStockRow>);
       expect(lowTable(tester).rows, hasLength(13));
-      expect(find.text('Page 1 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester, of: low), 'Page 1 of 2');
       expect(
         inside<DashDataTable<LowStockRow>>(find.text('Create PO')),
-        findsNWidgets(12),
+        findsNWidgets(10),
       );
       await h.tapLabel('Next');
-      expect(find.text('Page 2 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester, of: low), 'Page 2 of 2');
       expect(
         inside<DashDataTable<LowStockRow>>(find.text('Create PO')),
-        findsOneWidget,
+        findsNWidgets(3),
       );
     });
 
@@ -790,7 +791,10 @@ void main() {
         inside<DashDataTable<LowStockRow>>(find.text('Database unavailable')),
         findsOneWidget,
       );
-      expect(find.text('Page 1 of 1'), findsNothing);
+      expect(
+        inside<DashDataTable<LowStockRow>>(find.byType(DashPagination)),
+        findsNothing,
+      );
       final before = h.server.callsTo(branchLow).length;
       await h.tap(find.descendant(of: err, matching: find.text('Retry')));
       expect(h.server.callsTo(branchLow).length, before + 1);

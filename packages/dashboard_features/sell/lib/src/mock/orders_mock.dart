@@ -1100,8 +1100,9 @@ class _Handlers {
         legs.any((l) => l is Map && methods.contains(l['method']));
   }
 
-  /// The filters both reads share; [full] adds the list's own (type,
-  /// channel, `updated_after`), which the export does not know.
+  /// The filters both reads share (type and channel too, since 2026-12-04);
+  /// [full] adds the list's own `updated_after`, which the export does not
+  /// know.
   List<MockRow> _filtered(MockRequest req, {required bool full}) {
     final org = _org(req);
     final inScope = _scope(req, org);
@@ -1112,8 +1113,8 @@ class _Handlers {
     final from = req.qDateTime('from');
     final to = req.qDateTime('to');
     final updatedAfter = full ? req.qDateTime('updated_after') : null;
-    final type = full ? req.q('order_type') : null;
-    final channel = full ? req.q('channel') : null;
+    final type = req.q('order_type');
+    final channel = req.q('channel');
     final rows = db[OrderTables.orders].where((o) {
       if (!inScope(o)) return false;
       if (!_ilike(o['teller_name'], teller)) return false;
@@ -1347,15 +1348,16 @@ class _Handlers {
     req.requireCap('orders.read');
     _throttle(req);
     final rows = _filtered(req, full: false);
-    if (rows.length > 50000) {
-      req.badRequest(
-        'Export too large: ${rows.length} orders match. Narrow the date range '
-        'or add filters (limit: 50000).',
-      );
-    }
+    // No row cap. With `limit` (1..2,000) the answer is one page; `total`
+    // and `summary` describe the whole export on every page.
+    final limit = req.qInt('limit');
+    final offset = req.qInt('offset') ?? 0;
+    final page = limit == null
+        ? rows
+        : rows.skip(offset).take(limit.clamp(1, 2000)).toList();
     final costs = <String, int>{};
     final data = [
-      for (final o in rows)
+      for (final o in page)
         () {
           final id = o['id']! as String;
           final items = linesOf(id);

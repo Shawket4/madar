@@ -3,7 +3,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show ApiException, PrintBlockGroup, PrintBlockTable, PublicBrand;
+    show
+        ApiException,
+        PrintBlock,
+        PrintBlockGroup,
+        PrintBlockTable,
+        PrintColumn,
+        PrintDoc,
+        PrintSheet,
+        PublicBrand;
 import 'package:dashboard_api/mock.dart' show MockResponse, MockServer;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/mock.dart';
@@ -1010,35 +1018,257 @@ void main() {
       expect(calls, 1);
     });
 
+    test('no row cap: a walk far past 50,000 rows returns every row', () async {
+      const total = 120300;
+      final all = await fetchAllPages<int>(
+        (o, l) async => ExportPage([
+          for (var i = o; i < o + l && i < total; i++) i,
+        ], total: total),
+      );
+      expect(all, hasLength(total));
+      expect(all.last, total - 1);
+      // The same with no total reported: it ends on the empty page.
+      final blind = await fetchAllPages<int>(
+        (o, l) async =>
+            ExportPage([for (var i = o; i < o + l && i < 60200; i++) i]),
+      );
+      expect(blind, hasLength(60200));
+      expect(exportRequestHeaders, {'X-Madar-Export': '1'});
+    });
+
+    test('a table longer than one Excel sheet continues on further sheets, '
+        'losing no row', () {
+      final book = exporter().workbookSpec(
+        ExcelConfig(
+          filename: 'x',
+          sheets: [
+            ExcelSheet<int>(
+              name: 'A very long sheet name of thirty-one+',
+              title: 'T',
+              totals: true,
+              rows: const [1, 2, 3, 4, 5],
+              columns: [
+                ExcelColumn<int>(
+                  header: 'N',
+                  accessor: (r) => r,
+                  type: ExcelColumnType.number,
+                  total: true,
+                ),
+              ],
+            ),
+          ],
+        ),
+        maxRows: 2,
+      );
+      expect(book.sheets, hasLength(3));
+      expect(
+        [
+          for (final s in book.sheets) ...[for (final r in s.rows) r.single],
+        ],
+        [1, 2, 3, 4, 5],
+      );
+      expect({for (final s in book.sheets) s.name}, hasLength(3));
+      expect(book.sheets.every((s) => s.name.length <= 31), isTrue);
+      expect(book.sheets.last.name, endsWith(' (3)'));
+      // Each part sums its own rows.
+      expect(
+        (book.sheets.last.totalsRow!.first! as ExcelFormula).formula,
+        'SUM(A8:A8)',
+      );
+      // One sheet's data rows: Excel's 1,048,576 less the seven above the
+      // data, and the totals row when there is one (the web's sheetCapacity).
+      expect(
+        ExcelSheet<int>(
+          name: 'a',
+          title: 'a',
+          totals: true,
+          rows: const [],
+          columns: const [],
+        ).capacity,
+        1048568,
+      );
+      expect(
+        ExcelSheet<int>(
+          name: 'a',
+          title: 'a',
+          rows: const [],
+          columns: const [],
+        ).capacity,
+        1048569,
+      );
+    });
+
+    ApiException paced([int? after, String code = 'RATE_LIMITED']) =>
+        ApiException(
+          status: 429,
+          code: code,
+          message: 'slow down',
+          details: {'retry_after_seconds': ?after},
+        );
+
+    test('a paced page (429 RATE_LIMITED) is waited for and asked again, the '
+        'same page; no row is lost', () async {
+      final asked = <int>[];
+      var refusals = 2;
+      final all = await fetchAllPages<int>((o, l) async {
+        asked.add(o);
+        if (o == 500 && refusals-- > 0) throw paced(0);
+        return ExportPage([for (var i = o; i < o + l && i < 1200; i++) i]);
+      });
+      expect(all, hasLength(1200));
+      expect(asked, [0, 500, 500, 500, 1000, 1200]);
+    });
+
     test(
-      'refuses past the ceiling, on the first page when the total says so',
+      'too many exports (EXPORT_RATE_LIMITED) is a refusal, not retried',
       () async {
         var calls = 0;
         await expectLater(
           fetchAllPages<int>((o, l) async {
             calls++;
-            return ExportPage(const [1], total: exportRowCeiling + 1);
+            throw paced(0, 'EXPORT_RATE_LIMITED');
           }),
-          throwsA(
-            isA<ExportTooLargeError>().having(
-              (e) => e.rows,
-              'rows',
-              exportRowCeiling + 1,
-            ),
-          ),
+          throwsA(isA<ApiException>()),
         );
         expect(calls, 1);
-        await expectLater(
-          fetchAllPages<int>((o, l) async => ExportPage(List.filled(l, 0))),
-          throwsA(isA<ExportTooLargeError>()),
-        );
-        expect(
-          const ExportTooLargeError(61234).message(Translator(strings, 'en')),
-          allOf(contains('61,234'), contains('50,000')),
-        );
-        expect(exportRequestHeaders, {'X-Madar-Export': '1'});
       },
     );
+
+    test('a cancel during a paced wait stops at once', () async {
+      final c = ProviderContainer();
+      addTearDown(c.dispose);
+      final run = c.read(exportRunProvider.notifier);
+      var calls = 0;
+      final walk = fetchAllPages<int>(run: run, (o, l) async {
+        calls++;
+        throw paced(30);
+      });
+      final sw = Stopwatch()..start();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      run.cancel();
+      await expectLater(walk, throwsA(isA<ExportCancelled>()));
+      expect(sw.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(calls, 1);
+      expect(c.read(exportRunProvider), isNull);
+    });
+  });
+
+  group('pdfParts: a PDF past the printer\'s rows is several files', () {
+    PrintBlockTable table(int rows, {int footer = 0, bool totals = false}) =>
+        PrintBlockTable(
+          columns: const [PrintColumn(header: 'N', width: 10)],
+          rows: [
+            for (var i = 0; i < rows; i++) ['$i'],
+          ],
+          footer: [
+            for (var i = 0; i < footer; i++) ['f$i'],
+          ],
+          totals: totals ? const ['T'] : null,
+        );
+    PrintDoc doc(List<PrintBlock> blocks) => PrintDoc(
+      filename: 'orders-2026-10-08',
+      rtl: false,
+      sheets: [PrintSheet(title: 'Orders', blocks: blocks)],
+    );
+    List<String> rowsOf(PrintDoc d) => [
+      for (final s in d.sheets)
+        for (final b in s.blocks)
+          if (b is PrintBlockTable) ...[for (final r in b.rows!) r.single],
+    ];
+    int cost(PrintDoc d) => d.sheets.fold(
+      0,
+      (n, s) =>
+          n +
+          s.blocks.fold(
+            0,
+            (m, b) =>
+                m +
+                (b is PrintBlockTable
+                    ? b.rows!.length + (b.footer?.length ?? 0) + 1
+                    : 1),
+          ),
+    );
+
+    test('one that fits is itself', () {
+      final d = doc([table(9)]);
+      expect(pdfParts(d, 10), [same(d)]);
+    });
+
+    test('a long table runs on file after file under its header; the footer '
+        'and totals stay with its last rows; every row once, in order', () {
+      final parts = pdfParts(doc([table(25, footer: 1, totals: true)]), 10);
+      expect(
+        [for (final p in parts) p.filename],
+        [
+          'orders-2026-10-08-part-1-of-3',
+          'orders-2026-10-08-part-2-of-3',
+          'orders-2026-10-08-part-3-of-3',
+        ],
+      );
+      expect(
+        [for (final p in parts) ...rowsOf(p)],
+        [for (var i = 0; i < 25; i++) '$i'],
+      );
+      expect(parts.every((p) => cost(p) <= 10), isTrue);
+      final tables = [
+        for (final p in parts) p.sheets.single.blocks.single as PrintBlockTable,
+      ];
+      expect(
+        [for (final t in tables) t.totals],
+        [
+          null,
+          null,
+          ['T'],
+        ],
+      );
+      expect([for (final t in tables) t.footer!.length], [0, 0, 1]);
+      expect(tables.every((t) => t.columns.single.header == 'N'), isTrue);
+      expect(parts.every((p) => p.sheets.single.title == 'Orders'), isTrue);
+    });
+
+    test('a table that fits a file of its own is never cut', () {
+      final parts = pdfParts(
+        doc([const PrintBlockGroup(text: 'G'), table(5), table(6)]),
+        10,
+      );
+      expect(parts, hasLength(2));
+      expect(rowsOf(parts[0]), hasLength(5));
+      expect(rowsOf(parts[1]), hasLength(6));
+    });
+
+    test('the export saves every part and says so', () async {
+      final out = await exporter('en', DashExportFormat.pdf).exportFile(
+        ExcelConfig(
+          filename: 'orders',
+          sheets: [
+            ExcelSheet<int>(
+              name: 'Orders',
+              title: 'Orders',
+              rows: [for (var i = 0; i < 10001; i++) i],
+              columns: [
+                ExcelColumn<int>(
+                  header: 'N',
+                  accessor: (r) => r,
+                  type: ExcelColumnType.number,
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(
+        [for (final f in files.saved) f.filename],
+        [
+          'orders-2026-10-08-part-1-of-2.pdf',
+          'orders-2026-10-08-part-2-of-2.pdf',
+        ],
+      );
+      expect([for (final d in pdfs.printed) ...rowsOf(d)], hasLength(10001));
+      expect(
+        out.message(Translator(strings, 'en')),
+        'Exported 10,001 rows as 2 PDF files: one PDF holds 10,000 rows.',
+      );
+    });
   });
 
   group('download.ts', () {

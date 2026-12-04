@@ -221,15 +221,8 @@ void main() {
           'revoked_at': null,
         }, timestamps: false);
       }
+      DashHarness.pageSizeForTest = 10;
       await pumpIntegrations(tester, backend: m);
-      expect(
-        tester
-            .widget<DashDataTable<Object?>>(
-              find.byKey(const ValueKey('integrations-table')),
-            )
-            .pageSize,
-        10,
-      );
       expect(stat(tester, 'integrations-total').value, 12);
       expect(inTable(find.text('Partner 0')), findsNothing);
     });

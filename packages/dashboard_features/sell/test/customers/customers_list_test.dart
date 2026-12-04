@@ -14,6 +14,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
+/// The pager's Next button.
+Finder get pagerNext => inPage(
+  find.byWidgetPredicate(
+    (w) => w is DashIconButton && w.semanticLabel == 'Next',
+  ),
+);
+
 void main() {
   group('nav and gate', () {
     testWidgets('SELL-CUS-001 the Customers leaf follows customers.view', (
@@ -115,11 +122,14 @@ void main() {
   });
 
   group('reads, search and filters', () {
-    testWidgets('SELL-CUS-007 the first read: limit 50, offset 0, nothing '
+    testWidgets('SELL-CUS-007 the first read: limit 26, offset 0, nothing '
         'else', (tester) async {
       final h = await pumpCustomers(tester);
       expect(listCalls(h), hasLength(1));
-      expect(q1(listCalls(h).single), {'limit': '50', 'offset': '0'});
+      expect(q1(listCalls(h).single), {'limit': '26', 'offset': '0'});
+      // One row more than the page (25) says whether a next page exists; it
+      // is not shown.
+      expect(dashPagerLabel(tester), '1–25');
       // The rows came back newest visit first; Nada leads.
       expect(rowOf('Nada Kamal'), findsOneWidget);
     });
@@ -135,24 +145,25 @@ void main() {
       await h.settle();
       expect(q1(listCalls(h).last), {
         'q': '0100 123',
-        'limit': '50',
+        'limit': '26',
         'offset': '0',
       });
       expect(rowOf('Nada Kamal'), findsOneWidget);
       expect(inPage(find.byType(DashPressable)).evaluate().length, lessThan(8));
     });
 
-    testWidgets('SELL-CUS-004 a new search restarts the load-more window', (
+    testWidgets('SELL-CUS-004 a new search starts at page 1 again', (
       tester,
     ) async {
       final h = await pumpCustomers(tester);
-      await h.scrollUntilVisible(pageText('Load more'));
-      await h.tap(pageText('Load more'));
-      expect(q1(listCalls(h).last)['limit'], '100');
+      await h.scrollUntilVisible(pagerNext);
+      await h.tap(pagerNext);
+      expect(q1(listCalls(h).last)['offset'], '25');
       await h.enterText(inPage(find.byType(DashSearchInput)), 'a');
       await tester.pump(const Duration(milliseconds: 350));
       await h.settle();
-      expect(q1(listCalls(h).last), {'q': 'a', 'limit': '50', 'offset': '0'});
+      expect(q1(listCalls(h).last), {'q': 'a', 'limit': '26', 'offset': '0'});
+      expect(dashPagerPage(tester), 'Page 1');
     });
 
     testWidgets('SELL-CUS-005 "Came from" filters by source', (tester) async {
@@ -173,7 +184,7 @@ void main() {
       await h.tap(optionText('Booking'));
       expect(q1(listCalls(h).last), {
         'source': 'booking',
-        'limit': '50',
+        'limit': '26',
         'offset': '0',
       });
       final booking = s1(h.db!, 'booking');
@@ -190,7 +201,7 @@ void main() {
       await h.tap(pageText('Members only'));
       expect(q1(listCalls(h).last), {
         'member': 'true',
-        'limit': '50',
+        'limit': '26',
         'offset': '0',
       });
       expect(rowOf(other), findsNothing);
@@ -351,7 +362,7 @@ void main() {
     });
   });
 
-  group('rows, sheet, load more', () {
+  group('rows, sheet, pages', () {
     testWidgets('SELL-CUS-013 a row opens its sheet and is selected', (
       tester,
     ) async {
@@ -381,54 +392,59 @@ void main() {
       expect(rowSelected(tester, 'Nada Kamal'), isFalse);
     });
 
-    testWidgets('SELL-CUS-014 Load more widens the window by 50', (
-      tester,
-    ) async {
+    testWidgets('SELL-CUS-014 Next asks the next page: one row more, a page '
+        'further', (tester) async {
       final h = await pumpCustomers(tester);
-      await h.scrollUntilVisible(pageText('Load more'));
-      await h.tap(pageText('Load more'));
-      expect(q1(listCalls(h).last), {'limit': '100', 'offset': '0'});
+      await h.scrollUntilVisible(pagerNext);
+      await h.tap(pagerNext);
+      expect(q1(listCalls(h).last), {'limit': '26', 'offset': '25'});
+      expect(dashPagerPage(tester), 'Page 2');
+      expect(dashPagerLabel(tester), '26–50');
+      expect(rowOf('Nada Kamal'), findsNothing);
     });
 
-    testWidgets('SELL-CUS-014 no Load more once the window came back short', (
+    testWidgets('SELL-CUS-014 no Next once the page came back short', (
       tester,
     ) async {
       final s = customersServer();
       final keep = {for (final c in s.db['customers'].rows.take(30)) c['id']};
       s.db['customers'].removeWhere((c) => !keep.contains(c['id']));
-      await pumpCustomers(tester, server: s.server, db: s.db);
-      expect(pageText('Load more'), findsNothing);
+      final h = await pumpCustomers(tester, server: s.server, db: s.db);
+      // 30 customers: the first page came back with its extra row.
+      await h.scrollUntilVisible(pagerNext);
+      expect(tester.widget<DashIconButton>(pagerNext).onPressed, isNotNull);
+      await h.tap(pagerNext);
+      // The second holds the last 5, short of a page: nothing follows.
+      expect(dashPagerLabel(tester), '26–30');
+      expect(tester.widget<DashIconButton>(pagerNext).onPressed, isNull);
     });
 
-    testWidgets('SELL-CUS-014 the rows stay while the wider window loads; '
-        'Load more spins on a refetch', (tester) async {
+    testWidgets('SELL-CUS-014 the rows stay while the next page loads, and '
+        'on a refetch', (tester) async {
       final h = await pumpCustomers(tester);
-      await h.scrollUntilVisible(pageText('Load more'));
+      await h.scrollUntilVisible(pagerNext);
       final gate = h.server.hold('GET', '/customers');
-      await h.tap(pageText('Load more'));
-      // The rows already shown stay (`keepPreviousData`); the window came
-      // back full of the old 50 against a limit of 100, so no button yet.
+      await h.tap(pagerNext);
+      // The rows already shown stay (`keepPreviousData`) until the next
+      // page lands.
       expect(rowOf('Nada Kamal'), findsOneWidget);
-      expect(pageButton('Load more'), findsNothing);
       gate.release();
       h.server.clearFailures();
       await h.settle();
-      expect(pageButton('Load more'), findsOneWidget);
-      // A refetch of the same window spins the button.
+      expect(rowOf('Nada Kamal'), findsNothing);
+      expect(dashPagerLabel(tester), '26–50');
+      final shown = inPage(find.byType(DashPressable)).evaluate().length;
+      // A refetch of the same page keeps its rows and its pager.
       final again = h.server.hold('GET', '/customers');
       h.container.read(realtimeBusProvider).invalidate(const ['/customers']);
       await h.settle();
-      expect(
-        tester.widget<DashButton>(pageButton('Load more')).loading,
-        isTrue,
-      );
+      expect(inPage(find.byType(DashPressable)).evaluate().length, shown);
+      expect(dashPagerLabel(tester), '26–50');
       again.release();
       h.server.clearFailures();
       await h.settle();
-      expect(
-        tester.widget<DashButton>(pageButton('Load more')).loading,
-        isFalse,
-      );
+      expect(q1(listCalls(h).last), {'limit': '26', 'offset': '25'});
+      expect(dashPagerLabel(tester), '26–50');
     });
 
     testWidgets('SELL-CUS-015 platform: a wallet button on member rows', (
@@ -593,8 +609,15 @@ void main() {
       final h = await pumpCustomers(tester);
       final gate = h.server.hold('GET', '/customers');
       await h.exportVia();
-      final export = pageButton('Export');
+      // While it walks, the button reads its progress beside a cancel.
+      final export = inPage(
+        find.descendant(
+          of: find.byType(DashExportButton),
+          matching: find.byType(DashButton),
+        ),
+      );
       expect(tester.widget<DashButton>(export).loading, isTrue);
+      expect(find.byKey(const ValueKey('export-cancel')), findsOneWidget);
       gate.release();
       h.server.clearFailures();
       await h.settle();
@@ -602,24 +625,28 @@ void main() {
       expect(tester.widget<DashButton>(export).loading, isFalse);
     });
 
-    testWidgets('SELL-CUS-019 refuses past 50,000 rows', (tester) async {
+    testWidgets('SELL-CUS-019 no row cap: 50,500 customers all export', (
+      tester,
+    ) async {
       final s = customersServer();
       final page = [
         for (final c in s.db['customers'].rows.take(1)) {...c},
       ];
       final h = await pumpCustomers(tester, server: s.server, db: s.db);
-      // A huge list: every export page comes back full.
+      // A huge list (the endpoint reports no total, so no dialog asks).
       s.server.on('GET', '/customers', (req) {
         final limit = req.qInt('limit') ?? 50;
+        final offset = req.qInt('offset') ?? 0;
         return MockResponse.ok([
-          for (var i = 0; i < limit; i++) {...page.first, 'id': 'c$i'},
+          for (var i = offset; i < offset + limit && i < 50500; i++)
+            {...page.first, 'id': 'c$i'},
         ]);
       });
       await h.exportVia();
-      await h.expectToast(
-        h.t('export.tooLarge', args: {'rows': '50,500', 'max': '50,000'}),
-      );
-      expect(h.files.saved, isEmpty);
+      await h.settle();
+      expect(h.exports.built.single.sheets.single.rows, hasLength(50500));
+      expect(h.files.saved, hasLength(1));
+      await h.flushTimers();
     });
 
     testWidgets('SELL-CUS-019 / SELL-ALL-018 the export throttle toasts its '

@@ -116,6 +116,7 @@ class _BundlesReportPageState extends ConsumerState<BundlesReportPage>
         DashExportButton(
           loading: _exporting,
           enabled: rows.isNotEmpty,
+          rowCount: rows.length,
           onExport: (_) => _export(query, rows, scope),
         ),
       ],

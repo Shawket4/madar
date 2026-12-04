@@ -405,7 +405,6 @@ void main() {
       final table = tester.widget<DashDataTable<Map<String, Object?>>>(
         _inCard(find.byType(DashDataTable<Map<String, Object?>>)),
       );
-      expect(table.pageSize, 25);
       expect(table.hideViewOptions, isTrue);
       expect(
         [for (final c in table.columns) c.label],
@@ -415,7 +414,7 @@ void main() {
         [for (final c in table.columns) c.numeric],
         [false, false, false, true],
       );
-      expect(_inCard(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: _card()), 'Page 1 of 2');
     });
 
     testWidgets('REP-BAS-024 cells by kind in a table: money, counts, a '

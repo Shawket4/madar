@@ -16,8 +16,7 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show ApiException;
-import 'package:dashboard_core/dashboard_core.dart'
-    show ExportTooLargeError, Translator;
+import 'package:dashboard_core/dashboard_core.dart' show Translator;
 
 /// The kinds the backend's `AppError` writes before its sentence.
 final RegExp _kindPrefix = RegExp(
@@ -27,7 +26,6 @@ final RegExp _kindPrefix = RegExp(
 
 /// What a person reads for [error], in [t]'s language.
 String sellErrorText(Object? error, Translator t) {
-  if (error is ExportTooLargeError) return error.message(t);
   if (error is! ApiException) return t('errors.unknown');
   final code = error.code;
   final details = error.details;

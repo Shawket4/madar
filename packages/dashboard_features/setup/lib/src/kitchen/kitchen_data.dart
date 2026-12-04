@@ -64,14 +64,11 @@ final kitchenCategoriesProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.listCategories(orgId: orgId);
     });
 
-/// The per-item list's page size (`PER_PAGE`).
-const int kitchenCatalogPerPage = 50;
-
 /// The catalogue read's params: `{org_id, search (absent when empty), page
-/// (1-based), per_page: 50}`.
+/// (1-based)}`, at the device's rows per page.
 typedef KitchenCatalogKey = ({String orgId, String? search, int page});
 
-/// `GET /costing/catalog?org_id&search&page&per_page=50` (useListMenuCatalog).
+/// `GET /costing/catalog?org_id&search&page&per_page` (useListMenuCatalog).
 final kitchenCatalogProvider = FutureProvider.autoDispose
     .family<PaginatedMenuItems, KitchenCatalogKey>((ref, k) {
       ref.webCache();
@@ -83,7 +80,7 @@ final kitchenCatalogProvider = FutureProvider.autoDispose
             orgId: k.orgId,
             search: k.search,
             page: k.page,
-            perPage: kitchenCatalogPerPage,
+            perPage: ref.watch(pageSizeProvider),
           );
     });
 

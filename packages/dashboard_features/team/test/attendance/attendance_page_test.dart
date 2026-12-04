@@ -607,6 +607,7 @@ void main() {
   testWidgets('TEAM-ATT-034 a record in a closed month offers no Correct', (
     tester,
   ) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpAttendance(tester);
     expect(correct, findsNWidgets(10));
     await h.tap(pageText('Last pay period'));
@@ -752,13 +753,14 @@ void main() {
 
   testWidgets('TEAM-ALL-020 pages of 10: "Page 1 of n", Next/Previous; the '
       'Columns menu lists every column', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpAttendance(tester);
     final pages = (windowRows(h.db!).length / 10).ceil();
-    expect(pageText('Page 1 of $pages'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of $pages');
     await h.tap(inPage(find.bySemanticsLabel('Next')));
-    expect(pageText('Page 2 of $pages'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 2 of $pages');
     await h.tap(inPage(find.bySemanticsLabel('Previous')));
-    expect(pageText('Page 1 of $pages'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of $pages');
     await h.tap(pageText('Columns'));
     for (final c in [
       'Name',

@@ -57,8 +57,29 @@ class DashKitStrings {
   String get loadMore => _('common.loadMore');
   String get previous => _('common.previous');
   String get next => _('common.next');
-  String page(int current, int total) =>
+  String page(Object current, Object total) =>
       _('common.page', {'current': current, 'total': total});
+
+  // The shared pager (`common.pager.*`).
+  String get pagerLabel => _('common.pager.label');
+  String get pagerRowsPerPage => _('common.pager.rowsPerPage');
+  String pagerRange(String range, String total) =>
+      _('common.pager.range', {'range': range, 'total': total});
+  String pagerPageOnly(String page) =>
+      _('common.pager.pageOnly', {'page': page});
+  String get pagerGoTo => _('common.pager.goTo');
+  String get pagerGoToInvalid => _('common.pager.goToInvalid');
+
+  // A large export is confirmed first (`export.large.*`).
+  String exportLargeTitle(String rows) =>
+      _('export.large.title', {'rows': rows});
+  String exportLargeBody(String rows) => _('export.large.body', {'rows': rows});
+  String get exportLargeNarrow => _('export.large.narrow');
+  String get exportLargeConfirm => _('export.large.confirm');
+  String get exportLargeCancel => _('export.large.cancel');
+
+  /// The × beside a running export (`export.progress.cancel`).
+  String get exportCancel => _('export.progress.cancel');
   String get clearAll => _('common.clearAll');
   String get clear => _('common.clear');
   String get back => _('common.back');

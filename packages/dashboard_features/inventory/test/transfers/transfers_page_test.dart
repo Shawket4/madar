@@ -421,16 +421,21 @@ void main() {
       }, timestamps: false);
     }
     final h = await pumpTransfers(tester, server: s.server, db: s.db);
-    // Fewer than a window: every row, no pager and no "Load more".
-    expect(inTable(find.text('Page 1 of 2')), findsNothing);
-    expect(inTable(find.text('Load more')), findsNothing);
+    // Fewer than a window: every row on one page, nothing more to fetch.
+    if (inTable(find.byType(DashPagination)).evaluate().isNotEmpty) {
+      expect(dashPagerPage(tester, of: table), 'Page 1 of 1');
+    }
+    expect(
+      tester.widget<DashDataTable<StockTransfer>>(table).more!.hasMore,
+      isFalse,
+    );
     expect(inTable(find.byType(DashSearchInput)), findsNothing);
     expect(h.server.callsTo(listRoute), hasLength(1));
     expect(h.server.callsTo(listRoute).single.query, win());
   });
 
-  testWidgets('INV-TRF-010 a full window offers "Load more", which widens '
-      'it (never a silent cut at the server\'s 100)', (tester) async {
+  testWidgets('INV-TRF-010 paging past a full window widens it (never a '
+      'silent cut at the server\'s 100)', (tester) async {
     final s = transfersServer();
     final base = doc(s.db, 't1');
     for (var i = 0; i < 120; i++) {
@@ -441,15 +446,25 @@ void main() {
         'reference': 'TR-${100 + i}',
       }, timestamps: false);
     }
+    DashHarness.pageSizeForTest = 100;
     final h = await pumpTransfers(tester, server: s.server, db: s.db);
+    DashDataTable<StockTransfer> transfersTable(WidgetTester t) =>
+        t.widget<DashDataTable<StockTransfer>>(table);
     expect(h.server.callsTo(listRoute).single.query, win());
-    final more = inTable(find.text('Load more'));
-    expect(more, findsOneWidget);
-    await h.tester.ensureVisible(more);
-    await h.tap(more);
+    // A full window: more rows may exist, so the pager cannot count them.
+    expect(transfersTable(tester).more!.hasMore, isTrue);
+    expect(dashPagerLabel(tester), '1–100');
+    expect(dashPagerPage(tester), 'Page 1');
+    final next = inTable(find.bySemanticsLabel('Next'));
+    await h.tester.ensureVisible(next);
+    await h.tap(next);
     expect(h.server.callsTo(listRoute).last.query, win({}, 200));
-    // Everything fits in the wider window: no more "Load more".
-    expect(inTable(find.text('Load more')), findsNothing);
+    // Everything fits in the wider window: the pager counts it.
+    final total = transfersTable(tester).rows.length;
+    expect(total, greaterThan(120));
+    expect(transfersTable(tester).more!.hasMore, isFalse);
+    expect(dashPagerLabel(tester), '101–$total of $total');
+    expect(dashPagerPage(tester), 'Page 2 of 2');
   });
 
   testWidgets('INV-TRF-011 Differences: the org\'s received lines that '

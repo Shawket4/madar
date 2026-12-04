@@ -224,7 +224,6 @@ class _ExpandedTable extends StatelessWidget {
       ),
       style: DashType.body.copyWith(color: context.madarColors.textSecondary),
     ),
-    loadMore: DashLoadMore(hasMore: true, onLoadMore: () {}),
   );
 }
 

@@ -262,6 +262,7 @@ class _OrgsPageState extends ConsumerState<OrgsPage> {
             onExport: (_) => _export(orgs),
             loading: _exporting,
             enabled: orgs.isNotEmpty,
+            rowCount: orgs.length,
           ),
         ),
         DashButton(

@@ -3,6 +3,7 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
@@ -30,7 +31,7 @@ void main() {
       expect(lastCall(h, 'GET', catalogPath).query, {
         'org_id': [sabahOrg],
         'page': ['1'],
-        'per_page': ['24'],
+        'per_page': ['25'],
       });
     });
 
@@ -126,13 +127,13 @@ void main() {
   });
 
   group('items grid', () {
-    testWidgets('MENU-ITEMS-006 paged 24; the previous page stays while the '
+    testWidgets('MENU-ITEMS-006 paged 25; the previous page stays while the '
         'next loads', (tester) async {
       final s = itemsServer();
       final h = await pumpItems(tester, seeded: s);
       expect(inPage(find.text('Almond Croissant')), findsOneWidget);
-      expect(inPage(find.text('Iced Mocha')), findsOneWidget);
-      expect(inPage(find.text('Iced Spanish Latte')), findsNothing);
+      expect(inPage(find.text('Iced Spanish Latte')), findsOneWidget);
+      expect(inPage(find.text('Lemon Tart')), findsNothing);
       final gate = s.server.hold('GET', catalogPath);
       await h.tap(find.bySemanticsLabel('Next'));
       expect(
@@ -144,7 +145,7 @@ void main() {
       gate.release();
       await h.settle();
       expect(lastCall(h, 'GET', catalogPath).query['page'], ['2']);
-      expect(inPage(find.text('Iced Spanish Latte')), findsOneWidget);
+      expect(inPage(find.text('Lemon Tart')), findsOneWidget);
       expect(inPage(find.text('Almond Croissant')), findsNothing);
     });
 
@@ -273,7 +274,7 @@ void main() {
       await pickOption(h, 'All categories');
       // Back on the unfiltered page 1, still fresh in the cache.
       expect(inPage(find.text('Cortado')), findsOneWidget);
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
     });
 
     testWidgets(
@@ -313,7 +314,7 @@ void main() {
       tester,
     ) async {
       final h = await pumpItems(tester);
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       final prev = tester.widget<DashIconButton>(
         find
             .ancestor(
@@ -324,7 +325,7 @@ void main() {
       );
       expect(prev.onPressed, isNull);
       await h.tap(find.bySemanticsLabel('Next'));
-      expect(inPage(find.text('Page 2 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       final next = tester.widget<DashIconButton>(
         find
             .ancestor(
@@ -335,7 +336,7 @@ void main() {
       );
       expect(next.onPressed, isNull);
       await h.tap(find.bySemanticsLabel('Previous'));
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(inPage(find.text('Cortado')), findsOneWidget);
     });
 
@@ -344,7 +345,7 @@ void main() {
       final filter = find.byKey(const ValueKey('filter-category'));
       await h.tap(filter);
       await pickOption(h, 'Bakery');
-      expect(inPage(find.textContaining('Page ')), findsNothing);
+      expect(inPage(find.byType(DashPagination)), findsNothing);
     });
 
     testWidgets('MENU-ITEMS-015 card: tile, translated title, fields, footer; '
@@ -891,7 +892,7 @@ void main() {
         'org_id': [sabahOrg],
         'has_recipe': ['true'],
         'page': ['1'],
-        'per_page': ['24'],
+        'per_page': ['25'],
       });
       await h.tap(option);
       expect(has(), hasLength(1), reason: 'shown from the cache');
@@ -915,10 +916,10 @@ void main() {
       expect(page2().single.query, {
         'org_id': [sabahOrg],
         'page': ['2'],
-        'per_page': ['24'],
+        'per_page': ['25'],
       });
       await h.tap(find.bySemanticsLabel('Next'));
-      expect(inPage(find.text('Iced Spanish Latte')), findsOneWidget);
+      expect(inPage(find.text('Lemon Tart')), findsOneWidget);
       expect(page2(), hasLength(1), reason: 'served from the cache');
       // On the last page there is nothing to warm.
       final before = callsOf(h, 'GET', catalogPath).length;

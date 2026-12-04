@@ -472,6 +472,7 @@ void main() {
           {...base, 'id': 'c-$i', 'name': 'Combo ${i + 1}'},
       ];
       s.server.on('GET', bundlesTpl, (req) => MockResponse.ok(f));
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpReports(
         tester,
         path: bundlesPath,
@@ -480,10 +481,10 @@ void main() {
       );
       expect(find.text('Combo 10'), findsOneWidget);
       expect(find.text('Combo 11'), findsNothing);
-      expect(find.text('Page 1 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       await h.tapLabel('Next');
       expect(find.text('Combo 11'), findsOneWidget);
-      expect(find.text('Page 2 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
 
       await h.tapText('Columns');
       for (final label in [

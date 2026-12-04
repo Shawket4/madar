@@ -116,7 +116,6 @@ class DevicesTable extends ConsumerWidget {
       onRetry: onRetry,
       onRowTap: onEdit,
       hideViewOptions: true,
-      pageSize: 20,
       rowSemanticLabel: (d) =>
           d.label == null ? d.code : '${d.code} ${d.label}',
       rowActions: (context, d) => AdminRowAction(

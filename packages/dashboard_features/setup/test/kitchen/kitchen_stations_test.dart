@@ -302,9 +302,10 @@ void main() {
           'is_active': true,
         });
       }
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpKitchen(tester, backend: m);
       expect(_inTable(find.byType(StationPrinter)), findsNWidgets(10));
-      expect(_inTable(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: _table()), 'Page 1 of 2');
       await h.tap(_inTable(find.bySemanticsLabel('Next')));
       expect(_inTable(find.byType(StationPrinter)), findsNWidgets(2));
     });

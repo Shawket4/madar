@@ -28,7 +28,7 @@ const String transfersPath = '/inventory/transfers';
 // Route templates.
 const String listRoute = '/inventory/branches/{branch_id}/transfers';
 
-/// A list read's query: [filters] plus the "Load more" window from the
+/// A list read's query: [filters] plus the held window of rows from the
 /// newest (always sent, so the server's silent 100-row default never applies).
 Map<String, List<String>> win([
   Map<String, List<String>> filters = const {},

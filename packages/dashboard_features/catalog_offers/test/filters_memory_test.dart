@@ -86,6 +86,7 @@ void main() {
   testWidgets('discounts: the search and the page come back', (tester) async {
     final s = combos.combosServer();
     discounts.addPromos(s.db, 6);
+    DashHarness.pageSizeForTest = 10;
     final h = await DashHarness.pump(
       tester,
       areas: const [catalogOffersArea],

@@ -160,6 +160,7 @@ class _TillsReportPageState extends ConsumerState<TillsReportPage>
           compact: true,
           loading: _exporting,
           enabled: load.rows.isNotEmpty,
+          rowCount: load.rows.length,
           onExport: (_) => _export(load.rows),
         ),
       ],

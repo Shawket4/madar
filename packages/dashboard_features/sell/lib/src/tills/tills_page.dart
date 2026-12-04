@@ -47,7 +47,11 @@ class TillsPage extends ConsumerStatefulWidget {
     final search = TillsSearch.fromQuery(warm.query);
     // The page's server page, the Flagged KPI's count and the filter menus.
     if (!search.today) {
-      warm(tillsListProvider(tillsListKey(scope, search)));
+      warm(
+        tillsListProvider(
+          tillsListKey(scope, search, perPage: warm.read(pageSizeProvider)),
+        ),
+      );
       warm(tillsListProvider(tillsFlaggedKey(scope, search)));
     }
     warm(tillsListProvider(tillsOptionsKey(scope)));
@@ -159,6 +163,7 @@ class _TillsPageState extends ConsumerState<TillsPage> {
       tillsListKey(
         scope,
         s,
+        perPage: ref.read(pageSizeProvider),
         from: s.today ? _startOfToday(scope) : null,
         page: page,
       );
@@ -243,7 +248,11 @@ class _TillsPageState extends ConsumerState<TillsPage> {
         ref.read(transportProvider),
         exportRequestHeaders,
       );
-      final rows = await fetchAllTills(api, key);
+      final rows = await fetchAllTills(
+        api,
+        key,
+        run: ref.read(exportRunProvider.notifier),
+      );
       if (!mounted) return;
       final title = t('nav.tills');
       final config = ExcelConfig(
@@ -264,6 +273,8 @@ class _TillsPageState extends ConsumerState<TillsPage> {
         outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
         outcome.message(t),
       );
+    } on ExportCancelled catch (e) {
+      if (mounted) DashToast.info(context, e.message(t));
     } on Object catch (e) {
       if (mounted) DashToast.error(context, sellErrorText(e, t));
     } finally {
@@ -296,6 +307,8 @@ class _TillsPageState extends ConsumerState<TillsPage> {
     final notice = branchId == null
         ? null
         : ref.watch(openBillsNoticeProvider(branchId));
+    // A rows-per-page pick is another key: read the list again.
+    ref.watch(pageSizeProvider);
     final key = _listKey(scope, search);
     final list = ref.watch(tillsListProvider(key));
     // The Flagged KPI counts every page under the filters; All branches has
@@ -389,7 +402,6 @@ class _TillsPageState extends ConsumerState<TillsPage> {
           total: data?.total,
           loading: data == null && list.awaitingFirst || paging,
           pageIndex: search.page - 1,
-          pageCount: list.hasError ? 0 : totalPages,
           onPageChanged: (i) => _setPage(i + 1),
           onPageIntent: (i) =>
               ref.warm(tillsListProvider(_listKey(scope, search, page: i + 1))),
@@ -409,6 +421,7 @@ class _TillsPageState extends ConsumerState<TillsPage> {
           key: const ValueKey('tills-export'),
           loading: _exporting,
           enabled: (data?.total ?? 0) > 0 && !_exporting,
+          rowCount: data?.total,
           onExport: (_) => _export(key),
         ),
         if (branchId != null && myOpen == null)

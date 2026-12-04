@@ -13,7 +13,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart'
@@ -37,9 +36,6 @@ class DiscountsPage extends ConsumerStatefulWidget {
 
   /// The `edit` search param: a discount id, `new`, or null.
   final String? edit;
-
-  /// Discounts a page (the shared table's client paging).
-  static const int pageSize = 10;
 
   @override
   ConsumerState<DiscountsPage> createState() => _DiscountsPageState();
@@ -364,15 +360,11 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
       for (final d in discounts)
         if (discountMatches(d, _query)) d,
     ];
-    final pages = math.max(
-      1,
-      (matching.length / DiscountsPage.pageSize).ceil(),
+    final (rows: shown, pageIndex: page) = DashPaging.slice(
+      matching,
+      pageIndex: _page,
+      size: ref.watch(pageSizeProvider),
     );
-    final page = math.min(_page, pages - 1);
-    final shown = matching
-        .skip(page * DiscountsPage.pageSize)
-        .take(DiscountsPage.pageSize)
-        .toList();
 
     _syncDialog(orgId, widget.edit, q.hasValue ? discounts : null);
 
@@ -443,9 +435,8 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
         ],
       ),
       rowActionsWidth: DashMetrics.target * 2 + Space.lg,
-      pageSize: DiscountsPage.pageSize,
       pageIndex: page,
-      pageCount: pages,
+      total: matching.length,
       onPageChanged: (p) => setState(() => _page = p),
       // A search that matches nothing reads the same (OFFR-DSC-009).
       empty: DashEmptyState(
@@ -466,6 +457,7 @@ class _DiscountsPageState extends ConsumerState<DiscountsPage>
             onExport: (_) => _export(discounts),
             loading: _exporting,
             enabled: discounts.isNotEmpty,
+            rowCount: discounts.length,
           ),
         ),
         DashButton(

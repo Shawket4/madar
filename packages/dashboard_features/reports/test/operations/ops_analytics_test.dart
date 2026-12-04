@@ -136,6 +136,7 @@ void main() {
 
     testWidgets('REP-OPS-048 add-on sales, top 20: Name, sold, Revenue; 10 '
         'a page so rows 11–20 are on page 2', (tester) async {
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpOps(tester);
       await openTab(h, 'Items');
       final call = h.server.callsTo(addonsRoute).single;
@@ -147,7 +148,6 @@ void main() {
         'Revenue',
       ]);
       final t = _table<AddonSalesRow>(tester, 'ops-addons-table');
-      expect(t.pageSize, 10);
       final want = opsAddonSales(h.db!, _orders(h, SeedIds.sabahBranches));
       expect(t.rows.length, want.length.clamp(0, 20));
       final f = h.container.read(formatProvider);
@@ -160,10 +160,7 @@ void main() {
         findsOneWidget,
       );
       if (t.rows.length > 10) {
-        expect(
-          find.descendant(of: table, matching: textHas('Page 1 of 2')),
-          findsOneWidget,
-        );
+        expect(dashPagerPage(tester, of: table), 'Page 1 of 2');
       }
     });
 
@@ -294,7 +291,6 @@ void main() {
         'Tills',
       ]);
       final t = _table<TellerStats>(tester, 'ops-tellers-table');
-      expect(t.pageSize, 50);
       final want = opsTellerStats(_orders(h, SeedIds.sabahBranches));
       expect(t.rows, hasLength(want.length));
       final r = want.first;
@@ -394,7 +390,6 @@ void main() {
         'Items / Order',
         'Order voided',
       ]);
-      expect(_table<WaiterStats>(tester, 'ops-waiters-table').pageSize, 50);
       final want = opsWaiterStats(_orders(h, SeedIds.sabahBranches));
       final f = h.container.read(formatProvider);
       expect(
@@ -507,7 +502,6 @@ void main() {
         'Void Rate',
       ]);
       final t = _table<BranchComparison>(tester, 'ops-branches-table');
-      expect(t.pageSize, 50);
       final f = h.container.read(formatProvider);
       final r = t.rows.first;
       expect(

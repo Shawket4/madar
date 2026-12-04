@@ -113,6 +113,7 @@ void main() {
         first['size_label'] = 'Large';
         return j;
       });
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpFin(t, server: s.server, db: s.db);
       await openInner(h, 'Repricing');
       for (final c in [
@@ -152,10 +153,8 @@ void main() {
       );
       if (r.suggestions.length > 10) {
         expect(
-          inRepricing(
-            find.text('Page 1 of ${(r.suggestions.length / 10).ceil()}'),
-          ),
-          findsOneWidget,
+          dashPagerPage(t, of: repricing),
+          'Page 1 of ${(r.suggestions.length / 10).ceil()}',
         );
       }
       expect(inRepricing(find.text('Columns')), findsNothing);
@@ -368,6 +367,7 @@ void main() {
 
     testWidgets('REP-FIN-053 ten rows a page', (t) async {
       final s = finServer();
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpFin(t, server: s.server, db: s.db);
       for (var i = 0; i < 8; i++) {
         await s.server.send(
@@ -388,7 +388,7 @@ void main() {
       }
       await openInner(h, 'Decisions');
       expect(shownDecisions(h), hasLength(13));
-      expect(inDecisions(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(t, of: decisions), 'Page 1 of 2');
     });
 
     testWidgets('REP-FIN-050 a person who may not list users still sees the '

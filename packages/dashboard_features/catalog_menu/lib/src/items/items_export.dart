@@ -40,19 +40,22 @@ Future<void> exportMenu(
 
   final List<MenuItemWithCosts> items;
   try {
-    items = await fetchAllPages<MenuItemWithCosts>((offset, limit) async {
-      final res = await api.menu.listMenuCatalog(
-        orgId: query.orgId,
-        categoryId: query.categoryId,
-        search: query.search,
-        hasRecipe: query.hasRecipe,
-        page: offset ~/ limit + 1,
-        perPage: limit,
-      );
-      return ExportPage(res.data, total: res.total);
-    });
-  } on ExportTooLargeError catch (e) {
-    if (context.mounted) DashToast.error(context, e.message(t));
+    items = await fetchAllPages<MenuItemWithCosts>(
+      run: ref.read(exportRunProvider.notifier),
+      (offset, limit) async {
+        final res = await api.menu.listMenuCatalog(
+          orgId: query.orgId,
+          categoryId: query.categoryId,
+          search: query.search,
+          hasRecipe: query.hasRecipe,
+          page: offset ~/ limit + 1,
+          perPage: limit,
+        );
+        return ExportPage(res.data, total: res.total);
+      },
+    );
+  } on ExportCancelled catch (e) {
+    if (context.mounted) DashToast.info(context, e.message(t));
     return;
   } on Object catch (e) {
     if (context.mounted) DashToast.error(context, errorMessage(e, t));

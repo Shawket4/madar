@@ -221,6 +221,7 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
           key: const ValueKey('purchasing-export'),
           loading: _exporting,
           enabled: exportable.isNotEmpty,
+          rowCount: exportable.length,
           onExport: (_) => _export(
             view: view,
             orders: orders.value ?? const [],

@@ -227,6 +227,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage>
           onExport: (_) => _export(),
           loading: _exporting,
           enabled: records.isNotEmpty,
+          rowCount: records.length,
         ),
         if (canAdd)
           DashButton(

@@ -2,8 +2,8 @@
 /// workbook, and a PDF or CSV of one of its sheets), `src/lib/csv.ts` (the
 /// CSV writer, `csv.dart`), `src/lib/export-format.ts` (which of the three
 /// every export makes) and
-/// `src/lib/export-all.ts` (walking a paged list to the end, with a hard
-/// ceiling).
+/// `src/lib/export-all.ts` (walking a paged list to the end: every row, no
+/// row cap).
 ///
 /// Everything excel.ts decides (cell values, number formats, the banner,
 /// subtitle, stat pills, zebra rows, the SUM totals row; for a sheet of
@@ -34,7 +34,6 @@ import 'package:dashboard_api/dashboard_api.dart'
         PrintStat,
         PublicBrand;
 import 'package:dashboard_core/src/format/format.dart';
-import 'package:dashboard_core/src/format/icu_number.dart';
 import 'package:dashboard_core/src/format/tz.dart';
 import 'package:dashboard_core/src/gateways/files.dart';
 import 'package:dashboard_core/src/gateways/preferences.dart';
@@ -145,6 +144,35 @@ class ExcelSheet<T> extends AnyExcelSheet {
 
   @override
   int get size => rows.length;
+
+  /// Data rows one sheet can carry (`sheetCapacity`): Excel's rows less the
+  /// seven above the data, and the totals row when there is one.
+  int get capacity =>
+      excelMaxRows - (SheetSpec.firstDataRow - 1) - (totals ? 1 : 0);
+
+  /// This sheet as sheets of at most [max] rows each, in order (itself when
+  /// it fits): the rows past one Excel sheet continue on `name (2)`, …
+  /// (`sheetParts`).
+  List<ExcelSheet<T>> parts([int? max]) {
+    max ??= capacity;
+    if (rows.length <= max) return [this];
+    final clean = cleanSheetName(name);
+    return [
+      for (var i = 0, n = 1; i < rows.length; i += max, n++)
+        ExcelSheet<T>(
+          // Excel names are 31 characters at most and must differ.
+          name: n == 1
+              ? name
+              : '${clean.substring(0, math.min(clean.length, 31 - ' ($n)'.length))} ($n)',
+          title: title,
+          columns: columns,
+          rows: rows.sublist(i, math.min(i + max, rows.length)),
+          subtitle: subtitle,
+          stats: stats,
+          totals: totals,
+        ),
+    ];
+  }
 
   /// Each row's raw values, column by column (typed here, where `T` is known).
   List<List<Object?>> rawRows() => [
@@ -945,15 +973,22 @@ class DashExporter {
   /// `-YYYY-MM-DD` (UTC, as `new Date().toISOString().slice(0, 10)`).
   String _stamp() => isoString(_now).substring(0, 10);
 
-  /// The spec [exportFile] builds for [config]'s workbook.
-  WorkbookSpec workbookSpec(ExcelConfig config) =>
-      WorkbookSpec.of(logoUrl: config.logoUrl, [
-        for (final s in config.sheets)
-          switch (s) {
-            ExcelSheet() => _sheetSpec(s, config.meta),
-            ExcelBlockSheet() => _blockSheetSpec(s, config.meta),
-          },
-      ]);
+  /// The spec [exportFile] builds for [config]'s workbook. A table longer
+  /// than one Excel sheet ([maxRows]) continues on further sheets, each with
+  /// its own totals row: no row is dropped.
+  WorkbookSpec workbookSpec(ExcelConfig config, {int? maxRows}) =>
+      WorkbookSpec.of(
+        logoUrl: config.logoUrl,
+        [
+          for (final s in config.sheets)
+            switch (s) {
+              ExcelSheet() => [
+                for (final p in s.parts(maxRows)) _sheetSpec(p, config.meta),
+              ],
+              ExcelBlockSheet() => [_blockSheetSpec(s, config.meta)],
+            },
+        ].expand((l) => l).toList(),
+      );
 
   /// Row 2 of every sheet (`drawHead`): its subtitle, the meta, and when.
   String _subtitle(String? subtitle, String? meta) {
@@ -1314,20 +1349,38 @@ class DashExporter {
     try {
       final printer = pdf;
       if (printer == null) throw StateError('no PDF gateway');
-      final doc = printDoc(config);
-      final bytes = await printer.renderPdf(doc);
-      final name = '${doc.filename}.pdf';
-      final saved = await files.saveBytes(
-        bytes,
-        filename: name,
-        mimeType: MimeTypes.pdf,
-      );
+      // A document past what the printer lays out goes out as several
+      // files, in order: no row is left out.
+      final docs = pdfParts(printDoc(config));
+      var name = '';
+      String? saved;
+      for (final doc in docs) {
+        final bytes = await printer.renderPdf(doc);
+        name = '${doc.filename}.pdf';
+        saved = await files.saveBytes(
+          bytes,
+          filename: name,
+          mimeType: MimeTypes.pdf,
+        );
+      }
       final total = config.sheets.fold<int>(0, (s, sh) => s + sh.size);
       return ExportDone(
         rows: total,
         filename: name,
         savedTo: saved,
-        doneMessage: config.doneMessage,
+        doneMessage: docs.length > 1
+            ? t(
+                'excel.donePdfParts',
+                args: {
+                  'rows': format.fmtNumber(total),
+                  'files': format.fmtNumber(docs.length),
+                  'max': format.fmtNumber(pdfMaxRows),
+                },
+                defaultValue:
+                    'Exported {{rows}} rows as {{files}} PDF files: one PDF '
+                    'holds {{max}} rows.',
+              )
+            : config.doneMessage,
       );
     } on Object catch (e, st) {
       final refused = e is ApiException && e.message.isNotEmpty
@@ -1375,7 +1428,8 @@ class DashExporter {
       return const ExportNothing();
     }
     try {
-      final bytes = await exports.buildXlsx(workbookSpec(config));
+      final spec = workbookSpec(config);
+      final bytes = await exports.buildXlsx(spec);
       final name = '${config.filename}-${_stamp()}.xlsx';
       final saved = await files.saveBytes(
         bytes,
@@ -1383,11 +1437,25 @@ class DashExporter {
         mimeType: MimeTypes.xlsx,
       );
       final total = config.sheets.fold<int>(0, (s, sh) => s + sh.size);
+      final sheetCount = spec.allSheets.length;
       return ExportDone(
         rows: total,
         filename: name,
         savedTo: saved,
-        doneMessage: config.doneMessage,
+        // A table continued past one Excel sheet: say so.
+        doneMessage: sheetCount > config.sheets.length
+            ? t(
+                'excel.doneSheets',
+                args: {
+                  'rows': format.fmtNumber(total),
+                  'sheets': format.fmtNumber(sheetCount),
+                  'max': format.fmtNumber(excelMaxRows),
+                },
+                defaultValue:
+                    'Exported {{rows}} rows on {{sheets}} sheets: one Excel '
+                    'sheet holds {{max}} rows.',
+              )
+            : config.doneMessage,
       );
     } on Object catch (e, st) {
       return _failed(e, st);
@@ -1403,8 +1471,115 @@ class DashExporter {
 
 // ── export-all.ts ─────────────────────────────────────────────────────────
 
-/// The most rows one file may carry (`EXPORT_ROW_CEILING`).
-const int exportRowCeiling = 50000;
+/// Excel's own limit, the rows of one sheet (`EXCEL_MAX_ROWS`). Not a cap:
+/// [ExcelSheet.parts] continues a longer table on further sheets.
+const int excelMaxRows = 1048576;
+
+/// The rows one PDF document may carry, as the printer counts them
+/// (`PDF_MAX_ROWS`; MadarRust `exports/pdf.rs` `MAX_ROWS`). Not a cap:
+/// [pdfParts] saves a longer document as several files.
+const int pdfMaxRows = 10000;
+
+/// What a block costs of a document's rows, by the printer's count: a band
+/// is 1, a table its rows, footer rows and header.
+int _blockRows(PrintBlock b) => switch (b) {
+  PrintBlockTable() => (b.rows?.length ?? 0) + (b.footer?.length ?? 0) + 1,
+  _ => 1,
+};
+
+/// A document as the files the printer can lay out (the web's `pdfParts`):
+/// itself when it fits, else its sheets and tables in order across several
+/// documents of at most [max] rows each, named `…-part-N-of-M`. A table that
+/// does not fit continues in the next file under the same header; its footer
+/// and totals stay with its last rows; a table that fits a file of its own
+/// is never cut. No row is dropped.
+List<PrintDoc> pdfParts(PrintDoc doc, [int max = pdfMaxRows]) {
+  final all = doc.sheets.fold<int>(
+    0,
+    (n, s) => n + s.blocks.fold<int>(0, (m, b) => m + _blockRows(b)),
+  );
+  if (all <= max) return [doc];
+  // Per file: the sheets it holds, each the source sheet and its blocks here.
+  final files = <List<(PrintSheet, List<PrintBlock>)>>[[]];
+  var room = max;
+  for (final sheet in doc.sheets) {
+    // The sheet's head opens it in every file it reaches.
+    List<PrintBlock>? open;
+    void next() {
+      files.add([]);
+      room = max;
+      open = null;
+    }
+
+    void put(PrintBlock block) {
+      final into = open ??= () {
+        final blocks = <PrintBlock>[];
+        files.last.add((sheet, blocks));
+        return blocks;
+      }();
+      into.add(block);
+      room -= _blockRows(block);
+    }
+
+    for (final block in sheet.blocks) {
+      final cost = _blockRows(block);
+      if (cost <= room) {
+        put(block);
+        continue;
+      }
+      if (block is! PrintBlockTable || cost <= max) {
+        next();
+        put(block);
+        continue;
+      }
+      // A table longer than a file: its rows run on, file after file.
+      final rows = block.rows ?? const <List<String>>[];
+      final tail = (block.footer?.length ?? 0) + 1;
+      var at = 0;
+      while (at < rows.length) {
+        // Too little room for the header and a row: the next file.
+        if (room < 2) next();
+        final left = rows.length - at;
+        final last = left + tail <= room;
+        final take = last ? left : math.min(left, room - 1);
+        put(
+          PrintBlockTable(
+            title: block.title,
+            note: block.note,
+            caption: block.caption,
+            columns: block.columns,
+            rows: rows.sublist(at, at + take),
+            footer: last ? block.footer : const [],
+            totals: last ? block.totals : null,
+          ),
+        );
+        at += take;
+        if (!last && at < rows.length) next();
+      }
+    }
+  }
+  final kept = [
+    for (final f in files)
+      if (f.isNotEmpty) f,
+  ];
+  return [
+    for (final (i, f) in kept.indexed)
+      PrintDoc(
+        filename: '${doc.filename}-part-${i + 1}-of-${kept.length}',
+        rtl: doc.rtl,
+        sheets: [
+          for (final (sheet, blocks) in f)
+            PrintSheet(
+              title: sheet.title,
+              subtitle: sheet.subtitle,
+              stats: sheet.stats,
+              landscape: sheet.landscape,
+              blocks: blocks,
+            ),
+        ],
+      ),
+  ];
+}
 
 /// Rows asked for per request while walking (`PAGE`).
 const int exportPageSize = 500;
@@ -1441,28 +1616,6 @@ class _HeaderTransport implements ApiTransport {
   Stream<String> stream(ApiRequest request) => inner.stream(_with(request));
 }
 
-/// Raised when a dataset is too large to export (`ExportTooLargeError`).
-class ExportTooLargeError implements Exception {
-  const ExportTooLargeError(this.rows);
-
-  final int rows;
-
-  /// `export.tooLarge`, with the counts grouped.
-  String message(Translator t) => t(
-    'export.tooLarge',
-    args: {
-      'rows': icuDecimal('en-US', rows),
-      'max': icuDecimal('en-US', exportRowCeiling),
-    },
-    defaultValue:
-        'That is about {{rows}} rows, and a spreadsheet built in the browser '
-        'tops out around {{max}}. Narrow the dates or the branch and try again.',
-  );
-
-  @override
-  String toString() => 'ExportTooLargeError($rows rows)';
-}
-
 /// One slice of a paged list.
 class ExportPage<T> {
   const ExportPage(this.rows, {this.total});
@@ -1473,26 +1626,115 @@ class ExportPage<T> {
   final int? total;
 }
 
+/// A walking export's rows so far, out of [total] when the endpoint
+/// reports one.
+typedef ExportProgress = ({int rows, int? total});
+
+/// The walking export that is running (null: none): [fetchAllPages] reports
+/// each page here, and the Export button that started it shows the count and
+/// a cancel (`DashExportRunScope`, filled by `DashKitScope`). A running
+/// export is never interrupted by a question: only by [cancel].
+class ExportRun extends Notifier<ExportProgress?> {
+  bool _cancelled = false;
+
+  @override
+  ExportProgress? build() => null;
+
+  /// Stops the walk at its next page: nothing is saved ([ExportCancelled]).
+  void cancel() => _cancelled = state != null;
+
+  void _start() {
+    _cancelled = false;
+    state = (rows: 0, total: null);
+  }
+
+  void _check() {
+    if (_cancelled) throw const ExportCancelled();
+  }
+
+  void _report(int rows, int? total) {
+    _check();
+    state = (rows: rows, total: total);
+  }
+
+  void _done() {
+    _cancelled = false;
+    state = null;
+  }
+}
+
+final exportRunProvider = NotifierProvider<ExportRun, ExportProgress?>(
+  ExportRun.new,
+);
+
+/// The person cancelled a running export: not a failure. Nothing was saved.
+class ExportCancelled implements Exception {
+  const ExportCancelled();
+
+  /// `export.progress.cancelled`: an info toast, never an error one.
+  String message(Translator t) => t(
+    'export.progress.cancelled',
+    defaultValue: 'Export cancelled. Nothing was saved.',
+  );
+}
+
+/// Waits in a row on one page before a paced walk gives up.
+const int exportPaceWaits = 20;
+
+/// One page of a walk, waited for: past an export's first pages the backend
+/// serves them as ordinary requests, and answers `429 RATE_LIMITED` with
+/// `retry_after_seconds` when the person's allowance is spent. The walk
+/// waits that long (2 s unsaid; 250 ms to 30 s) and asks for the SAME page
+/// again, [exportPaceWaits] times at most; a cancel stops a wait at once.
+/// `EXPORT_RATE_LIMITED` (too many exports) is a refusal, never retried.
+Future<T> _paced<T>(Future<T> Function() read, ExportRun? run) async {
+  for (var waits = 0; ; waits++) {
+    try {
+      return await read();
+    } on ApiException catch (e) {
+      if (e.status != 429 ||
+          e.code != 'RATE_LIMITED' ||
+          waits >= exportPaceWaits) {
+        rethrow;
+      }
+      final d = e.details;
+      final said = d is Map ? d['retry_after_seconds'] : null;
+      var left = (said is num ? said * 1000 : 2000).clamp(250, 30000).toInt();
+      while (left > 0) {
+        run?._check();
+        final nap = math.min(left, 250);
+        await Future<void>.delayed(Duration(milliseconds: nap));
+        left -= nap;
+      }
+      run?._check();
+    }
+  }
+}
+
 /// Walks a paged endpoint to the end (`fetchAllPages`): stops on an EMPTY
 /// page (never a short one: endpoints clamp the limit), advances by what
-/// arrived, refuses past [exportRowCeiling] (on the first page when a total
-/// is reported).
+/// arrived, and never refuses or stops on a row count (owner, 2026-12-04: a
+/// large export is confirmed first, never capped). With [run] (`ref.read(exportRunProvider.notifier)`) each
+/// page is reported and the walk can be cancelled ([ExportCancelled]).
 Future<List<T>> fetchAllPages<T>(
-  Future<ExportPage<T>> Function(int offset, int limit) page,
-) async {
+  Future<ExportPage<T>> Function(int offset, int limit) page, {
+  ExportRun? run,
+}) async {
   final out = <T>[];
   var offset = 0;
-  for (;;) {
-    final p = await page(offset, exportPageSize);
-    final total = p.total;
-    if (total != null && total > exportRowCeiling) {
-      throw ExportTooLargeError(total);
+  try {
+    run?._start();
+    for (;;) {
+      final p = await _paced(() => page(offset, exportPageSize), run);
+      final total = p.total;
+      out.addAll(p.rows);
+      run?._report(out.length, total);
+      if (p.rows.isEmpty) break;
+      if (total != null && out.length >= total) break;
+      offset += p.rows.length;
     }
-    out.addAll(p.rows);
-    if (p.rows.isEmpty) break;
-    if (total != null && out.length >= total) break;
-    if (out.length > exportRowCeiling) throw ExportTooLargeError(out.length);
-    offset += p.rows.length;
+  } finally {
+    run?._done();
   }
   return out;
 }

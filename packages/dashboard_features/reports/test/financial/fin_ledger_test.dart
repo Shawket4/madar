@@ -445,12 +445,16 @@ void main() {
     ]);
   });
 
-  testWidgets('REP-FIN-023 50 rows a page, no Columns menu', (tester) async {
+  testWidgets('REP-FIN-023 a page of rows (the device size, 25), no Columns '
+      'menu', (tester) async {
     final h = await pumpFin(tester);
     final n = served(h).rows.length;
     expect(n, greaterThan(50));
-    expect(shownRows(), hasLength(50));
-    expect(inLedger(find.text('Page 1 of ${(n / 50).ceil()}')), findsOneWidget);
+    expect(shownRows(), hasLength(25));
+    expect(
+      dashPagerPage(tester, of: ledgerTable),
+      'Page 1 of ${(n / 25).ceil()}',
+    );
     expect(inLedger(find.text('Columns')), findsNothing);
   });
 

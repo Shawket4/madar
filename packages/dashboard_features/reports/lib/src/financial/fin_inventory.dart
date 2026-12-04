@@ -308,7 +308,6 @@ class FinTrendTab extends ConsumerWidget {
       retrying: q?.isLoading ?? false,
       errorMessage: q != null && q.failed ? errorMessage(q.error, t) : null,
       onRetry: () => _retry(ref, scope, inv, spend: false),
-      pageSize: 25,
       hideViewOptions: true,
       empty: DashEmptyState(
         icon: 'trending-up',
