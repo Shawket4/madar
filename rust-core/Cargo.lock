@@ -2058,7 +2058,7 @@ dependencies = [
 [[package]]
 name = "madar-authz"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "argon2",
  "chrono",
@@ -2069,7 +2069,7 @@ dependencies = [
 [[package]]
 name = "madar-catalog"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "madar-money",
  "madar-units",
@@ -2094,6 +2094,7 @@ dependencies = [
  "madar-authz",
  "madar-catalog",
  "madar-dawam",
+ "madar-flow",
  "madar-ids",
  "madar-loyalty",
  "madar-money",
@@ -2104,6 +2105,7 @@ dependencies = [
  "madar-units",
  "mdns-sd",
  "proptest",
+ "qrcode",
  "reqwest",
  "rusqlite",
  "rust_decimal",
@@ -2125,7 +2127,7 @@ dependencies = [
 [[package]]
 name = "madar-dawam"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2136,9 +2138,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "madar-flow"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "madar-time",
+ "serde",
+ "uuid",
+]
+
+[[package]]
 name = "madar-ids"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "serde",
 ]
@@ -2146,7 +2160,7 @@ dependencies = [
 [[package]]
 name = "madar-inventory"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "chrono",
  "madar-authz",
@@ -2160,7 +2174,7 @@ dependencies = [
 [[package]]
 name = "madar-loyalty"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "serde",
 ]
@@ -2168,7 +2182,7 @@ dependencies = [
 [[package]]
 name = "madar-menu"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "csv",
  "serde",
@@ -2177,7 +2191,7 @@ dependencies = [
 [[package]]
 name = "madar-money"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2188,9 +2202,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "madar-paging"
+version = "0.6.0"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "madar-plan"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "madar-authz",
  "serde",
@@ -2199,7 +2221,7 @@ dependencies = [
 [[package]]
 name = "madar-sync"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "serde",
  "serde_json",
@@ -2210,7 +2232,7 @@ dependencies = [
 [[package]]
 name = "madar-till"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "chrono",
  "madar-money",
@@ -2220,7 +2242,7 @@ dependencies = [
 [[package]]
 name = "madar-time"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "chrono",
  "chrono-tz",
@@ -2230,7 +2252,7 @@ dependencies = [
 [[package]]
 name = "madar-units"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.19.3#858e677e793b38179062ad5a9b46ac972d5b95b1"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.20.1#d48c9ce9edbdd3e18e7ad163caed4481818bc5c3"
 dependencies = [
  "serde",
 ]
@@ -2261,6 +2283,7 @@ dependencies = [
  "madar-loyalty",
  "madar-menu",
  "madar-money",
+ "madar-paging",
  "madar-till",
  "madar-time",
  "madar-units",
@@ -2933,6 +2956,12 @@ name = "pxfm"
 version = "0.1.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0c5ccf5294c6ccd63a74f1565028353830a9c2f5eb0c682c355c471726a6e3f"
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quick-error"
