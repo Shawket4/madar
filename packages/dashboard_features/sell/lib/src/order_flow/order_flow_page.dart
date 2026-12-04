@@ -114,7 +114,6 @@ class _OrderFlowPageState extends ConsumerState<OrderFlowPage> {
             ? null
             : () => ref.invalidate(orderFlowLiveProvider(branch)),
         retrying: error != null && q.isLoading,
-        pageSize: 50,
         empty: DashEmptyState(
           title: t('orderFlow.empty'),
           description: t('orderFlow.emptyHint'),

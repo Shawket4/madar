@@ -242,7 +242,6 @@ class FlowSpeedReportPage extends ConsumerWidget {
                   ? null
                   : () => ref.invalidate(flowSpeedProvider(key)),
               retrying: error != null && q.isLoading,
-              pageSize: 50,
               expand: false,
               hideViewOptions: true,
               empty: DashEmptyState(title: t('orderFlow.speed.emptySection')),

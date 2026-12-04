@@ -111,7 +111,7 @@ void main() {
       expect(api.branchPlan, isA<BranchPlanApi>());
       expect(api.signup, isA<SignupApi>());
       expect(api.exports, isA<ExportsApi>());
-      expect({for (final o in apiOperations) o.tag}, hasLength(52));
+      expect({for (final o in apiOperations) o.tag}, hasLength(54));
     });
   });
 

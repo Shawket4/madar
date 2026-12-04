@@ -57,7 +57,7 @@ List<CombinedCategoryView> _combinedScene({bool ar = false}) => [
   ),
 ];
 
-Finder _heading(String categoryId) =>
+Finder _combinedHeading(String categoryId) =>
     find.byKey(ValueKey('combined-heading-$categoryId'));
 
 void _combinedCategoriesMain() {
@@ -153,15 +153,15 @@ void _combinedCategoriesMain() {
       expect(find.text('Drinks'), findsOneWidget);
       expect(find.text('8 ${coreWord('order.items')}'), findsOneWidget);
       // Cold stands before Hot, each with its heading and its count.
-      expect(_heading('cold'), findsOneWidget);
-      expect(_heading('hot'), findsOneWidget);
+      expect(_combinedHeading('cold'), findsOneWidget);
+      expect(_combinedHeading('hot'), findsOneWidget);
       expect(
-        tester.getTopLeft(_heading('cold')).dy,
-        lessThan(tester.getTopLeft(_heading('hot')).dy),
+        tester.getTopLeft(_combinedHeading('cold')).dy,
+        lessThan(tester.getTopLeft(_combinedHeading('hot')).dy),
       );
       expect(
         find.descendant(
-          of: _heading('cold'),
+          of: _combinedHeading('cold'),
           matching: find.text('2 ${coreWord('order.items')}'),
         ),
         findsOneWidget,
@@ -172,12 +172,12 @@ void _combinedCategoriesMain() {
           (w) => w is SellTile && w.item.id == 'iced-latte',
         ),
       );
-      expect(iced.top, greaterThan(tester.getRect(_heading('cold')).bottom));
-      expect(iced.bottom, lessThan(tester.getRect(_heading('hot')).top));
+      expect(iced.top, greaterThan(tester.getRect(_combinedHeading('cold')).bottom));
+      expect(iced.bottom, lessThan(tester.getRect(_combinedHeading('hot')).top));
       final espresso = tester.getRect(
         find.byWidgetPredicate((w) => w is SellTile && w.item.id == 'espresso'),
       );
-      expect(espresso.top, greaterThan(tester.getRect(_heading('hot')).bottom));
+      expect(espresso.top, greaterThan(tester.getRect(_combinedHeading('hot')).bottom));
       // Food is not in it.
       expect(find.text('Club sandwich'), findsNothing);
       await _capture(tester, 'combined-fast-open-ipad-en');
@@ -228,13 +228,13 @@ void _combinedCategoriesMain() {
       );
       await tester.tap(find.byKey(const ValueKey('combined-box-k-drinks')));
       await _settle(tester);
-      expect(_heading('cold'), findsOneWidget);
+      expect(_combinedHeading('cold'), findsOneWidget);
       // The manager deleted it (or hid it at this branch); the feed brought
       // the news and the catalogue was read again.
       bridge.combined = [_combinedScene().last];
       container.read(catalogTickProvider.notifier).bump();
       await _settle(tester);
-      expect(_heading('cold'), findsNothing);
+      expect(_combinedHeading('cold'), findsNothing);
       expect(find.byKey(const ValueKey('combined-box-k-drinks')), findsNothing);
       expect(find.byKey(const ValueKey('combined-box-k-food')), findsOneWidget);
       expect(find.byKey(const ValueKey('category-box-hot')), findsOneWidget);
@@ -272,7 +272,7 @@ void _combinedCategoriesMain() {
       }
       // At rest every item is on show, with no heading.
       expect(find.byType(SellTile), findsWidgets);
-      expect(_heading('cold'), findsNothing);
+      expect(_combinedHeading('cold'), findsNothing);
       await _capture(tester, 'combined-standard-ipad-en');
     });
 
@@ -290,8 +290,8 @@ void _combinedCategoriesMain() {
         tester.widget<MadarChip>(chip('combined-chip-k-drinks')).selected,
         isTrue,
       );
-      expect(_heading('cold'), findsOneWidget);
-      expect(_heading('hot'), findsOneWidget);
+      expect(_combinedHeading('cold'), findsOneWidget);
+      expect(_combinedHeading('hot'), findsOneWidget);
       expect(find.text('Iced latte'), findsOneWidget);
       expect(find.text('Club sandwich'), findsNothing);
       await _capture(tester, 'combined-standard-open-ipad-en');
@@ -299,17 +299,19 @@ void _combinedCategoriesMain() {
       // A real category's chip: its own grid, no heading.
       await tester.tap(chip('category-chip-food'));
       await _settle(tester);
-      expect(_heading('cold'), findsNothing);
+      expect(_combinedHeading('cold'), findsNothing);
       expect(find.text('Club sandwich'), findsOneWidget);
       expect(find.text('Iced latte'), findsNothing);
 
       await tester.tap(chip('combined-chip-k-food'));
       await _settle(tester);
-      expect(_heading('food'), findsOneWidget);
+      expect(_combinedHeading('food'), findsOneWidget);
       await tester.tap(find.widgetWithText(MadarChip, coreWord('order.all')));
       await _settle(tester);
-      expect(_heading('food'), findsNothing);
+      expect(_combinedHeading('food'), findsNothing);
       expect(find.text('Iced latte'), findsOneWidget);
+      // All puts a heading over every category: Food is further down.
+      await _scrollMenuTo(tester, find.text('Club sandwich'));
       expect(find.text('Club sandwich'), findsOneWidget);
     });
 
@@ -342,7 +344,7 @@ void _combinedCategoriesMain() {
       await _settle(tester);
       // Food is not in "Drinks"; search reaches it all the same.
       expect(find.text('Club sandwich'), findsOneWidget);
-      expect(_heading('cold'), findsNothing);
+      expect(_combinedHeading('cold'), findsNothing);
     });
   });
 
@@ -359,7 +361,7 @@ void _combinedCategoriesMain() {
     );
     await tester.tap(find.byKey(const ValueKey('combined-chip-k-drinks')));
     await _settle(tester);
-    expect(_heading('cold'), findsOneWidget);
+    expect(_combinedHeading('cold'), findsOneWidget);
     await _capture(tester, 'combined-standard-open-phone-en');
   });
 
@@ -378,12 +380,12 @@ void _combinedCategoriesMain() {
     await tester.tap(find.byKey(const ValueKey('combined-box-k-drinks')));
     await _settle(tester);
     expect(find.text('مشروبات'), findsOneWidget);
-    expect(_heading('cold'), findsOneWidget);
+    expect(_combinedHeading('cold'), findsOneWidget);
     // The heading's words start at the right edge.
-    final heading = tester.getRect(_heading('cold'));
+    final heading = tester.getRect(_combinedHeading('cold'));
     final words = tester.getRect(
       find
-          .descendant(of: _heading('cold'), matching: find.byType(RichText))
+          .descendant(of: _combinedHeading('cold'), matching: find.byType(RichText))
           .first,
     );
     expect(words.right, closeTo(heading.right, 1));

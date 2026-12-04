@@ -19,6 +19,7 @@ const _reportPaths = [
   '/reports/staff',
   '/reports/staff-pool',
   '/reports/tills',
+  '/reports/order-flow',
 ];
 
 /// The sidebar's leaves (their paths), top to bottom, every group opened.
@@ -51,7 +52,7 @@ List<String> _sidebarWords() => [
 ];
 
 void main() {
-  testWidgets('REP-ALL-001 the Reports group lists its nine leaves in order; '
+  testWidgets('REP-ALL-001 the Reports group lists its ten leaves in order; '
       'Operations is the active one', (tester) async {
     final h = await pumpOps(tester);
     final leaves = await _leaves(h);

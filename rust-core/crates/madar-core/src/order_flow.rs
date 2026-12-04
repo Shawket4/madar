@@ -771,6 +771,7 @@ mod core_tests {
                 customer_id: None,
                 loyalty_redemptions: vec![],
                 sold_by: None,
+                serve_split: None,
             },
         )
         .await
@@ -838,6 +839,8 @@ mod core_tests {
         assert_eq!(cmd.branch_id, BRANCH);
 
         // Undo puts it back on the strip.
+        // (Two taps in one millisecond are ordered by their random ids.)
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
         core.order_flow_reopen(recent[0].id.clone()).await.unwrap();
         let back = core.order_flow_units(false);
         assert_eq!(back.len(), 1);

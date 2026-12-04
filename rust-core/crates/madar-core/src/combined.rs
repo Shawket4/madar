@@ -350,8 +350,8 @@ mod tests {
             drinks.sections,
             vec![
                 CombinedSectionView { category_id: cat(2), name: "Iced coffee".into(), item_ids: vec![item(3)] },
-                // The menu's order of items: Latte before Espresso.
-                CombinedSectionView { category_id: cat(1), name: "Hot coffee".into(), item_ids: vec![item(1), item(4)] },
+                // The menu's order of items (A to Z): Espresso before Latte.
+                CombinedSectionView { category_id: cat(1), name: "Hot coffee".into(), item_ids: vec![item(4), item(1)] },
                 // Tea's only item is off, and Old is off: neither has a heading.
             ]
         );
