@@ -79,7 +79,7 @@ Method | HTTP request | Description
 [**put_deal_branch**](MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 [**put_item_options**](MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 [**put_meal**](MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
-[**put_menu_item_dose**](MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item.
+[**put_menu_item_dose**](MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
 [**put_modifier_group_amount**](MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 [**put_modifier_groups**](MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 [**put_option_recipe**](MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
@@ -2248,7 +2248,7 @@ Name | Type | Description  | Required | Notes
 ## put_menu_item_dose
 
 > Vec<models::ItemDose> put_menu_item_dose(id, gid, item_dose_input)
-Where the dose starts for each size of this item.
+Where the dose starts for each size of this item, and how far each size may be dialled.
 
 ### Parameters
 

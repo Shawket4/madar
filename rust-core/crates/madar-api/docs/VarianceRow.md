@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **category_name** | **String** |  | 
 **counted_qty** | Option<**f64**> |  | [optional]
 **ingredient_name** | **String** |  | 
-**is_flagged** | **bool** | True when |difference| exceeds the org threshold (or appears/vanishes from zero). | 
+**is_flagged** | **bool** | True when the row is short by the org threshold or more, or counted at double its book stock or more. A smaller surplus is not flagged. | 
 **opening_qty** | **f64** | Book stock when the count opened. | 
 **org_ingredient_id** | **uuid::Uuid** |  | 
 **unit** | **String** |  | 

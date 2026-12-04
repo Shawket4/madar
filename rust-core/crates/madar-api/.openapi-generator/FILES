@@ -622,6 +622,7 @@ docs/PreviewAddonInput.md
 docs/PreviewBalance.md
 docs/PreviewCost.md
 docs/PreviewDeduction.md
+docs/PreviewDose.md
 docs/PreviewIngredient.md
 docs/PreviewOptionPrice.md
 docs/PreviewPrice.md
@@ -1016,6 +1017,7 @@ docs/VoidOrderRequest.md
 docs/VoidReason.md
 docs/WaiterStats.md
 docs/WaiterStatsReport.md
+docs/WaitingTap.md
 docs/WaiveDeductionRequest.md
 docs/Wallet.md
 docs/WalletProvider.md
@@ -1677,6 +1679,7 @@ src/models/preview_addon_input.rs
 src/models/preview_balance.rs
 src/models/preview_cost.rs
 src/models/preview_deduction.rs
+src/models/preview_dose.rs
 src/models/preview_ingredient.rs
 src/models/preview_option_price.rs
 src/models/preview_price.rs
@@ -2052,6 +2055,7 @@ src/models/void_order_request.rs
 src/models/void_reason.rs
 src/models/waiter_stats.rs
 src/models/waiter_stats_report.rs
+src/models/waiting_tap.rs
 src/models/waive_deduction_request.rs
 src/models/wallet.rs
 src/models/wallet_provider.rs
