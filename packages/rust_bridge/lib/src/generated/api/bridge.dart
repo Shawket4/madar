@@ -675,6 +675,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String id,
     required String paymentMethodId,
     String? soldBy,
+    ServeDraft? serveSplit,
   });
 
   /// A single delivery order by id.
@@ -1470,6 +1471,71 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<int> bytes,
   });
 
+  /// "Split by item": the lines a counter sale's split runs over, the
+  /// cart's (`table_id`: a table's own cart). Local rows only.
+  List<ServeLine> serveLinesCart({String? tableId});
+
+  /// "Split by item": an online order's lines. Local rows only.
+  List<ServeLine> serveLinesDelivery({required String id});
+
+  /// "Split by item": a table bill's live lines. Local rows only.
+  List<ServeLine> serveLinesTicket({required String ticketId});
+
+  /// Tap a line with `user_id` active: the whole line is theirs (tapping a
+  /// line that already is takes it back).
+  ServeDraft serveSplitPaint({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String key,
+    required String userId,
+  });
+
+  /// Take a person off a divided line.
+  ServeDraft serveSplitRemovePerson({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String key,
+    required String userId,
+  });
+
+  /// "Rest to <person>": every unit still without a person is theirs.
+  ServeDraft serveSplitRest({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String userId,
+  });
+
+  /// The tip row: `user_id` gets `amount_minor` (the others keep what they
+  /// were shown).
+  ServeDraft serveSplitSetTip({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required PlatformInt64 tipMinor,
+    required String userId,
+    required PlatformInt64 amountMinor,
+  });
+
+  /// A Divide counter: `user_id` has `units` of the line, held between 0
+  /// and what the others leave. At 0 the person stays as an open counter
+  /// (how another person is added to a divided line).
+  ServeDraft serveSplitSetUnits({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String key,
+    required String userId,
+    required PlatformInt64 units,
+  });
+
+  /// What the split view shows for the teller's answer so far: who has
+  /// what, what is still without a person, the tip row, and whether the
+  /// tender may open (`ready`). The rule is the core's; the sheet only
+  /// draws this.
+  ServeSplitView serveSplitView({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required PlatformInt64 tipMinor,
+  });
+
   /// Bind the device to a branch (device setup). Clears the reconfigure flag.
   Future<void> setDeviceBranch({required String branchId, String? branchName});
 
@@ -1557,6 +1623,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     ApprovalView? discountApproval,
     String? customerId,
     String? soldBy,
+    ServeDraft? serveSplit,
   });
 
   /// One-call sign-in: online first, offline PIN unlock fallback.
