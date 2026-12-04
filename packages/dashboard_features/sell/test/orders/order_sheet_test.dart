@@ -436,6 +436,22 @@ void main() {
     );
   });
 
+  testWidgets('a line that went its own way says Dine in; the others say '
+      'nothing', (tester) async {
+    final s = splitSale();
+    final lines = (s.db['order_details'].find(s.id)!['items']! as List)
+        .cast<Map<String, Object?>>();
+    lines[1]['service_mode'] = 'dine_in';
+    await _open(tester, s.id, server: s.server, db: s.db);
+    final marks = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('order-line-mode-'),
+    );
+    expect(marks, findsOneWidget);
+    expect(tester.widget<Text>(marks).data, 'Dine in');
+  });
+
   testWidgets('serve split in Arabic: "Served by" is said in Arabic', (
     tester,
   ) async {

@@ -1177,6 +1177,14 @@ class _LineState extends ConsumerState<_Line> {
           key: ValueKey('order-line-served-by-${it.id}'),
           style: small,
         ),
+      // A line that went a different way from its order (the server sends it
+      // only then): Dine in or Pickup.
+      if (it.serviceMode case final m? when m == 'dine_in' || m == 'takeaway')
+        Text(
+          t('orders.serviceMode.$m'),
+          key: ValueKey('order-line-mode-${it.id}'),
+          style: small,
+        ),
       if (widget.part)
         ?_partNote(t, fmt, lang, it, small)
       else
