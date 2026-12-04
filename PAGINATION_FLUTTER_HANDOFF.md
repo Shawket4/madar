@@ -39,6 +39,13 @@ tagged or released):
 
 madar `origin/main` was `5e723ad2` (POS 0.20.4) when the branch was cut.
 
+**On the Mac** the user is `shawket`, the repos are `~/Desktop/Madar/<repo>` (`madar`,
+`MadarDashboard`, `madar-shared`, `MadarRust`) and the brain vault is `~/madar-brain`. All build
+artefacts there were deleted just before this handoff, so the first cargo, Flutter and codegen
+runs are full rebuilds: expect the first `tool/gen-bindings-dashboard.sh` to take many minutes,
+not the one or two it takes warm. Paths in this file that start `/home/apex/…` are the Linux
+box's; the relative paths are the same in both places.
+
 ## 2. The shared rule: `madar-paging` (madar-shared `crates/madar-paging/src/lib.rs`)
 
 No I/O, every function total (no input panics). Pages are **1-based** everywhere.
@@ -147,7 +154,7 @@ madar-shared pin is bumped together, this repo builds only against a linked chec
 madar-shared `feat/pagination` (`b56e92d` or later): see "Traps", the link must sit at the repo
 root as well.
 
-### The regenerated bridge (commit `9d8714a8`): state, verified here 2026-12-04
+### The regenerated bridge (commit `9d8714a8`): state, verified here 2026-12-04 (check complete)
 - 5 generated files, +1,072 / −68: `packages/rust_bridge_dashboard/lib/src/generated/api/rules.dart`,
   `frb_generated.dart`, `frb_generated.io.dart`, `frb_generated.web.dart`, and
   `rust-core/crates/madar-frb-dashboard/src/frb_generated.rs`. The deletions are only the
@@ -462,7 +469,9 @@ kind (it sent the window's status instead of the status tab); check the Flutter 
     web list; anything that clamps lower or lacks a total will be listed here when found.
 12. The kit's strings come in two places (`DashKitStrings` getters + `l10n_tables.dart`) and the
     app's flat i18n assets are synced from the web repo by `tool/sync_dashboard_i18n.py`; its
-    default path is a Mac path from another user (`/Users/shawket/...`), pass `--web`.
+    default `--web` path is `/Users/shawket/Desktop/Madar/MadarDashboard`, which is the Mac's:
+    that checkout must be on `feat/pagination` when you sync, or the pager and export strings
+    are missing.
 13. madar-shared's vectors reach Flutter tests through the web repo
     (`tool/sync_web_vectors.py` copies `MadarDashboard/src/lib/*_vectors.json` into
     `packages/dashboard_core/test/vectors/`), and each copy is checked against a
