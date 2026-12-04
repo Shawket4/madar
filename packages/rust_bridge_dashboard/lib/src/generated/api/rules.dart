@@ -450,6 +450,41 @@ String comboQuote({
   n: n,
 );
 
+/// The combined categories a manager lists, in order, as JSON
+/// `[{"index": n, "hidden": bool}]` (`index` is the position in
+/// `combined_json`, the `/combined-categories` array). No `branch`: the
+/// organization's own. A branch: the organization's (each flagged when that
+/// branch hides it), then the branch's own. `[]` for input that does not parse.
+String combinedListed({
+  required String combinedJson,
+  String? branch,
+  required String locale,
+}) => DashboardBridge.instance.api.crateApiRulesCombinedListed(
+  combinedJson: combinedJson,
+  branch: branch,
+  locale: locale,
+);
+
+/// What the tills of `branch` (none: a branch with no setup of its own) show
+/// for these combined categories, in order, as JSON `[CombinedShown]`: each
+/// with its name for a reader in `locale`, its member categories as headed
+/// sections and its picture; one with nothing to sell is left out. The
+/// categories and the items are the API's arrays as they are. `[]` for input
+/// that does not parse.
+String combinedShown({
+  required String combinedJson,
+  String? branch,
+  required String categoriesJson,
+  required String itemsJson,
+  required String locale,
+}) => DashboardBridge.instance.api.crateApiRulesCombinedShown(
+  combinedJson: combinedJson,
+  branch: branch,
+  categoriesJson: categoriesJson,
+  itemsJson: itemsJson,
+  locale: locale,
+);
+
 /// A Foodics console export read into a bulk menu: each file's text, in any
 /// order. `{"Ok": FoodicsParsed}` or `{"Err": FoodicsError}`. Not sync: a
 /// big export is read off the UI isolate.

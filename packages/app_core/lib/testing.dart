@@ -202,6 +202,35 @@ TellerPick? fakeTellerPickInvocation(
   TellerPick pick = kTellerPickOff,
 ]) => invocation.memberName == #tellerPick ? pick : null;
 
+// ── the Sell screen's category row in fakes ────────────────────────────────
+
+/// `noSuchMethod` helper: the Sell screen's category row as the core answers
+/// it, or null when the invocation is something else.
+///
+/// `listCombinedCategories` answers [combined] (none unless given: a shop
+/// with no combined category, or a server that predates them), and
+/// `categoryRow` answers them first and then every one of the fake's own
+/// [categories] that is on, in the order given: the core's rule restated for
+/// a fake, which holds no rows to run it over.
+Object? fakeCategoryRowInvocation(
+  Invocation invocation,
+  Iterable<CategoryView> Function() categories, [
+  List<CombinedCategoryView> combined = const [],
+]) {
+  if (invocation.memberName == #listCombinedCategories) {
+    return Future<List<CombinedCategoryView>>.value(combined);
+  }
+  if (invocation.memberName == #categoryRow) {
+    return Future<List<CategoryRowEntryView>>.value([
+      for (final c in combined)
+        CategoryRowEntryView(kind: 'combined', id: c.id),
+      for (final c in categories())
+        if (c.isActive) CategoryRowEntryView(kind: 'category', id: c.id),
+    ]);
+  }
+  return null;
+}
+
 // ── the date-range picker's chrome in fakes ────────────────────────────────
 
 /// The core's `date_picker_chrome` as a fake bridge should answer it: a fixed

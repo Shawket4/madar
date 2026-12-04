@@ -824,6 +824,58 @@ pub fn combo_quote(combo_json: String, picks_json: String, n: i64) -> String {
     json(&madar_catalog::combo::quote(&combo, &picks, n))
 }
 
+// ── Combined categories (madar-catalog `combined`) ────────────────────
+// A POS-only selling shortcut: one entry of the till's category row that
+// opens the items of several categories. The dashboard lists them and
+// previews what a till shows with the same rule the till runs.
+
+/// The combined categories a manager lists, in order, as JSON
+/// `[{"index": n, "hidden": bool}]` (`index` is the position in
+/// `combined_json`, the `/combined-categories` array). No `branch`: the
+/// organization's own. A branch: the organization's (each flagged when that
+/// branch hides it), then the branch's own. `[]` for input that does not parse.
+#[frb(sync)]
+pub fn combined_listed(combined_json: String, branch: Option<String>, locale: String) -> String {
+    let Ok(all) = serde_json::from_str::<Vec<madar_catalog::combined::Combined>>(&combined_json)
+    else {
+        return "[]".into();
+    };
+    serde_json::to_string(&madar_catalog::combined::listed(&all, branch.as_deref(), &locale))
+        .unwrap_or_else(|_| "[]".into())
+}
+
+/// What the tills of `branch` (none: a branch with no setup of its own) show
+/// for these combined categories, in order, as JSON `[CombinedShown]`: each
+/// with its name for a reader in `locale`, its member categories as headed
+/// sections and its picture; one with nothing to sell is left out. The
+/// categories and the items are the API's arrays as they are. `[]` for input
+/// that does not parse.
+#[frb(sync)]
+pub fn combined_shown(
+    combined_json: String,
+    branch: Option<String>,
+    categories_json: String,
+    items_json: String,
+    locale: String,
+) -> String {
+    use madar_catalog::combined::{Combined, MenuCategory, MenuItem};
+    let (Ok(all), Ok(categories), Ok(items)) = (
+        serde_json::from_str::<Vec<Combined>>(&combined_json),
+        serde_json::from_str::<Vec<MenuCategory>>(&categories_json),
+        serde_json::from_str::<Vec<MenuItem>>(&items_json),
+    ) else {
+        return "[]".into();
+    };
+    serde_json::to_string(&madar_catalog::combined::shown(
+        &all,
+        branch.as_deref(),
+        &categories,
+        &items,
+        &locale,
+    ))
+    .unwrap_or_else(|_| "[]".into())
+}
+
 // ── The menu import (madar-menu) ──────────────────────────────────────
 
 /// A Foodics console export read into a bulk menu: each file's text, in any

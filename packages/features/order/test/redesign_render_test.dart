@@ -550,6 +550,11 @@ class _FakeBridge implements MadarBridge {
     if (name == #currentTill || name == #refreshTill) {
       return Future<TillView?>.value(_till);
     }
+    final categoryRow = fakeCategoryRowInvocation(
+      invocation,
+      () => _categories,
+    );
+    if (categoryRow != null) return categoryRow;
     if (name == #listCategories) {
       return Future<List<CategoryView>>.value(_categories);
     }

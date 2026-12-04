@@ -324,6 +324,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CatStyleView dco_decode_cat_style_view(dynamic raw);
 
   @protected
+  CategoryRowEntryView dco_decode_category_row_entry_view(dynamic raw);
+
+  @protected
   CategoryView dco_decode_category_view(dynamic raw);
 
   @protected
@@ -355,6 +358,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   CloseTillPreviewView dco_decode_close_till_preview_view(dynamic raw);
+
+  @protected
+  CombinedCategoryView dco_decode_combined_category_view(dynamic raw);
+
+  @protected
+  CombinedSectionView dco_decode_combined_section_view(dynamic raw);
 
   @protected
   ComboChoiceDetail dco_decode_combo_choice_detail(dynamic raw);
@@ -570,6 +579,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<CashQuickTenderView> dco_decode_list_cash_quick_tender_view(dynamic raw);
 
   @protected
+  List<CategoryRowEntryView> dco_decode_list_category_row_entry_view(
+    dynamic raw,
+  );
+
+  @protected
   List<CategoryView> dco_decode_list_category_view(dynamic raw);
 
   @protected
@@ -583,6 +597,14 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CloseTillMethodView> dco_decode_list_close_till_method_view(dynamic raw);
+
+  @protected
+  List<CombinedCategoryView> dco_decode_list_combined_category_view(
+    dynamic raw,
+  );
+
+  @protected
+  List<CombinedSectionView> dco_decode_list_combined_section_view(dynamic raw);
 
   @protected
   List<ComboChoiceDetail> dco_decode_list_combo_choice_detail(dynamic raw);
@@ -1706,6 +1728,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CatStyleView sse_decode_cat_style_view(SseDeserializer deserializer);
 
   @protected
+  CategoryRowEntryView sse_decode_category_row_entry_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CategoryView sse_decode_category_view(SseDeserializer deserializer);
 
   @protected
@@ -1747,6 +1774,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   CloseTillPreviewView sse_decode_close_till_preview_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CombinedCategoryView sse_decode_combined_category_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CombinedSectionView sse_decode_combined_section_view(
     SseDeserializer deserializer,
   );
 
@@ -2012,6 +2049,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<CategoryRowEntryView> sse_decode_list_category_row_entry_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CategoryView> sse_decode_list_category_view(
     SseDeserializer deserializer,
   );
@@ -2033,6 +2075,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CloseTillMethodView> sse_decode_list_close_till_method_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CombinedCategoryView> sse_decode_list_combined_category_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CombinedSectionView> sse_decode_list_combined_section_view(
     SseDeserializer deserializer,
   );
 
@@ -3525,6 +3577,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_cat_style_view(CatStyleView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_category_row_entry_view(
+    CategoryRowEntryView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_category_view(CategoryView self, SseSerializer serializer);
 
   @protected
@@ -3575,6 +3633,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_close_till_preview_view(
     CloseTillPreviewView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_combined_category_view(
+    CombinedCategoryView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_combined_section_view(
+    CombinedSectionView self,
     SseSerializer serializer,
   );
 
@@ -3918,6 +3988,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_category_row_entry_view(
+    List<CategoryRowEntryView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_category_view(
     List<CategoryView> self,
     SseSerializer serializer,
@@ -3944,6 +4020,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_close_till_method_view(
     List<CloseTillMethodView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_combined_category_view(
+    List<CombinedCategoryView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_combined_section_view(
+    List<CombinedSectionView> self,
     SseSerializer serializer,
   );
 

@@ -44,6 +44,7 @@ part 'hold_hint_scenes.dart';
 part 'menu_heading_scenes.dart';
 part 'cart_layout_scenes.dart';
 part 'category_picture_scenes.dart';
+part 'combined_category_scenes.dart';
 part 'sell_harness.dart';
 part 'sell_size_matrix.dart';
 
@@ -81,6 +82,7 @@ void main() {
   setUpAll(_loadFonts);
   group('Fast mode category pictures', _categoryPicturesMain);
   group('the menu under category headings', _menuHeadingsMain);
+  group('Combined categories', _combinedCategoriesMain);
   group('a tap after Clear', _clearThenTapMain);
   group('one tap on a combo with nothing to choose', _oneTapComboMain);
   group('a tap is never answered with nothing', _neverNothingMain);

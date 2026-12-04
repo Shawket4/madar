@@ -70,6 +70,7 @@ void main() {
         '/order-flow',
         '/customers',
         '/menu/items',
+        '/menu/combined',
         '/menu/groups',
         '/menu/combos',
         '/menu/deals',

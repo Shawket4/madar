@@ -51,6 +51,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
+// Combined categories (a POS-only selling shortcut): the headed item page.
+part 'sell_combined.dart';
+
 /// Tile geometry — a VERTICAL card: the picture on top, the name and the
 /// price under it, full width.
 ///
@@ -1064,8 +1067,38 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
     MadarLayout layout, {
     required bool searching,
   }) {
+    // The open entry is one the row still holds: a category or a combined
+    // category a sync took away is no longer open.
+    final open = ref.watch(
+      orderProvider.select(
+        (s) =>
+            s.categoryRow.any((e) => e.id == _categoryId) ? _categoryId : null,
+      ),
+    );
+    // A combined category opens every item of its member categories, under a
+    // heading per category, instead of one category's grid.
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedById(open) != null),
+    );
+    // `headings`: a grid of several categories puts each under its name
+    // (menu order); a combined category brings its own.
+    Widget items(String? categoryId, String query, {bool headings = false}) =>
+        combined && categoryId != null && query.isEmpty
+        ? _CombinedCatalog(
+            tableId: widget.tableId,
+            combinedId: categoryId,
+            onItemTap: widget.onItemTap,
+            onItemLongPress: widget.onItemLongPress,
+          )
+        : _Catalog(
+            tableId: widget.tableId,
+            categoryId: categoryId,
+            query: query,
+            headings: headings,
+            onItemTap: widget.onItemTap,
+            onItemLongPress: widget.onItemLongPress,
+          );
     if (widget.categoryBoxes && !searching) {
-      final open = _categoryId;
       if (open == null) {
         return _CategoryBoxes(onOpen: (id) => setState(() => _categoryId = id));
       }
@@ -1077,15 +1110,7 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
             onBack: () => setState(() => _categoryId = null),
           ),
           const MadarHairline(light: true),
-          Expanded(
-            child: _Catalog(
-              tableId: widget.tableId,
-              categoryId: open,
-              query: '',
-              onItemTap: widget.onItemTap,
-              onItemLongPress: widget.onItemLongPress,
-            ),
-          ),
+          Expanded(child: items(open, '')),
         ],
       );
     }
@@ -1103,18 +1128,15 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
               0,
             ),
             child: _CategoryChips(
-              selected: _categoryId,
+              selected: open,
               onSelect: (id) => setState(() => _categoryId = id),
             ),
           ),
         Expanded(
-          child: _Catalog(
-            tableId: widget.tableId,
-            categoryId: searching ? null : _categoryId,
-            query: widget.query ?? '',
+          child: items(
+            searching ? null : open,
+            widget.query ?? '',
             headings: !searching,
-            onItemTap: widget.onItemTap,
-            onItemLongPress: widget.onItemLongPress,
           ),
         ),
       ],
@@ -1122,7 +1144,8 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
   }
 }
 
-/// All · the categories, as chips in a horizontal strip.
+/// All · the category row, as chips in a horizontal strip: the combined
+/// categories first, then the categories (the core's order).
 class _CategoryChips extends ConsumerWidget {
   const _CategoryChips({required this.selected, required this.onSelect});
 
@@ -1132,7 +1155,16 @@ class _CategoryChips extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
+    final row = ref.watch(orderProvider.select((s) => s.categoryRow));
     final categories = ref.watch(orderProvider.select((s) => s.categories));
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedCategories),
+    );
+    String label(CategoryRowEntryView e) =>
+        (e.kind == kRowCombined
+            ? combined.where((c) => c.id == e.id).firstOrNull?.name
+            : categories.where((c) => c.id == e.id).firstOrNull?.name) ??
+        '';
     return SizedBox(
       height: Metrics.chipHeight,
       child: ListView(
@@ -1143,12 +1175,13 @@ class _CategoryChips extends ConsumerWidget {
             selected: selected == null,
             onTap: () => onSelect(null),
           ),
-          for (final c in categories.where((c) => c.isActive)) ...[
+          for (final e in row) ...[
             const SizedBox(width: Space.sm),
             MadarChip(
-              label: c.name,
-              selected: selected == c.id,
-              onTap: () => onSelect(c.id),
+              key: ValueKey('${e.kind}-chip-${e.id}'),
+              label: label(e),
+              selected: selected == e.id,
+              onTap: () => onSelect(e.id),
             ),
           ],
         ],
@@ -1177,13 +1210,15 @@ class _CategoryBoxes extends ConsumerWidget {
     final notifier = ref.read(orderProvider.notifier);
     final layout = MadarLayout.of(context);
     final loading = ref.watch(orderProvider.select((s) => s.isLoadingCatalog));
-    final categories = ref.watch(
-      orderProvider.select(
-        (s) => s.categories.where((c) => c.isActive).toList(growable: false),
-      ),
+    // The row in the core's order: a combined category (one box that opens
+    // the items of several categories) first, then every category that is on.
+    final row = ref.watch(orderProvider.select((s) => s.categoryRow));
+    final categories = ref.watch(orderProvider.select((s) => s.categories));
+    final combined = ref.watch(
+      orderProvider.select((s) => s.combinedCategories),
     );
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
-    if (!loading && categories.isEmpty) {
+    if (!loading && row.isEmpty) {
       return EmptyState(
         icon: 'tray',
         title: bridge.tr(key: 'order.empty'),
@@ -1205,9 +1240,25 @@ class _CategoryBoxes extends ConsumerWidget {
         mainAxisSpacing: kSellTileGap,
         crossAxisSpacing: kSellTileGap,
       ),
-      itemCount: categories.length,
+      itemCount: row.length,
       itemBuilder: (context, i) {
-        final c = categories[i];
+        final entry = row[i];
+        if (entry.kind == kRowCombined) {
+          final k = combined.where((c) => c.id == entry.id).firstOrNull;
+          if (k == null) return const SizedBox.shrink();
+          final kind = k.imageCatalogKey;
+          return _CategoryBox(
+            key: ValueKey('combined-box-${k.id}'),
+            name: k.name,
+            count: '${k.itemCount} $itemsWord',
+            accent: hexColor(notifier.categoryStyle(k.name, dark: dark).accent),
+            art: kind == null ? null : notifier.categoryArt(kind),
+            imagePath: k.localImagePath,
+            onTap: () => onOpen(k.id),
+          );
+        }
+        final c = categories.where((c) => c.id == entry.id).firstOrNull;
+        if (c == null) return const SizedBox.shrink();
         final count = items
             .where((it) => it.isActive && it.categoryId == c.id)
             .length;
@@ -1481,16 +1532,21 @@ class _CategoryBar extends ConsumerWidget {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     final layout = MadarLayout.of(context);
+    // A combined category says its own name and how many items it opens.
     final name = ref.watch(
       orderProvider.select(
-        (s) => s.categories.where((c) => c.id == categoryId).firstOrNull?.name,
+        (s) =>
+            s.combinedById(categoryId)?.name ??
+            s.categories.where((c) => c.id == categoryId).firstOrNull?.name,
       ),
     );
     final count = ref.watch(
       orderProvider.select(
-        (s) => s.menuItems
-            .where((i) => i.isActive && i.categoryId == categoryId)
-            .length,
+        (s) =>
+            s.combinedById(categoryId)?.itemCount ??
+            s.menuItems
+                .where((i) => i.isActive && i.categoryId == categoryId)
+                .length,
       ),
     );
     return Padding(

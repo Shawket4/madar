@@ -12,6 +12,7 @@ pub use madar_core::combos::{
     ComboChoiceDetail, ComboDetail, ComboDraft, ComboPickInput, ComboPickNeed, ComboQuoteView,
     ComboSizeOption, ComboSlotDetail, MealOffer,
 };
+pub use madar_core::combined::{CategoryRowEntryView, CombinedCategoryView, CombinedSectionView};
 pub use madar_core::last_config::LastItemConfig;
 pub use madar_core::menu::{
     AddonIngredientView, AddonItemView, AddonSlotView, CategoryView, DiscountView, ItemSizeView,
@@ -296,6 +297,44 @@ pub struct _CategoryView {
     pub local_image_path: Option<String>,
 }
 
+/// One member category of a combined category as the Sell screen lays it
+/// out: its heading and the items under it.
+#[frb(mirror(CombinedSectionView))]
+pub struct _CombinedSectionView {
+    pub category_id: String,
+    /// The heading: the category's name in the till's language.
+    pub name: String,
+    /// The items under it, in the order the menu lists them. Never empty.
+    pub item_ids: Vec<String>,
+}
+
+/// A combined category (a POS-only selling shortcut) as the Sell screen
+/// shows it: one more entry of the category row, opening every item of its
+/// member categories under a heading per category.
+#[frb(mirror(CombinedCategoryView))]
+pub struct _CombinedCategoryView {
+    pub id: String,
+    pub name: String,
+    /// How many items it opens.
+    pub item_count: u32,
+    /// What it opens, in order. Never empty.
+    pub sections: Vec<CombinedSectionView>,
+    /// `override_catalog` | `matched` | `category` | `none`.
+    pub image_source: String,
+    /// The built-in catalogue kind to draw ([`MadarBridge::category_art`]).
+    pub image_catalog_key: Option<String>,
+    /// The picture's file on this device (a member category's picture).
+    pub local_image_path: Option<String>,
+}
+
+/// One entry of the Sell screen's category row.
+#[frb(mirror(CategoryRowEntryView))]
+pub struct _CategoryRowEntryView {
+    /// `combined` or `category`.
+    pub kind: String,
+    pub id: String,
+}
+
 #[frb(mirror(AddonItemView))]
 pub struct _AddonItemView {
     pub id: String,
@@ -353,6 +392,20 @@ impl MadarBridge {
 
     pub fn list_categories(&self) -> Result<Vec<CategoryView>, MadarError> {
         self.inner.list_categories().map_err(MadarError::from)
+    }
+
+    /// The combined categories the Sell screen shows, in order (madar-shared's
+    /// rule over the branch's synced list and the menu this till holds). Local
+    /// rows only: it answers offline. Empty from a server older than the
+    /// feature.
+    pub fn list_combined_categories(&self) -> Result<Vec<CombinedCategoryView>, MadarError> {
+        self.inner.list_combined_categories().map_err(MadarError::from)
+    }
+
+    /// The Sell screen's category row: the combined categories first, then
+    /// every real category that is on.
+    pub fn category_row(&self) -> Result<Vec<CategoryRowEntryView>, MadarError> {
+        self.inner.category_row().map_err(MadarError::from)
     }
 
     pub fn list_addon_catalog(&self) -> Result<Vec<AddonItemView>, MadarError> {

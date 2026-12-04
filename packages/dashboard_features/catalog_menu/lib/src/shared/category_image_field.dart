@@ -459,7 +459,7 @@ class CategoryImageField extends ConsumerWidget {
             style: DashType.small.copyWith(color: c.errorText),
           ),
         if (state.picking)
-          _Library(
+          CategoryImageLibrary(
             query: state.query,
             onQuery: ctl.search,
             selectedKey: shown == CategoryPictureKind.art
@@ -473,14 +473,16 @@ class CategoryImageField extends ConsumerWidget {
   }
 }
 
-/// The built-in library: a search box over a grid of every kind.
-class _Library extends ConsumerWidget {
-  const _Library({
+/// The built-in library: a search box over a grid of every kind. Also the
+/// combined-category dialog's picker.
+class CategoryImageLibrary extends ConsumerWidget {
+  const CategoryImageLibrary({
     required this.query,
     required this.onQuery,
     required this.selectedKey,
     required this.busy,
     required this.onPick,
+    super.key,
   });
 
   final String query;

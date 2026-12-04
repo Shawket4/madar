@@ -475,6 +475,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// does not hold. Compiled into the core: no network, no file.
   String? categoryArt({required String key});
 
+  /// The Sell screen's category row: the combined categories first, then
+  /// every real category that is on.
+  Future<List<CategoryRowEntryView>> categoryRow();
+
   /// Themed style (icon key + gradient palette) for a category/item name —
   /// the host maps `icon` to a glyph and paints the gradient. Pure; mirrors
   /// Flutter's `CatStyle.of`. `dark` picks the dark-mode palette.
@@ -946,6 +950,12 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<List<CashMovementView>> listCashMovements();
 
   Future<List<CategoryView>> listCategories();
+
+  /// The combined categories the Sell screen shows, in order (madar-shared's
+  /// rule over the branch's synced list and the menu this till holds). Local
+  /// rows only: it answers offline. Empty from a server older than the
+  /// feature.
+  Future<List<CombinedCategoryView>> listCombinedCategories();
 
   /// The branch's delivery queue (newest first). `status` is a comma-separated
   /// wire filter (e.g. "received,confirmed"); `None` = all. Online-only.

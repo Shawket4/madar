@@ -930,6 +930,32 @@ are valid"; `excel.generating` "Gathering data…"; `uploader.choose` "Choose Im
 
 ---
 
+## 9b. `/menu/combined` Combined categories (POS only)
+
+Web reference for this section: MadarDashboard branch `feat/combined-categories` @ `488fa7b1`,
+`src/features/menu/combined/**`. Nav leaf "Combined categories" (`nav.combinedCategories`, cap
+`menu.categories.read`, module `pos`), second in Catalog ▸ Menu. Every order, hidden flag, name and till
+preview comes from madar-shared (`madar_catalog::combined`: web wasm `rule.ts`, Flutter dashboard bridge
+`combinedListed` / `combinedShown`); nothing is sorted or filtered in the page. Strings: `menu.combined.*`.
+
+| id | behaviour | API call | gate |
+|---|---|---|---|
+| MENU-CMB-001 | All branches: the organisation's list in the rule's order; each row its name, its member categories, "On the till: N items in M categories", "Hidden at N branch(es)"; a branch's own never listed. | GET /combined-categories?org_id listCombinedCategories | `menu.categories.read` |
+| MENU-CMB-002 | One the till will not show: "Not shown on the till" + why (no categories yet / nothing on sale); a switched-off member stays listed as "(off)" and is not counted. | — | read |
+| MENU-CMB-003 | Reorder (drag by the handle, or Move up / Move down): the rows move at once, every id of the scope is sent once, toast "Changes saved", the list is re-read. | PUT /combined-categories/order reorderCombinedCategories | `menu.categories.edit` |
+| MENU-CMB-004 | A refused reorder puts the rows back; toast with the server's words. | same | edit |
+| MENU-CMB-005 | Delete asks first ("Delete {{name}}?"); then deletes, toasts, re-reads only the list. A refusal toasts the server's words and keeps the row. | DELETE /combined-categories/{id} deleteCombinedCategory | `menu.categories.delete` |
+| MENU-CMB-006 | A branch in scope: "From the organisation" (each with a show/hide switch, no edit or delete) then "Only at {{branch}}" (its own; add, edit, reorder, delete). Another branch's own never shows. One list read whatever the branch. | GET /combined-categories | read (asked AT the branch for writes) |
+| MENU-CMB-007 | The switch hides one of the organisation's at this branch, or shows it again; a refusal leaves the switch where it was. | PUT / DELETE /combined-categories/{id}/hidden-branches/{branch_id} hideCombinedCategory / showCombinedCategory | edit |
+| MENU-CMB-008 | A branch's own list reorders with `branch_id` in the body. | PUT /combined-categories/order | edit |
+| MENU-CMB-009 | States: three skeleton rows while loading; the failure words + Retry; empty state with Add (at a branch with no organisation ones: "Switch to All branches to add one"). | GET /combined-categories | read |
+| MENU-CMB-010 | Gating: Add follows `create`; handle, arrows, Edit and the switch follow `edit`; Delete follows `delete`; at a branch the capabilities are the ones held at that branch. | GET /authz/me?branch_id | as listed |
+| MENU-CMB-011 | No organisation in scope: "Select an organization to manage its menu"; nothing is requested. | — | — |
+| MENU-CMB-012 | Prefetch: pointing at the sidebar row warms the list, the menu items, the categories and the picture library; opening the page asks nothing more. | the page's reads | read |
+| MENU-CMB-013 | Arabic: names from the rule in Arabic, Arabic plural forms, right-to-left. | — | — |
+| MENU-CMB-014 | Dialog, new: name (EN required, Arabic optional, 80 characters max), members picked and ordered (at least one), picture (automatic, or one from the catalogue), the till preview from the rule in the picked order. At a branch: "Add for this branch" sends `branch_id`. | POST /combined-categories createCombinedCategory | `menu.categories.create` |
+| MENU-CMB-015 | Dialog, edit: opens with what is stored; reorder and remove members; sends the whole member list and the whole translations object; a refusal toasts the server's words and keeps the dialog. | PATCH /combined-categories/{id} updateCombinedCategory | edit |
+
 ## 10. Pieces shared with other areas
 
 | Piece | Lives in | Used here by | Also used by |

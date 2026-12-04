@@ -109,6 +109,8 @@ class _Fake implements MadarBridge {
       seated.add(a[#tableId]! as String);
       return Future<void>.value();
     }
+    final categoryRow = fakeCategoryRowInvocation(i, () => const []);
+    if (categoryRow != null) return categoryRow;
     if (n == #listCategories) return Future<List<CategoryView>>.value([]);
     if (n == #listMenuItems) return Future<List<MenuItemView>>.value([]);
     if (n == #decideDraftAct) {

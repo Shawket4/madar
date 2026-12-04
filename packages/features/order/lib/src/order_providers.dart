@@ -64,6 +64,8 @@ class OrderState {
     required this.isWaiter,
     required this.currency,
     this.categories = const [],
+    this.combinedCategories = const [],
+    this.categoryRow = const [],
     this.menuItems = const [],
     this.isLoadingCatalog = true,
     this.isSyncingData = false,
@@ -119,6 +121,15 @@ class OrderState {
 
   // ── catalog ──────────────────────────────────────────────────────────────
   final List<CategoryView> categories;
+
+  /// The combined categories this till shows (a selling shortcut: one entry
+  /// that opens the items of several categories), as the core laid them out.
+  /// Empty when the shop has none, or the server predates them.
+  final List<CombinedCategoryView> combinedCategories;
+
+  /// The category row in the core's order: the combined categories first,
+  /// then every real category that is on.
+  final List<CategoryRowEntryView> categoryRow;
   final List<MenuItemView> menuItems;
   final bool isLoadingCatalog;
   final bool isSyncingData;
@@ -166,6 +177,10 @@ class OrderState {
   String categoryName(String? id) =>
       categories.where((c) => c.id == id).firstOrNull?.name ?? '';
 
+  /// The combined category with this id, when [id] names one the till shows.
+  CombinedCategoryView? combinedById(String? id) =>
+      combinedCategories.where((c) => c.id == id).firstOrNull;
+
   MenuItemView? menuItemById(String itemId) =>
       menuItems.where((i) => i.id == itemId).firstOrNull;
 
@@ -173,6 +188,8 @@ class OrderState {
     bool? isWaiter,
     String? currency,
     List<CategoryView>? categories,
+    List<CombinedCategoryView>? combinedCategories,
+    List<CategoryRowEntryView>? categoryRow,
     List<MenuItemView>? menuItems,
     bool? isLoadingCatalog,
     bool? isSyncingData,
@@ -197,6 +214,8 @@ class OrderState {
     isWaiter: isWaiter ?? this.isWaiter,
     currency: currency ?? this.currency,
     categories: categories ?? this.categories,
+    combinedCategories: combinedCategories ?? this.combinedCategories,
+    categoryRow: categoryRow ?? this.categoryRow,
     menuItems: menuItems ?? this.menuItems,
     isLoadingCatalog: isLoadingCatalog ?? this.isLoadingCatalog,
     isSyncingData: isSyncingData ?? this.isSyncingData,
@@ -423,8 +442,14 @@ class OrderNotifier extends Notifier<OrderState> {
     try {
       final categories = await _bridge.listCategories();
       final menuItems = await _bridge.listMenuItems();
+      // The row and what a combined category opens are the core's answers
+      // (madar-shared's rule over the local rows); the screen draws them.
+      final combined = await _bridge.listCombinedCategories();
+      final row = await _bridge.categoryRow();
       state = state.copyWith(
         categories: categories,
+        combinedCategories: combined,
+        categoryRow: row,
         menuItems: _synthCatalog > 1 ? _synthesize(menuItems) : menuItems,
         isLoadingCatalog: false,
       );

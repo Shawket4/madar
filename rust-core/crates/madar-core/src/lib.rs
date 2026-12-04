@@ -37,6 +37,8 @@ pub(crate) mod compact_menu;
 pub mod dose;
 /// Combos on the till: the combo sheet, its live figures, "make it a meal".
 pub mod combos;
+/// Combined categories on the Sell screen: a selling shortcut (POS only).
+pub mod combined;
 /// The item sheet's "Last: …" chip: an item as this device last sold it.
 pub mod last_config;
 /// Deals on the till: suggested, the teller applies (C8).
