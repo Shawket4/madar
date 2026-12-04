@@ -11,6 +11,7 @@
 //
 // `MADAR_RENDER=true` writes each state to `build/render/serve-split-*.png`.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -321,7 +322,7 @@ ServeSplitView _view(List<ServeLine> lines, ServeDraft d, int tip) {
   }
   final tipsLeft = tips.isEmpty
       ? 0
-      : tip - tips.fold(0, (sum, t) => sum + t.amountMinor);
+      : tip - tips.fold<int>(0, (sum, t) => sum + t.amountMinor);
   return ServeSplitView(
     lines: lineViews,
     people: people,
@@ -549,8 +550,7 @@ Future<void> _settle(WidgetTester tester) async {
 Future<void> _open(WidgetTester tester, ChargeTarget target) async {
   final host = tester.element(find.byType(_Host));
   // The outcome is not what these tests read.
-  // ignore: discarded_futures
-  showCharge(host, target, presentDoneCard: false);
+  unawaited(showCharge(host, target, presentDoneCard: false));
   await _settle(tester);
 }
 
@@ -588,8 +588,7 @@ Future<void> _loadFonts() async {
   }
 }
 
-Finder _person(PickPerson p) =>
-    find.byKey(ValueKey('teller-pick-${p.userId}'));
+Finder _person(PickPerson p) => find.byKey(ValueKey('teller-pick-${p.userId}'));
 Finder _line(String key) => find.byKey(ValueKey('serve-line-$key'));
 Finder _divide(String key) => find.byKey(ValueKey('serve-divide-$key'));
 Finder _counter(String key, PickPerson p) =>
@@ -609,7 +608,7 @@ bool _barEnabled(WidgetTester tester) =>
 
 String _who(WidgetTester tester, String key) => tester
     .widget<MadarClippedText>(find.byKey(ValueKey('serve-line-who-$key')))
-    .data;
+    .data!;
 
 WhoServingState _serving(WidgetTester tester) => ProviderScope.containerOf(
   tester.element(find.byType(ChargeSheet)),
@@ -624,10 +623,8 @@ Future<void> _cashReady(WidgetTester tester, ProviderContainer c) async {
 }
 
 /// A step key of a [MadarStepper] inside [counter] ("+ Mona" / "− Mona").
-Finder _step(Finder counter, String label) => find.descendant(
-  of: counter,
-  matching: find.bySemanticsLabel(label),
-);
+Finder _step(Finder counter, String label) =>
+    find.descendant(of: counter, matching: find.bySemanticsLabel(label));
 
 Map<String, List<(String, int)>> _carried(ServeDraft d) => {
   for (final l in d.lines)
@@ -684,9 +681,7 @@ void main() {
     // Mona is active: the lattes are hers, all three.
     await _tap(tester, _person(_mona));
     expect(
-      find.text(
-        coreWord('charge.split_tap_hint').replaceAll('{name}', 'Mona'),
-      ),
+      find.text(coreWord('charge.split_tap_hint').replaceAll('{name}', 'Mona')),
       findsOneWidget,
     );
     await _tap(tester, _line('latte'));
@@ -694,9 +689,7 @@ void main() {
     // The cake still has nobody: the tender stays locked and says why.
     expect(_barEnabled(tester), isFalse);
     expect(
-      find.text(
-        coreWord('charge.split_unassigned').replaceAll('{count}', '1'),
-      ),
+      find.text(coreWord('charge.split_unassigned').replaceAll('{count}', '1')),
       findsOneWidget,
     );
     await _capture(tester, 'serve-split-3-one-line-given');
@@ -886,7 +879,11 @@ void main() {
   ) async {
     for (final (target, lines, call) in [
       (const ChargeTarget.bill(_ticket), #serveLinesTicket, #settleTicket),
-      (const ChargeTarget.online(_online), #serveLinesDelivery, #deliveryFinalize),
+      (
+        const ChargeTarget.online(_online),
+        #serveLinesDelivery,
+        #deliveryFinalize,
+      ),
     ]) {
       final bridge = _Fake();
       final container = await _mount(tester, bridge);
@@ -914,11 +911,7 @@ void main() {
 
   testWidgets('a phone lays the split out without overflow', (tester) async {
     final bridge = _Fake();
-    final container = await _mount(
-      tester,
-      bridge,
-      size: const Size(390, 844),
-    );
+    final container = await _mount(tester, bridge, size: const Size(390, 844));
     await _open(tester, const ChargeTarget.cart());
     await _cashReady(tester, container);
     await _tap(tester, _toggle);

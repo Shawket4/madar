@@ -68,10 +68,9 @@ class ServeSplitPanel extends StatelessWidget {
       children: [
         Text(
           hasActive
-              ? tr('charge.split_tap_hint').replaceAll(
-                  '{name}',
-                  activeName ?? '',
-                )
+              ? tr(
+                  'charge.split_tap_hint',
+                ).replaceAll('{name}', activeName ?? '')
               : tr('charge.split_pick_first'),
           style: MadarType.bodySm.copyWith(color: colors.textSecondary),
         ),

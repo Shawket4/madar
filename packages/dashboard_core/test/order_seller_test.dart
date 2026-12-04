@@ -124,10 +124,9 @@ void main() {
     });
 
     test('the tip by person leaves out anyone who took none', () {
-      expect(
-        tipShares([share('m1', 'Mona', tip: 300), share('k1', 'Karim')]),
-        [(person: 'm1', name: 'Mona', tip: 300)],
-      );
+      expect(tipShares([share('m1', 'Mona', tip: 300), share('k1', 'Karim')]), [
+        (person: 'm1', name: 'Mona', tip: 300),
+      ]);
       expect(tipShares(null), isEmpty);
     });
   });

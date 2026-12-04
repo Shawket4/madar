@@ -25,7 +25,7 @@ List<ServeShare> orderServers(List<ServeShare>? shares) =>
 
 /// Names joined the way their script reads: the Arabic comma between names
 /// written in Arabic, a comma otherwise.
-String joinNames(Iterable<String> names) {
+String joinPeople(Iterable<String> names) {
   final list = names.toList();
   final arabic = list.any((n) => RegExp(r'[\u0600-\u06FF]').hasMatch(n));
   return list.join(arabic ? '، ' : ', ');
@@ -51,7 +51,7 @@ OrderSeller orderSeller({
       if ((p.name ?? '').isNotEmpty) p.name!,
   ];
   return (
-    teller: names.length > 1 ? joinNames(names) : soldByName ?? tellerName,
+    teller: names.length > 1 ? joinPeople(names) : soldByName ?? tellerName,
     signedIn:
         soldBy != null &&
             soldBy != tellerId &&

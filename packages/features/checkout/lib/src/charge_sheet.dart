@@ -547,7 +547,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                   onToggleMore: servingNotifier.toggleMore,
                   onToggleSplit: () => serving.split
                       ? servingNotifier.closeSplit()
-                      : servingNotifier.openSplit(widget.target),
+                      : servingNotifier.openSplit(
+                          widget.target,
+                          tipMinor: s.tipMinor,
+                        ),
                 ),
                 if (serving.split && view != null)
                   ServeSplitPanel(

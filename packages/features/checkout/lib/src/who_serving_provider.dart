@@ -108,9 +108,9 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
     if (state.split) _refresh(state.draft);
   }
 
-  /// Open "Split by item" over [target]'s lines. Whoever was already tapped
-  /// stays the active person.
-  void openSplit(ChargeTarget target) {
+  /// Open "Split by item" over [target]'s lines, with the tip the tender
+  /// holds now. Whoever was already tapped stays the active person.
+  void openSplit(ChargeTarget target, {required int tipMinor}) {
     final bridge = _bridge;
     final lines = switch (target) {
       CartChargeTarget(:final tableId) => bridge.serveLinesCart(
@@ -128,6 +128,7 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
       lines: lines,
       draft: _noDraft,
       divided: const {},
+      tipMinor: tipMinor,
     );
     _refresh(_noDraft);
   }
@@ -154,7 +155,7 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
     );
   }
 
-  /// "Rest to <active person>": every unit still without a person.
+  /// "Rest to" the active person: every unit still without a person.
   void restToActive() {
     final active = state.picked;
     if (active == null) return;
@@ -225,7 +226,5 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
 
 /// One Charge sheet's answer to "Who's serving?". Lives and dies with the
 /// sheet that watches it.
-final whoServingProvider =
-    NotifierProvider.autoDispose<WhoServingNotifier, WhoServingState>(
-      WhoServingNotifier.new,
-    );
+final NotifierProvider<WhoServingNotifier, WhoServingState> whoServingProvider =
+    NotifierProvider.autoDispose(WhoServingNotifier.new);
