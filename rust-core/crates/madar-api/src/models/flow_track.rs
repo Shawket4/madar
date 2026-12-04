@@ -35,6 +35,9 @@ pub struct FlowTrack {
     pub order_ref: Option<Option<String>>,
     #[serde(rename = "shop_name")]
     pub shop_name: String,
+    /// The branch's effective time zone (IANA name): the page shows every time on the shop's clock, never the phone's.
+    #[serde(rename = "timezone")]
+    pub timezone: String,
     /// The order's units, oldest first (one for a counter sale; one per fired round for a dine-in bill).
     #[serde(rename = "units")]
     pub units: Vec<models::FlowTrackUnit>,
@@ -46,6 +49,7 @@ impl FlowTrack {
         branch_name: String,
         now: chrono::DateTime<chrono::FixedOffset>,
         shop_name: String,
+        timezone: String,
         units: Vec<models::FlowTrackUnit>,
     ) -> FlowTrack {
         FlowTrack {
@@ -54,6 +58,7 @@ impl FlowTrack {
             order_number: None,
             order_ref: None,
             shop_name,
+            timezone,
             units,
         }
     }
