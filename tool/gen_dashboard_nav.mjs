@@ -157,6 +157,7 @@ const ICONS = {
   ClipboardCheck: "checkmark.seal",
   ClipboardList: "list.bullet.rectangle",
   Coins: "banknote",
+  Combine: "combine",
   Contact: "person.fill",
   CreditCard: "creditcard",
   CupSoda: "cat.drink",
