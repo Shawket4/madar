@@ -638,6 +638,46 @@ void main() {
     expect(branchRow(s.db, SeedIds.maadi)['pick_teller_at_checkout'], isFalse);
   });
 
+  testWidgets('order flow: off by default with its QR and threshold hidden; '
+      'Save sends the switch, the QR and null minutes (the default); typed '
+      'minutes are sent', (tester) async {
+    const flow = 'Track orders until they are handed over';
+    const qr = 'Print a tracking QR on the receipt';
+    final s = branchesServer();
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    expect(tester.widget<DashSwitch>(_switch(flow)).value, isFalse);
+    expect(_dialogText(qr), findsNothing);
+    expect(find.byKey(const ValueKey('branch-order-flow-late')), findsNothing);
+
+    await h.tap(_switch(flow));
+    expect(tester.widget<DashSwitch>(_switch(qr)).value, isFalse);
+    expect(
+      find.byKey(const ValueKey('branch-order-flow-late')),
+      findsOneWidget,
+    );
+    await h.tap(_switch(qr));
+    await _submit(h);
+    await h.expectToast('Branch updated');
+    final sent = _patch(h);
+    expect(sent['order_flow_enabled'], isTrue);
+    expect(sent['order_flow_receipt_qr'], isTrue);
+    expect(sent.containsKey('order_flow_late_minutes'), isTrue);
+    expect(sent['order_flow_late_minutes'], isNull, reason: 'blank = default');
+    final row = branchRow(s.db, SeedIds.zamalek);
+    expect(row['order_flow_enabled'], isTrue);
+    expect(row['order_flow_receipt_qr'], isTrue);
+
+    // It loads what was stored, and sends the minutes typed.
+    row['order_flow_late_minutes'] = 7;
+    await h.go('$branchesPath?edit=${SeedIds.zamalek}');
+    expect(tester.widget<DashSwitch>(_switch(flow)).value, isTrue);
+    expect(tester.widget<DashSwitch>(_switch(qr)).value, isTrue);
+    await _type(h, 'branch-order-flow-late', '12');
+    await _submit(h);
+    await h.expectToast('Branch updated');
+    expect(_patch(h)['order_flow_late_minutes'], 12);
+  });
+
   testWidgets('teller pick: the switch in Arabic', (tester) async {
     await pumpBranches(
       tester,

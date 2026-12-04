@@ -28,6 +28,7 @@ import 'loyalty_inventory_staff/staff_discipline_page.dart';
 import 'operations/operations_page.dart';
 import 'staff_pool_bundles/bundles_report_page.dart';
 import 'staff_pool_bundles/staff_pool_report_page.dart';
+import 'order_flow/speed_report_page.dart';
 import 'tills_report/tills_report_page.dart';
 
 const List<DashRoute> reportsRoutes = [
@@ -120,6 +121,16 @@ const List<DashRoute> reportsRoutes = [
   // checked by the page's own `<Restricted>` with the reports' words; the
   // web's route has no guard, so the page renders while rights load
   // (REP-ALL-030).
+  // The order flow's speed report (web `/reports/order-flow`): `reports.read`,
+  // checked by the page's own `<Restricted>` with the reports' words.
+  DashRoute(
+    path: '/reports/order-flow',
+    builder: flowSpeedReportPageBuilder,
+    titleKey: 'orderFlow.speed.title',
+    titleFallback: 'Order speed',
+    module: OrgModule.pos,
+    prefetch: prefetchFlowSpeedReport,
+  ),
   DashRoute(
     path: '/reports/tills',
     builder: tillsReportPageBuilder,

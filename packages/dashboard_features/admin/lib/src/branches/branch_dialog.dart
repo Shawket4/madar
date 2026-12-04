@@ -56,6 +56,15 @@ Future<bool> showBranchDialog(
 /// The printer model choices (`printer_brand`; "none" = no printer).
 const List<String> branchPrinterModels = ['none', 'star', 'epson'];
 
+// The order flow's late threshold as madar-shared's `madar-flow` defines it
+// (`late::{MIN,MAX,DEFAULT}_LATE_AFTER_MINUTES`), the same three numbers the
+// web's dialog holds. The server enforces the range; these only say so before
+// the round trip. Replace them with the bridge's rule once the dashboard
+// bridge carries madar-flow (the first madar-shared tag with it).
+const int _orderFlowLateMin = 1;
+const int _orderFlowLateMax = 240;
+const int _orderFlowLateDefault = 10;
+
 class BranchDialog extends ConsumerStatefulWidget {
   const BranchDialog({this.branch, this.kind = BranchKind.branch, super.key});
 
@@ -107,6 +116,13 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
   /// taking payment and records them as the sale's `sold_by`.
   late bool _pickTeller;
 
+  /// The order flow (paid, preparing, ready, handed over): the branch's
+  /// switch, the receipt's tracking QR under it, and the minutes before a
+  /// waiting order shows as late (blank: the default).
+  late bool _orderFlow;
+  late bool _orderFlowQr;
+  late double? _orderFlowLate;
+
   /// The edited branch left the list; the editor is closing.
   bool _gone = false;
 
@@ -149,6 +165,9 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
     final float = b?.standardFloat;
     _standardFloat = float == null ? null : float / 100;
     _pickTeller = b?.pickTellerAtCheckout ?? false;
+    _orderFlow = b?.orderFlowEnabled ?? false;
+    _orderFlowQr = b?.orderFlowReceiptQr ?? false;
+    _orderFlowLate = b?.orderFlowLateMinutes?.toDouble();
   }
 
   /// A change by the person: from here on a refresh leaves the form alone.
@@ -172,6 +191,15 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
   String? _hours(double? v) =>
       v == null || v.isNaN || v < 1 || v > 168 || v != v.roundToDouble()
       ? _between(1, 168)
+      : null;
+
+  String? _lateMinutes(double? v) =>
+      v != null &&
+          (v.isNaN ||
+              v < _orderFlowLateMin ||
+              v > _orderFlowLateMax ||
+              v != v.roundToDouble())
+      ? _between(_orderFlowLateMin, _orderFlowLateMax)
       : null;
 
   String? _rate(double? v) => v != null && (v.isNaN || v < 0 || v > kMaxPercent)
@@ -257,6 +285,9 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       oldBillHours: _int(_oldBillHours),
       standardFloat: _floatPiastres,
       pickTellerAtCheckout: _pickTeller,
+      orderFlowEnabled: _orderFlow,
+      orderFlowReceiptQr: _orderFlowQr,
+      orderFlowLateMinutes: _int(_orderFlowLate),
       isActive: _editing ? _active : null,
       kind: _kind != (_branch ?? _created)?.kind ? _kind : null,
     );
@@ -274,6 +305,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       'service_charge_rate',
       'service_charge_taxable',
       'standard_float',
+      'order_flow_late_minutes',
     });
   }
 
@@ -285,12 +317,18 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       oldBillHours: _int(_oldBillHours),
       standardFloat: _floatPiastres,
       pickTellerAtCheckout: _pickTeller,
+      orderFlowEnabled: _orderFlow,
+      orderFlowReceiptQr: _orderFlowQr,
+      orderFlowLateMinutes: _int(_orderFlowLate),
       taxRate: tax?.rate,
       taxInclusive: tax?.inclusive,
       serviceChargeRate: tax?.service,
       serviceChargeTaxable: tax?.serviceTaxable,
     );
-    return _withNulls(body.toJson(), {'standard_float'});
+    return _withNulls(body.toJson(), {
+      'standard_float',
+      'order_flow_late_minutes',
+    });
   }
 
   /// [json] as a request that also sends each of [nullable] that is unset
@@ -309,6 +347,9 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       longitude: r.longitude,
       name: r.name,
       oldBillHours: r.oldBillHours,
+      orderFlowEnabled: r.orderFlowEnabled,
+      orderFlowLateMinutes: r.orderFlowLateMinutes,
+      orderFlowReceiptQr: r.orderFlowReceiptQr,
       phone: r.phone,
       pickTellerAtCheckout: r.pickTellerAtCheckout,
       printerBrand: r.printerBrand,
@@ -604,6 +645,48 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
         onChanged: (v) => _set(() => _pickTeller = v),
       ),
     );
+    // The order flow: its switch, then (only while it is on) the receipt's
+    // tracking QR and the late threshold.
+    final orderFlow = muted(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          DashSwitchField(
+            key: const ValueKey('branch-order-flow'),
+            label: t('branches.orderFlow'),
+            description: t('branches.orderFlowHint'),
+            value: _orderFlow,
+            onChanged: (v) => _set(() => _orderFlow = v),
+          ),
+          if (_orderFlow) ...[
+            DashSwitchField(
+              key: const ValueKey('branch-order-flow-qr'),
+              label: t('branches.orderFlowQr'),
+              description: t('branches.orderFlowQrHint'),
+              value: _orderFlowQr,
+              onChanged: (v) => _set(() => _orderFlowQr = v),
+            ),
+            DashNumberField(
+              key: const ValueKey('branch-order-flow-late'),
+              label: t('branches.orderFlowLate'),
+              description: t(
+                'branches.orderFlowLateHint',
+                args: {'minutes': _orderFlowLateDefault},
+              ),
+              value: _orderFlowLate,
+              min: _orderFlowLateMin.toDouble(),
+              max: _orderFlowLateMax.toDouble(),
+              decimals: 0,
+              allowEmpty: true,
+              onChanged: (v) => _set(() => _orderFlowLate = v),
+              validator: _lateMinutes,
+              onSubmitted: (_) => _submit(),
+            ),
+          ],
+        ],
+      ),
+    );
     final address = DashTextField(
       key: const ValueKey('branch-address'),
       label: t('branches.address'),
@@ -806,6 +889,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
             pair(phone, timezone),
             if (!_warehouse) pair(hours, float),
             if (!_warehouse) pickTeller,
+            if (!_warehouse) orderFlow,
             address,
             if (!_warehouse) printer,
             location,
