@@ -162,6 +162,18 @@ final ordersMenuItemsProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.listMenuItems(orgId: orgId);
     });
 
+/// [ordersMenuItemsProvider] in the menu's order for this reader: by
+/// category, then A to Z by the name they read (`watchInMenuOrder`). The
+/// exclude list.
+final ordersMenuItemsInOrderProvider = Provider.autoDispose
+    .family<AsyncValue<List<MenuItem>>, String>(
+      (ref, orgId) => watchInMenuOrder(
+        ref,
+        orgId,
+        ref.watch(ordersMenuItemsProvider(orgId)),
+      ),
+    );
+
 /// SELL-ORD-074 `GET /branches/{id}`: the export's branch name.
 final ordersExportBranchProvider = FutureProvider.autoDispose
     .family<Branch, String>((ref, id) {

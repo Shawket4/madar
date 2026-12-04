@@ -38,6 +38,7 @@ import 'package:feature_order/src/cart_anchor.dart';
 import 'package:feature_order/src/combo_sheet.dart';
 import 'package:feature_order/src/floor_list.dart' show groupBillByRound;
 import 'package:feature_order/src/item_detail_sheet.dart';
+import 'package:feature_order/src/menu_sections.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:feature_order/src/sell_cart.dart';
@@ -1085,6 +1086,7 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
             tableId: widget.tableId,
             categoryId: searching ? null : _categoryId,
             query: widget.query ?? '',
+            headings: !searching,
             onItemTap: widget.onItemTap,
             onItemLongPress: widget.onItemLongPress,
           ),
@@ -1513,11 +1515,16 @@ class _Catalog extends ConsumerWidget {
     required this.query,
     required this.onItemTap,
     required this.onItemLongPress,
+    this.headings = false,
   });
 
   final String? tableId;
   final String? categoryId;
   final String query;
+
+  /// Whether a grid of several categories puts each under its name
+  /// (menu_sections.dart). The menu itself does; a search does not.
+  final bool headings;
 
   /// `origin` is the tapped tile's on-screen center — the add-to-cart
   /// flight's launch point, so it has to come from whichever tile was
@@ -1605,30 +1612,49 @@ class _Catalog extends ConsumerWidget {
     String categoryName(String? id) =>
         categories.where((c) => c.id == id).firstOrNull?.name ?? '';
     final dark = Theme.of(context).brightness == Brightness.dark;
+    Widget tile(MenuItemView item) {
+      final cat = categoryName(item.categoryId);
+      return SellTile(
+        item: item,
+        currency: currency,
+        inCart: inCart(item.id),
+        accent: hexColor(
+          notifier
+              .categoryStyle(cat.isEmpty ? item.name : cat, dark: dark)
+              .accent,
+        ),
+        badge: item.kind == 'combo' ? bridge.tr(key: 'combo.badge') : null,
+        onTap: (origin) => onItemTap(item, origin),
+        onLongPress: () => onItemLongPress(item),
+      );
+    }
+
+    // Every category at once ("All", not a search): each category's items
+    // under a small heading with its name (menu_sections.dart). The order is
+    // the core's; one category alone, or a search, is the plain grid.
+    final sections = headings && categoryId == null
+        ? menuSections(
+            items: visible,
+            categories: categories,
+            otherTitle: orderWord(bridge, 'sell.other_items'),
+          )
+        : const <MenuSection>[];
     return LayoutBuilder(
-      builder: (context, c) => GridView.builder(
-        key: PageStorageKey('sell-${categoryId ?? 'all'}'),
-        padding: padding,
-        gridDelegate: delegateFor(c.maxWidth),
-        itemCount: visible.length,
-        itemBuilder: (context, i) {
-          final item = visible[i];
-          final cat = categoryName(item.categoryId);
-          return SellTile(
-            item: item,
-            currency: currency,
-            inCart: inCart(item.id),
-            accent: hexColor(
-              notifier
-                  .categoryStyle(cat.isEmpty ? item.name : cat, dark: dark)
-                  .accent,
+      builder: (context, c) => sections.length > 1
+          ? SectionedMenuGrid(
+              storageKey: const PageStorageKey('sell-all'),
+              padding: padding,
+              gridDelegate: delegateFor(c.maxWidth),
+              sections: sections,
+              tileBuilder: tile,
+            )
+          : GridView.builder(
+              key: PageStorageKey('sell-${categoryId ?? 'all'}'),
+              padding: padding,
+              gridDelegate: delegateFor(c.maxWidth),
+              itemCount: visible.length,
+              itemBuilder: (context, i) => tile(visible[i]),
             ),
-            badge: item.kind == 'combo' ? bridge.tr(key: 'combo.badge') : null,
-            onTap: (origin) => onItemTap(item, origin),
-            onLongPress: () => onItemLongPress(item),
-          );
-        },
-      ),
     );
   }
 }

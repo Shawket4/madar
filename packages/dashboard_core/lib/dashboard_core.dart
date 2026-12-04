@@ -15,6 +15,7 @@ export 'src/authz/plan_gate.dart';
 export 'src/data/async_state.dart';
 export 'src/data/core_api.dart';
 export 'src/data/excluded_items.dart';
+export 'src/data/menu_order.dart';
 export 'src/data/models.dart';
 export 'src/data/offline.dart';
 export 'src/data/order_seller.dart';

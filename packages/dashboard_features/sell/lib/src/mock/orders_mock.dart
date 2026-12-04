@@ -10,6 +10,7 @@
 /// | GET /delivery-orders/{id} | `delivery::staff::get_delivery_order` | `delivery.orders.read` + branch |
 /// | GET /inventory/orgs/{org_id}/catalog | `inventory::list_catalog` | `inventory.read` + same org (only when no other area answers it) |
 /// | GET /menu-items | `menu::list_menu_items` | `menu.items.read` + same org (only when no other area answers it) |
+/// | GET /categories | `menu::list_categories` | `menu.categories.read` + same org (only when no other area answers it) |
 ///
 /// Capability refusals are the 403 envelope WITHOUT a code (SELL-ALL-017).
 ///
@@ -104,6 +105,7 @@ void registerOrdersMocks(MockServer server, MockDb db) {
 
   onIfAbsent('GET', '/inventory/orgs/{org_id}/catalog', h.catalog);
   onIfAbsent('GET', '/menu-items', h.menuItems);
+  onIfAbsent('GET', '/categories', h.categories);
 }
 
 // ── Ingredients and recipes ──────────────────────────────────────────────
@@ -1462,6 +1464,20 @@ class _Handlers {
             updatedAt: at,
           ),
       ]..sort((a, b) => a.name.compareTo(b.name)),
+    );
+  }
+
+  /// The categories the exclude list is ordered by (the menu's order).
+  MockResponse categories(MockRequest req) {
+    req.requireCap('menu.categories.read');
+    final org = req.q('org_id');
+    req.requireSameOrg(org);
+    return MockResponse.ok(
+      db['categories'].query(
+        filters: {'org_id': org},
+        where: (c) => c['deleted_at'] == null,
+        sort: 'display_order',
+      ),
     );
   }
 

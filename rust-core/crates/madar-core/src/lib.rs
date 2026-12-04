@@ -4931,6 +4931,10 @@ impl MadarCore {
             }
         }
         let categories = self.categories_with_their_pictures(&locale, &items)?;
+        // The menu's order, for every read of this snapshot: by category in
+        // the manager's order, then A to Z in this till's language (the
+        // server's order is the English reader's; madar-shared's rule).
+        menu::in_menu_order(&mut items, &categories);
         let snapshot = Arc::new(CatalogSnapshot {
             categories,
             addons: menu::addons(&self.store, &locale)?,
@@ -11049,6 +11053,77 @@ mod tests {
         // A locale switch re-projects lazily — no explicit invalidation needed.
         core.set_locale("ar".into());
         assert_eq!(core.list_menu_items().unwrap()[0].name, "لاتيه");
+    }
+
+    #[test]
+    fn the_menu_is_listed_by_category_then_a_to_z_in_the_tills_language() {
+        // Owner, 2026-12-04. Categories in the manager's order: Food (0),
+        // then Hot (1); Old (2) is switched off. The cached rows arrive in
+        // another order (a server older than the rule sends them A to Z).
+        let item = |id: u8, name: &str, ar: &str, cat: Option<u8>| {
+            serde_json::json!({
+                "base_price": 4200, "created_at": "2026-06-19T10:00:00Z", "updated_at": "2026-06-19T10:00:00Z",
+                "id": format!("00000000-0000-0000-0000-0000000000a{id}"),
+                "org_id": "00000000-0000-0000-0000-0000000000ff",
+                "is_active": true, "name": name, "name_translations": {"en": name, "ar": ar},
+                "category_id": cat.map(|c| format!("00000000-0000-0000-0000-0000000000c{c}")),
+                "description_translations": {}, "addon_slots": [], "allowed_addon_ids": [],
+                "optional_fields": [], "recipes": [], "sizes": []
+            })
+        };
+        let category = |id: u8, name: &str, ar: &str, order: i32, on: bool| {
+            serde_json::json!({
+                "id": format!("00000000-0000-0000-0000-0000000000c{id}"), "is_active": on,
+                "name": name, "name_translations": {"ar": ar}, "display_order": order
+            })
+        };
+        let core = MadarCore::from_env().unwrap();
+        let put_categories = |food: i32, hot: i32| {
+            core.store
+                .kv_put(
+                    menu::K_CATEGORIES,
+                    &serde_json::json!([
+                        category(1, "Hot", "ساخن", hot, true),
+                        category(2, "Food", "مأكولات", food, true),
+                        category(3, "Old", "قديم", 2, false),
+                    ])
+                    .to_string(),
+                )
+                .unwrap();
+        };
+        put_categories(0, 1);
+        core.store
+            .kv_put(
+                menu::K_MENU_ITEMS,
+                &serde_json::json!([
+                    item(1, "Americano", "أمريكانو", Some(1)),
+                    item(2, "Bag", "كيس", None),
+                    item(3, "Coffee", "قهوة", Some(1)),
+                    item(4, "Retro shake", "مخفوق", Some(3)),
+                    item(5, "Salad", "سلطة", Some(2)),
+                    item(6, "Tea", "شاي", Some(1)),
+                    item(7, "Toast", "توست", Some(2)),
+                ])
+                .to_string(),
+            )
+            .unwrap();
+        let names = |core: &MadarCore| -> Vec<String> {
+            core.list_menu_items().unwrap().into_iter().map(|i| i.name).collect()
+        };
+        // English: Food (Salad, Toast), Hot (Americano, Coffee, Tea), then
+        // what holds no place: Bag (no category), Retro shake (Old is off).
+        assert_eq!(names(&core), ["Salad", "Toast", "Americano", "Coffee", "Tea", "Bag", "Retro shake"]);
+        // Arabic: the same categories, each A to Z by its Arabic names.
+        // Food: توست (ت U+062A) < سلطة (س U+0633). Hot: أمريكانو (أ U+0623)
+        // < شاي (ش U+0634) < قهوة (ق U+0642). Last: كيس (ك U+0643) < مخفوق
+        // (م U+0645).
+        core.set_locale("ar".into());
+        assert_eq!(names(&core), ["توست", "سلطة", "أمريكانو", "شاي", "قهوة", "كيس", "مخفوق"]);
+        // The manager moves Hot above Food: after the refresh (which drops
+        // the snapshot), Hot's items come first.
+        put_categories(1, 0);
+        core.invalidate_catalog_cache();
+        assert_eq!(names(&core), ["أمريكانو", "شاي", "قهوة", "توست", "سلطة", "كيس", "مخفوق"]);
     }
 
     #[test]

@@ -644,7 +644,7 @@ class _ExcludeListState extends ConsumerState<_ExcludeList> {
     );
     final AsyncValue<List<MenuItem>> menu = org == null
         ? const AsyncData(<MenuItem>[])
-        : ref.watch(opsMenuItemsProvider(org));
+        : ref.watch(opsMenuItemsInOrderProvider(org));
     final options = [
       for (final m in menu.value ?? const <MenuItem>[])
         (m.id, translatedName(m.name, m.nameTranslations, lang)),

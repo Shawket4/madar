@@ -20,6 +20,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/menu_providers.dart' show menuCategoriesProvider;
 import '../shared/menu_queries.dart';
 import 'dose_model.dart';
 import 'group_model.dart';
@@ -179,11 +180,17 @@ class _GroupUsageDialogState extends ConsumerState<GroupUsageDialog> {
     }
     final itemsQ = ref.watch(groupOrgItemsProvider(widget.orgId));
     String shown(MenuItem i) => shownName(i.name, i.nameTranslations, lang);
-    // By the name shown (the web sorts the names it shows, `localeCompare`).
-    final items = [
+    // In the menu's order for this reader: by category, then A to Z by the
+    // name shown (`menuItemsInOrder`); as the server listed them until the
+    // categories arrive.
+    final categories = ref.watch(menuCategoriesProvider(widget.orgId)).value;
+    final listed = [
       for (final i in itemsQ.value ?? const <MenuItem>[])
         if (i.deletedAt == null) i,
-    ]..sort((a, b) => shown(a).toLowerCase().compareTo(shown(b).toLowerCase()));
+    ];
+    final items = categories == null
+        ? listed
+        : menuItemsInOrder(listed, categories, lang);
     final q = _query.trim().toLowerCase();
     final visible = [
       for (final i in items)
