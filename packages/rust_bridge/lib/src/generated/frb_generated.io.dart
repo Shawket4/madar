@@ -18,6 +18,7 @@ import 'api/floor.dart';
 import 'api/kds.dart';
 import 'api/loyalty.dart';
 import 'api/metrics.dart';
+import 'api/order_flow.dart';
 import 'api/orders.dart';
 import 'api/plan.dart';
 import 'api/printing.dart';
@@ -171,6 +172,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  FlowReceiptQr dco_decode_box_autoadd_flow_receipt_qr(dynamic raw);
 
   @protected
   HeldParkInput dco_decode_box_autoadd_held_park_input(dynamic raw);
@@ -432,6 +436,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   FloorTableStateView dco_decode_floor_table_state_view(dynamic raw);
 
   @protected
+  FlowReceiptQr dco_decode_flow_receipt_qr(dynamic raw);
+
+  @protected
+  FlowSettings dco_decode_flow_settings(dynamic raw);
+
+  @protected
+  FlowUnitView dco_decode_flow_unit_view(dynamic raw);
+
+  @protected
   FreshnessView dco_decode_freshness_view(dynamic raw);
 
   @protected
@@ -618,6 +631,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<FloorTableStateView> dco_decode_list_floor_table_state_view(dynamic raw);
+
+  @protected
+  List<FlowUnitView> dco_decode_list_flow_unit_view(dynamic raw);
 
   @protected
   List<GroupViolationView> dco_decode_list_group_violation_view(dynamic raw);
@@ -957,6 +973,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  FlowReceiptQr? dco_decode_opt_box_autoadd_flow_receipt_qr(dynamic raw);
 
   @protected
   HeldParkInput? dco_decode_opt_box_autoadd_held_park_input(dynamic raw);
@@ -1441,6 +1460,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
+  FlowReceiptQr sse_decode_box_autoadd_flow_receipt_qr(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HeldParkInput sse_decode_box_autoadd_held_park_input(
     SseDeserializer deserializer,
   );
@@ -1762,6 +1786,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  FlowReceiptQr sse_decode_flow_receipt_qr(SseDeserializer deserializer);
+
+  @protected
+  FlowSettings sse_decode_flow_settings(SseDeserializer deserializer);
+
+  @protected
+  FlowUnitView sse_decode_flow_unit_view(SseDeserializer deserializer);
+
+  @protected
   FreshnessView sse_decode_freshness_view(SseDeserializer deserializer);
 
   @protected
@@ -2016,6 +2049,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<FloorTableStateView> sse_decode_list_floor_table_state_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FlowUnitView> sse_decode_list_flow_unit_view(
     SseDeserializer deserializer,
   );
 
@@ -2511,6 +2549,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  FlowReceiptQr? sse_decode_opt_box_autoadd_flow_receipt_qr(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HeldParkInput? sse_decode_opt_box_autoadd_held_park_input(
@@ -3102,6 +3145,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_flow_receipt_qr(
+    FlowReceiptQr self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_held_park_input(
     HeldParkInput self,
     SseSerializer serializer,
@@ -3528,6 +3577,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_flow_receipt_qr(FlowReceiptQr self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_flow_settings(FlowSettings self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_flow_unit_view(FlowUnitView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_freshness_view(FreshnessView self, SseSerializer serializer);
 
   @protected
@@ -3848,6 +3906,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_floor_table_state_view(
     List<FloorTableStateView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_flow_unit_view(
+    List<FlowUnitView> self,
     SseSerializer serializer,
   );
 
@@ -4471,6 +4535,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_flow_receipt_qr(
+    FlowReceiptQr? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_held_park_input(
