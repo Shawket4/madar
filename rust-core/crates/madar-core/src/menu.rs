@@ -788,6 +788,36 @@ pub(crate) fn categories_with_pictures(
     Ok((views, pictures))
 }
 
+/// The menu's order (owner, 2026-12-04: "by category first, then A to Z, no
+/// matter what screen"): `items` by the place of their category in
+/// `categories` (the manager's order, the one the category chips use), then
+/// the name this reader sees, then the id; an item whose category holds no
+/// place (it has none, or the category is deleted or switched off) after the
+/// rest. madar-shared's rule (madar-catalog `order`), which the server lists
+/// by for an English reader; run here over the names resolved for this
+/// till's language, so a till in Arabic is A to Z in Arabic.
+///
+/// `categories` are this reader's views ([`categories_with_pictures`]:
+/// resolved for the locale, deleted ones dropped).
+pub(crate) fn in_menu_order(items: &mut [MenuItemView], categories: &[CategoryView]) {
+    use madar_catalog::order::{ItemRow, Key, Places, sort_items};
+    let places = Places::new(categories.iter().map(|c| {
+        (
+            Key {
+                display_order: c.display_order,
+                name: &c.name,
+                id: &c.id,
+            },
+            c.is_active,
+        )
+    }));
+    sort_items(items, &places, |i| ItemRow {
+        category_id: i.category_id.as_deref(),
+        name: &i.name,
+        id: &i.id,
+    });
+}
+
 pub(crate) fn addons(store: &Store, locale: &str) -> CoreResult<Vec<AddonItemView>> {
     // Lenient, decimal-tolerant parse: the `/addon-items` wire embeds ingredient
     // `quantity_used` as a BigDecimal string, which the generated `AddonItem`
@@ -1717,6 +1747,116 @@ mod tests {
             let want: Vec<String> = case.expected.iter().map(|id| uuid(id)).collect();
             assert_eq!(got, want, "{}", case.name);
         }
+    }
+
+    /// One cached `/menu-items` row with the fields the projection needs.
+    fn item_row(id: &str, name: &str, translations: &Value, category_id: Option<&str>) -> Value {
+        serde_json::json!({
+            "base_price": 100, "created_at": "2026-06-19T10:00:00Z", "updated_at": "2026-06-19T10:00:00Z",
+            "id": id, "org_id": "00000000-0000-0000-0000-0000000000ff",
+            "is_active": true, "name": name, "name_translations": translations,
+            "category_id": category_id,
+            "description_translations": {}, "addon_slots": [], "allowed_addon_ids": [],
+            "optional_fields": [], "recipes": [], "sizes": []
+        })
+    }
+
+    #[test]
+    fn items_follow_madar_shareds_menu_order_vectors() {
+        // The same bytes the server, the dashboards and the customer pages
+        // are pinned by (madar-catalog `menu_order_vectors.json`, `items`),
+        // through the till's own path: the cached `/menu-items` and
+        // `/categories` rows, resolved for the locale, then `in_menu_order`.
+        #[derive(serde::Deserialize)]
+        struct Vectors {
+            items: Vec<Case>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Case {
+            name: String,
+            locale: String,
+            categories: Vec<Value>,
+            items: Vec<Value>,
+            expected: Vec<String>,
+        }
+        let v: Vectors = serde_json::from_str(madar_catalog::vectors::MENU_ORDER).unwrap();
+        assert!(v.items.len() >= 16);
+        for case in &v.items {
+            // The vectors' ids are short names; the cache holds UUIDs. Number
+            // each kind in the ids' own order so the id tie-breaks still hold
+            // (a category an item names but the list leaves out included).
+            fn numbered(ids: Vec<&str>, kind: u8) -> impl Fn(&str) -> String {
+                let mut ids: Vec<String> = ids.into_iter().map(str::to_string).collect();
+                ids.sort_unstable();
+                ids.dedup();
+                move |id: &str| {
+                    let at = ids.binary_search_by(|have| have.as_str().cmp(id)).unwrap();
+                    format!("00000000-0000-0000-00{kind:02}-{at:012}")
+                }
+            }
+            let cat_uuid = numbered(
+                case.categories
+                    .iter()
+                    .map(|c| c["id"].as_str().unwrap())
+                    .chain(case.items.iter().filter_map(|i| i["category_id"].as_str()))
+                    .collect(),
+                1,
+            );
+            let item_uuid = numbered(case.items.iter().map(|i| i["id"].as_str().unwrap()).collect(), 2);
+            let categories: Vec<Value> = case
+                .categories
+                .iter()
+                .map(|c| {
+                    let mut row = c.clone();
+                    row["id"] = Value::String(cat_uuid(c["id"].as_str().unwrap()));
+                    // The cache always holds the flag; the vectors leave it
+                    // out (or null) for a category that is on.
+                    row["is_active"] = Value::Bool(c["is_active"].as_bool().unwrap_or(true));
+                    row
+                })
+                .collect();
+            let items: Vec<Value> = case
+                .items
+                .iter()
+                .map(|i| {
+                    item_row(
+                        &item_uuid(i["id"].as_str().unwrap()),
+                        i["name"].as_str().unwrap(),
+                        &i["name_translations"],
+                        i["category_id"].as_str().map(&cat_uuid).as_deref(),
+                    )
+                })
+                .collect();
+            let store = Store::open("").unwrap();
+            seed(&store, K_CATEGORIES, &Value::Array(categories).to_string());
+            seed(&store, K_MENU_ITEMS, &Value::Array(items).to_string());
+            let mut got = menu_items(&store, &case.locale).unwrap();
+            assert_eq!(got.len(), case.items.len(), "{}", case.name);
+            in_menu_order(&mut got, &categories_of(&store, &case.locale));
+            let got: Vec<String> = got.into_iter().map(|i| i.id).collect();
+            let want: Vec<String> = case.expected.iter().map(|id| item_uuid(id)).collect();
+            assert_eq!(got, want, "{}", case.name);
+        }
+    }
+
+    fn categories_of(store: &Store, locale: &str) -> Vec<CategoryView> {
+        categories(store, locale).unwrap()
+    }
+
+    #[test]
+    fn a_menu_with_no_categories_cached_is_a_to_z() {
+        // A till that has items but no category list (a first sync cut
+        // short): nothing holds a place, so the menu is by name, then id.
+        let store = Store::open("").unwrap();
+        let rows = vec![
+            item_row("00000000-0000-0000-0000-0000000000a3", "Mocha", &Value::Null, Some("00000000-0000-0000-0000-0000000000c1")),
+            item_row("00000000-0000-0000-0000-0000000000a2", "Americano", &Value::Null, None),
+            item_row("00000000-0000-0000-0000-0000000000a1", "Latte", &Value::Null, Some("00000000-0000-0000-0000-0000000000c2")),
+        ];
+        seed(&store, K_MENU_ITEMS, &Value::Array(rows).to_string());
+        let mut got = menu_items(&store, "en").unwrap();
+        in_menu_order(&mut got, &categories_of(&store, "en"));
+        assert_eq!(got.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Americano", "Latte", "Mocha"]);
     }
 
     #[test]
