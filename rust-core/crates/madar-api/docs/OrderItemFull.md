@@ -36,6 +36,7 @@ Name | Type | Description | Notes
 **addons** | [**Vec<models::OrderItemAddon>**](OrderItemAddon.md) |  | 
 **optionals** | [**Vec<models::OrderItemOptional>**](OrderItemOptional.md) |  | 
 **reward_source** | Option<**String**> | Why a covered line was free: `reward` (paid for with points or stamps) or `gift` (the member's birthday gift), so a reprint and history can say which. Absent on a line nothing covered. Additive. | [optional]
+**served_by** | Option<[**Vec<models::ServedBy>**](ServedBy.md)> | Who served this line's units, on a sale split across people (`orders::serve_split`): the units add up to `quantity`. On a combo it sits on the header line. Absent on every other line. Additive. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

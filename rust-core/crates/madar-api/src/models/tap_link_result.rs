@@ -23,10 +23,22 @@ pub struct TapLinkResult {
         skip_serializing_if = "Option::is_none"
     )]
     pub name: Option<Option<String>>,
+    /// The tap this browser made before it was linked, rung now: the page says its outcome instead of asking for another tap. Absent when no tap was waiting.
+    #[serde(
+        rename = "tap",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tap: Option<Option<Box<models::WaitingTap>>>,
 }
 
 impl TapLinkResult {
     pub fn new(linked: bool) -> TapLinkResult {
-        TapLinkResult { linked, name: None }
+        TapLinkResult {
+            linked,
+            name: None,
+            tap: None,
+        }
     }
 }

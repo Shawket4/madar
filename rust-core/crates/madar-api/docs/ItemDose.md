@@ -8,6 +8,7 @@ Name | Type | Description | Notes
 **doubles_up** | **bool** | The drink's own recipe already holds an ingredient of the kind the dose deducts (its coffee): selling a dose would deduct it twice. Take it out of the recipe. | 
 **group_id** | **uuid::Uuid** |  | 
 **group_name** | **String** |  | 
+**max_by_size** | **std::collections::HashMap<String, f64>** | The most a size may be dialled to, by the size's label, where it has a ceiling of its own under the rule's `max`. A size not named goes up to the rule's `max`. | 
 **option_id** | Option<**uuid::Uuid**> | The option the dose sells: one unit of it is what one unit of the dose deducts. Absent when the group has no live option yet (nothing can be sold or deducted until it has one with a recipe). | [optional]
 **option_name** | Option<**String**> |  | [optional]
 **rule** | [**models::GroupAmount**](GroupAmount.md) |  | 

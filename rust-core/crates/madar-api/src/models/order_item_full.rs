@@ -107,6 +107,9 @@ pub struct OrderItemFull {
         skip_serializing_if = "Option::is_none"
     )]
     pub reward_source: Option<Option<String>>,
+    /// Who served this line's units, on a sale split across people (`orders::serve_split`): the units add up to `quantity`. On a combo it sits on the header line. Absent on every other line. Additive.
+    #[serde(rename = "served_by", skip_serializing_if = "Option::is_none")]
+    pub served_by: Option<Vec<models::ServedBy>>,
 }
 
 impl OrderItemFull {
@@ -156,6 +159,7 @@ impl OrderItemFull {
             addons,
             optionals,
             reward_source: None,
+            served_by: None,
         }
     }
 }

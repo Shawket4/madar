@@ -21,6 +21,7 @@ Name | Type | Description | Notes
 **loyalty_redemptions** | Option<[**Vec<models::LoyaltyRedemptionInput>**](LoyaltyRedemptionInput.md)> | Rewards covering lines of the ticket. A table-service bill redeems exactly like a counter one — the cashier scans at settle either way. | [optional]
 **payment_method** | **String** |  | 
 **payment_splits** | Option<[**Vec<models::PaymentSplitInput>**](PaymentSplitInput.md)> | Split tenders, when the party paid with more than one. Carried to the order's payment legs like a counter sale's; they must sum to the total. | [optional]
+**serve_split** | Option<[**models::ServeSplitInput**](ServeSplitInput.md)> | Who served what, when the bill is split across people: the same object as `serve_split` on an order, with each line named by `ticket_line_id` (`open_ticket_items.id`). A line that has gone since is left out and its units fall to `sold_by`. Attribution only, never a reason to refuse the settle. Additive. | [optional]
 **settled_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the bill was paid, as the till says. An offline settle replayed later keeps its real time — it becomes the order's `created_at` and the ticket's `settled_at`, one instant on both rows. Absent means now; a future clock is refused. | [optional]
 **sold_by** | Option<**uuid::Uuid**> | Who was picked as serving at checkout, on a branch that asks (`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an order: attribution only, never a reason to refuse the settle. Additive. | [optional]
 **till_id** | **uuid::Uuid** |  | 

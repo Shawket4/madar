@@ -20,7 +20,7 @@ Name | Type | Description | Notes
 **status** | **String** |  | 
 **total_items** | Option<**i64**> |  | [optional]
 **items** | [**Vec<models::StocktakeItem>**](StocktakeItem.md) |  | 
-**variance_threshold_pct** | **f64** | Org tolerance: a counted row whose |difference| is >= this percent of book stock (or that appears-from / vanishes-to zero) is flagged and requires a `variance_reason` before the count can be finalized. | 
+**variance_threshold_pct** | **f64** | Org tolerance: a row counted SHORT of book stock by at least this percent is flagged and requires a `variance_reason` before the count can be finalized. A row counted above book stock is flagged only at double the book or more, whatever this is. | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 
