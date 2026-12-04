@@ -96,6 +96,17 @@ pub struct FlowUnitView {
     pub queued: bool,
 }
 
+/// The tracking QR a receipt carries: what the printer draws and the
+/// on-screen preview shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FlowReceiptQr {
+    /// "Track your order", in the till's language.
+    pub caption: String,
+    pub url: String,
+    /// The code, one string per row: `#` dark, `.` light.
+    pub rows: Vec<String>,
+}
+
 /// One queued tap (the outbox payload).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct TapCommand {
@@ -303,16 +314,61 @@ impl MadarCore {
             .filter(|s| !s.trim().is_empty())
     }
 
-    /// The address a receipt's tracking QR holds for a sale or a bill rung
-    /// under `key` (the sale's own idempotency key; for a bill, the ticket's).
-    /// `None` while the flow or its receipt QR is off, or the server gave no
-    /// address. Derived with no network (madar-flow's `ids`).
-    pub fn order_flow_track_url(&self, key: &str) -> Option<String> {
+    /// The address a receipt's tracking QR holds for the sale `order_id` (the
+    /// id the till knows it by: its own key for a sale rung here, the
+    /// server's id for one rung elsewhere). `None` while the flow or its
+    /// receipt QR is off, when the server gave no address, or when the sale is
+    /// not a unit of the flow (a table's bill, an online order).
+    ///
+    /// No network: a sale still queued gets the token madar-flow derives from
+    /// its key (the server derives the same one when the sale lands), so the
+    /// QR prints, and works, on a sale rung offline.
+    pub fn order_flow_track_url_of_order(&self, order_id: &str) -> Option<String> {
         if !self.order_flow_settings().receipt_qr {
             return None;
         }
-        let key = Uuid::parse_str(key).ok()?;
-        ids::track_url(&self.flow_track_origin()?, ids::track_token(key))
+        let branch = self.flow_branch()?;
+        let key = Uuid::parse_str(order_id).ok();
+        let derived_unit = key.map(|k| ids::unit_id(k).to_string());
+        // The server's own row for it, when the feed has brought one.
+        let from_feed = sync_pull::rows_of_type(&self.store, &branch, WIRE_TYPE).into_iter().find_map(|v| {
+            let ours = str_of(&v, "order_id").as_deref() == Some(order_id)
+                || (derived_unit.is_some() && str_of(&v, "id") == derived_unit);
+            (ours && str_of(&v, "kind").as_deref() == Some(Kind::Counter.as_str()))
+                .then(|| str_of(&v, "track_token"))
+                .flatten()
+        });
+        let token = match from_feed.and_then(|t| Uuid::parse_str(&t).ok()) {
+            Some(t) => t,
+            // Rung here and still queued: derive it.
+            None => {
+                let key = key?;
+                let queued = self.store.pending().ok()?.into_iter().any(|item| {
+                    item.op_type == "create_order"
+                        && serde_json::from_str::<checkout::CheckoutCommand>(&item.payload)
+                            .ok()
+                            .and_then(|c| c.request.idempotency_key.flatten())
+                            == Some(key)
+                });
+                if !queued {
+                    return None;
+                }
+                ids::track_token(key)
+            }
+        };
+        ids::track_url(&self.flow_track_origin()?, token)
+    }
+
+    /// The tracking QR of a sale's receipt, for the on-screen preview (the
+    /// printer draws the same rows). `None` exactly when the receipt prints
+    /// none. Local; no network.
+    pub fn order_flow_receipt_qr(&self, order_id: &str) -> Option<FlowReceiptQr> {
+        let url = self.order_flow_track_url_of_order(order_id)?;
+        Some(FlowReceiptQr {
+            caption: crate::i18n::tr(&self.current_locale(), "receipt.track_order"),
+            rows: qr_rows(&url)?,
+            url,
+        })
     }
 
     /// Every unit this device knows, with queued work applied. Not filtered.
@@ -542,6 +598,20 @@ impl MadarCore {
     }
 }
 
+/// A QR code of `text` as rows of `#` (dark) and `.` (light), error
+/// correction M: what the receipt prints and its on-screen preview draws.
+pub fn qr_rows(text: &str) -> Option<Vec<String>> {
+    let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M).ok()?;
+    let width = code.width();
+    let cells = code.to_colors();
+    Some(
+        cells
+            .chunks(width)
+            .map(|row| row.iter().map(|c| if *c == qrcode::Color::Dark { '#' } else { '.' }).collect())
+            .collect(),
+    )
+}
+
 /// The `/sync/replay` envelope of one tap, its time re-based by `delta_ms`
 /// (the fresh server skew). The event id rides as `idempotency_key` too: that
 /// is the handle the LAN's dedup and a peer's backup key on.
@@ -733,7 +803,7 @@ mod core_tests {
             ring(&core, None).await;
             assert!(!core.order_flow_settings().enabled);
             assert!(core.order_flow_units(true).is_empty());
-            assert_eq!(core.order_flow_track_url(&Uuid::new_v4().to_string()), None);
+            assert_eq!(core.order_flow_track_url_of_order(&Uuid::new_v4().to_string()), None);
         }
     }
 
@@ -843,20 +913,42 @@ mod core_tests {
         assert!((240..=242).contains(&u.waited_seconds), "from acceptance: {}", u.waited_seconds);
     }
 
-    /// The receipt's address is derived on the till; none without the QR's own
-    /// switch, and none when the server gave no address to print.
+    /// The receipt's tracking address is derived on the till with NO network:
+    /// a sale rung offline prints a QR that is the address the server will
+    /// serve once the sale lands. None without the QR's own switch, none when
+    /// the server gave no address, none for a sale that is not in the flow.
     #[tokio::test]
-    async fn the_receipts_tracking_address_is_derived_with_no_network() {
-        let key = Uuid::parse_str("11111111-1111-4111-8111-111111111111").unwrap();
+    async fn the_receipts_tracking_qr_works_for_a_sale_rung_offline() {
         let on = json!({ "order_flow": true, "order_flow_receipt_qr": true,
                          "order_flow_track_origin": "https://order.example.test/" });
-        let core = shop(Some(on)).await;
+        let core = shop(Some(on.clone())).await;
         assert!(core.order_flow_settings().receipt_qr);
-        assert_eq!(
-            core.order_flow_track_url(&key.to_string()).as_deref(),
-            Some("https://order.example.test/track/o/6b72c5aa-be72-5ea4-8b4e-8329fd06b76b"),
-            "madar-flow's pinned token for this key"
+        // Nothing is reachable: the sale is only in this till's outbox.
+        let key = ring(&core, None).await;
+        let url = core.order_flow_track_url_of_order(&key.to_string()).expect("a queued sale has its address");
+        assert_eq!(url, format!("https://order.example.test/track/o/{}", ids::track_token(key)));
+        // And it encodes: a square code with the finder pattern in its corner.
+        let rows = qr_rows(&url).expect("the address fits a QR");
+        assert!(rows.len() >= 33 && rows.iter().all(|r| r.len() == rows.len()), "{} rows", rows.len());
+        assert!(rows[0].starts_with("#######.") && rows[0].ends_with(".#######"));
+
+        // A sale this till does not hold has no address to print.
+        assert_eq!(core.order_flow_track_url_of_order(&Uuid::new_v4().to_string()), None);
+        // Once the feed brings the server's row, its token is the one used
+        // (a sale rung on another till is known by the server's order id).
+        let other_token = Uuid::new_v4();
+        seed_row(
+            &core,
+            WIRE_TYPE,
+            "u-else",
+            json!({ "id": "u-else", "kind": "counter", "step": "preparing", "order_id": "server-order-9",
+                    "started_at": "2026-01-01T10:00:00Z", "track_token": other_token.to_string() }),
         );
+        assert_eq!(
+            core.order_flow_track_url_of_order("server-order-9"),
+            Some(format!("https://order.example.test/track/o/{other_token}"))
+        );
+
         for off in [
             json!({ "order_flow": true, "order_flow_receipt_qr": false, "order_flow_track_origin": "https://x.test" }),
             json!({ "order_flow": true, "order_flow_receipt_qr": true }),
@@ -864,7 +956,7 @@ mod core_tests {
         ] {
             settings(&core, off);
             assert!(!core.order_flow_settings().receipt_qr);
-            assert_eq!(core.order_flow_track_url(&key.to_string()), None);
+            assert_eq!(core.order_flow_track_url_of_order(&key.to_string()), None);
         }
     }
 

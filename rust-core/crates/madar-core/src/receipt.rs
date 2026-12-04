@@ -119,6 +119,11 @@ pub struct ReceiptLabels {
     /// Under the stub, the tagline, QR and web address (Settings › Printer's
     /// sub-toggle); printed only with the stub.
     pub get_madar: bool,
+    /// "Track your order", over the order flow's tracking QR.
+    pub track_caption: String,
+    /// The address the tracking QR holds; `None` prints none (the branch's
+    /// order flow or its receipt QR is off, or this sale is not in the flow).
+    pub track_url: Option<String>,
     /// The language the labels are in — the date's AM/PM follows it.
     pub locale: String,
     /// The zone every printed time is shown in (the branch's effective zone).
@@ -1121,6 +1126,8 @@ mod tests {
                 thank_you: "Thank you!".into(),
                 powered_by: Some("Powered by".into()),
                 get_madar: true,
+                track_caption: "Track your order".into(),
+                track_url: None,
                 locale: "en".into(),
                 tz: chrono_tz::UTC,
             },

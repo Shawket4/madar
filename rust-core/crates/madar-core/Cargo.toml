@@ -154,6 +154,9 @@ thiserror = "2"
 # embedded Cairo fonts, so `std` + `swash` (rasterizer) is all we need. `image`
 # is trimmed to png/jpeg (the org-logo formats) to avoid pulling every codec.
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+# The order flow's tracking QR on the receipt (the matrix only: the receipt
+# draws the modules itself, so no image backend).
+qrcode = { version = "0.14", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 # UniFFI is the ARCHIVED natives' FFI — off by default so the Flutter

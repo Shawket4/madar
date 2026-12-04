@@ -4770,6 +4770,10 @@ impl MadarCore {
                 thank_you: self.receipt_footer(),
                 powered_by: stub.then(|| tr("receipt.powered_by")),
                 get_madar,
+                track_caption: tr("receipt.track_order"),
+                // The order flow's tracking QR: derived on the till with no
+                // network, so it prints on a sale rung offline too.
+                track_url: self.order_flow_track_url_of_order(&receipt.local_order_id),
                 locale: loc.clone(),
                 tz,
             },

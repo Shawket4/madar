@@ -10,7 +10,7 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 use flutter_rust_bridge::frb;
 
-pub use madar_core::order_flow::{FlowSettings, FlowUnitView};
+pub use madar_core::order_flow::{FlowReceiptQr, FlowSettings, FlowUnitView};
 
 /// The branch's order-flow settings.
 #[frb(mirror(FlowSettings))]
@@ -61,6 +61,16 @@ pub struct _FlowUnitView {
     pub queued: bool,
 }
 
+/// The tracking QR a receipt carries.
+#[frb(mirror(FlowReceiptQr))]
+pub struct _FlowReceiptQr {
+    /// "Track your order", in the till's language.
+    pub caption: String,
+    pub url: String,
+    /// The code, one string per row: `#` dark, `.` light.
+    pub rows: Vec<String>,
+}
+
 impl MadarBridge {
     /// The branch's order-flow settings. Local; no network. The host re-reads
     /// on the `catalog` table tick (the settings row rides it).
@@ -84,6 +94,16 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn order_flow_open_of_ticket(&self, ticket_id: String) -> Vec<FlowUnitView> {
         self.inner.order_flow_open_of_ticket(&ticket_id)
+    }
+
+    /// The tracking QR of a sale's receipt, for the on-screen preview (the
+    /// printer draws the same rows). `None` exactly when the receipt prints
+    /// none: the branch's order flow or its receipt QR is off, or the sale is
+    /// not in the flow. Derived on the till; no network, so a sale rung
+    /// offline has it too.
+    #[frb(sync)]
+    pub fn order_flow_receipt_qr(&self, order_id: String) -> Option<FlowReceiptQr> {
+        self.inner.order_flow_receipt_qr(&order_id)
     }
 
     /// Hand a unit over (one tap). Queued and shown at once; it never waits
