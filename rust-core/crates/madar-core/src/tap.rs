@@ -104,7 +104,7 @@ impl PendingTap {
         let created_at = chrono::DateTime::parse_from_rfc3339(&w.created_at)
             .ok()?
             .timestamp_millis();
-        (!w.tap_id.is_empty() && !w.member.customer_id.is_empty()).then(|| PendingTap {
+        (!w.tap_id.is_empty() && !w.member.customer_id.is_empty()).then_some(PendingTap {
             tap_id: w.tap_id,
             stand_name: w.stand_name,
             customer_id: w.member.customer_id,

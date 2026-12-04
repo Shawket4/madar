@@ -88,16 +88,6 @@ pub(crate) fn group_ids(view: &CatalogView) -> Vec<String> {
         .collect()
 }
 
-/// An amount with its unit word: `17.5 g`, or `17.5` when the shop named no
-/// unit.
-pub(crate) fn said(rule: &AmountView, ticks: i64) -> String {
-    let amount = madar_catalog::dose::format(rule.decimals, ticks);
-    match rule.unit.as_deref().map(str::trim).filter(|u| !u.is_empty()) {
-        Some(unit) => format!("{amount} {unit}"),
-        None => amount,
-    }
-}
-
 /// A sold dose as a line names it: `Coffee 17.5 g (standard 14.0 g)`, or
 /// `Coffee 14.0 g (standard)` at the size's own amount. The words after the
 /// name are madar-shared's (`madar_catalog::dose::written`), the ones the

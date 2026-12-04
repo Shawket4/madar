@@ -547,8 +547,7 @@ mod own_sale_tests {
                 let mut buf = vec![0u8; 8192];
                 let mut got = Vec::new();
                 // Headers, then as much body as Content-Length says.
-                loop {
-                    let Ok(k) = c.read(&mut buf) else { break };
+                while let Ok(k) = c.read(&mut buf) {
                     if k == 0 { break; }
                     got.extend_from_slice(&buf[..k]);
                     let text = String::from_utf8_lossy(&got).to_string();
