@@ -93,6 +93,15 @@ const List<NavGroup> dashNav = <NavGroup>[
             module: 'pos',
           ),
           NavLeaf(
+            to: '/menu/combined',
+            labelKey: 'nav.combinedCategories',
+            fallback: 'Combined categories',
+            icon: 'combine',
+            lucide: 'combine',
+            caps: <String>['menu.categories.read'],
+            module: 'pos',
+          ),
+          NavLeaf(
             to: '/menu/groups',
             labelKey: 'nav.choiceGroups',
             fallback: 'Choice groups',
