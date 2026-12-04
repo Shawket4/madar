@@ -46,10 +46,7 @@ void main() {
 
     await h.tap(find.byKey(D.saveKey));
     expect(inDialog(find.text('Pick at least one category')), findsOneWidget);
-    expect(
-      inDialog(find.text(h.t('common.requiredField'))),
-      findsOneWidget,
-    );
+    expect(inDialog(find.text(h.t('common.requiredField'))), findsOneWidget);
     expect(h.server.callsTo(listRoute, method: 'POST'), isEmpty);
 
     await h.enterText(labelIn(dialog, 'Name'), 'Sweet things');
