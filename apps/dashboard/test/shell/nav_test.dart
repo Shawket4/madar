@@ -69,6 +69,7 @@ void main() {
         '/tills',
         '/customers',
         '/menu/items',
+        '/menu/combined',
         '/menu/groups',
         '/menu/combos',
         '/menu/deals',
