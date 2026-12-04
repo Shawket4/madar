@@ -67,6 +67,7 @@ void main() {
         '/',
         '/orders',
         '/tills',
+        '/order-flow',
         '/customers',
         '/menu/items',
         '/menu/groups',
@@ -77,6 +78,7 @@ void main() {
         '/basira',
         '/reports/operations',
         '/reports/financial',
+        '/reports/order-flow',
         '/settings',
         '/branches',
       });
@@ -164,9 +166,10 @@ void main() {
         'more"', (tester) async {
       final h = await pumpShell(tester);
       expect(text('Customers'), findsNothing);
-      // Sell folds Customers; Setup folds its fifth entry too. Sell is first.
-      expect(text('1 more'), findsNWidgets(2));
-      await tester.tap(text('1 more').first);
+      // Sell folds In progress and Customers; Setup folds its fifth entry.
+      expect(text('2 more'), findsOneWidget);
+      expect(text('1 more'), findsOneWidget);
+      await tester.tap(text('2 more'));
       await tester.pumpAndSettle();
       expect(text('Customers'), findsOneWidget);
       expect(text('Show less'), findsWidgets);
