@@ -7,12 +7,14 @@ class TapLinkResult {
   const TapLinkResult({
     required this.linked,
     this.name,
+    this.tap,
     this.explicitNulls = const {},
   });
 
   factory TapLinkResult.fromJson(Map<String, Object?> json) => TapLinkResult(
     linked: decBool(json['linked'], 'TapLinkResult.linked'),
     name: decStringN(json['name'], 'TapLinkResult.name'),
+    tap: decObjectN(json['tap'], 'TapLinkResult.tap', WaitingTap.fromJson),
   );
 
   /// This browser is now linked. `false`: the phone is proved but holds no
@@ -21,6 +23,8 @@ class TapLinkResult {
 
   final String? name;
 
+  final WaitingTap? tap;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -28,6 +32,7 @@ class TapLinkResult {
   Map<String, Object?> toJson() => <String, Object?>{
     'linked': linked,
     if (name != null || explicitNulls.contains('name')) 'name': name,
+    if (tap != null || explicitNulls.contains('tap')) 'tap': tap?.toJson(),
   };
 
   @override

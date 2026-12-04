@@ -22,6 +22,9 @@ class UpdateBranchRequest {
     this.longitude,
     this.name,
     this.oldBillHours,
+    this.orderFlowEnabled,
+    this.orderFlowLateMinutes,
+    this.orderFlowReceiptQr,
     this.phone,
     this.pickTellerAtCheckout,
     this.printerBrand,
@@ -57,6 +60,18 @@ class UpdateBranchRequest {
     oldBillHours: decIntN(
       json['old_bill_hours'],
       'UpdateBranchRequest.old_bill_hours',
+    ),
+    orderFlowEnabled: decBoolN(
+      json['order_flow_enabled'],
+      'UpdateBranchRequest.order_flow_enabled',
+    ),
+    orderFlowLateMinutes: decIntN(
+      json['order_flow_late_minutes'],
+      'UpdateBranchRequest.order_flow_late_minutes',
+    ),
+    orderFlowReceiptQr: decBoolN(
+      json['order_flow_receipt_qr'],
+      'UpdateBranchRequest.order_flow_receipt_qr',
     ),
     phone: decStringN(json['phone'], 'UpdateBranchRequest.phone'),
     pickTellerAtCheckout: decBoolN(
@@ -114,6 +129,17 @@ class UpdateBranchRequest {
   /// Hours after which an open bill counts as old (1..168).
   final int? oldBillHours;
 
+  /// The order flow's switch (see [`Branch`]). Absent (or `null`) leaves it
+  /// as it is. Turning it off closes what is still waiting.
+  final bool? orderFlowEnabled;
+
+  /// Minutes before a waiting order shows as late, 1..240. Explicit `null`
+  /// returns the branch to the default; absent leaves it as it is.
+  final int? orderFlowLateMinutes;
+
+  /// The receipt's tracking QR. Absent (or `null`) leaves it as it is.
+  final bool? orderFlowReceiptQr;
+
   final String? phone;
 
   /// Ask who is serving at checkout (see [`Branch`]). Absent (or `null`)
@@ -160,6 +186,15 @@ class UpdateBranchRequest {
     if (name != null || explicitNulls.contains('name')) 'name': name,
     if (oldBillHours != null || explicitNulls.contains('old_bill_hours'))
       'old_bill_hours': oldBillHours,
+    if (orderFlowEnabled != null ||
+        explicitNulls.contains('order_flow_enabled'))
+      'order_flow_enabled': orderFlowEnabled,
+    if (orderFlowLateMinutes != null ||
+        explicitNulls.contains('order_flow_late_minutes'))
+      'order_flow_late_minutes': orderFlowLateMinutes,
+    if (orderFlowReceiptQr != null ||
+        explicitNulls.contains('order_flow_receipt_qr'))
+      'order_flow_receipt_qr': orderFlowReceiptQr,
     if (phone != null || explicitNulls.contains('phone')) 'phone': phone,
     if (pickTellerAtCheckout != null ||
         explicitNulls.contains('pick_teller_at_checkout'))

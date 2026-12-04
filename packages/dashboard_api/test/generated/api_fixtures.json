@@ -934,6 +934,7 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "cancel_delivery_order": {
+   "accepted_at": "2026-10-08T07:00:00.000Z",
    "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "address_line": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -1763,6 +1764,9 @@
    "longitude": 1.5,
    "name": "text",
    "old_bill_hours": 7,
+   "order_flow_enabled": true,
+   "order_flow_late_minutes": 7,
+   "order_flow_receipt_qr": true,
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_logo_url": "text",
    "org_receipt_footer": "text",
@@ -2032,6 +2036,7 @@
    "size_label": "text"
   },
   "create_delivery_order": {
+   "accepted_at": "2026-10-08T07:00:00.000Z",
    "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "address_line": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -4200,6 +4205,7 @@
   ],
   "finalize_delivery_order": {
    "delivery_order": {
+    "accepted_at": "2026-10-08T07:00:00.000Z",
     "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "address_line": "text",
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -4597,6 +4603,9 @@
    "longitude": 1.5,
    "name": "text",
    "old_bill_hours": 7,
+   "order_flow_enabled": true,
+   "order_flow_late_minutes": 7,
+   "order_flow_receipt_qr": true,
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_logo_url": "text",
    "org_receipt_footer": "text",
@@ -4935,6 +4944,7 @@
    "resolved_from": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "get_delivery_order": {
+   "accepted_at": "2026-10-08T07:00:00.000Z",
    "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "address_line": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -7514,6 +7524,9 @@
     "longitude": 1.5,
     "name": "text",
     "old_bill_hours": 7,
+    "order_flow_enabled": true,
+    "order_flow_late_minutes": 7,
+    "order_flow_receipt_qr": true,
     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "org_logo_url": "text",
     "org_receipt_footer": "text",
@@ -7883,6 +7896,7 @@
   ],
   "list_delivery_orders": [
    {
+    "accepted_at": "2026-10-08T07:00:00.000Z",
     "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "address_line": "text",
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -9710,7 +9724,11 @@
   },
   "loyalty_card_tap_link": {
    "linked": true,
-   "name": "text"
+   "name": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   }
   },
   "loyalty_counter_birthday_gift": {
    "already": true,
@@ -9860,6 +9878,10 @@
     "google_url": "text"
    },
    "stamp_unit": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   },
    "tracks": [
     {
      "balance": 7,
@@ -10074,7 +10096,11 @@
   },
   "loyalty_tap_link": {
    "linked": true,
-   "name": "text"
+   "name": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   }
   },
   "loyalty_tap_stand": {
    "active": true,
@@ -11206,6 +11232,162 @@
    "timezone": "text",
    "verification": "server"
   },
+  "order_flow_live": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "late_after_minutes": 7,
+   "now": "2026-10-08T07:00:00.000Z",
+   "receipt_qr": true,
+   "units": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "customer_name": "text",
+     "delivery_order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_at": "2026-10-08T07:00:00.000Z",
+     "done_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "late": true,
+     "on_the_way": true,
+     "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_number": 7,
+     "order_ref": "text",
+     "ready_at": "2026-10-08T07:00:00.000Z",
+     "round_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "round_number": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "step": "text",
+     "table_label": "text",
+     "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "updated_at": "2026-10-08T07:00:00.000Z"
+    }
+   ]
+  },
+  "order_flow_order_steps": {
+   "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "units": [
+    {
+     "history": [],
+     "unit": {
+      "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "kind": "text",
+      "late": true,
+      "on_the_way": true,
+      "started_at": "2026-10-08T07:00:00.000Z",
+      "step": "text",
+      "updated_at": "2026-10-08T07:00:00.000Z"
+     }
+    }
+   ]
+  },
+  "order_flow_speed_report": {
+   "by_branch": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "key": "text",
+     "name": "text"
+    }
+   ],
+   "by_hour": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "hour": 7
+    }
+   ],
+   "by_kind": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "kind": "text"
+    }
+   ],
+   "by_person": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "key": "text",
+     "name": "text"
+    }
+   ],
+   "total": {
+    "avg_ready_seconds": 7,
+    "avg_seconds": 7,
+    "closed_at_till_close": 7,
+    "handed_over": 7,
+    "late": 7,
+    "median_seconds": 7,
+    "open": 7,
+    "p90_seconds": 7
+   }
+  },
+  "order_flow_tap": {
+   "units": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "customer_name": "text",
+     "delivery_order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_at": "2026-10-08T07:00:00.000Z",
+     "done_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "late": true,
+     "on_the_way": true,
+     "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_number": 7,
+     "order_ref": "text",
+     "ready_at": "2026-10-08T07:00:00.000Z",
+     "round_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "round_number": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "step": "text",
+     "table_label": "text",
+     "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "updated_at": "2026-10-08T07:00:00.000Z"
+    }
+   ]
+  },
+  "order_flow_track": {
+   "branch_name": "text",
+   "now": "2026-10-08T07:00:00.000Z",
+   "order_number": 7,
+   "order_ref": "text",
+   "shop_name": "text",
+   "timezone": "text",
+   "units": [
+    {
+     "done_at": "2026-10-08T07:00:00.000Z",
+     "items": [],
+     "kind": "text",
+     "ready_at": "2026-10-08T07:00:00.000Z",
+     "round_number": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "step": "text"
+    }
+   ]
+  },
   "order_now_combine": {
    "combined": true,
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -11477,6 +11659,9 @@
    "longitude": 1.5,
    "name": "text",
    "old_bill_hours": 7,
+   "order_flow_enabled": true,
+   "order_flow_late_minutes": 7,
+   "order_flow_receipt_qr": true,
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_logo_url": "text",
    "org_receipt_footer": "text",
@@ -14713,6 +14898,7 @@
    }
   ],
   "set_prep_time": {
+   "accepted_at": "2026-10-08T07:00:00.000Z",
    "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "address_line": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -14791,6 +14977,7 @@
    "mode": "text"
   },
   "set_status": {
+   "accepted_at": "2026-10-08T07:00:00.000Z",
    "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "address_line": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -15627,6 +15814,9 @@
    "longitude": 1.5,
    "name": "text",
    "old_bill_hours": 7,
+   "order_flow_enabled": true,
+   "order_flow_late_minutes": 7,
+   "order_flow_receipt_qr": true,
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_logo_url": "text",
    "org_receipt_footer": "text",
@@ -17723,6 +17913,9 @@
    "longitude": 1.5,
    "name": "text",
    "old_bill_hours": 7,
+   "order_flow_enabled": true,
+   "order_flow_late_minutes": 7,
+   "order_flow_receipt_qr": true,
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_logo_url": "text",
    "org_receipt_footer": "text",
@@ -21521,6 +21714,7 @@
    "size_label": "text"
   },
   "DeliveryOrder": {
+   "accepted_at": "2026-10-08T07:00:00.000Z",
    "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "address_line": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -22123,6 +22317,7 @@
   },
   "FinalizeResponse": {
    "delivery_order": {
+    "accepted_at": "2026-10-08T07:00:00.000Z",
     "address_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "address_line": "text",
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -22224,6 +22419,312 @@
    "status": "text",
    "updated_at": "2026-10-08T07:00:00.000Z",
    "width": 1.5
+  },
+  "FlowHistoryEntry": {
+   "action": "text",
+   "applied": true,
+   "at": "2026-10-08T07:00:00.000Z",
+   "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "by_name": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "source": "text",
+   "step": "text"
+  },
+  "FlowLive": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "enabled": true,
+   "late_after_minutes": 7,
+   "now": "2026-10-08T07:00:00.000Z",
+   "receipt_qr": true,
+   "units": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "customer_name": "text",
+     "delivery_order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_at": "2026-10-08T07:00:00.000Z",
+     "done_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "late": true,
+     "on_the_way": true,
+     "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_number": 7,
+     "order_ref": "text",
+     "ready_at": "2026-10-08T07:00:00.000Z",
+     "round_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "round_number": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "step": "text",
+     "table_label": "text",
+     "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "updated_at": "2026-10-08T07:00:00.000Z"
+    }
+   ]
+  },
+  "FlowOrderSteps": {
+   "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "units": [
+    {
+     "history": [],
+     "unit": {
+      "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "kind": "text",
+      "late": true,
+      "on_the_way": true,
+      "started_at": "2026-10-08T07:00:00.000Z",
+      "step": "text",
+      "updated_at": "2026-10-08T07:00:00.000Z"
+     }
+    }
+   ]
+  },
+  "FlowSpeedFigures": {
+   "avg_ready_seconds": 7,
+   "avg_seconds": 7,
+   "closed_at_till_close": 7,
+   "handed_over": 7,
+   "late": 7,
+   "median_seconds": 7,
+   "open": 7,
+   "p90_seconds": 7
+  },
+  "FlowSpeedGroup": {
+   "figures": {
+    "avg_ready_seconds": 7,
+    "avg_seconds": 7,
+    "closed_at_till_close": 7,
+    "handed_over": 7,
+    "late": 7,
+    "median_seconds": 7,
+    "open": 7,
+    "p90_seconds": 7
+   },
+   "key": "text",
+   "name": "text"
+  },
+  "FlowSpeedHour": {
+   "figures": {
+    "avg_ready_seconds": 7,
+    "avg_seconds": 7,
+    "closed_at_till_close": 7,
+    "handed_over": 7,
+    "late": 7,
+    "median_seconds": 7,
+    "open": 7,
+    "p90_seconds": 7
+   },
+   "hour": 7
+  },
+  "FlowSpeedKind": {
+   "figures": {
+    "avg_ready_seconds": 7,
+    "avg_seconds": 7,
+    "closed_at_till_close": 7,
+    "handed_over": 7,
+    "late": 7,
+    "median_seconds": 7,
+    "open": 7,
+    "p90_seconds": 7
+   },
+   "kind": "text"
+  },
+  "FlowSpeedReport": {
+   "by_branch": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "key": "text",
+     "name": "text"
+    }
+   ],
+   "by_hour": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "hour": 7
+    }
+   ],
+   "by_kind": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "kind": "text"
+    }
+   ],
+   "by_person": [
+    {
+     "figures": {
+      "closed_at_till_close": 7,
+      "handed_over": 7,
+      "late": 7,
+      "open": 7
+     },
+     "key": "text",
+     "name": "text"
+    }
+   ],
+   "total": {
+    "avg_ready_seconds": 7,
+    "avg_seconds": 7,
+    "closed_at_till_close": 7,
+    "handed_over": 7,
+    "late": 7,
+    "median_seconds": 7,
+    "open": 7,
+    "p90_seconds": 7
+   }
+  },
+  "FlowTapBody": {
+   "action": "text",
+   "at": "2026-10-08T07:00:00.000Z",
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "event_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "unit_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "FlowTapResponse": {
+   "units": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "customer_name": "text",
+     "delivery_order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_at": "2026-10-08T07:00:00.000Z",
+     "done_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "done_by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "late": true,
+     "on_the_way": true,
+     "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "order_number": 7,
+     "order_ref": "text",
+     "ready_at": "2026-10-08T07:00:00.000Z",
+     "round_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "round_number": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "step": "text",
+     "table_label": "text",
+     "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "updated_at": "2026-10-08T07:00:00.000Z"
+    }
+   ]
+  },
+  "FlowTrack": {
+   "branch_name": "text",
+   "now": "2026-10-08T07:00:00.000Z",
+   "order_number": 7,
+   "order_ref": "text",
+   "shop_name": "text",
+   "timezone": "text",
+   "units": [
+    {
+     "done_at": "2026-10-08T07:00:00.000Z",
+     "items": [],
+     "kind": "text",
+     "ready_at": "2026-10-08T07:00:00.000Z",
+     "round_number": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "step": "text"
+    }
+   ]
+  },
+  "FlowTrackItem": {
+   "name": "text",
+   "quantity": 7,
+   "size_label": "text"
+  },
+  "FlowTrackUnit": {
+   "done_at": "2026-10-08T07:00:00.000Z",
+   "items": [
+    {
+     "name": "text",
+     "quantity": 7,
+     "size_label": "text"
+    }
+   ],
+   "kind": "text",
+   "ready_at": "2026-10-08T07:00:00.000Z",
+   "round_number": 7,
+   "started_at": "2026-10-08T07:00:00.000Z",
+   "step": "text"
+  },
+  "FlowUnit": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "customer_name": "text",
+   "delivery_order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "done_at": "2026-10-08T07:00:00.000Z",
+   "done_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "done_by_name": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "text",
+   "late": true,
+   "on_the_way": true,
+   "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "order_number": 7,
+   "order_ref": "text",
+   "ready_at": "2026-10-08T07:00:00.000Z",
+   "round_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "round_number": 7,
+   "started_at": "2026-10-08T07:00:00.000Z",
+   "step": "text",
+   "table_label": "text",
+   "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "updated_at": "2026-10-08T07:00:00.000Z"
+  },
+  "FlowUnitSteps": {
+   "history": [
+    {
+     "action": "text",
+     "applied": true,
+     "at": "2026-10-08T07:00:00.000Z",
+     "by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "by_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "source": "text",
+     "step": "text"
+    }
+   ],
+   "unit": {
+    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "customer_name": "text",
+    "delivery_order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "done_at": "2026-10-08T07:00:00.000Z",
+    "done_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "done_by_name": "text",
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "kind": "text",
+    "late": true,
+    "on_the_way": true,
+    "open_ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "order_number": 7,
+    "order_ref": "text",
+    "ready_at": "2026-10-08T07:00:00.000Z",
+    "round_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "round_number": 7,
+    "started_at": "2026-10-08T07:00:00.000Z",
+    "step": "text",
+    "table_label": "text",
+    "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "updated_at": "2026-10-08T07:00:00.000Z"
+   }
   },
   "ForceCloseRequest": {
    "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -22781,6 +23282,10 @@
     "google_url": "text"
    },
    "stamp_unit": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   },
    "tracks": [
     {
      "balance": 7,
@@ -30786,7 +31291,11 @@
   },
   "TapLinkResult": {
    "linked": true,
-   "name": "text"
+   "name": "text",
+   "tap": {
+    "code": "text",
+    "outcome": "text"
+   }
   },
   "TapSettings": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -31600,6 +32109,9 @@
    "longitude": 1.5,
    "name": "text",
    "old_bill_hours": 7,
+   "order_flow_enabled": true,
+   "order_flow_late_minutes": 7,
+   "order_flow_receipt_qr": true,
    "phone": "text",
    "pick_teller_at_checkout": true,
    "printer_brand": "star",
@@ -32087,6 +32599,10 @@
      "waiter_name": "text"
     }
    ]
+  },
+  "WaitingTap": {
+   "code": "text",
+   "outcome": "text"
   },
   "WaiveDeductionRequest": {
    "reason": "text"
