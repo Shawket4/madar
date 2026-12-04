@@ -35,6 +35,7 @@ import 'package:feature_order/src/held_orders_strip.dart' show HeldChipStyle;
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_open_till.dart';
 import 'package:feature_order/src/staff_drink_sheet.dart';
+import 'package:feature_order/src/tap_queue.dart';
 import 'package:feature_order/src/teller_held_strip.dart';
 import 'package:feature_order/src/words.dart';
 import 'package:flutter/material.dart';
@@ -252,6 +253,8 @@ class SellCart extends ConsumerWidget {
             : null,
       ),
       const MadarHairline(light: true),
+      // The customers who tapped and wait their turn (tap_queue.dart).
+      TapQueueBar(tableId: tableId),
     ];
     final rows = <Widget>[
       if (ticket != null) ...[

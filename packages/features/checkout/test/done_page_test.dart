@@ -146,6 +146,14 @@ ChargeOutcome _counter({PrintState print = PrintState.printed}) =>
       printState: print,
     );
 
+const _mona = CustomerView(
+  id: 'c-mona',
+  name: 'Mona Adel',
+  loyaltyCustomerId: 'c-mona',
+  pending: false,
+  isMember: true,
+);
+
 /// A counter sale that names a member (a tap, a scanned card).
 ChargeOutcome _counterFor(String member) => ChargeOutcome(
   target: const ChargeTarget.cart(),
@@ -544,7 +552,7 @@ void main() {
     final bridge = _Fake();
     await _mount(tester, bridge: bridge);
     final c = ProviderScope.containerOf(_hostContext(tester));
-    c.read(tappedMembersProvider.notifier).add('c-mona');
+    c.read(tapQueueProvider.notifier).add(_mona);
     final sale = _counter();
     unawaited(showDonePage(_hostContext(tester), sale));
     await _settle(tester);
@@ -558,11 +566,11 @@ void main() {
     final bridge = _Fake();
     await _mount(tester, bridge: bridge);
     final c = ProviderScope.containerOf(_hostContext(tester));
-    c.read(tappedMembersProvider.notifier).add('c-mona');
+    c.read(tapQueueProvider.notifier).add(_mona);
     unawaited(showDonePage(_hostContext(tester), _counterFor('c-mona')));
     await _settle(tester);
     expect(bridge.awards, [('o-1043', 'c-mona')]);
-    expect(c.read(tappedMembersProvider), isEmpty);
+    expect(c.read(tapQueueProvider), isEmpty);
     expect(c.read(appToastProvider)?.text, '+1 visit');
     expect(_inPage(find.text(coreWord('loyalty.add_points'))), findsNothing);
     expect(c.read(lastSaleProvider)?.hasMember, isTrue);

@@ -55,3 +55,4 @@ export 'src/tap_question.dart'
         TapQuestionState,
         tapQuestionDueProvider,
         tapQuestionProvider;
+export 'src/tap_queue.dart' show TapQueueBar, switchTappedCustomer;

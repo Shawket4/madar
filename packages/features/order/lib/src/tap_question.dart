@@ -24,7 +24,8 @@ import 'package:feature_checkout/feature_checkout.dart'
         lastSaleProvider,
         loyaltyTrackProgress,
         loyaltyUnit,
-        tappedMembersProvider;
+        tapMemberId,
+        tapQueueProvider;
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -123,7 +124,7 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
       final customer = answer.customer;
       if (customer == null) return;
       final name = customer.name.trim();
-      final member = customer.loyaltyCustomerId ?? customer.id;
+      final member = tapMemberId(customer);
       // Tapped while paying: the question waited for the payment, and the
       // sale it belongs to is the one just paid, not the next customer's.
       // Its points are added now, which also puts the customer on it.
@@ -143,11 +144,20 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
         );
         return;
       }
+      // They join the queue at the counter (tap_queue.dart): the points of
+      // a sale that names them are added when it is paid, with no second
+      // press (tap_award.dart).
+      ref.read(tapQueueProvider.notifier).add(customer);
+      // The order on screen is already someone's: this customer waits their
+      // turn, and the teller switches when they get to them. Nobody is
+      // replaced by a tap.
+      if (_someoneOnTheCart) {
+        final waits = bridge.tr(key: 'tap.queue_joined');
+        _say(name.isEmpty ? waits : '$name $waits', ok: true);
+        return;
+      }
       await _attach(customer);
       if (!ref.mounted) return;
-      // On the sale on screen: its points are added when it is paid, with
-      // no second press (tap_award.dart).
-      ref.read(tappedMembersProvider.notifier).add(member);
       final done = bridge.tr(key: 'tap.attached');
       _say(name.isEmpty ? done : '$name · $done', ok: true);
     } on MadarError catch (e) {
@@ -180,6 +190,16 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
     state = TapQuestionState(taps: state.taps);
     _reread();
   }
+
+  /// The cart on screen already names a customer (a bill is always attached
+  /// to: it is one table's, and the tap was made at it).
+  bool get _someoneOnTheCart => switch (ref.read(saleOnScreenProvider)) {
+    BillOnScreen() => false,
+    CartOnScreen(:final tableId) =>
+      cartTicket(ref.read(orderProvider), ref.read(cartProvider(tableId))) ==
+              null &&
+          ref.read(cartProvider(tableId)).meta.customerId != null,
+  };
 
   /// No sale is in front of the teller: no open bill, and an empty cart.
   bool get _nothingOnScreen => switch (ref.read(saleOnScreenProvider)) {

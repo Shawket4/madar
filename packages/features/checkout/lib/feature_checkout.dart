@@ -82,4 +82,4 @@ export 'src/receipt_sheet.dart'
         ReceiptSheet,
         receiptPreviewProvider;
 export 'src/tap_award.dart'
-    show LastSale, lastSaleProvider, tappedMembersProvider;
+    show LastSale, lastSaleProvider, tapMemberId, tapQueueProvider;

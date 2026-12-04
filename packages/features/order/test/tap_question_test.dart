@@ -41,6 +41,29 @@ const _mona = CustomerView(
   isMember: true,
 );
 
+const _omar = CustomerView(
+  id: 'c-omar',
+  name: 'Omar Said',
+  phoneHint: '•••• 1122',
+  loyaltyCustomerId: 'c-omar',
+  pending: false,
+  isMember: true,
+);
+
+const _line = CartLineView(
+  dealCutMinor: 0,
+  kind: 'item',
+  parts: [],
+  key: 'k-espresso',
+  itemId: 'espresso',
+  name: 'Espresso',
+  addons: [],
+  optionals: [],
+  unitPriceMinor: 3500,
+  qty: 1,
+  lineTotalMinor: 3500,
+);
+
 TapView _tap(
   String id, {
   String name = 'Mona Adel',
@@ -103,8 +126,13 @@ class _Fake implements MadarBridge {
   bool mayUseLoyalty = true;
 
   final calls = <Symbol, int>{};
+
   /// `(orderId, orderKey, customerId)` for every award asked.
   final awards = <(String?, String?, String?)>[];
+
+  /// The cart of the counter, as the core holds it.
+  CartMeta meta = const CartMeta(name: '');
+  final lines = <CartLineView>[];
   final accepted = <String>[];
   final ignored = <String>[];
 
@@ -165,15 +193,13 @@ class _Fake implements MadarBridge {
         ),
       );
     }
-    if (name == #cartMeta) return Future.value(const CartMeta(name: ''));
+    if (name == #cartMeta) return Future.value(meta);
     if (name == #cartSetMeta) {
-      cartCustomers.add((
-        a[#tableId] as String?,
-        (a[#meta] as CartMeta).customerId,
-      ));
+      meta = a[#meta] as CartMeta;
+      cartCustomers.add((a[#tableId] as String?, meta.customerId));
       return Future<void>.value();
     }
-    if (name == #cartLines) return Future.value(const <CartLineView>[]);
+    if (name == #cartLines) return Future.value(List.of(lines));
     // The core's gate: nothing is added while a tap waits (`tap::tap_gate`).
     if (name == #cartAdd) {
       if (taps.isNotEmpty) {
@@ -356,7 +382,7 @@ void main() {
     final c = await _mount(tester, bridge);
     await tester.tap(find.text('Attach to this order'));
     await _settle(tester);
-    expect(c.read(tappedMembersProvider), {'c-mona'});
+    expect(c.read(tapQueueProvider).map(tapMemberId), ['c-mona']);
     expect(bridge.awards, isEmpty);
   });
 
@@ -379,7 +405,7 @@ void main() {
     await _settle(tester);
     expect(bridge.awards, [(null, 'k-1', 'c-mona')]);
     expect(bridge.cartCustomers, isEmpty, reason: 'not the next sale');
-    expect(c.read(tappedMembersProvider), isEmpty);
+    expect(c.read(tapQueueProvider), isEmpty);
     expect(c.read(lastSaleProvider), isNull, reason: 'one tap per sale');
     expect(c.read(appToastProvider)?.text, contains('+1 visit'));
   });
@@ -409,6 +435,88 @@ void main() {
       expect(bridge.cartCustomers, [(null, 'c-mona')]);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  // Owner, 2026-12-04: several customers tap while one is served. They
+  // queue; the bar in the cart switches between them, never emptying it.
+  testWidgets('a second accepted tap waits in the queue: nobody is replaced', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..taps.addAll([
+        _tap('t-1'),
+        _tap('t-2', name: 'Omar Said', customerId: 'c-omar'),
+      ])
+      ..acceptedRow = _mona;
+    final c = await _mount(tester, bridge);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.cartCustomers, [(null, 'c-mona')]);
+    await c.read(cartProvider(null).notifier).load();
+    bridge.acceptedRow = _omar;
+    await _tick(tester, c);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.cartCustomers, [(null, 'c-mona')], reason: 'Mona stays');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona', 'c-omar']);
+    expect(c.read(appToastProvider)?.text, contains('Omar Said'));
+    expect(c.read(appToastProvider)?.text, contains('waiting in the queue'));
+  });
+
+  testWidgets('the queue bar: Next switches the customer and keeps the cart; '
+      'with lines it warns, and Undo puts the first one back', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(name: 'Mona Adel', customerId: 'c-mona')
+      ..lines.add(_line);
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    expect(find.byKey(const ValueKey('tap-queue-bar')), findsNothing);
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    expect(find.text('Mona Adel'), findsOneWidget);
+    expect(find.text('1 waiting'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('tap-queue-next')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-omar');
+    expect(bridge.lines, hasLength(1), reason: 'the cart is never emptied');
+    expect(bridge.calls.keys, isNot(contains(#cartClear)));
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, contains('Now serving Omar Said'));
+    expect(toast?.text, contains('The order was kept.'));
+    expect(toast?.actionLabel, 'Undo');
+    expect(find.text('Omar Said'), findsOneWidget);
+
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona');
+    expect(bridge.meta.name, 'Mona Adel');
+  });
+
+  testWidgets('switching with an empty cart says who, with nothing to undo', (
+    tester,
+  ) async {
+    final bridge = _Fake();
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await _settle(tester);
+    expect(find.text('No customer on this order'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tap-queue-next')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona', reason: 'the first in line');
+    expect(c.read(appToastProvider)?.actionLabel, isNull);
   });
 
   testWidgets('Accept asks the core, then puts the customer on the cart', (

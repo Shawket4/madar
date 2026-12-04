@@ -81,8 +81,7 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
             hasMember: member != null,
           ),
         );
-    if (member == null ||
-        !ref.read(tappedMembersProvider.notifier).take(member)) {
+    if (member == null || !ref.read(tapQueueProvider.notifier).take(member)) {
       return;
     }
     final bridge = ref.read(bridgeProvider);
