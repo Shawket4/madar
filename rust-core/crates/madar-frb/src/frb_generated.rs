@@ -19697,6 +19697,7 @@ const _: fn() = || {
         let _: bool = FlowSettings.enabled;
         let _: bool = FlowSettings.receipt_qr;
         let _: i32 = FlowSettings.late_after_minutes;
+        let _: i32 = FlowSettings.undo_toast_seconds;
     }
     {
         let FlowUnitView = None::<crate::api::order_flow::FlowUnitView>.unwrap();
@@ -22482,10 +22483,12 @@ impl SseDecode for crate::api::order_flow::FlowSettings {
         let mut var_enabled = <bool>::sse_decode(deserializer);
         let mut var_receiptQr = <bool>::sse_decode(deserializer);
         let mut var_lateAfterMinutes = <i32>::sse_decode(deserializer);
+        let mut var_undoToastSeconds = <i32>::sse_decode(deserializer);
         return crate::api::order_flow::FlowSettings {
             enabled: var_enabled,
             receipt_qr: var_receiptQr,
             late_after_minutes: var_lateAfterMinutes,
+            undo_toast_seconds: var_undoToastSeconds,
         };
     }
 }
@@ -30817,6 +30820,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::order_flow::FlowSe
             self.0.enabled.into_into_dart().into_dart(),
             self.0.receipt_qr.into_into_dart().into_dart(),
             self.0.late_after_minutes.into_into_dart().into_dart(),
+            self.0.undo_toast_seconds.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -35371,6 +35375,7 @@ impl SseEncode for crate::api::order_flow::FlowSettings {
         <bool>::sse_encode(self.enabled, serializer);
         <bool>::sse_encode(self.receipt_qr, serializer);
         <i32>::sse_encode(self.late_after_minutes, serializer);
+        <i32>::sse_encode(self.undo_toast_seconds, serializer);
     }
 }
 

@@ -17180,12 +17180,13 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   FlowSettings dco_decode_flow_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return FlowSettings(
       enabled: dco_decode_bool(arr[0]),
       receiptQr: dco_decode_bool(arr[1]),
       lateAfterMinutes: dco_decode_i_32(arr[2]),
+      undoToastSeconds: dco_decode_i_32(arr[3]),
     );
   }
 
@@ -22200,10 +22201,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_enabled = sse_decode_bool(deserializer);
     var var_receiptQr = sse_decode_bool(deserializer);
     var var_lateAfterMinutes = sse_decode_i_32(deserializer);
+    var var_undoToastSeconds = sse_decode_i_32(deserializer);
     return FlowSettings(
       enabled: var_enabled,
       receiptQr: var_receiptQr,
       lateAfterMinutes: var_lateAfterMinutes,
+      undoToastSeconds: var_undoToastSeconds,
     );
   }
 
@@ -28376,6 +28379,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_bool(self.enabled, serializer);
     sse_encode_bool(self.receiptQr, serializer);
     sse_encode_i_32(self.lateAfterMinutes, serializer);
+    sse_encode_i_32(self.undoToastSeconds, serializer);
   }
 
   @protected

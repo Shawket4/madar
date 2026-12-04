@@ -45,15 +45,22 @@ class FlowSettings {
   /// Minutes before a waiting order shows as late.
   final int lateAfterMinutes;
 
+  /// How long the "handed over" toast offers Undo, in seconds.
+  final int undoToastSeconds;
+
   const FlowSettings({
     required this.enabled,
     required this.receiptQr,
     required this.lateAfterMinutes,
+    required this.undoToastSeconds,
   });
 
   @override
   int get hashCode =>
-      enabled.hashCode ^ receiptQr.hashCode ^ lateAfterMinutes.hashCode;
+      enabled.hashCode ^
+      receiptQr.hashCode ^
+      lateAfterMinutes.hashCode ^
+      undoToastSeconds.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -62,7 +69,8 @@ class FlowSettings {
           runtimeType == other.runtimeType &&
           enabled == other.enabled &&
           receiptQr == other.receiptQr &&
-          lateAfterMinutes == other.lateAfterMinutes;
+          lateAfterMinutes == other.lateAfterMinutes &&
+          undoToastSeconds == other.undoToastSeconds;
 }
 
 /// One thing a customer waits for, as a screen shows it.
