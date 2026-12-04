@@ -70,7 +70,17 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
             .unwrap();
         check(&mut d, &format!("refunds of {t}"), (refunds.refund_count, refunds.refunded_minor), (row.get::<_, i64>(0), row.get::<_, i64>(1)));
         // Its Z report, every figure, against the server's own report.
-        let device = figures(&core.till_report_for(t.clone()).await.unwrap());
+        // A past till this device never held answers "not here yet" on the
+        // first read and fetches itself in the background: wait for that.
+        let mut report = core.till_report_for(t.clone()).await;
+        for _ in 0..40 {
+            if report.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            report = core.till_report_for(t.clone()).await;
+        }
+        let device = figures(&report.expect("the till's report reaches the device"));
         let server = figures(&server_report(fx, teller, t).await);
         check(&mut d, &format!("report of {t}"), device, server);
     }
