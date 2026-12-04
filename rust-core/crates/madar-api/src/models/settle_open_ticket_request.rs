@@ -138,6 +138,14 @@ pub struct SettleOpenTicketRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub payment_splits: Option<Option<Vec<models::PaymentSplitInput>>>,
+    /// Who served what, when the bill is split across people: the same object as `serve_split` on an order, with each line named by `ticket_line_id` (`open_ticket_items.id`). A line that has gone since is left out and its units fall to `sold_by`. Attribution only, never a reason to refuse the settle. Additive.
+    #[serde(
+        rename = "serve_split",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_split: Option<Option<Box<models::ServeSplitInput>>>,
     /// When the bill was paid, as the till says. An offline settle replayed later keeps its real time — it becomes the order's `created_at` and the ticket's `settled_at`, one instant on both rows. Absent means now; a future clock is refused.
     #[serde(
         rename = "settled_at",
@@ -206,6 +214,7 @@ impl SettleOpenTicketRequest {
             loyalty_redemptions: None,
             payment_method,
             payment_splits: None,
+            serve_split: None,
             settled_at: None,
             sold_by: None,
             till_id,

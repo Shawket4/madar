@@ -82571,6 +82571,17 @@
               "$ref": "#/components/schemas/PaymentSplitInput"
             }
           },
+          "serve_split": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServeSplitInput",
+                "description": "Who served what, when the sale is split across people (the branch asks\nwho is serving, and the answer was more than one person). Each line\nnames people and units by its index in `items`; `sold_by` should then\nbe the person with the largest share (the server sets it so either\nway). Attribution only: what is valid is kept, units left without a\nperson go to `sold_by`, and a split that cannot be read is dropped\nwith a warning, never refused. Additive; older tills omit it."
+              }
+            ]
+          },
           "service_mode": {
             "type": [
               "string",
@@ -87475,6 +87486,17 @@
             "type": "string",
             "description": "The actual method the customer paid (overrides the hint). Must be an org method."
           },
+          "serve_split": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServeSplitInput",
+                "description": "Who served what, when the order is split across people: the same\nobject as `serve_split` on an order, each line named by its index in\nthis delivery order's `cart.lines` (a combo: its header line).\nAttribution only, never a reason to refuse the finalize. Additive."
+              }
+            ]
+          },
           "sold_by": {
             "type": [
               "string",
@@ -89375,6 +89397,17 @@
             ],
             "description": "What one stamp stands for: `order`, `item` or `stamp` (a counter\nshop); absent for points. The join info's rule (`earn::StampUnit`).",
             "example": "item"
+          },
+          "tap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WaitingTap",
+                "description": "Tap to identify: this browser tapped a stand before it had a card, and\nthe till was rung now that it has one. The page shows the tap's outcome\n(`/tapped/{code}?r={outcome}`). Absent when no tap was waiting."
+              }
+            ]
           },
           "tracks": {
             "type": [
@@ -94805,6 +94838,16 @@
             "type": "boolean",
             "description": "This sale was rung against a catalogue that has since moved: a line was\ncharged at a price the menu no longer says, or the item was disabled at\nthis branch. Both mean a till that was OFFLINE when something changed —\na live sale is priced by the server and cannot deviate.\n\nRecorded, never rejected: the money already changed hands. It is here so\nthe POS and the dashboard can SHOW it, which is the whole point of\nflagging something."
           },
+          "serve_shares": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ServeShare"
+            },
+            "description": "A sale split across the people who served it: each person's part of\nevery figure, which add up to the order's own (`orders::serve_split`).\n`sold_by` is then the person with the largest share. Absent on every\nsale that is not split. Additive."
+          },
           "service_charge_amount": {
             "type": "integer",
             "format": "int32",
@@ -95605,6 +95648,13 @@
                 ],
                 "description": "Why a covered line was free: `reward` (paid for with points or stamps)\nor `gift` (the member's birthday gift), so a reprint and history can\nsay which. Absent on a line nothing covered. Additive.",
                 "example": "gift"
+              },
+              "served_by": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ServedBy"
+                },
+                "description": "Who served this line's units, on a sale split across people\n(`orders::serve_split`): the units add up to `quantity`. On a combo it\nsits on the header line. Absent on every other line. Additive."
               }
             }
           }
@@ -106636,6 +106686,185 @@
           }
         }
       },
+      "ServeShare": {
+        "type": "object",
+        "description": "One person's part of a sale split across the people who served it. Each\nfigure, added over the people, is the order's own, to the minor unit.",
+        "required": [
+          "person",
+          "units",
+          "subtotal",
+          "discount",
+          "tax",
+          "service_charge",
+          "delivery_fee",
+          "total",
+          "tip",
+          "refunded"
+        ],
+        "properties": {
+          "delivery_fee": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "discount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's name; `null` when they are gone."
+          },
+          "person": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "refunded": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their part of the money refunded against the sale so far."
+          },
+          "service_charge": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subtotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tax": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tip": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their part of `tip_amount`."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their part of `total_amount`."
+          },
+          "units": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The units they served."
+          }
+        }
+      },
+      "ServeSplitInput": {
+        "type": "object",
+        "description": "Who served what, when a sale is split across people. Additive and\noptional: a till that never sends it credits the sale to `sold_by` as\nbefore. Attribution only: the server keeps what is valid, gives the rest\nto `sold_by`, and never refuses the sale over it.",
+        "properties": {
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServeSplitLineInput"
+            },
+            "description": "The lines that have people on them. A line left out, or units left\nwithout a person, go to `sold_by`."
+          },
+          "tips": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServeTipInput"
+            },
+            "description": "The tip, by person. Used when it names only people of the split and\nadds up to `tip_amount`; otherwise the tip is shared in proportion to\neach person's items."
+          }
+        }
+      },
+      "ServeSplitLineInput": {
+        "type": "object",
+        "description": "One line of the sale and the people who served its units.",
+        "properties": {
+          "item_index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The line's position: in `items` on `POST /orders`, in the order's\n`cart.lines` on a delivery finalize (a combo: its header line).",
+            "minimum": 0
+          },
+          "served_by": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServedByInput"
+            },
+            "description": "Who served it. The units add up to the line's quantity."
+          },
+          "ticket_line_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`open_ticket_items.id`: how a ticket settle names the line (the till\ncannot see the order its rounds flatten into)."
+          }
+        }
+      },
+      "ServeTipInput": {
+        "type": "object",
+        "description": "One person's part of the tip, in minor units.",
+        "required": [
+          "person",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "person": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ServedBy": {
+        "type": "object",
+        "description": "Units of a line served by one person, with their name.",
+        "required": [
+          "person",
+          "units"
+        ],
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person's name; `null` when they are gone."
+          },
+          "person": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "units": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ServedByInput": {
+        "type": "object",
+        "description": "Units of a line served by one person.",
+        "required": [
+          "person",
+          "units"
+        ],
+        "properties": {
+          "person": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "units": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ServiceModeSales": {
         "type": "object",
         "description": "Sales of one service mode (`orders.service_mode`).",
@@ -107163,6 +107392,17 @@
               "$ref": "#/components/schemas/PaymentSplitInput"
             },
             "description": "Split tenders, when the party paid with more than one. Carried to the\norder's payment legs like a counter sale's; they must sum to the total."
+          },
+          "serve_split": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServeSplitInput",
+                "description": "Who served what, when the bill is split across people: the same object\nas `serve_split` on an order, with each line named by `ticket_line_id`\n(`open_ticket_items.id`). A line that has gone since is left out and\nits units fall to `sold_by`. Attribution only, never a reason to refuse\nthe settle. Additive."
+              }
+            ]
           },
           "settled_at": {
             "type": [
@@ -110961,6 +111201,17 @@
               "string",
               "null"
             ]
+          },
+          "tap": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/WaitingTap",
+                "description": "The tap this browser made before it was linked, rung now: the page\nsays its outcome instead of asking for another tap. Absent when no tap\nwas waiting."
+              }
+            ]
           }
         }
       },
@@ -111709,7 +111960,8 @@
           },
           "order_count": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "The sales this person served. A sale split across people counts once\nfor each of them, so these may add up to more than the till's sales."
           },
           "person_id": {
             "type": [
@@ -111721,12 +111973,13 @@
           },
           "tips": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Their tips; of a split sale, their part of the tip. The lines add up\nto `total_tips`."
           },
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "The sales' tenders (the payment summary's figure), minor units."
+            "description": "The sales' tenders (the payment summary's figure), minor units; of a\nsplit sale, this person's own part. The lines add up to\n`total_payments`."
           }
         }
       },
@@ -115172,6 +115425,24 @@
             "items": {
               "$ref": "#/components/schemas/WaiterStats"
             }
+          }
+        }
+      },
+      "WaitingTap": {
+        "type": "object",
+        "description": "The tap a browser made before the stand knew it, rung now that it is\n`member`: what the page is to say, and for which stand.",
+        "required": [
+          "code",
+          "outcome"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The stand's code: the page shows `/tapped/{code}?r={outcome}`."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "`sent` | `waiting` | `cooldown` | `busy` | `offline`, as the tap's own\nredirect says them."
           }
         }
       },

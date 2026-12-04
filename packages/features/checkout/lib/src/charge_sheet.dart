@@ -13,7 +13,9 @@ import 'package:feature_checkout/src/done_card.dart';
 import 'package:feature_checkout/src/loyalty_scan_sheet.dart';
 import 'package:feature_checkout/src/loyalty_words.dart';
 import 'package:feature_checkout/src/manager_approval_sheet.dart';
+import 'package:feature_checkout/src/serve_split_panel.dart';
 import 'package:feature_checkout/src/who_serving.dart';
+import 'package:feature_checkout/src/who_serving_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -298,16 +300,12 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   /// local rows, read once as the sheet opens.
   late final TellerPick _pick = ref.read(bridgeProvider).tellerPick();
 
-  /// The person picked in THIS sheet. Never preselected, never carried to
-  /// another sheet or sale: it lives and dies with this state.
-  String? _picked;
-
-  /// Focused: the rest of the people are shown.
-  bool _showMore = false;
-
-  /// No tender until someone is picked — the gate, here; the core holds the
-  /// same line again at checkout.
-  bool get _locked => _pick.required_ && _picked == null;
+  /// No tender until the question is answered — one person picked, or a
+  /// split the core calls ready (every unit has a person, the tip adds up).
+  /// The gate, here; the core holds the same line again at checkout. The
+  /// answer itself lives in [whoServingProvider]: never preselected, never
+  /// carried to another sheet or sale.
+  bool _lockedFor(WhoServingState who) => _pick.required_ && !who.answered;
 
   @override
   void dispose() {
@@ -346,10 +344,8 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     // sheet), so the PopScope would refuse this close too. Mark it resolved,
     // rebuild so the scope lets go, then close after that frame. The sale is
     // done: its person goes with it.
-    setState(() {
-      _popped = true;
-      _picked = null;
-    });
+    ref.read(whoServingProvider.notifier).clear();
+    setState(() => _popped = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) MadarSheet.close(context, outcome);
     });
@@ -373,8 +369,15 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
         if (_followsFoot) _revealFoot();
       },
     );
+    // The tip by person follows the tip the tender holds.
+    ref.listen(checkoutProvider.select((s) => s.tipMinor), (_, tip) {
+      ref.read(whoServingProvider.notifier).setTip(tip);
+    });
     final colors = context.madarColors;
     final bridge = ref.bridge;
+    // "Who's serving?" as this sheet holds it: one person, or a split.
+    final serving = ref.watch(whoServingProvider);
+    final servingNotifier = ref.read(whoServingProvider.notifier);
     // The drawer renders nearly every session field — the one legitimate
     // whole-state watch; the leaf widgets receive plain data below.
     final s = ref.watch(checkoutProvider);
@@ -493,10 +496,15 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             layout: layout,
             showChange: !wide,
             onTendered: notifier.setTendered,
-            onExact: () => unawaited(notifier.chargeExact(soldBy: _picked)),
+            onExact: () => unawaited(
+              notifier.chargeExact(
+                soldBy: serving.soldBy,
+                serveSplit: serving.serveSplit,
+              ),
+            ),
           ),
       ];
-      final locked = _locked;
+      final locked = _lockedFor(serving);
       // Until someone is picked every tender control is inert and dimmed —
       // methods, cash, Exact, split — and the bar below stays dark. The line
       // under the people says why.
@@ -517,14 +525,55 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           ),
         ),
       );
+      final view = serving.view;
+      String? nameOf(String? id) => id == null
+          ? null
+          : [
+              ..._pick.primary,
+              ..._pick.more,
+            ].where((p) => p.userId == id).map((p) => p.name).firstOrNull;
       final who = _pick.required_
-          ? WhoServing(
-              pick: _pick,
-              picked: _picked,
-              expanded: _showMore,
-              tr: tr,
-              onPick: (id) => setState(() => _picked = id),
-              onToggleMore: () => setState(() => _showMore = !_showMore),
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.md,
+              children: [
+                WhoServing(
+                  pick: _pick,
+                  picked: serving.picked,
+                  expanded: serving.showMore,
+                  split: serving.split,
+                  tr: tr,
+                  onPick: servingNotifier.pick,
+                  onToggleMore: servingNotifier.toggleMore,
+                  onToggleSplit: () => serving.split
+                      ? servingNotifier.closeSplit()
+                      : servingNotifier.openSplit(
+                          widget.target,
+                          tipMinor: s.tipMinor,
+                        ),
+                ),
+                if (serving.split && view != null)
+                  ServeSplitPanel(
+                    view: view,
+                    active: serving.picked,
+                    activeName: nameOf(serving.picked),
+                    divided: serving.divided,
+                    currency: s.currency,
+                    tr: tr,
+                    money: (minor) => bridge.formatMoney(
+                      minor: minor,
+                      currency: s.currency,
+                      signed: false,
+                    ),
+                    onPaint: servingNotifier.paint,
+                    onRest: servingNotifier.restToActive,
+                    onToggleDivide: servingNotifier.toggleDivide,
+                    onUnits: servingNotifier.setUnits,
+                    onAddActive: servingNotifier.addActiveTo,
+                    onRemovePerson: servingNotifier.removePerson,
+                    onTip: servingNotifier.setTipFor,
+                  ),
+              ],
             )
           : null;
       final error = s.error == null
@@ -754,7 +803,11 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       if (approval == null || !mounted) return;
       notifier.setBillDiscountApproval(approval);
     }
-    await notifier.charge(soldBy: _picked);
+    final serving = ref.read(whoServingProvider);
+    await notifier.charge(
+      soldBy: serving.soldBy,
+      serveSplit: serving.serveSplit,
+    );
   }
 
   /// The discount picker: No discount + every active discount as chips.

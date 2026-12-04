@@ -351,7 +351,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**put_deal_branch**](docs/MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**put_item_options**](docs/MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 *MenuApi* | [**put_meal**](docs/MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
-*MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item.
+*MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
 *MenuApi* | [**put_modifier_group_amount**](docs/MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 *MenuApi* | [**put_modifier_groups**](docs/MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 *MenuApi* | [**put_option_recipe**](docs/MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
@@ -1326,6 +1326,7 @@ Class | Method | HTTP request | Description
  - [PreviewBalance](docs/PreviewBalance.md)
  - [PreviewCost](docs/PreviewCost.md)
  - [PreviewDeduction](docs/PreviewDeduction.md)
+ - [PreviewDose](docs/PreviewDose.md)
  - [PreviewIngredient](docs/PreviewIngredient.md)
  - [PreviewOptionPrice](docs/PreviewOptionPrice.md)
  - [PreviewPrice](docs/PreviewPrice.md)
@@ -1516,6 +1517,12 @@ Class | Method | HTTP request | Description
  - [ScopeInfo](docs/ScopeInfo.md)
  - [SeatBookingRequest](docs/SeatBookingRequest.md)
  - [SectionCount](docs/SectionCount.md)
+ - [ServeShare](docs/ServeShare.md)
+ - [ServeSplitInput](docs/ServeSplitInput.md)
+ - [ServeSplitLineInput](docs/ServeSplitLineInput.md)
+ - [ServeTipInput](docs/ServeTipInput.md)
+ - [ServedBy](docs/ServedBy.md)
+ - [ServedByInput](docs/ServedByInput.md)
  - [ServiceModeSales](docs/ServiceModeSales.md)
  - [SessionCursor](docs/SessionCursor.md)
  - [SessionPage](docs/SessionPage.md)
@@ -1701,6 +1708,7 @@ Class | Method | HTTP request | Description
  - [VoidReason](docs/VoidReason.md)
  - [WaiterStats](docs/WaiterStats.md)
  - [WaiterStatsReport](docs/WaiterStatsReport.md)
+ - [WaitingTap](docs/WaitingTap.md)
  - [WaiveDeductionRequest](docs/WaiveDeductionRequest.md)
  - [Wallet](docs/Wallet.md)
  - [WalletProvider](docs/WalletProvider.md)

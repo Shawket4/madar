@@ -225,6 +225,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ReceiptView dco_decode_box_autoadd_receipt_view(dynamic raw);
 
   @protected
+  ServeDraft dco_decode_box_autoadd_serve_draft(dynamic raw);
+
+  @protected
   SessionSnapshot dco_decode_box_autoadd_session_snapshot(dynamic raw);
 
   @protected
@@ -785,6 +788,30 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<RewardPick> dco_decode_list_reward_pick(dynamic raw);
 
   @protected
+  List<ServeDraftLine> dco_decode_list_serve_draft_line(dynamic raw);
+
+  @protected
+  List<ServeLine> dco_decode_list_serve_line(dynamic raw);
+
+  @protected
+  List<ServeLineView> dco_decode_list_serve_line_view(dynamic raw);
+
+  @protected
+  List<ServePersonView> dco_decode_list_serve_person_view(dynamic raw);
+
+  @protected
+  List<ServeTip> dco_decode_list_serve_tip(dynamic raw);
+
+  @protected
+  List<ServeTipView> dco_decode_list_serve_tip_view(dynamic raw);
+
+  @protected
+  List<ServeUnits> dco_decode_list_serve_units(dynamic raw);
+
+  @protected
+  List<ServeUnitsView> dco_decode_list_serve_units_view(dynamic raw);
+
+  @protected
   List<SpotViewLineView> dco_decode_list_spot_view_line_view(dynamic raw);
 
   @protected
@@ -998,6 +1025,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  ServeDraft? dco_decode_opt_box_autoadd_serve_draft(dynamic raw);
+
+  @protected
   SessionSnapshot? dco_decode_opt_box_autoadd_session_snapshot(dynamic raw);
 
   @protected
@@ -1132,6 +1162,36 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   RewardPick dco_decode_reward_pick(dynamic raw);
+
+  @protected
+  ServeDraft dco_decode_serve_draft(dynamic raw);
+
+  @protected
+  ServeDraftLine dco_decode_serve_draft_line(dynamic raw);
+
+  @protected
+  ServeLine dco_decode_serve_line(dynamic raw);
+
+  @protected
+  ServeLineView dco_decode_serve_line_view(dynamic raw);
+
+  @protected
+  ServePersonView dco_decode_serve_person_view(dynamic raw);
+
+  @protected
+  ServeSplitView dco_decode_serve_split_view(dynamic raw);
+
+  @protected
+  ServeTip dco_decode_serve_tip(dynamic raw);
+
+  @protected
+  ServeTipView dco_decode_serve_tip_view(dynamic raw);
+
+  @protected
+  ServeUnits dco_decode_serve_units(dynamic raw);
+
+  @protected
+  ServeUnitsView dco_decode_serve_units_view(dynamic raw);
 
   @protected
   SessionSnapshot dco_decode_session_snapshot(dynamic raw);
@@ -1507,6 +1567,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ReceiptView sse_decode_box_autoadd_receipt_view(SseDeserializer deserializer);
+
+  @protected
+  ServeDraft sse_decode_box_autoadd_serve_draft(SseDeserializer deserializer);
 
   @protected
   SessionSnapshot sse_decode_box_autoadd_session_snapshot(
@@ -2269,6 +2332,40 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<RewardPick> sse_decode_list_reward_pick(SseDeserializer deserializer);
 
   @protected
+  List<ServeDraftLine> sse_decode_list_serve_draft_line(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServeLine> sse_decode_list_serve_line(SseDeserializer deserializer);
+
+  @protected
+  List<ServeLineView> sse_decode_list_serve_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServePersonView> sse_decode_list_serve_person_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServeTip> sse_decode_list_serve_tip(SseDeserializer deserializer);
+
+  @protected
+  List<ServeTipView> sse_decode_list_serve_tip_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServeUnits> sse_decode_list_serve_units(SseDeserializer deserializer);
+
+  @protected
+  List<ServeUnitsView> sse_decode_list_serve_units_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SpotViewLineView> sse_decode_list_spot_view_line_view(
     SseDeserializer deserializer,
   );
@@ -2564,6 +2661,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  ServeDraft? sse_decode_opt_box_autoadd_serve_draft(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   SessionSnapshot? sse_decode_opt_box_autoadd_session_snapshot(
     SseDeserializer deserializer,
   );
@@ -2724,6 +2826,36 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   RewardPick sse_decode_reward_pick(SseDeserializer deserializer);
+
+  @protected
+  ServeDraft sse_decode_serve_draft(SseDeserializer deserializer);
+
+  @protected
+  ServeDraftLine sse_decode_serve_draft_line(SseDeserializer deserializer);
+
+  @protected
+  ServeLine sse_decode_serve_line(SseDeserializer deserializer);
+
+  @protected
+  ServeLineView sse_decode_serve_line_view(SseDeserializer deserializer);
+
+  @protected
+  ServePersonView sse_decode_serve_person_view(SseDeserializer deserializer);
+
+  @protected
+  ServeSplitView sse_decode_serve_split_view(SseDeserializer deserializer);
+
+  @protected
+  ServeTip sse_decode_serve_tip(SseDeserializer deserializer);
+
+  @protected
+  ServeTipView sse_decode_serve_tip_view(SseDeserializer deserializer);
+
+  @protected
+  ServeUnits sse_decode_serve_units(SseDeserializer deserializer);
+
+  @protected
+  ServeUnitsView sse_decode_serve_units_view(SseDeserializer deserializer);
 
   @protected
   SessionSnapshot sse_decode_session_snapshot(SseDeserializer deserializer);
@@ -3191,6 +3323,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_receipt_view(
     ReceiptView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_serve_draft(
+    ServeDraft self,
     SseSerializer serializer,
   );
 
@@ -4167,6 +4305,51 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_serve_draft_line(
+    List<ServeDraftLine> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_line(
+    List<ServeLine> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_line_view(
+    List<ServeLineView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_person_view(
+    List<ServePersonView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_tip(List<ServeTip> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_serve_tip_view(
+    List<ServeTipView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_units(
+    List<ServeUnits> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_units_view(
+    List<ServeUnitsView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_spot_view_line_view(
     List<SpotViewLineView> self,
     SseSerializer serializer,
@@ -4536,6 +4719,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_serve_draft(
+    ServeDraft? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_session_snapshot(
     SessionSnapshot? self,
     SseSerializer serializer,
@@ -4768,6 +4957,48 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_reward_pick(RewardPick self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_draft(ServeDraft self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_draft_line(
+    ServeDraftLine self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_line(ServeLine self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_line_view(ServeLineView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_person_view(
+    ServePersonView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_split_view(
+    ServeSplitView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_tip(ServeTip self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_tip_view(ServeTipView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_units(ServeUnits self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_units_view(
+    ServeUnitsView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_session_snapshot(

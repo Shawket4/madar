@@ -160,6 +160,7 @@ pub mod push;
 pub mod till_ops;
 pub mod till_dawam;
 pub mod teller_pick;
+pub mod serve_split;
 pub mod plan;
 pub mod sync_pull;
 pub mod assets;
@@ -8123,6 +8124,17 @@ impl MadarCore {
         )?;
 
         let mut prepared = prepared;
+        // The sale split across the people who served it ("Split by item"),
+        // over the lines as this sale prices them. Refused here, before
+        // anything is queued, unless every unit has a person and the tip adds
+        // up. One person for everything is that person's sale; a split names
+        // its lead as `sold_by`.
+        let serve = self.resolve_serve_split(
+            &prepared.serve_lines,
+            input.serve_split.as_ref(),
+            input.tip_minor,
+        )?;
+        let picked = self.picked_for_split(picked, serve.as_ref());
         // Each staff line against the pool, in order; their ledger rows ride
         // the sale's transaction below.
         let (staff_rows, staff_pool_after) = self.settle_staff_lines(&mut prepared, &shift.id)?;
@@ -8164,6 +8176,13 @@ impl MadarCore {
         // `request` body), attribution only; `teller_id` stays the signed-in
         // person. Nobody picked: the key is left out, as before.
         prepared.command.request.sold_by = picked.as_ref().map(|p| Some(p.id));
+        // The split rides beside it: each cart line by its position in
+        // `items`, and the tip by person exactly as the sheet showed it.
+        if let Some(serve_split::Resolved::Split(split)) = &serve {
+            prepared.command.request.serve_split = Some(Some(Box::new(split.wire(|i, _| {
+                u32::try_from(i).ok().map(serve_split::LineName::Index)
+            }))));
+        }
         if resume_approval.is_some() {
             prepared.command.approval = resume_approval;
         }
@@ -8224,8 +8243,13 @@ impl MadarCore {
         // The sale's row and its outbox op commit together (offline plan B §5):
         // the history, the drawer and the Z report see it the instant it is rung.
         let picked_id = picked.as_ref().map(teller_pick::Picked::id_string);
-        // Printed as "Served by" in place of the signed-in teller.
-        prepared.receipt.served_by_name = picked.as_ref().and_then(|p| p.name.clone());
+        // Printed as "Served by" in place of the signed-in teller: the one
+        // person, or a split's people largest first ("Ahmed, Sara").
+        prepared.receipt.served_by_name = match &serve {
+            Some(serve_split::Resolved::Split(split)) => self.serve_split_names(split),
+            _ => None,
+        }
+        .or_else(|| picked.as_ref().and_then(|p| p.name.clone()));
         let mut row = ledger::local::order_json(
             &prepared.command,
             &okey,
@@ -8237,6 +8261,26 @@ impl MadarCore {
             },
             &ledger::views::payment_method_rows(&self.store),
         );
+        // A split sale's row carries each person's part, as the feed's will:
+        // the till's own "By person" credits them at once, offline included.
+        if let (Some(serve_split::Resolved::Split(split)), Some(obj)) = (&serve, row.as_object_mut()) {
+            let r = &prepared.receipt;
+            obj.insert(
+                "serve_shares".into(),
+                self.serve_shares_json(
+                    split,
+                    &madar_money::serve::Figures {
+                        subtotal: r.subtotal_minor,
+                        discount: r.discount_minor,
+                        tax: r.tax_minor,
+                        service_charge: r.service_charge_minor,
+                        delivery_fee: r.delivery_fee_minor,
+                        total: r.total_minor,
+                        tip: r.tip_minor,
+                    },
+                ),
+            );
+        }
         // The receipt this sale printed travels with its row, so it can be
         // previewed before it syncs — offline, from the device's own ledger,
         // through the same renderer the printer used.
@@ -9934,7 +9978,90 @@ impl MadarCore {
         // that asks, attribution only. The signed-in cashier stays the teller.
         sold_by: Option<String>,
     ) -> Result<Option<String>, CoreError> {
+        self.settle_ticket_split(
+            ticket_id,
+            till_id,
+            payment_method_id,
+            amount_tendered_minor,
+            tip_minor,
+            tip_payment_method_id,
+            discount_id,
+            discount_type,
+            discount_value,
+            loyalty_customer_id,
+            loyalty_redemptions,
+            splits,
+            waive_service,
+            discount_approval,
+            customer_id,
+            sold_by,
+            None,
+        )
+        .await
+    }
+
+    /// [`Self::settle_ticket`], with the bill split across the people who
+    /// served it (`serve_split`).
+    #[allow(clippy::too_many_arguments)]
+    pub async fn settle_ticket_split(
+        &self,
+        ticket_id: String,
+        till_id: String,
+        // The host passes payment-method IDS (like checkout); the core resolves the
+        // raw method NAME the backend validates against.
+        payment_method_id: String,
+        amount_tendered_minor: Option<i64>,
+        tip_minor: Option<i64>,
+        tip_payment_method_id: Option<String>,
+        discount_id: Option<String>,
+        discount_type: Option<String>,
+        // A FRACTION when `discount_type` is `percentage` (0.10 = 10%), minor
+        // units when `fixed` — the same convention as `tax_rate`.
+        discount_value: Option<f64>,
+        // The member spending a balance on this bill, and which of its LINES
+        // their rewards cover. Empty for a settle with no rewards, which is
+        // almost all of them.
+        loyalty_customer_id: Option<String>,
+        loyalty_redemptions: Vec<checkout::CheckoutRedemption>,
+        // How the table actually paid, when it was not one method. A counter
+        // sale has carried its legs since splits existed; a TABLE could not,
+        // so four people settling one bill between a card and two notes were
+        // recorded as whichever method the cashier happened to tap — and the
+        // drawer reconciled against a card line that never moved. Empty means
+        // one method, which is nearly every bill.
+        splits: Vec<checkout::CheckoutSplit>,
+        // Remove the service charge from this bill. Offered only to a PIN user
+        // whose effective permissions include `orders:waive_service`, and
+        // refused here for anyone else — the server refuses it again.
+        waive_service: bool,
+        // A manager's PIN approval for this bill's discount, when it is over
+        // the cashier's cap. The settle sheet asks for it with `askManagerWith`
+        // BEFORE settling, exactly as the cart does, and it rides to the server
+        // on the queued settle where it is verified again.
+        discount_approval: Option<crate::approvals::ApprovalView>,
+        // Who the bill is for. Without one, the choice this device holds for
+        // the bill (`set_ticket_customer`); without that either, the server
+        // carries the bill's own customer onto the sale. It rides the settle
+        // itself — a queued `attach_customer` is only for a choice made later.
+        customer_id: Option<String>,
+        // Who was picked as serving ("Who's serving?"); required on a branch
+        // that asks, attribution only. The signed-in cashier stays the teller.
+        sold_by: Option<String>,
+            // The bill split across the people who served it ("Split by item"):
+        // the teller's answer over [`Self::serve_lines_ticket`]. `None`, or a
+        // split with nothing given: the bill is `sold_by`'s.
+        serve_split: Option<serve_split::ServeDraft>,
+    ) -> Result<Option<String>, CoreError> {
         let picked = self.resolve_sold_by(sold_by.as_deref())?;
+        // The bill split across the people who served it, over its live
+        // lines: whole, and its tip adding up, or refused before the settle
+        // is queued.
+        let serve = self.resolve_serve_split(
+            &self.serve_lines_ticket(ticket_id.clone()),
+            serve_split.as_ref(),
+            tip_minor.unwrap_or(0),
+        )?;
+        let picked = self.picked_for_split(picked, serve.as_ref());
         if waive_service && !self.can_waive_service_charge() {
             return Err(CoreError::Validation {
                 field: "waive_service".into(),
@@ -9976,6 +10103,15 @@ impl MadarCore {
         let mut request =
             madar_api::models::SettleOpenTicketRequest::new(payment_method, shift_uuid);
         request.sold_by = picked.as_ref().map(|p| Some(p.id));
+        // The split names each line by its id (`open_ticket_items.id`): the
+        // till cannot see the order the server flattens the rounds into.
+        if let Some(serve_split::Resolved::Split(split)) = &serve {
+            request.serve_split = Some(Some(Box::new(split.wire(|_, key| {
+                uuid::Uuid::parse_str(key)
+                    .ok()
+                    .map(serve_split::LineName::TicketLine)
+            }))));
+        }
         request.amount_tendered = amount_tendered_minor
             .map(|v| checkout::wire_i32(v, "amount_tendered").map(Some))
             .transpose()?;
@@ -10173,7 +10309,7 @@ impl MadarCore {
             .iter()
             .map(|l| (l.method.clone(), l.amount as i64))
             .collect();
-        let settle_row = ledger::local::settle_json(
+        let mut settle_row = ledger::local::settle_json(
             &ticket_id,
             &self.session_branch_id().unwrap_or_default(),
             &till_id,
@@ -10192,6 +10328,26 @@ impl MadarCore {
             &self.corrected_now().to_rfc3339(),
             &methods,
         );
+        // A split bill's row carries each person's part, as the feed's will.
+        if let (Some(serve_split::Resolved::Split(split)), Some(obj)) =
+            (&serve, settle_row.as_object_mut())
+        {
+            obj.insert(
+                "serve_shares".into(),
+                self.serve_shares_json(
+                    split,
+                    &madar_money::serve::Figures {
+                        subtotal: settle_bill.subtotal_minor,
+                        discount: settle_bill.discount_minor,
+                        tax: settle_bill.tax_minor,
+                        service_charge: settle_bill.service_charge_minor,
+                        delivery_fee: 0,
+                        total: settle_bill.total_minor,
+                        tip: request.tip_amount.flatten().unwrap_or(0) as i64,
+                    },
+                ),
+            );
+        }
         let cmd = tickets::SettleTicketCommand {
             ticket_id: ticket_id.clone(),
             request,
@@ -10512,8 +10668,31 @@ impl MadarCore {
         // order charged at the till is money taken here too).
         sold_by: Option<String>,
     ) -> Result<delivery::DeliveryFinalizeView, CoreError> {
+        self.delivery_finalize_split(id, payment_method_id, sold_by, None)
+            .await
+    }
+
+    /// [`Self::delivery_finalize`], with the order split across the people
+    /// who served it ("Split by item"): the teller's answer over
+    /// [`Self::serve_lines_delivery`]. `None`, or a split with nothing given:
+    /// the order is `sold_by`'s.
+    pub async fn delivery_finalize_split(
+        &self,
+        id: String,
+        payment_method_id: String,
+        sold_by: Option<String>,
+        serve_split: Option<serve_split::ServeDraft>,
+    ) -> Result<delivery::DeliveryFinalizeView, CoreError> {
         use madar_api::apis::delivery_api as d;
         let picked = self.resolve_sold_by(sold_by.as_deref())?;
+        // The order split across the people who served it, over its frozen
+        // lines (a finalize books no tip).
+        let serve = self.resolve_serve_split(
+            &self.serve_lines_delivery(id.clone()),
+            serve_split.as_ref(),
+            0,
+        )?;
+        let picked = self.picked_for_split(picked, serve.as_ref());
         let raw =
             checkout::raw_payment_method(&self.store, &payment_method_id)?.ok_or_else(|| {
                 CoreError::Validation {
@@ -10533,6 +10712,12 @@ impl MadarCore {
         })?;
         let mut input = madar_api::models::FinalizeInput::new(raw.name, shift_uuid);
         input.sold_by = picked.as_ref().map(|p| Some(p.id));
+        // Each line by its place in the order's `cart.lines`.
+        if let Some(serve_split::Resolved::Split(split)) = &serve {
+            input.serve_split = Some(Some(Box::new(split.wire(|_, key| {
+                key.parse::<u32>().ok().map(serve_split::LineName::Index)
+            }))));
+        }
         let res = d::finalize_delivery_order(
             &self.api.config(),
             d::FinalizeDeliveryOrderParams {

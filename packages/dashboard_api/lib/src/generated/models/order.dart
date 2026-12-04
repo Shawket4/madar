@@ -43,6 +43,7 @@ class Order {
     required this.paymentMethod,
     this.priceExpectedTotal,
     this.priceFlagged,
+    this.serveShares,
     this.serviceChargeAmount,
     this.serviceChargeRateApplied,
     this.serviceChargeTaxableApplied,
@@ -154,6 +155,11 @@ class Order {
       'Order.price_expected_total',
     ),
     priceFlagged: decBoolN(json['price_flagged'], 'Order.price_flagged'),
+    serveShares: decListN<ServeShare>(
+      json['serve_shares'],
+      'Order.serve_shares',
+      (e) => decObject(e, 'Order.serve_shares[]', ServeShare.fromJson),
+    ),
     serviceChargeAmount: decIntN(
       json['service_charge_amount'],
       'Order.service_charge_amount',
@@ -356,6 +362,12 @@ class Order {
   /// flagging something.
   final bool? priceFlagged;
 
+  /// A sale split across the people who served it: each person's part of
+  /// every figure, which add up to the order's own (`orders::serve_split`).
+  /// `sold_by` is then the person with the largest share. Absent on every
+  /// sale that is not split. Additive.
+  final List<ServeShare>? serveShares;
+
   /// The service charge on this bill; `0` where the branch charges none.
   /// Its own field, and its own receipt line: a charge the customer did not
   /// choose is stated separately from the tax rather than folded into it.
@@ -535,6 +547,8 @@ class Order {
       'price_expected_total': priceExpectedTotal,
     if (priceFlagged != null || explicitNulls.contains('price_flagged'))
       'price_flagged': priceFlagged,
+    if (serveShares != null || explicitNulls.contains('serve_shares'))
+      'serve_shares': serveShares?.map((e) => e.toJson()).toList(),
     if (serviceChargeAmount != null ||
         explicitNulls.contains('service_charge_amount'))
       'service_charge_amount': serviceChargeAmount,

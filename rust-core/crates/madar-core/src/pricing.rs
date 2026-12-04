@@ -161,6 +161,39 @@ fn line_total(line: &CartLine) -> MoneyMinor {
     madar_money::line::line_total(&shape_of(line))
 }
 
+/// A cart line as the bill takes it: charged net of a deal's cut, with the
+/// reward's units or the staff comp that come off it (never both).
+fn bill_line_of(l: &CartLine) -> madar_money::bill::BillLine {
+    let gross = line_total(l);
+    let charged = gross - l.deal_minor.clamp(0, gross.max(0));
+    madar_money::bill::BillLine {
+        charged,
+        per_unit: if l.quantity > 0 {
+            charged / l.quantity
+        } else {
+            0
+        },
+        reward_units: l.reward_units,
+        staff_comp: if l.reward_units != 0 {
+            0
+        } else {
+            l.staff_comp_minor.clamp(0, charged.max(0))
+        },
+    }
+}
+
+/// What each line adds to the subtotal, in order: the line as the bill takes
+/// it ([`price_cart`]'s own lines), the staff comp and the reward out
+/// (madar-shared's `bill::net_line`). The sum is the bill's subtotal. This is
+/// what a line is worth when a sale is split across the people who served it
+/// (`serve_split`).
+pub fn line_nets(lines: &[CartLine]) -> Vec<MoneyMinor> {
+    lines
+        .iter()
+        .map(|l| madar_money::bill::net_line(&bill_line_of(l)).net)
+        .collect()
+}
+
 /// Price a cart — pure; the money source of truth (see module docs).
 ///
 /// FFI entry: hosts call this for live cart totals and to fill the order payload
@@ -173,28 +206,7 @@ pub fn price_cart(input: PriceCartInput) -> PricedBreakdown {
     // service charge and tax never see them), then the discount on what is
     // left, then the engine. What THIS till decides is only which lines may
     // carry a reward or a comp: never both on one line.
-    let bill_lines: Vec<madar_money::bill::BillLine> = input
-        .lines
-        .iter()
-        .map(|l| {
-            let gross = line_total(l);
-            let charged = gross - l.deal_minor.clamp(0, gross.max(0));
-            madar_money::bill::BillLine {
-                charged,
-                per_unit: if l.quantity > 0 {
-                    charged / l.quantity
-                } else {
-                    0
-                },
-                reward_units: l.reward_units,
-                staff_comp: if l.reward_units != 0 {
-                    0
-                } else {
-                    l.staff_comp_minor.clamp(0, charged.max(0))
-                },
-            }
-        })
-        .collect();
+    let bill_lines: Vec<madar_money::bill::BillLine> = input.lines.iter().map(bill_line_of).collect();
 
     // Discount, clamped to [0, subtotal] whatever its kind (doc 05 F8: a >100%
     // percentage must not drive the total negative; fixed is capped likewise).

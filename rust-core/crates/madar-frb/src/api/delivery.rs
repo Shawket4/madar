@@ -156,9 +156,12 @@ impl MadarBridge {
         id: String,
         payment_method_id: String,
         sold_by: Option<String>,
+        // The order split across the people who served it ("Split by item"),
+        // over `serve_lines_delivery`. `None`: the order is `sold_by`'s.
+        serve_split: Option<crate::api::orders::ServeDraft>,
     ) -> Result<DeliveryFinalizeView, MadarError> {
         self.inner
-            .delivery_finalize(id, payment_method_id, sold_by)
+            .delivery_finalize_split(id, payment_method_id, sold_by, serve_split)
             .await
             .map_err(MadarError::from)
     }

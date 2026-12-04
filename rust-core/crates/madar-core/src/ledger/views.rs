@@ -84,7 +84,10 @@ fn order_summary(conn: &Connection, okey: &str, server_id: Option<String>, v: &V
         queued: unsent.is_some(),
         teller_name: if unsent.is_some() { None } else { s(v, "teller_name").map(str::to_string) },
         // The picked person is this device's own word for a queued sale too.
-        sold_by_name: s(v, "sold_by_name").map(str::to_string),
+        // A sale split across people names them all, largest share first.
+        sold_by_name: crate::serve_split::names_of_row(v)
+            .map(|names| crate::serve_split::name_list_auto(&names))
+            .or_else(|| s(v, "sold_by_name").map(str::to_string)),
         order_type: s(v, "order_type").unwrap_or("takeaway").to_string(),
         customer_name: s(v, "customer_name").map(str::to_string),
         price_flagged: v.get("price_flagged").and_then(Value::as_bool).unwrap_or(false),

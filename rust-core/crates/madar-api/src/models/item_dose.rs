@@ -24,6 +24,9 @@ pub struct ItemDose {
     pub group_id: uuid::Uuid,
     #[serde(rename = "group_name")]
     pub group_name: String,
+    /// The most a size may be dialled to, by the size's label, where it has a ceiling of its own under the rule's `max`. A size not named goes up to the rule's `max`.
+    #[serde(rename = "max_by_size")]
+    pub max_by_size: std::collections::HashMap<String, f64>,
     /// The option the dose sells: one unit of it is what one unit of the dose deducts. Absent when the group has no live option yet (nothing can be sold or deducted until it has one with a recipe).
     #[serde(
         rename = "option_id",
@@ -50,6 +53,7 @@ impl ItemDose {
         doubles_up: bool,
         group_id: uuid::Uuid,
         group_name: String,
+        max_by_size: std::collections::HashMap<String, f64>,
         rule: models::GroupAmount,
     ) -> ItemDose {
         ItemDose {
@@ -57,6 +61,7 @@ impl ItemDose {
             doubles_up,
             group_id,
             group_name,
+            max_by_size,
             option_id: None,
             option_name: None,
             rule: Box::new(rule),

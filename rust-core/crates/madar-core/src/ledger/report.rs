@@ -233,11 +233,33 @@ fn sales(conn: &Connection, till_id: &str) -> CoreResult<Vec<Loaded>> {
                         // the "by person" section folds on these.
                         sold_by: s(&v, "sold_by").map(str::to_string),
                         teller: s(&v, "teller_id").map(str::to_string),
+                        // A sale split across the people who served it
+                        // (`serve_shares`: the feed's, or this till's own
+                        // while the sale is still queued).
+                        shares: sale_shares(&v),
                     },
                 }
             },
         )
         .collect())
+}
+
+/// A split sale's people as the fold reads them: `serve_shares` on the order
+/// row, what each took of the total and of the tip. Empty on every other row.
+fn sale_shares(row: &Value) -> Vec<madar_till::report::SaleShare> {
+    row.get("serve_shares")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+        .iter()
+        .filter_map(|sh| {
+            Some(madar_till::report::SaleShare {
+                person: s(sh, "person")?.to_string(),
+                total: i(sh, "total"),
+                tip: i(sh, "tip"),
+            })
+        })
+        .collect()
 }
 
 fn movements(conn: &Connection, till_id: &str) -> CoreResult<Vec<Movement>> {

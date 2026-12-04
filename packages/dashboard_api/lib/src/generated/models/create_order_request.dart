@@ -33,6 +33,7 @@ class CreateOrderRequest {
     this.orderRef,
     required this.paymentMethod,
     this.paymentSplits,
+    this.serveSplit,
     this.serviceMode,
     this.soldBy,
     this.startedBy,
@@ -168,6 +169,11 @@ class CreateOrderRequest {
         PaymentSplitInput.fromJson,
       ),
     ),
+    serveSplit: decObjectN(
+      json['serve_split'],
+      'CreateOrderRequest.serve_split',
+      ServeSplitInput.fromJson,
+    ),
     serviceMode: decStringN(
       json['service_mode'],
       'CreateOrderRequest.service_mode',
@@ -282,6 +288,8 @@ class CreateOrderRequest {
 
   final List<PaymentSplitInput>? paymentSplits;
 
+  final ServeSplitInput? serveSplit;
+
   /// Where the drink is going: `"takeaway"` (default) or `"dine_in"`. NOT
   /// `order_type`: that is derived from whether a waiter's ticket was settled
   /// and decides the service charge. This says only whether the customer is
@@ -384,6 +392,8 @@ class CreateOrderRequest {
     'payment_method': paymentMethod,
     if (paymentSplits != null || explicitNulls.contains('payment_splits'))
       'payment_splits': paymentSplits?.map((e) => e.toJson()).toList(),
+    if (serveSplit != null || explicitNulls.contains('serve_split'))
+      'serve_split': serveSplit?.toJson(),
     if (serviceMode != null || explicitNulls.contains('service_mode'))
       'service_mode': serviceMode,
     if (soldBy != null || explicitNulls.contains('sold_by')) 'sold_by': soldBy,

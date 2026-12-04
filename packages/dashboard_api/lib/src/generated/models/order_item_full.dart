@@ -37,6 +37,7 @@ class OrderItemFull {
     required this.addons,
     required this.optionals,
     this.rewardSource,
+    this.servedBy,
     this.explicitNulls = const {},
   });
 
@@ -114,6 +115,11 @@ class OrderItemFull {
     rewardSource: decStringN(
       json['reward_source'],
       'OrderItemFull.reward_source',
+    ),
+    servedBy: decListN<ServedBy>(
+      json['served_by'],
+      'OrderItemFull.served_by',
+      (e) => decObject(e, 'OrderItemFull.served_by[]', ServedBy.fromJson),
     ),
   );
 
@@ -217,6 +223,11 @@ class OrderItemFull {
   /// say which. Absent on a line nothing covered. Additive.
   final String? rewardSource;
 
+  /// Who served this line's units, on a sale split across people
+  /// (`orders::serve_split`): the units add up to `quantity`. On a combo it
+  /// sits on the header line. Absent on every other line. Additive.
+  final List<ServedBy>? servedBy;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -275,6 +286,8 @@ class OrderItemFull {
     'optionals': optionals.map((e) => e.toJson()).toList(),
     if (rewardSource != null || explicitNulls.contains('reward_source'))
       'reward_source': rewardSource,
+    if (servedBy != null || explicitNulls.contains('served_by'))
+      'served_by': servedBy?.map((e) => e.toJson()).toList(),
   };
 
   @override

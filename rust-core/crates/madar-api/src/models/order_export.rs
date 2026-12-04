@@ -138,6 +138,9 @@ pub struct OrderExport {
     /// This sale was rung against a catalogue that has since moved: a line was charged at a price the menu no longer says, or the item was disabled at this branch. Both mean a till that was OFFLINE when something changed — a live sale is priced by the server and cannot deviate.  Recorded, never rejected: the money already changed hands. It is here so the POS and the dashboard can SHOW it, which is the whole point of flagging something.
     #[serde(rename = "price_flagged", skip_serializing_if = "Option::is_none")]
     pub price_flagged: Option<bool>,
+    /// A sale split across the people who served it: each person's part of every figure, which add up to the order's own (`orders::serve_split`). `sold_by` is then the person with the largest share. Absent on every sale that is not split. Additive.
+    #[serde(rename = "serve_shares", skip_serializing_if = "Option::is_none")]
+    pub serve_shares: Option<Vec<models::ServeShare>>,
     /// The service charge on this bill; `0` where the branch charges none. Its own field, and its own receipt line: a charge the customer did not choose is stated separately from the tax rather than folded into it.
     #[serde(
         rename = "service_charge_amount",
@@ -307,6 +310,7 @@ impl OrderExport {
             payment_method,
             price_expected_total: None,
             price_flagged: None,
+            serve_shares: None,
             service_charge_amount: None,
             service_charge_rate_applied: None,
             service_charge_taxable_applied: None,

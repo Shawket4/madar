@@ -202,7 +202,7 @@ impl MadarCore {
         feed_fresh(self.realtime_live(), last_ok, Utc::now())
     }
 
-    fn teller_rows(&self) -> Vec<Value> {
+    pub(crate) fn teller_rows(&self) -> Vec<Value> {
         self.session_branch_id()
             .map(|b| sync_pull::rows_of_type(&self.store, &b, "teller"))
             .unwrap_or_default()
@@ -535,6 +535,7 @@ mod core_tests {
             customer_id: None,
             loyalty_redemptions: vec![],
             sold_by: sold_by.map(str::to_string),
+            serve_split: None,
         }
     }
 
@@ -1044,5 +1045,282 @@ mod core_tests {
         let core = shop(None).await;
         ring(&core, 1_000, None).await.unwrap();
         assert!(core.till_report().await.unwrap().by_person.is_empty());
+    }
+
+    // ── split across items (`serve_split`) ────────────────────────────────
+
+    use crate::serve_split::{self, ServeDraft};
+
+    const LATTE: &str = "00000000-0000-0000-0000-0000000000b1";
+    const CAKE: &str = "00000000-0000-0000-0000-0000000000b2";
+
+    /// Three lattes (45.00 each) and a cake (33.50) in the takeaway cart;
+    /// the lines as "Split by item" lists them.
+    fn basket(core: &MadarCore) -> Vec<serve_split::ServeLine> {
+        for _ in 0..3 {
+            core.cart_add(None, LATTE.into(), "Latte".into(), 4_500)
+                .unwrap();
+        }
+        core.cart_add(None, CAKE.into(), "Cake".into(), 3_350)
+            .unwrap();
+        let lines = core.serve_lines_cart(None).unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .map(|l| (l.name.as_str(), l.qty, l.value_minor))
+                .collect::<Vec<_>>(),
+            vec![("Latte", 3, 13_500), ("Cake", 1, 3_350)]
+        );
+        lines
+    }
+
+    fn split_input(sold_by: &str, draft: ServeDraft, tip: i64) -> CheckoutInput {
+        CheckoutInput {
+            tip_minor: tip,
+            amount_tendered_minor: 30_000,
+            serve_split: Some(draft),
+            ..input(Some(sold_by))
+        }
+    }
+
+    fn split_refused(err: CoreError, why: &str) {
+        match err {
+            CoreError::Validation { field, detail } => {
+                assert_eq!((field.as_str(), detail.as_str()), ("serve_split", why));
+            }
+            other => panic!("expected the split refusal ({why}), got {other:?}"),
+        }
+    }
+
+    /// Mona two lattes; Karim the third and the cake.
+    fn two_people(lines: &[serve_split::ServeLine]) -> ServeDraft {
+        let latte = &lines[0].key;
+        let draft = serve_split::set_units(lines, &ServeDraft::default(), latte, MONA, 2);
+        serve_split::rest_to(lines, &draft, KARIM)
+    }
+
+    #[tokio::test]
+    async fn a_split_sale_carries_who_served_what_and_names_its_lead() {
+        let core = shop(Some(true)).await;
+        let lines = basket(&core);
+        let draft = two_people(&lines);
+        let view = core.serve_split_view(lines.clone(), draft.clone(), 0);
+        assert!(view.ready && view.split);
+        assert_eq!(view.lead.as_deref(), Some(MONA), "two lattes outweigh the rest");
+        assert_eq!(
+            view.people.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            vec!["Mona", "Karim"]
+        );
+
+        let receipt = core
+            .checkout(None, split_input(MONA, draft, 0))
+            .await
+            .unwrap();
+        assert_eq!(
+            receipt.served_by_name.as_deref(),
+            Some("Mona, Karim"),
+            "one line on the receipt, largest share first"
+        );
+        let (cmd, row) = sale(&core, &receipt.local_order_id);
+        let r = &cmd.request;
+        assert_eq!(r.sold_by, Some(Some(uuid::Uuid::parse_str(MONA).unwrap())));
+        let wire = r.serve_split.clone().flatten().expect("the split rides the sale");
+        // (the line's place in `items`, who served it and how many units)
+        type ByLine = (Option<u32>, Vec<(String, i32)>);
+        let by_line: Vec<ByLine> = wire
+            .lines
+            .unwrap_or_default()
+            .into_iter()
+            .map(|l| {
+                (
+                    l.item_index.flatten(),
+                    l.served_by
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|s| (s.person.to_string(), s.units))
+                        .collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            by_line,
+            vec![
+                (Some(0), vec![(MONA.to_string(), 2), (KARIM.to_string(), 1)]),
+                (Some(1), vec![(KARIM.to_string(), 1)]),
+            ],
+            "each cart line by its position in `items`"
+        );
+
+        // The sale's own row: each person's part, adding up to the sale.
+        let shares = row["serve_shares"].as_array().expect("serve_shares");
+        let part = |who: &str, k: &str| {
+            shares
+                .iter()
+                .find(|s| s["person"] == who)
+                .and_then(|s| s[k].as_i64())
+                .unwrap()
+        };
+        assert_eq!(shares[0]["name"], "Mona", "largest first");
+        assert_eq!((part(MONA, "subtotal"), part(KARIM, "subtotal")), (9_000, 7_850));
+        for k in ["subtotal", "tax", "total"] {
+            let order_key = match k {
+                "tax" => "tax_amount",
+                "total" => "total_amount",
+                other => other,
+            };
+            assert_eq!(
+                shares.iter().map(|s| s[k].as_i64().unwrap()).sum::<i64>(),
+                row[order_key].as_i64().unwrap(),
+                "{k} adds up to the sale's"
+            );
+        }
+        assert_eq!(row["sold_by"], MONA);
+
+        // The till's own "By person", before anything syncs: each their own
+        // part, the sale counted once for each of them.
+        let report = core.till_report().await.unwrap();
+        let lines: Vec<(&str, i64, i64)> = report
+            .by_person
+            .iter()
+            .map(|p| (p.name.as_str(), p.order_count, p.total_minor))
+            .collect();
+        assert_eq!(
+            lines,
+            vec![
+                ("Mona", 1, part(MONA, "total")),
+                ("Karim", 1, part(KARIM, "total")),
+            ]
+        );
+        assert_eq!(
+            report.by_person.iter().map(|p| p.total_minor).sum::<i64>(),
+            report.total_payments_minor
+        );
+        // The history names them both.
+        let listed = core.list_till_orders().await.unwrap();
+        assert_eq!(listed[0].sold_by_name.as_deref(), Some("Mona, Karim"));
+    }
+
+    #[tokio::test]
+    async fn a_split_that_is_not_whole_is_refused_before_anything_is_queued() {
+        let core = shop(Some(true)).await;
+        let lines = basket(&core);
+        // Only the lattes have a person.
+        let draft = serve_split::paint(&lines, &ServeDraft::default(), &lines[0].key, MONA);
+        assert!(!core.serve_split_view(lines.clone(), draft.clone(), 0).ready);
+        let before = core.store.pending().unwrap().len();
+        split_refused(
+            core.checkout(None, split_input(MONA, draft, 0))
+                .await
+                .unwrap_err(),
+            serve_split::SPLIT_NOT_WHOLE,
+        );
+        assert_eq!(core.store.pending().unwrap().len(), before, "nothing queued");
+        assert_eq!(core.serve_lines_cart(None).unwrap().len(), 2, "the cart is kept");
+    }
+
+    #[tokio::test]
+    async fn a_split_tip_must_add_up_and_rides_the_sale_as_stated() {
+        let core = shop(Some(true)).await;
+        let lines = basket(&core);
+        let draft = two_people(&lines);
+        // The pre-fill follows the items: 1000 x 9000 / 16850.
+        let view = core.serve_split_view(lines.clone(), draft.clone(), 1_000);
+        assert_eq!(
+            view.tips
+                .iter()
+                .map(|t| (t.name.as_str(), t.amount_minor))
+                .collect::<Vec<_>>(),
+            vec![("Mona", 534), ("Karim", 466)]
+        );
+        // The teller gives Karim more; it no longer adds up: refused.
+        let off = serve_split::set_tip(&lines, &draft, 1_000, KARIM, 800);
+        assert!(!core.serve_split_view(lines.clone(), off.clone(), 1_000).ready);
+        split_refused(
+            core.checkout(None, split_input(MONA, off.clone(), 1_000))
+                .await
+                .unwrap_err(),
+            serve_split::SPLIT_TIPS,
+        );
+        // 2.00 / 8.00 adds up.
+        let stated = serve_split::set_tip(&lines, &off, 1_000, MONA, 200);
+        let receipt = core
+            .checkout(None, split_input(MONA, stated, 1_000))
+            .await
+            .unwrap();
+        let (cmd, row) = sale(&core, &receipt.local_order_id);
+        let mut tips: Vec<(String, i32)> = cmd
+            .request
+            .serve_split
+            .clone()
+            .flatten()
+            .unwrap()
+            .tips
+            .unwrap_or_default()
+            .into_iter()
+            .map(|t| (t.person.to_string(), t.amount))
+            .collect();
+        tips.sort();
+        assert_eq!(tips, vec![(MONA.to_string(), 200), (KARIM.to_string(), 800)]);
+        let report = core.till_report().await.unwrap();
+        assert_eq!(
+            report
+                .by_person
+                .iter()
+                .map(|p| (p.name.as_str(), p.tips_minor))
+                .collect::<Vec<_>>(),
+            vec![("Mona", 200), ("Karim", 800)]
+        );
+        assert_eq!(row["tip_amount"], 1_000);
+    }
+
+    #[tokio::test]
+    async fn everything_to_one_person_is_a_sale_with_one_person() {
+        let core = shop(Some(true)).await;
+        let lines = basket(&core);
+        let draft = serve_split::rest_to(&lines, &ServeDraft::default(), KARIM);
+        // The sheet's tapped person does not matter: every unit is Karim's.
+        let receipt = core
+            .checkout(None, split_input(MONA, draft, 0))
+            .await
+            .unwrap();
+        assert_eq!(receipt.served_by_name.as_deref(), Some("Karim"));
+        let (cmd, row) = sale(&core, &receipt.local_order_id);
+        assert_eq!(
+            cmd.request.sold_by,
+            Some(Some(uuid::Uuid::parse_str(KARIM).unwrap()))
+        );
+        assert!(cmd.request.serve_split.is_none(), "nothing new on the wire");
+        assert!(row.get("serve_shares").is_none());
+        assert!(!serde_json::to_string(&cmd).unwrap().contains("serve_split"));
+    }
+
+    #[tokio::test]
+    async fn a_split_may_only_name_people_who_can_ring_sales_here() {
+        let core = shop(Some(true)).await;
+        let lines = basket(&core);
+        let draft = serve_split::paint(&lines, &ServeDraft::default(), &lines[0].key, MONA);
+        let draft = serve_split::paint(&lines, &draft, &lines[1].key, WAEL);
+        refused(
+            core.checkout(None, split_input(MONA, draft, 0))
+                .await
+                .unwrap_err(),
+            SOLD_BY_NOT_ELIGIBLE,
+        );
+    }
+
+    #[tokio::test]
+    async fn without_a_split_a_sale_is_exactly_as_before() {
+        let core = shop(Some(true)).await;
+        basket(&core);
+        // An opened split with nothing given is no split: the picked person.
+        let receipt = core
+            .checkout(None, split_input(KARIM, ServeDraft::default(), 0))
+            .await
+            .unwrap();
+        let (cmd, row) = sale(&core, &receipt.local_order_id);
+        assert!(cmd.request.serve_split.is_none());
+        assert!(row.get("serve_shares").is_none());
+        assert_eq!(row["sold_by"], KARIM);
+        assert_eq!(receipt.served_by_name.as_deref(), Some("Karim"));
     }
 }

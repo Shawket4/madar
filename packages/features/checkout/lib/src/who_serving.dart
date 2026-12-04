@@ -17,7 +17,8 @@ const double _tileMinHeight = 56;
 const double _tileMinWidth = 132;
 const double _tileMaxWidth = 240;
 
-/// The section: its title, the people, More / Fewer in Focused, and — until
+/// The section: its title, the people, More / Fewer in Focused, the way
+/// into "Split by item" (an order shared between several people), and — until
 /// someone is picked — why the tender is locked.
 class WhoServing extends StatelessWidget {
   const WhoServing({
@@ -27,13 +28,24 @@ class WhoServing extends StatelessWidget {
     required this.onPick,
     required this.onToggleMore,
     required this.tr,
+    this.split = false,
+    this.onToggleSplit,
     super.key,
   });
 
   final TellerPick pick;
 
-  /// The person picked in this sheet (a user id), or null.
+  /// The person tapped in this sheet (a user id), or null: the person the
+  /// whole order is credited to, or — with [split] open — the active one,
+  /// who gets the lines tapped next.
   final String? picked;
+
+  /// "Split by item" is open: the order's lines are listed under the strip
+  /// and say what is missing themselves.
+  final bool split;
+
+  /// Open or close "Split by item"; null hides the control.
+  final VoidCallback? onToggleSplit;
 
   /// Focused: the rest are shown.
   final bool expanded;
@@ -111,7 +123,23 @@ class WhoServing extends StatelessWidget {
           alignment: AlignmentDirectional.topStart,
           child: SizedBox(width: double.infinity, child: people),
         ),
-        if (picked == null)
+        // One tap on a person is still the whole answer; this is the other
+        // one, for an order several people served.
+        if (onToggleSplit != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MadarButton(
+              key: const ValueKey('serve-split-toggle'),
+              label: split
+                  ? tr('charge.split_one_person')
+                  : tr('charge.split_by_item'),
+              variant: MadarButtonVariant.secondary,
+              size: MadarButtonSize.compact,
+              glyph: split ? MadarGlyph.close : MadarGlyph.split,
+              onTap: onToggleSplit!,
+            ),
+          ),
+        if (picked == null && !split)
           Row(
             spacing: Space.xs,
             children: [

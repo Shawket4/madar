@@ -223,6 +223,7 @@ fn cash_checkout(core: &MadarCore) -> CheckoutInput {
         .expect("a cash payment method");
     CheckoutInput {
         sold_by: None,
+        serve_split: None,
         payment_method_id: pm.id,
         amount_tendered_minor: 4_000,
         tip_minor: 0,

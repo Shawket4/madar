@@ -201,6 +201,14 @@ pub struct CreateOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub payment_splits: Option<Option<Vec<models::PaymentSplitInput>>>,
+    /// Who served what, when the sale is split across people (the branch asks who is serving, and the answer was more than one person). Each line names people and units by its index in `items`; `sold_by` should then be the person with the largest share (the server sets it so either way). Attribution only: what is valid is kept, units left without a person go to `sold_by`, and a split that cannot be read is dropped with a warning, never refused. Additive; older tills omit it.
+    #[serde(
+        rename = "serve_split",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_split: Option<Option<Box<models::ServeSplitInput>>>,
     /// Where the drink is going: `\"takeaway\"` (default) or `\"dine_in\"`. NOT `order_type`: that is derived from whether a waiter's ticket was settled and decides the service charge. This says only whether the customer is drinking in — so a counter shop with no floor can say it — and its only effect is that packaging (cups, lids, straws) is not deducted from stock. Absent ⇒ takeaway, which is what every client before this did.
     #[serde(
         rename = "service_mode",
@@ -308,6 +316,7 @@ impl CreateOrderRequest {
             order_ref: None,
             payment_method,
             payment_splits: None,
+            serve_split: None,
             service_mode: None,
             sold_by: None,
             started_by: None,

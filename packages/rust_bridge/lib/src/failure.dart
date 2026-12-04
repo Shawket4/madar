@@ -96,6 +96,9 @@ const Map<String, String> coreDetailKeys = {
   // a branch that asks refuses a sale without someone who can ring sales.
   "pick who's serving before taking payment": 'err.sold_by_missing',
   "the person picked can't ring sales here": 'err.sold_by_not_eligible',
+  'give every item a person before taking payment': 'err.serve_split_not_whole',
+  'the tip amounts must add up to the tip': 'err.serve_split_tips',
+  'the order changed: split it again': 'err.serve_split_changed',
   'no shift': 'err.no_shift',
   'held order is being edited on another till': 'err.held_elsewhere',
   'held order not found': 'err.parked_gone',

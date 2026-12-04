@@ -203,9 +203,12 @@ impl MadarBridge {
         // Who was picked as serving ("Who's serving?", `teller_pick`):
         // required on a branch that asks, attribution only.
         sold_by: Option<String>,
+        // The bill split across the people who served it ("Split by item"),
+        // over `serve_lines_ticket`. `None`: the bill is `sold_by`'s.
+        serve_split: Option<crate::api::orders::ServeDraft>,
     ) -> Result<Option<String>, MadarError> {
         self.inner
-            .settle_ticket(
+            .settle_ticket_split(
                 ticket_id,
                 till_id,
                 payment_method_id,
@@ -222,6 +225,7 @@ impl MadarBridge {
                 discount_approval,
                 customer_id,
                 sold_by,
+                serve_split,
             )
             .await
             .map_err(MadarError::from)

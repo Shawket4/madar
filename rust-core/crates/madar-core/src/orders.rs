@@ -561,6 +561,19 @@ pub(crate) fn order_to_receipt(
     order_to_receipt_with(o, locale, &[])
 }
 
+/// The names of the people a split sale is shared between (`serve_shares`,
+/// largest share first as the API lists them); `None` on every other sale,
+/// which names its one person (`sold_by_name`) as before.
+fn served_names(shares: Option<&[models::ServeShare]>) -> Option<Vec<String>> {
+    let shares = shares.filter(|s| s.len() > 1)?;
+    let names: Vec<String> = shares
+        .iter()
+        .filter_map(|s| s.name.clone().flatten())
+        .filter(|n| !n.trim().is_empty())
+        .collect();
+    Some(names).filter(|n| n.len() > 1)
+}
+
 /// [`order_to_receipt`], naming a track 2-4 reward's track ("Reward · Cakes")
 /// from `track_names` (the feed's, [`crate::loyalty::feed_track_names`]).
 pub(crate) fn order_to_receipt_with(
@@ -694,8 +707,12 @@ pub(crate) fn order_to_receipt_with(
         is_cash: o.amount_tendered.is_some(),
         customer_name: o.customer_name.clone().filter(|s| !s.is_empty()),
         teller_name: Some(o.teller_name.clone()).filter(|s| !s.is_empty()),
-        // A reprint names who served it, as the first print did.
-        served_by_name: o.sold_by_name.clone().filter(|s| !s.is_empty()),
+        // A reprint names who served it, as the first print did: the one
+        // person, or everyone a split sale is shared between ("Ahmed, Sara").
+        served_by_name: served_names(o.serve_shares.as_deref())
+            .map(|names| crate::serve_split::name_list(locale, &names))
+            .or_else(|| o.sold_by_name.clone())
+            .filter(|s| !s.is_empty()),
         is_delivery,
         delivery_channel: if is_delivery {
             o.delivery_channel.clone().filter(|s| !s.is_empty())
@@ -833,7 +850,11 @@ pub(crate) fn from_server(o: &models::Order) -> OrderSummaryView {
         created_at: o.created_at.to_rfc3339(),
         queued: false,
         teller_name: Some(o.teller_name.clone()).filter(|s| !s.is_empty()),
-        sold_by_name: o.sold_by_name.clone().flatten().filter(|s| !s.is_empty()),
+        // A sale split across people names them all, largest share first.
+        sold_by_name: served_names(o.serve_shares.as_ref().and_then(|s| s.as_deref()))
+            .map(|names| crate::serve_split::name_list_auto(&names))
+            .or_else(|| o.sold_by_name.clone().flatten())
+            .filter(|s| !s.is_empty()),
         order_type: o.order_type.clone(),
         price_flagged: o.price_flagged.unwrap_or(false),
         customer_name: o.customer_name.clone().flatten().filter(|s| !s.is_empty()),
@@ -1510,6 +1531,48 @@ mod tests {
     }
 
     // ---- order_to_receipt ----------------------------------------------
+
+    fn share(person: u8, name: Option<&str>) -> models::ServeShare {
+        models::ServeShare {
+            person: uid(person),
+            name: Some(name.map(str::to_string)),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_split_sales_reprint_names_everyone_who_served_it() {
+        // The API lists the people largest share first, the lead at the head.
+        let mut o = order_full(vec![item("Latte", 1, 6000)]);
+        o.sold_by_name = Some("Ahmed".into());
+        o.serve_shares = Some(vec![share(50, Some("Ahmed")), share(51, Some("Sara"))]);
+        let r = order_to_receipt(&o, "en");
+        assert_eq!(r.served_by_name.as_deref(), Some("Ahmed, Sara"));
+        // In Arabic the names are joined with the Arabic comma.
+        o.serve_shares = Some(vec![share(50, Some("أحمد")), share(51, Some("سارة"))]);
+        let r = order_to_receipt(&o, "ar");
+        assert_eq!(r.served_by_name.as_deref(), Some("أحمد، سارة"));
+        // One share, or people this server no longer names: the one person,
+        // as on any sale.
+        o.serve_shares = Some(vec![share(50, Some("Ahmed"))]);
+        assert_eq!(order_to_receipt(&o, "en").served_by_name.as_deref(), Some("Ahmed"));
+        o.serve_shares = Some(vec![share(50, Some("Ahmed")), share(51, None)]);
+        assert_eq!(order_to_receipt(&o, "en").served_by_name.as_deref(), Some("Ahmed"));
+        // Not split: exactly as before.
+        o.serve_shares = None;
+        assert_eq!(order_to_receipt(&o, "en").served_by_name.as_deref(), Some("Ahmed"));
+        o.sold_by_name = None;
+        assert_eq!(order_to_receipt(&o, "en").served_by_name, None);
+    }
+
+    #[test]
+    fn a_split_sale_in_the_history_names_everyone_who_served_it() {
+        let mut o = server_order(11400, "completed");
+        o.sold_by_name = Some(Some("Ahmed".into()));
+        assert_eq!(from_server(&o).sold_by_name.as_deref(), Some("Ahmed"));
+        o.serve_shares = Some(Some(vec![share(50, Some("Ahmed")), share(51, Some("Sara"))]));
+        assert_eq!(from_server(&o).sold_by_name.as_deref(), Some("Ahmed, Sara"));
+    }
 
     #[test]
     fn receipt_basic_fields_and_cash_flag() {

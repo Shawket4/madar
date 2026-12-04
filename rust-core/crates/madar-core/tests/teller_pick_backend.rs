@@ -201,6 +201,7 @@ fn teller_rows(db: &str, branch: &str) -> Vec<Value> {
 fn input(method: &str, tip: i64, sold_by: Option<&str>) -> CheckoutInput {
     CheckoutInput {
         sold_by: sold_by.map(str::to_string),
+        serve_split: None,
         payment_method_id: method.to_string(),
         amount_tendered_minor: 1_000_000,
         tip_minor: tip,

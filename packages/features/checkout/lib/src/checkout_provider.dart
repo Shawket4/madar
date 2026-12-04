@@ -1373,10 +1373,13 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// [soldBy]: the person picked as serving, on a branch that asks ("Who's
   /// serving?"). The sheet holds that pick; the core refuses a sale there
   /// without one.
-  Future<void> chargeExact({String? soldBy}) async {
+  ///
+  /// [serveSplit]: the same sale shared between several people ("Split by
+  /// item"), as the sheet holds it; null when the order is one person's.
+  Future<void> chargeExact({String? soldBy, ServeDraft? serveSplit}) async {
     if (!state.canChargeExact) return;
     setTendered(state.dueCashMinor);
-    await charge(soldBy: soldBy);
+    await charge(soldBy: soldBy, serveSplit: serveSplit);
   }
 
   /// The outcome of this session once any charge in flight has landed —
@@ -1396,18 +1399,20 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   ///
   /// [soldBy] rides whichever call takes the money (checkout, settle,
   /// finalize) as the person picked as serving; attribution only.
-  Future<void> charge({String? soldBy}) {
+  /// [serveSplit] rides the same call when the sale is shared between
+  /// several people; the core refuses one that is not whole.
+  Future<void> charge({String? soldBy, ServeDraft? serveSplit}) {
     final running = _inFlight;
     if (running != null) return running;
     if (!state.canCharge) return Future.value();
-    final job = _charge(soldBy);
+    final job = _charge(soldBy, serveSplit);
     _inFlight = job;
     return job.whenComplete(() {
       if (identical(_inFlight, job) && state.outcome == null) _inFlight = null;
     });
   }
 
-  Future<void> _charge(String? soldBy) async {
+  Future<void> _charge(String? soldBy, ServeDraft? serveSplit) async {
     final s = state;
     final method = s.splitMode ? s.splitPrimary : s.effectiveMethodId;
     if (method == null) return;
@@ -1428,15 +1433,18 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
           order,
           method,
           soldBy,
+          serveSplit,
         ),
         BillChargeTarget(:final ticket, :final tableLabel) => _chargeBill(
           s,
           ticket,
           method,
           soldBy,
+          serveSplit,
           tableLabel: tableLabel,
         ),
-        CartChargeTarget() || null => _chargeCart(s, method, soldBy),
+        CartChargeTarget() ||
+        null => _chargeCart(s, method, soldBy, serveSplit),
       };
       // Auto-print — the Done card's Reprint is for REPRINTS. It runs in the
       // background with a timeout and reports a state; a slow or dead printer
@@ -1493,6 +1501,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     CheckoutState s,
     String method,
     String? soldBy,
+    ServeDraft? serveSplit,
   ) async {
     final receipt = await _bridge.checkout(
       tableId: s.cartTableId,
@@ -1513,6 +1522,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
             : s.loyaltyMember?.id,
         loyaltyRedemptions: s.rewardRedemptions,
         soldBy: soldBy,
+        serveSplit: serveSplit,
       ),
     );
     // The sale is taken: the next one on this cart starts at its default.
@@ -1543,7 +1553,8 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     CheckoutState s,
     TicketView ticket,
     String method,
-    String? soldBy, {
+    String? soldBy,
+    ServeDraft? serveSplit, {
     String? tableLabel,
   }) async {
     final bridge = _bridge;
@@ -1575,6 +1586,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // The settle itself says who the bill is for — no attach follows it.
       customerId: s.customer?.id,
       soldBy: soldBy,
+      serveSplit: serveSplit,
     );
     ReceiptView? receipt;
     if (orderId != null) {
@@ -1612,12 +1624,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     DeliveryOrderView order,
     String method,
     String? soldBy,
+    ServeDraft? serveSplit,
   ) async {
     final bridge = _bridge;
     final res = await bridge.deliveryFinalize(
       id: order.id,
       paymentMethodId: method,
       soldBy: soldBy,
+      serveSplit: serveSplit,
     );
     // Finalize carries the order's own customer. Only a CHANGE made on the
     // sheet follows it, as an attach (or a removal) queued behind the sale.
