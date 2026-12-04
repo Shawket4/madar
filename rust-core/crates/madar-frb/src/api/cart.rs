@@ -482,6 +482,31 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// Whether the item has a recipe to show: lines on its sizes, steps, or
+    /// an option offered on it that carries ingredient lines (a Pepsi whose
+    /// only ingredients are its "Pepsi Type" choice). An unknown item, or a
+    /// catalog not loaded, has none.
+    #[frb(sync)]
+    pub fn item_has_recipe(&self, item_id: String) -> bool {
+        self.inner.item_has_recipe(item_id).unwrap_or(false)
+    }
+
+    /// Whether the sheet's recipe preview can show anything for the item:
+    /// ingredient lines on its sizes, or on an option offered on it. Drives
+    /// the sheet's recipe button (steps are not part of the preview).
+    #[frb(sync)]
+    pub fn item_has_recipe_lines(&self, item_id: String) -> bool {
+        self.inner.item_has_recipe_lines(item_id).unwrap_or(false)
+    }
+
+    /// Whether this cart line has anything a recipe card would print: its
+    /// own computed recipe, picked options included, or its item's steps; a
+    /// combo when any of its dishes does. Drives the cart's recipe button.
+    #[frb(sync)]
+    pub fn cart_line_has_recipe(&self, line: CartLineView) -> bool {
+        self.inner.cart_line_has_recipe(line).unwrap_or(false)
+    }
+
     /// Live recipe preview for the current selection (size + addons + optionals).
     /// Pure projection over the mirrored catalog, so the customization sheet can
     /// recompute on every toggle, online or offline.

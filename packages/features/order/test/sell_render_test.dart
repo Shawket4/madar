@@ -1466,7 +1466,9 @@ void _lineRowsMain() {
 /// row a line can have (stepper, staff drink, kitchen, recipe, edit,
 /// remove).
 class _WideLineBridge extends _StaffBridge {
-  _WideLineBridge({super.rtl});
+  _WideLineBridge({super.rtl}) {
+    recipeItemIds = const {'latte', 'cake'};
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) {

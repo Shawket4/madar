@@ -121,6 +121,42 @@ Object? fakeManagerActionsInvocation(Invocation invocation) {
   return null;
 }
 
+/// `noSuchMethod` helper: the core's recipe rules over a fake's own [items],
+/// or null when the invocation is something else.
+///
+/// As the core answers for a menu whose options carry no lines: an item has
+/// recipe lines when its sizes do; a cart line has a recipe when its item (or
+/// any of a combo's items) has lines or steps. A test about a drink whose
+/// ingredients come only from its choice answers these itself.
+bool? fakeRecipeInvocation(
+  Invocation invocation,
+  Iterable<MenuItemView> items,
+) {
+  final name = invocation.memberName;
+  final a = invocation.namedArguments;
+  if (name == #itemHasRecipeLines || name == #itemHasRecipe) {
+    final id = a[#itemId]! as String;
+    return items.any(
+      (i) =>
+          i.id == id &&
+          (i.recipes.isNotEmpty ||
+              (name == #itemHasRecipe && i.recipeSteps.isNotEmpty)),
+    );
+  }
+  if (name == #cartLineHasRecipe) {
+    final line = a[#line]! as CartLineView;
+    final ids = line.kind == 'combo'
+        ? line.parts.map((p) => p.itemId).toSet()
+        : {line.itemId};
+    return items.any(
+      (i) =>
+          ids.contains(i.id) &&
+          (i.recipes.isNotEmpty || i.recipeSteps.isNotEmpty),
+    );
+  }
+  return null;
+}
+
 /// `noSuchMethod` helper: the answer for a `can` / `canAskManager`
 /// invocation, or null when the invocation is something else.
 ///
@@ -131,6 +167,14 @@ bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
     return fakeCan(role(), invocation.namedArguments[#cap]! as String);
   }
   if (invocation.memberName == #canAskManager) return false;
+  // The core's recipe rules, for a fake with no menu to answer from: nothing
+  // has a recipe. A fake that holds items answers first, with
+  // [fakeRecipeInvocation].
+  if (invocation.memberName == #itemHasRecipeLines ||
+      invocation.memberName == #itemHasRecipe ||
+      invocation.memberName == #cartLineHasRecipe) {
+    return false;
+  }
   // The drawer figures (cash spot design): shown unless a test says blind.
   if (invocation.memberName == #tillFiguresVisible) return true;
   // The waste screen is offered to whoever holds the capability.

@@ -794,6 +794,13 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
 
   MenuItemView get _item => widget.item;
 
+  /// Whether the recipe preview can show anything for this item: lines on
+  /// its sizes, or on an option offered on it (the core's rule). Asked once:
+  /// the item does not change under an open sheet.
+  late final bool _hasRecipeLines = ref
+      .read(bridgeProvider)
+      .itemHasRecipeLines(itemId: widget.item.id);
+
   @override
   void dispose() {
     FocusManager.instance.removeListener(_reclaimKeys);
@@ -1429,7 +1436,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
         totalMinor: picking ? null : headerTotal,
         currency: currency,
         showRecipe: config.showRecipe,
-        onToggleRecipe: _item.recipes.isNotEmpty ? notifier.toggleRecipe : null,
+        onToggleRecipe: _hasRecipeLines ? notifier.toggleRecipe : null,
         bottom: extras.isEmpty ? null : extras,
       ),
       footerKey: _footerKey,
@@ -1455,6 +1462,26 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                         const SizedBox(height: Space.sm),
                       ],
                       const SizedBox(height: Space.xs),
+                    ],
+                  )
+                // The recipe is asked for and nothing is picked yet: this
+                // drink's ingredients come only from its choice (a Pepsi's
+                // "Pepsi Type"). A word, never an empty section.
+                : config.showRecipe && _item.recipes.isEmpty
+                ? Column(
+                    key: const ValueKey('item-recipe-pick-hint'),
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      MadarSectionHeader(text: bridge.tr(key: 'order.recipe')),
+                      const SizedBox(height: Space.sm),
+                      Text(
+                        bridge.tr(key: 'order.recipe_pick_hint'),
+                        style: MadarType.body.copyWith(
+                          color: context.madarColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: Space.md),
                     ],
                   )
                 : const SizedBox(width: double.infinity),
@@ -1567,10 +1594,11 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
           // for one and these steps) to the kitchen, from where the
           // recipe is being read. It prints the line as it is in the
           // cart — what the kitchen is making.
+          // The line as it stands in the cart: its own computed recipe (its
+          // picked options included) or its item's steps, by the core's rule.
           if (widget.editLine case final line?
               when widget.pick == null &&
-                  (_item.recipes.isNotEmpty ||
-                      _item.recipeSteps.isNotEmpty)) ...[
+                  ref.read(bridgeProvider).cartLineHasRecipe(line: line)) ...[
             MadarButton(
               key: const ValueKey('item-send-recipe'),
               label: orderWord(bridge, 'sell.send_recipe'),
@@ -1874,6 +1902,7 @@ class ItemSheetHeader extends StatelessWidget {
                 if (onToggleRecipe != null) ...[
                   const SizedBox(width: Space.sm),
                   TactileScale(
+                    key: const ValueKey('item-recipe-toggle'),
                     onTap: () {
                       MadarHaptics.selection();
                       onToggleRecipe();

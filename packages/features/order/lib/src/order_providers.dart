@@ -1442,18 +1442,12 @@ class OrderNotifier extends Notifier<OrderState> {
     );
   }
 
-  /// Whether [line] has anything a recipe card would print: a recipe or
-  /// steps on its item, or on any of a combo's items.
-  bool lineHasRecipe(CartLineView line) {
-    final ids = line.kind == 'combo'
-        ? line.parts.map((p) => p.itemId).toSet()
-        : {line.itemId};
-    return state.menuItems.any(
-      (i) =>
-          ids.contains(i.id) &&
-          (i.recipes.isNotEmpty || i.recipeSteps.isNotEmpty),
-    );
-  }
+  /// Whether [line] has anything a recipe card would print: its own computed
+  /// recipe, its picked options included, or steps on its item; a combo when
+  /// any of its dishes does. The core's rule (`cart_line_has_recipe`): a Pepsi
+  /// whose only ingredient is its "Diet" choice has one.
+  bool lineHasRecipe(CartLineView line) =>
+      _bridge.cartLineHasRecipe(line: line);
 
   /// One cart line rendered for the kitchen: one chit per dish — a combo's
   /// items each on their own, tagged with the combo (C12). The core builds

@@ -85,8 +85,17 @@ class _Fake implements MadarBridge {
   /// Lines replaced (edit mode), by key.
   final List<String> replaced = [];
 
+  /// What the core answers to `itemHasRecipeLines` for the item.
+  bool recipeFromChoice = false;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    // The core's rule for a drink whose ingredients come only from its
+    // choice (a Pepsi's "Pepsi Type"): it has recipe lines to preview.
+    if (invocation.memberName == #itemHasRecipeLines) return recipeFromChoice;
+    if (invocation.memberName == #computeRecipe) {
+      return Future.value(const <ComputedRecipeLineView>[]);
+    }
     final can = fakeCanInvocation(invocation, () => _session.role);
     if (can != null) return can;
     final name = invocation.memberName;
@@ -409,6 +418,44 @@ void main() {
     await tester.tap(find.text(coreWord('order.show_all_addons')));
     await tester.pumpAndSettle();
     expect(find.text('Oat milk'), findsOneWidget);
+  });
+
+  // Sash, 2026-12-04: a Pepsi whose only ingredients are its "Pepsi Type"
+  // choice had no recipe button. The core says whether there are lines to
+  // preview; with nothing picked yet the section says so in a word.
+  for (final arabic in [false, true]) {
+    testWidgets('an item whose ingredients come only from its choice has the '
+        'recipe button, and a hint before a pick (${arabic ? 'ar' : 'en'})', (
+      tester,
+    ) async {
+      final fake = _Fake(arabic: arabic)
+        ..meal = null
+        ..recipeFromChoice = true;
+      await _mount(tester, fake, size: _ipad);
+      final toggle = find.byKey(const ValueKey('item-recipe-toggle'));
+      expect(toggle, findsOneWidget);
+      expect(find.byKey(const ValueKey('item-recipe-pick-hint')), findsNothing);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('item-recipe-pick-hint')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          arabic ? 'اختر نوعاً لعرض مكوناته' : 'Pick a type to see its recipe',
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('an item with no recipe lines at all has no recipe button', (
+    tester,
+  ) async {
+    final fake = _Fake()..meal = null;
+    await _mount(tester, fake, size: _ipad);
+    expect(find.byKey(const ValueKey('item-recipe-toggle')), findsNothing);
   });
 
   testWidgets('no saving: the banner shows no "save"', (tester) async {

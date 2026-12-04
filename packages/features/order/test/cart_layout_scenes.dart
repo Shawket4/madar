@@ -94,6 +94,7 @@ class _LookBridge extends _FakeBridge {
                 offMinor: 2450,
               ),
       ) {
+    recipeItemIds = _withRecipe;
     carts[null] = empty ? <CartLineView>[] : List.of(_busyCart);
     if (empty) {
       orderNote = null;

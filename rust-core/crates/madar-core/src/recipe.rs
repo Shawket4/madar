@@ -83,6 +83,14 @@ pub(crate) fn compute_recipe(
     )
 }
 
+/// Does any of `option_ids` carry ingredient lines in the add-on catalogue
+/// (the rows [`compute_recipe_dosed`] adds for a picked option)?
+pub(crate) fn any_option_has_lines(option_ids: &[String], addon_catalog: &[AddonItemView]) -> bool {
+    option_ids
+        .iter()
+        .any(|id| addon_catalog.iter().any(|a| a.id == *id && !a.ingredients.is_empty()))
+}
+
 /// [`compute_recipe`] with the doses someone dialled (`crate::dose`): a dose
 /// option's ingredients are its recipe of ONE unit times the amount. A dose
 /// nobody named is the size's own amount, as on the sale.

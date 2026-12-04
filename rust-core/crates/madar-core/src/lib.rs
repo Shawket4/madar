@@ -142,6 +142,8 @@ mod staff_comp_tests;
 #[cfg(test)]
 mod dose_tests;
 #[cfg(test)]
+mod recipe_choice_tests;
+#[cfg(test)]
 mod combos_tests;
 pub(crate) mod schema;
 pub(crate) mod integrity;
@@ -4417,6 +4419,88 @@ impl MadarCore {
             .ok_or_else(|| CoreError::Validation { field: "line_key".into(), detail: "cart line not found".into() })?;
         let teller = self.chit_teller(None);
         self.build_line_chit(&line, table_id.as_deref(), table_label, ticket_ref, service_mode_of(dine_in), width, till_brand, true, teller)
+    }
+
+    /// Does `item_id` have a recipe to show: lines on its sizes, steps, or an
+    /// option OFFERED on it that carries ingredient lines?
+    ///
+    /// The last is the drink whose ingredients come only from its choice: a
+    /// Pepsi whose required "Pepsi Type" (Regular / Diet) deducts one can each,
+    /// with nothing on the item's own sizes (Sash, 2026-12-04). The sheet hid
+    /// the recipe button for it, though the preview shows the picked can.
+    ///
+    /// "Offered" is what the sheet offers: the item's attached groups after
+    /// its allow-list ([`Self::list_item_modifier_groups`]) and the option of
+    /// a dose group. An option's lines are the add-on catalogue's, the very
+    /// rows [`Self::compute_recipe`] adds, so the button and the preview
+    /// cannot disagree. An unknown item has none.
+    pub fn item_has_recipe(&self, item_id: String) -> Result<bool, CoreError> {
+        let catalog = self.catalog()?;
+        let has_steps = catalog.items.iter().any(|i| i.id == item_id && !i.recipe_steps.is_empty());
+        Ok(has_steps || self.item_has_recipe_lines(item_id)?)
+    }
+
+    /// The ingredient half of [`Self::item_has_recipe`]: lines on the item's
+    /// sizes, or on an option offered on it. What the sheet's recipe PREVIEW
+    /// can ever show (it lists ingredients, not steps), so what its button
+    /// stands for.
+    pub fn item_has_recipe_lines(&self, item_id: String) -> Result<bool, CoreError> {
+        let catalog = self.catalog()?;
+        let Some(item) = catalog.items.iter().find(|i| i.id == item_id) else {
+            return Ok(false);
+        };
+        if !item.recipes.is_empty() {
+            return Ok(true);
+        }
+        let view = catalog.pricing.view_for(item, &catalog.addons);
+        let offered: Vec<String> = Self::modifier_groups_in(&catalog, item)
+            .into_iter()
+            .flat_map(|g| g.options.into_iter().map(|o| o.id))
+            .chain(dose::option_ids(&view))
+            .collect();
+        Ok(recipe::any_option_has_lines(&offered, &catalog.addons))
+    }
+
+    /// Does this cart line have anything a recipe card would print: steps on
+    /// its item, or a computed recipe that is not empty, ITS PICKED OPTIONS
+    /// INCLUDED (a Pepsi with Diet picked prints "1 pcs Pepsi Diet")? A
+    /// combo's line has one when any of its dishes does.
+    pub fn cart_line_has_recipe(&self, line: cart::CartLineView) -> Result<bool, CoreError> {
+        let catalog = self.catalog()?;
+        let dish = |item_id: &str, size: &Option<String>, addons: &[cart::CartAddonView], optionals: &[cart::CartOptionalView]| {
+            let Some(item) = catalog.items.iter().find(|i| i.id == item_id) else {
+                return false;
+            };
+            if !item.recipe_steps.is_empty() {
+                return true;
+            }
+            let selections: Vec<cart::AddonSelection> = addons
+                .iter()
+                .filter(|a| a.dose.is_none())
+                .map(|a| cart::AddonSelection { addon_item_id: a.addon_item_id.clone(), qty: a.qty })
+                .collect();
+            let doses: Vec<dose::DoseSelection> = addons
+                .iter()
+                .filter_map(|a| Some(dose::DoseSelection { option_id: a.addon_item_id.clone(), ticks: a.dose?.ticks }))
+                .collect();
+            let optional_ids: Vec<String> = optionals.iter().map(|o| o.optional_field_id.clone()).collect();
+            !recipe::compute_recipe_dosed(
+                item,
+                &catalog.addons,
+                &catalog.addon_categories,
+                &catalog.pricing,
+                size.as_deref(),
+                &selections,
+                &doses,
+                &optional_ids,
+            )
+            .is_empty()
+        };
+        Ok(if line.kind == menu::KIND_COMBO {
+            line.parts.iter().any(|p| dish(&p.item_id, &p.size_label, &p.addons, &p.optionals))
+        } else {
+            dish(&line.item_id, &line.size_label, &line.addons, &line.optionals)
+        })
     }
 
     /// One dish's recipe card lines: its ingredients for ONE (size, swaps and

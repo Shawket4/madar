@@ -570,6 +570,21 @@ class _FakeBridge implements MadarBridge {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
+    // The core's recipe rules, over this fake's own menu; a scene whose
+    // menu gives some items steps names them in [recipeItemIds].
+    if (invocation.memberName == #cartLineHasRecipe &&
+        recipeItemIds.isNotEmpty) {
+      final line = invocation.namedArguments[#line]! as CartLineView;
+      final ids = line.kind == 'combo'
+          ? line.parts.map((p) => p.itemId)
+          : [line.itemId];
+      if (ids.any(recipeItemIds.contains)) return true;
+    }
+    final recipe = fakeRecipeInvocation(
+      invocation,
+      withCombo ? [..._items, _comboItem] : _items,
+    );
+    if (recipe != null) return recipe;
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
     if (can != null) return can;
     final picker = fakeTellerPickInvocation(invocation, pick);
@@ -1352,6 +1367,10 @@ Future<ProviderContainer> _mount(
   await tester.pump(const Duration(milliseconds: 400));
   return container;
 }
+
+/// Items a scene's own menu gives a recipe card (steps): the core's
+/// `cartLineHasRecipe` answers true for a line of one.
+Set<String> recipeItemIds = const {};
 
 /// The chrome the Sell tab really sits in (the app's `RoleShell`): the rail
 /// and the top bar on a tablet, the top bar and the tab bar on a phone. The

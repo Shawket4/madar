@@ -325,6 +325,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? soldBy,
   });
 
+  /// Whether this cart line has anything a recipe card would print: its
+  /// own computed recipe, picked options included, or its item's steps; a
+  /// combo when any of its dishes does. Drives the cart's recipe button.
+  bool cartLineHasRecipe({required CartLineView line});
+
   /// ONE cart line's RECIPE CARD: the line's kitchen chit (same routing and
   /// printer), with each dish's ingredients for one and its steps under
   /// it. Local only; marks nothing sent.
@@ -833,6 +838,17 @@ abstract class MadarBridge implements RustOpaqueInterface {
   bool isRealtimeSubscribed();
 
   bool isRtl();
+
+  /// Whether the item has a recipe to show: lines on its sizes, steps, or
+  /// an option offered on it that carries ingredient lines (a Pepsi whose
+  /// only ingredients are its "Pepsi Type" choice). An unknown item, or a
+  /// catalog not loaded, has none.
+  bool itemHasRecipe({required String itemId});
+
+  /// Whether the sheet's recipe preview can show anything for the item:
+  /// ingredient lines on its sizes, or on an option offered on it. Drives
+  /// the sheet's recipe button (steps are not part of the preview).
+  bool itemHasRecipeLines({required String itemId});
 
   /// "Make it a meal" from the item sheet, before the item is in the cart.
   Future<ComboDraft> itemMealDraft({
