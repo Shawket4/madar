@@ -10,6 +10,12 @@ yanked = "deny"
 # Each one with why it stays. (The zip 8 entries went 2026-11-25: rust_xlsxwriter
 # 0.100+ takes zip 9, so zip 8 is out of the tree.)
 ignore = [
+    # curve25519-dalek 4.x: wrong scalar multiplication in its AVX-512 backend.
+    # That backend is only compiled on nightly with an explicit cfg; our builds
+    # are stable and never select it. The fix is 5.1, which ed25519-dalek 2
+    # (the offline approval signatures) does not accept yet: drop this when
+    # ed25519-dalek moves to curve25519-dalek 5.
+    { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend never compiled (stable toolchain); ed25519-dalek 2 pins curve25519-dalek 4" },
     # ttf-parser is unmaintained; cosmic-text (receipt rendering) depends on it
     # and has no release without it.
     { id = "RUSTSEC-2026-0192", reason = "transitive via cosmic-text; no maintained alternative release yet" },
