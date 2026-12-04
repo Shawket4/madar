@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2052312186;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1288675936;
 
 // Section: executor
 
@@ -2327,6 +2327,42 @@ fn wire__crate__api__rules__is_variance_flagged_impl(
         },
     )
 }
+fn wire__crate__api__rules__item_order_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "item_order",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_items_json = <String>::sse_decode(&mut deserializer);
+            let api_categories_json = <String>::sse_decode(&mut deserializer);
+            let api_locale = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::rules::item_order(
+                    api_items_json,
+                    api_categories_json,
+                    api_locale,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__rules__late_deduction_piastres_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -4187,6 +4223,18 @@ impl SseDecode for Vec<i64> {
     }
 }
 
+impl SseDecode for Vec<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<u32>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -4844,8 +4892,8 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         50 => wire__crate__api__rules__foodics_parse_impl(port, ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__xlsx__xlsx_read_impl(port, ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__xlsx__xlsx_write_impl(port, ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__xlsx__xlsx_read_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__xlsx__xlsx_write_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4920,36 +4968,37 @@ fn pde_ffi_dispatcher_sync_impl(
         48 => wire__crate__api__rules__first_pay_impl(ptr, rust_vec_len, data_len),
         49 => wire__crate__api__rules__food_cost_band_impl(ptr, rust_vec_len, data_len),
         51 => wire__crate__api__rules__is_variance_flagged_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__rules__late_deduction_piastres_impl(ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__rules__line_cost_impl(ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__rules__line_costs_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__rules__local_instant_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__rules__local_parts_impl(ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__rules__loyalty_card_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__rules__margin_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__rules__milli_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__rules__pay_period_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__rules__percent_of_salary_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__rules__phone_canonical_impl(ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__rules__price_options_impl(ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__rules__prorated_base_impl(ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__rules__quantity_milli_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__rules__recipe_base_qty_impl(ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__rules__recipe_cost_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__rules__reconcile_refusal_impl(ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__rules__replace_sentence_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__rules__replenish_suggest_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__rules__salary_rates_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__rules__scale_qty_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__rules__select_late_tier_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__rules__transfer_step_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__rules__unit_convert_impl(ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__rules__unit_cost_from_total_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__rules__unit_price_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__rules__unit_spec_impl(ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__rules__units_of_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__rules__usable_qty_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__rules__week_start_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__rules__item_order_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__rules__late_deduction_piastres_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__rules__line_cost_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__rules__line_costs_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__rules__local_instant_impl(ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__rules__local_parts_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__rules__loyalty_card_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__rules__margin_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__rules__milli_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__rules__pay_period_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__rules__percent_of_salary_impl(ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__rules__phone_canonical_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__rules__price_options_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__rules__prorated_base_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__rules__quantity_milli_impl(ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__rules__recipe_base_qty_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__rules__recipe_cost_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__rules__reconcile_refusal_impl(ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__rules__replace_sentence_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__rules__replenish_suggest_impl(ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__rules__salary_rates_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__rules__scale_qty_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__rules__select_late_tier_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__rules__transfer_step_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__rules__unit_convert_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__rules__unit_cost_from_total_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__rules__unit_price_impl(ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__rules__unit_spec_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__rules__units_of_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__rules__usable_qty_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__rules__week_start_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6422,6 +6471,16 @@ impl SseEncode for Vec<i64> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <i64>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <u32>::sse_encode(item, serializer);
         }
     }
 }

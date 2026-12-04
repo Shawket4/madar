@@ -407,6 +407,24 @@ String priceOptions({
   selectionJson: selectionJson,
 );
 
+/// The positions of `items` in the order a reader in `locale` sees the menu
+/// (madar-catalog's `order::item_order`; owner, 2026-12-04): by category in
+/// the manager's order, then A to Z by the name they read, then the id; an
+/// item with no category, or whose category is not in `categories` or is
+/// switched off there, after the rest. Both lists cross as the API's own rows
+/// (`/menu-items`, `/categories`; other fields are ignored, deleted
+/// categories left out): `order[0]` is the index of the first item shown.
+/// Empty for a list that does not parse, so the caller keeps the order it has.
+Uint32List itemOrder({
+  required String itemsJson,
+  required String categoriesJson,
+  required String locale,
+}) => DashboardBridge.instance.api.crateApiRulesItemOrder(
+  itemsJson: itemsJson,
+  categoriesJson: categoriesJson,
+  locale: locale,
+);
+
 /// The ids of the combo's slots that take the item (madar-catalog's
 /// `combo::choice_for`: its own item choice, else its category's), in order;
 /// none for a combo that does not parse.
