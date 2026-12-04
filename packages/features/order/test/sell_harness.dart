@@ -979,6 +979,37 @@ class _FakeBridge implements MadarBridge {
         for (final l in _cartOf(invocation)) withNote(l),
       ]);
     }
+    if (name == #cartSetLineDineIn || name == #cartClearLineModes) {
+      // The line keeps its key here (the core re-keys it; no scene reads it).
+      final tableId = invocation.namedArguments[#tableId] as String?;
+      final lineKey = invocation.namedArguments[#lineKey] as String?;
+      final dineIn = invocation.namedArguments[#dineIn] as bool?;
+      final lines = carts[tableId] ??= [];
+      for (var i = 0; i < lines.length; i++) {
+        final l = lines[i];
+        if (lineKey != null && l.key != lineKey) continue;
+        lines[i] = CartLineView(
+          key: l.key,
+          itemId: l.itemId,
+          name: l.name,
+          sizeLabel: l.sizeLabel,
+          addons: l.addons,
+          optionals: l.optionals,
+          notes: l.notes,
+          unitPriceMinor: l.unitPriceMinor,
+          qty: l.qty,
+          lineTotalMinor: l.lineTotalMinor,
+          kitchenNote: l.kitchenNote,
+          staffDrink: l.staffDrink,
+          kind: l.kind,
+          parts: l.parts,
+          dealCutMinor: l.dealCutMinor,
+          dealName: l.dealName,
+          dineIn: dineIn,
+        );
+      }
+      return Future<List<CartLineView>>.value(List.of(lines));
+    }
     if (name == #cartSetLineKitchenNote) {
       final tableId = invocation.namedArguments[#tableId] as String?;
       final lineKey = invocation.namedArguments[#lineKey] as String;

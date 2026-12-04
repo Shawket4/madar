@@ -819,8 +819,11 @@ class CartModeToggle extends ConsumerWidget {
         ),
       ],
       value: ref.watch(dineInProvider(tableId)),
-      onChanged: (dineIn) =>
-          ref.read(dineInProvider(tableId).notifier).set(dineIn: dineIn),
+      onChanged: (dineIn) {
+        ref.read(dineInProvider(tableId).notifier).set(dineIn: dineIn);
+        // The cart's switch speaks for every line: a line's own way is let go.
+        unawaited(ref.read(cartProvider(tableId).notifier).clearLineModes());
+      },
     );
   }
 }
@@ -1107,6 +1110,19 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
     ];
     final notes = line.notes?.trim();
     final bridge = ref.read(bridgeProvider);
+    // This line's own dine in / pickup, said on the line itself and not in
+    // the tools row (one more tile there broke its one-row fit) (counter carts: a table's bill is
+    // dine in as a whole). A tap sends it the other way from the cart; a
+    // second tap lets it go the cart's way again.
+    final cartDineIn = ref.watch(dineInProvider(tableId));
+    final ownWay = line.dineIn != null && line.dineIn != cartDineIn;
+    final lineDineIn = line.dineIn ?? cartDineIn;
+    final modeWord = bridge.tr(
+      key: lineDineIn ? 'charge.dine_in' : 'charge.pickup',
+    );
+    void flipMode() => unawaited(
+      notifier.setLineDineIn(line.key, dineIn: ownWay ? null : !cartDineIn),
+    );
 
     // The name owns the row's whole width and may take two lines: the
     // stepper and the tiles sit on their own row under it. Beside the name
@@ -1172,6 +1188,15 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: MadarType.bodySm.copyWith(color: colors.success),
+          ),
+        // Closed, a line going its own way says so (open: its own button).
+        if (ownWay && !open)
+          MadarClippedText(
+            modeWord,
+            key: ValueKey('line-mode-${line.key}'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: MadarType.bodySm.copyWith(color: colors.accent),
           ),
         if (line.kitchenNote case final k? when k.trim().isNotEmpty)
           MadarClippedText(
@@ -1433,7 +1458,24 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.sm,
-          children: [head, if (open) controls],
+          children: [
+            head,
+            if (open) controls,
+            // Its own full row under the tools: one more tile among them
+            // broke their one-row fit, and a chip in the line's body sat
+            // under the tap that folds the line.
+            if (open && counterSale)
+              MadarButton(
+                key: ValueKey('mode-${line.key}'),
+                label: modeWord,
+                glyph: lineDineIn ? MadarGlyph.table : MadarGlyph.bag,
+                variant: ownWay
+                    ? MadarButtonVariant.primary
+                    : MadarButtonVariant.secondary,
+                size: MadarButtonSize.dense,
+                onTap: flipMode,
+              ),
+          ],
         ),
       ),
     );

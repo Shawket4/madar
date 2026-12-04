@@ -154,6 +154,53 @@ void main() {
     });
   });
 
+  group('a cart line says its own dine in or pickup', () {
+    const chip = ValueKey('mode-k-espresso');
+    const mark = ValueKey('line-mode-k-espresso');
+    MadarButton chipOf(WidgetTester t) =>
+        t.widget<MadarButton>(find.byKey(chip));
+
+    testWidgets('the open line\u2019s chip sends it the other way from the '
+        'cart, a second tap lets it go; closed, only its own way shows; the '
+        'cart switch clears every line', (tester) async {
+      final bridge = _FakeBridge();
+      await _mount(
+        tester,
+        screen: const TakeawaySellScreen(),
+        size: _ipad,
+        bridge: bridge,
+      );
+      expect(find.byKey(chip), findsNothing, reason: 'no line is open');
+      await _selectLine(tester, 'k-espresso');
+      expect(chipOf(tester).label, coreWord('charge.pickup'));
+      expect(chipOf(tester).variant, MadarButtonVariant.secondary);
+      await tester.tap(find.byKey(chip));
+      await _settle(tester);
+      expect(bridge.carts[null]!.map((l) => l.dineIn), [true, null]);
+      expect(chipOf(tester).label, coreWord('charge.dine_in'));
+      expect(chipOf(tester).variant, MadarButtonVariant.primary);
+      await tester.tap(find.byKey(chip));
+      await _settle(tester);
+      expect(bridge.carts[null]!.map((l) => l.dineIn), [null, null]);
+
+      // Its own way again; closed, the line still says so.
+      await tester.tap(find.byKey(chip));
+      await _settle(tester);
+      await _selectLine(tester, 'k-espresso');
+      expect(find.byKey(chip), findsNothing);
+      expect(
+        tester.widget<MadarClippedText>(find.byKey(mark)).data,
+        coreWord('charge.dine_in'),
+      );
+      // The whole cart goes dine in: nothing is its own way any more.
+      await tester.tap(find.byKey(const ValueKey('cart-mode-dine-in')));
+      await _settle(tester);
+      expect(bridge.carts[null]!.map((l) => l.dineIn), [null, null]);
+      expect(find.byKey(mark), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+    });
+  });
+
   group('a cart line prints its own kitchen chit', () {
     const tile = ValueKey('kitchen-k-espresso');
 

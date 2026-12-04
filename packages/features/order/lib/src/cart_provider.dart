@@ -445,6 +445,20 @@ class CartNotifier extends Notifier<CartState> {
   Future<void> setQty(String lineKey, int qty) =>
       _apply(() => _bridge.cartSetQty(tableId: arg, itemId: lineKey, qty: qty));
 
+  /// One line's own dine in (true) / pickup (false); null lets it go the
+  /// cart's way again. The core re-keys the line.
+  Future<void> setLineDineIn(String lineKey, {required bool? dineIn}) => _apply(
+    () => _bridge.cartSetLineDineIn(
+      tableId: arg,
+      lineKey: lineKey,
+      dineIn: dineIn,
+    ),
+  );
+
+  /// The cart's own switch was flipped: every line goes its way.
+  Future<void> clearLineModes() =>
+      _apply(() => _bridge.cartClearLineModes(tableId: arg));
+
   /// Add a combo (or, when [replaceLineKey] names a cart line, replace that line with
   /// it — an edited combo, or "make it a meal"). One core call, so a refused
   /// save keeps the cart as it was; the refusal is the core's sentence, on
