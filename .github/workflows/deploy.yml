@@ -6,7 +6,18 @@ on:
       - "v*.*.*"
   # By hand from the Actions tab: every build runs and iOS goes to TestFlight,
   # but no GitHub Release is published (that job needs a tag).
+  #
+  # WINDOWS FIRST (owner, 2026-12-04): give `windows_release_tag` (v0.20.2) and
+  # ONLY the Windows build runs, and is published at once as that release,
+  # tagged at the commit the run was started on. The other builds follow by
+  # running this workflow by hand ON THAT TAG with the field empty: the
+  # release job then adds their files to the same release.
   workflow_dispatch:
+    inputs:
+      windows_release_tag:
+        description: "Windows only, published at once as this release tag (e.g. v0.20.2). Empty: every build."
+        required: false
+        default: ""
 
 # The Rust core lives IN THIS REPO at rust-core/ (see ci.yml) — Cargokit
 # cross-compiles it from the android/ios/macos build files' relative paths.
@@ -31,6 +42,8 @@ jobs:
   # ── Android APK + AAB ──────────────────────────────────────────────────────
   build-android:
     name: Build Android (APK + AAB)
+    # Skipped by a Windows-first run (see `windows_release_tag`).
+    if: github.event_name != 'workflow_dispatch' || inputs.windows_release_tag == ''
     runs-on: ubuntu-latest
     outputs:
       diawi_url: ${{ steps.diawi.outputs.diawi_url }}
@@ -266,6 +279,8 @@ jobs:
   # ── macOS ──────────────────────────────────────────────────────────────────
   build-macos:
     name: Build macOS
+    # Skipped by a Windows-first run (see `windows_release_tag`).
+    if: github.event_name != 'workflow_dispatch' || inputs.windows_release_tag == ''
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v7
@@ -407,6 +422,8 @@ jobs:
   # key skips this job instead of failing the Android and desktop release.
   build-ios:
     name: Build iOS + upload to TestFlight
+    # Skipped by a Windows-first run (see `windows_release_tag`).
+    if: github.event_name != 'workflow_dispatch' || inputs.windows_release_tag == ''
     runs-on: macos-26
     env:
       ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -549,6 +566,38 @@ jobs:
         if: always()
         run: |
           rm -f "$RUNNER_TEMP/AuthKey.p8" apps/madar/ios/Runner/GoogleService-Info.plist 2>/dev/null || true
+
+  # ── Windows first: its own release, as soon as it is built ─────────────────
+  release-windows:
+    name: Publish the Windows build first
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_release_tag != ''
+    needs: [build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the Windows build
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-build
+          path: artifacts/windows-build
+      - name: Release notes
+        run: |
+          {
+            echo "## 🪟 Windows"
+            echo ""
+            echo "Download **MadarPOS-Windows.zip** below and unzip it somewhere permanent: the .exe needs the DLLs and \`data/\` folder beside it. Unsigned, so SmartScreen asks once."
+            echo ""
+            echo "Android, macOS and iOS follow in this same release."
+          } > notes.md
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        with:
+          name: Madar POS ${{ inputs.windows_release_tag }}
+          tag_name: ${{ inputs.windows_release_tag }}
+          target_commitish: ${{ github.sha }}
+          body_path: notes.md
+          files: artifacts/windows-build/MadarPOS-Windows.zip
 
   # ── GitHub Release ─────────────────────────────────────────────────────────
   release:
