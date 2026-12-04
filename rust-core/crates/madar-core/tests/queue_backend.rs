@@ -122,6 +122,7 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
             None,
             CheckoutInput {
                 sold_by: None,
+                serve_split: None,
                 payment_method_id: cash,
                 amount_tendered_minor: 1_000_000,
                 tip_minor: 0,
@@ -312,6 +313,7 @@ async fn a_teller_resumes_their_own_held_order_after_a_manager_used_the_till() {
             None,
             CheckoutInput {
                 sold_by: None,
+                serve_split: None,
                 payment_method_id: cash,
                 amount_tendered_minor: 1_000_000,
                 tip_minor: 0,

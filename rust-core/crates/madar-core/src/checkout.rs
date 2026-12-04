@@ -389,6 +389,11 @@ pub struct CheckoutInput {
     /// person stays the sale's teller. Required there — the core refuses a
     /// sale without someone who can ring sales here — and optional elsewhere.
     pub sold_by: Option<String>,
+    /// The sale split across the people who served it ("Split by item" in the
+    /// Charge sheet): who has which units of which cart line, and the tip by
+    /// person (`serve_split`). `None`, or a split with nothing given: the
+    /// sale is `sold_by`'s, as before. On the money path it must be whole.
+    pub serve_split: Option<crate::serve_split::ServeDraft>,
 }
 
 /// One reward applied to one cart line.
@@ -434,6 +439,10 @@ pub(crate) struct Prepared {
     /// The order's staff drinks, in cart order — the caller decides each one's
     /// overspend against the pool and writes their ledger rows with the sale.
     pub staff_lines: Vec<PreparedStaffLine>,
+    /// The sale's lines as a split by person runs over them, in cart order
+    /// (the same positions as `request.items`), each with what it adds to
+    /// the subtotal on this sale.
+    pub serve_lines: Vec<crate::serve_split::ServeLine>,
 }
 
 /// One marked line of a prepared sale.
@@ -697,24 +706,33 @@ pub(crate) fn prepare(
     } else {
         None
     };
-    let priced = pricing::price_cart(PriceCartInput {
-        // A combo enters the bill as its parts (contract §4), a line in a
-        // deal net of its cut; a reward or a staff comp only ever lands on a
-        // plain line (the refusals above and in the cart see to it).
-        lines: lines
-            .iter()
-            .enumerate()
-            .flat_map(|(i, l)| {
-                let mut out = cart::bill_lines_of_view(l);
-                if l.kind != crate::menu::KIND_COMBO {
-                    if let Some(first) = out.first_mut() {
-                        first.reward_units = reward_units.get(&i).copied().unwrap_or(0);
-                        first.staff_comp_minor = staff_at(i).map_or(0, |s| s.comp_minor);
-                    }
+    // A combo enters the bill as its parts (contract §4), a line in a
+    // deal net of its cut; a reward or a staff comp only ever lands on a
+    // plain line (the refusals above and in the cart see to it).
+    let priced_lines: Vec<Vec<pricing::CartLine>> = lines
+        .iter()
+        .enumerate()
+        .map(|(i, l)| {
+            let mut out = cart::bill_lines_of_view(l);
+            if l.kind != crate::menu::KIND_COMBO {
+                if let Some(first) = out.first_mut() {
+                    first.reward_units = reward_units.get(&i).copied().unwrap_or(0);
+                    first.staff_comp_minor = staff_at(i).map_or(0, |s| s.comp_minor);
                 }
-                out
-            })
-            .collect(),
+            }
+            out
+        })
+        .collect();
+    // What each cart line adds to the subtotal on THIS sale (the reward and
+    // the staff comp out): the weight of a line when the sale is split across
+    // the people who served it (`serve_split`).
+    let serve_lines = crate::serve_split::cart_serve_lines(&lines, |i, _| {
+        priced_lines
+            .get(i)
+            .map_or(0, |of_line| pricing::line_nets(of_line).into_iter().sum())
+    });
+    let priced = pricing::price_cart(PriceCartInput {
+        lines: priced_lines.into_iter().flatten().collect(),
         discount_kind,
         discount_value,
         tax_rate: policy.tax_rate.to_f64().unwrap_or(0.0),
@@ -1027,6 +1045,7 @@ pub(crate) fn prepare(
         receipt,
         event_at: now_rfc3339,
         staff_lines,
+        serve_lines,
     })
 }
 
@@ -1697,6 +1716,7 @@ mod tests {
     fn mk_input(method: &str, tendered: i64) -> CheckoutInput {
         CheckoutInput {
             sold_by: None,
+            serve_split: None,
             payment_method_id: method.into(),
             amount_tendered_minor: tendered,
             tip_minor: 0,

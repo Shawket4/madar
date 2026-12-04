@@ -266,6 +266,10 @@ name = "teller_pick_backend"
 required-features = ["backend-tests"]
 
 [[test]]
+name = "serve_split_backend"
+required-features = ["backend-tests"]
+
+[[test]]
 name = "till_review_backend"
 required-features = ["backend-tests"]
 

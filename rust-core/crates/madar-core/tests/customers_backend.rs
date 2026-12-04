@@ -108,6 +108,7 @@ async fn a_till_finds_adds_and_attaches_customers() {
             None,
             madar_core::checkout::CheckoutInput {
                 sold_by: None,
+                serve_split: None,
                 payment_method_id: cash,
                 amount_tendered_minor: item.base_price_minor,
                 tip_minor: 0,

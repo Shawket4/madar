@@ -428,6 +428,7 @@ async fn a_takeaway_carries_no_service_charge_and_the_server_accepts_it() {
             None,
             CheckoutInput {
                 sold_by: None,
+                serve_split: None,
                 payment_method_id: cash,
                 amount_tendered_minor: 10_000_000,
                 tip_minor: 0,

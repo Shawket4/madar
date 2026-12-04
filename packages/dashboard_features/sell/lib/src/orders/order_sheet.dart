@@ -1165,6 +1165,14 @@ class _LineState extends ConsumerState<_Line> {
         '× ${fmt.fmtNumber(it.quantity)} · ${fmt.fmtMoney(it.unitPrice)}',
         style: small,
       ),
+      // A sale split across the people who served it: who served this line,
+      // and how many units each when it was divided.
+      if (servedByText(it.servedBy) case final who?)
+        Text(
+          '${t('orders.servedBy')} $who',
+          key: ValueKey('order-line-served-by-${it.id}'),
+          style: small,
+        ),
       if (widget.part)
         ?_partNote(t, fmt, lang, it, small)
       else
@@ -1593,11 +1601,25 @@ class _Summary extends ConsumerWidget {
             label: t('orders.tax'),
             value: fmt.fmtMoney(o.taxAmount),
           ),
-        if ((o.tipAmount ?? 0) != 0)
+        if ((o.tipAmount ?? 0) != 0) ...[
           DashSummaryLine(
             label: t('orders.tip'),
             value: fmt.fmtMoney(o.tipAmount),
           ),
+          // The tip of a sale split across people, by person.
+          if (tipShares(o.serveShares) case final byPerson
+              when byPerson.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.xs),
+              child: Text(
+                byPerson
+                    .map((p) => '${p.name} ${fmt.fmtMoney(p.tip)}')
+                    .join(' · '),
+                key: const ValueKey('order-sheet-tip-split'),
+                style: small,
+              ),
+            ),
+        ],
         if (o.deliveryFee > 0)
           DashSummaryLine(
             label: t('orders.deliveryFee'),

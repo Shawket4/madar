@@ -130,6 +130,7 @@ async fn takeaway(core: &MadarCore, n: &BTreeMap<String, String>, discount: &str
             None,
             CheckoutInput {
                 sold_by: None,
+                serve_split: None,
                 payment_method_id: splits[0].payment_method_id.clone(),
                 amount_tendered_minor: 0,
                 tip_minor: 0,

@@ -197,6 +197,7 @@ async fn ring(core: &crate::MadarCore, price: i64, method_id: &str, tendered: i6
         None,
         crate::checkout::CheckoutInput {
             sold_by: None,
+            serve_split: None,
             payment_method_id: method_id.into(),
             amount_tendered_minor: tendered,
             tip_minor: 0,
@@ -1956,6 +1957,7 @@ async fn a_customer_added_offline_rides_ahead_of_the_sale_that_names_it() {
         None,
         crate::checkout::CheckoutInput {
             sold_by: None,
+            serve_split: None,
             payment_method_id: CASH.into(),
             amount_tendered_minor: 1_000,
             tip_minor: 0,
@@ -2010,6 +2012,7 @@ fn seed_customer(core: &crate::MadarCore, row: serde_json::Value) {
 fn sale_input(customer_id: Option<&str>, loyalty_customer_id: Option<&str>) -> crate::checkout::CheckoutInput {
     crate::checkout::CheckoutInput {
         sold_by: None,
+        serve_split: None,
         payment_method_id: CASH.into(),
         amount_tendered_minor: 1_000,
         tip_minor: 0,
