@@ -39,6 +39,14 @@ final staffPoolMenuProvider = FutureProvider.autoDispose
       return ref.watch(apiProvider).menu.listMenuItems(orgId: orgId);
     });
 
+/// [staffPoolMenuProvider] in the menu's order for this reader: by category,
+/// then A to Z by the name they read (`watchInMenuOrder`). The picker's list.
+final staffPoolMenuInOrderProvider = Provider.autoDispose
+    .family<AsyncValue<List<MenuItem>>, String>(
+      (ref, orgId) =>
+          watchInMenuOrder(ref, orgId, ref.watch(staffPoolMenuProvider(orgId))),
+    );
+
 /// The page's mount reads for a branch scope, warmed only for a person who
 /// may read them (`org.settings.read`/`.edit`): the settings, then the menu
 /// that names the chips when any item is chosen.

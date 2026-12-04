@@ -3,6 +3,8 @@
 // Americano and Cortado (required); Milk on 15 items (optional).
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/groups/group_model.dart'
+    show shownName;
 import 'package:dashboard_catalog_menu/src/groups/group_usage_dialog.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -60,6 +62,36 @@ Set<String> offering(MockDb db, String groupId) => {
     l['menu_item_id'] as String,
 };
 
+/// [names] (the names the dialog shows in [lang]) in the menu's order, worked
+/// out here from the db's rows, not by the rule under test: by category
+/// (`display_order`, then its name, then its id; one that is switched off
+/// holds no place), then the name by code unit.
+List<String> inMenuOrderByHand(MockDb db, List<String> names, String lang) {
+  String shown(Map<String, Object?> r) =>
+      shownName(r['name']! as String, r['name_translations'], lang);
+  final categories =
+      [
+        for (final c in db[MenuTables.categories].rows)
+          if (c['deleted_at'] == null && c['is_active'] != false) c,
+      ]..sort((a, b) {
+        var c = ((a['display_order'] as num?) ?? 0).compareTo(
+          (b['display_order'] as num?) ?? 0,
+        );
+        if (c == 0) c = shown(a).compareTo(shown(b));
+        return c != 0 ? c : (a['id']! as String).compareTo(b['id']! as String);
+      });
+  final place = {for (final (i, c) in categories.indexed) c['id']: i};
+  final placeOf = {
+    for (final m in db[MenuTables.menuItems].rows)
+      if (m['deleted_at'] == null)
+        shown(m): place[m['category_id']] ?? categories.length,
+  };
+  return [...names]..sort((a, b) {
+    final c = placeOf[a]!.compareTo(placeOf[b]!);
+    return c != 0 ? c : a.compareTo(b);
+  });
+}
+
 void main() {
   testWidgets('MENU-GRP-017 title and description; also opened from the '
       'editor\'s "Manage…" on top of it', (tester) async {
@@ -80,8 +112,8 @@ void main() {
     expect(find.text('Edit choice group'), findsOneWidget);
   });
 
-  testWidgets('MENU-GRP-018 every live item by name, ticked where the group '
-      'is offered', (tester) async {
+  testWidgets('MENU-GRP-018 every live item in the menu\'s order, ticked where '
+      'the group is offered', (tester) async {
     final h = await openBeansUsage(tester);
     final call = h.server.callsTo(itemsT).single;
     expect(call.query['org_id'], [SeedIds.sabahOrg]);
@@ -95,14 +127,11 @@ void main() {
       ))
         w.semanticLabel,
     ];
-    expect(names.first, 'Almond Croissant');
     expect(names, hasLength(40));
-    expect(
-      names,
-      orderedEquals(
-        [...names]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
-      ),
-    );
+    // The menu's order (owner, 2026-12-04): by category in the manager's
+    // order, then A to Z; no longer one alphabet across the categories.
+    expect(names, orderedEquals(inMenuOrderByHand(h.db!, names, 'en')));
+    expect(names, isNot(orderedEquals([...names]..sort())));
   });
 
   testWidgets('MENU-GRP-019 search: name contains, any case', (tester) async {
@@ -284,27 +313,28 @@ void main() {
       expect(box(tester, 'Espresso').value, isTrue);
     });
 
-    testWidgets('MENU-GRP-018 (divergence) Arabic: sorted by the name shown; '
-        'a blank Arabic name shows the name', (tester) async {
-      final s = groupsServer();
-      final latte = MenuSeedIds.item('latte');
-      s.db[MenuTables.menuItems].find(latte)!['name_translations'] = {'ar': ''};
-      await openBeansUsage(tester, seeded: s, locale: 'ar');
-      final names = [
-        for (final w in tester.widgetList<DashCheckbox>(
-          find.descendant(of: dialog(), matching: find.byType(DashCheckbox)),
-        ))
-          w.semanticLabel,
-      ];
-      expect(names, contains('Caffè Latte'));
-      expect(
-        names,
-        orderedEquals(
-          [...names]
-            ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())),
-        ),
-      );
-    });
+    testWidgets(
+      'MENU-GRP-018 (divergence) Arabic: the menu\'s order by the name '
+      'shown; a blank Arabic name shows the name',
+      (tester) async {
+        final s = groupsServer();
+        final latte = MenuSeedIds.item('latte');
+        s.db[MenuTables.menuItems].find(latte)!['name_translations'] = {
+          'ar': '',
+        };
+        await openBeansUsage(tester, seeded: s, locale: 'ar');
+        final names = [
+          for (final w in tester.widgetList<DashCheckbox>(
+            find.descendant(of: dialog(), matching: find.byType(DashCheckbox)),
+          ))
+            w.semanticLabel,
+        ];
+        expect(names, contains('Caffè Latte'));
+        // The menu's order for a reader in Arabic: by category, then A to Z by
+        // the name shown.
+        expect(names, orderedEquals(inMenuOrderByHand(s.db, names, 'ar')));
+      },
+    );
 
     testWidgets('Arabic: item names in Arabic', (tester) async {
       final h = await openBeansUsage(
