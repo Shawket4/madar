@@ -998,3 +998,19 @@ fn the_feeds_order_row_refreshes_the_kept_detail() {
     assert_eq!(full.items[0].reward_track, Some(2));
     assert_eq!(full.items[0].reward_source, Some(Some("reward".into())));
 }
+
+/// The feed sends a sale's lines without the cost fields and without the stock
+/// snapshot. A sale that came only by the feed must still open offline: the
+/// missing snapshot used to fail the whole decode, and the detail read "not on
+/// this device".
+#[test]
+fn a_sale_from_the_feed_decodes_without_its_stock_snapshot() {
+    let it = madar_api::models::OrderItemFull { quantity: 2, item_name: "Latte".into(), ..Default::default() };
+    let o = madar_api::models::OrderFull { items: vec![it], ..Default::default() };
+    let mut v = serde_json::to_value(o).unwrap();
+    for k in ["deductions_snapshot", "cost_missing", "line_cost", "unit_cost", "addons", "optionals"] {
+        v["items"][0].as_object_mut().unwrap().remove(k);
+    }
+    let full = views::decode_order_full(&v).expect("a feed row decodes");
+    assert_eq!((full.items.len(), full.items[0].quantity), (1, 2));
+}

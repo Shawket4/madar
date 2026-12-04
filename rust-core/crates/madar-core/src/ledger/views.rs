@@ -518,6 +518,11 @@ pub(crate) fn decode_order_full(v: &Value) -> Option<madar_api::models::OrderFul
             if it.get("cost_missing").is_none() {
                 it["cost_missing"] = json!(true);
             }
+            // The feed leaves the stock snapshot out too; without it the whole
+            // sale failed to decode and read as "not on this device" offline.
+            if it.get("deductions_snapshot").is_none() {
+                it["deductions_snapshot"] = json!([]);
+            }
             for group in ["addons", "optionals"] {
                 if it.get(group).is_none() {
                     it[group] = json!([]);
