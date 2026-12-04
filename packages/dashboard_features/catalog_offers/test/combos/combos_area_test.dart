@@ -6,6 +6,7 @@ import 'package:dashboard_catalog_offers/src/combos/combos_page.dart';
 import 'package:dashboard_catalog_offers/src/combos/combos_providers.dart';
 import 'package:dashboard_catalog_offers/src/shared/offers_cache.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/mock.dart' show MemoryPreferences;
 import 'package:dashboard_core/shell.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -245,6 +246,8 @@ void main() {
           overrides: [
             transportProvider.overrideWithValue(s.server),
             orgIdProvider.overrideWithValue(SeedIds.sabahOrg),
+            // The request reads the device's rows per page.
+            preferencesProvider.overrideWithValue(MemoryPreferences()),
           ],
         );
         const key = (q: null, categoryId: null, isActive: null, page: 1);
@@ -290,13 +293,13 @@ void main() {
         path: '$combosPath?branchId=${SeedIds.zamalek}',
       );
       await h.tap(inPage(find.bySemanticsLabel('Next')));
-      expect(pageText('Page 2 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       final asked = callsTo(h, combosApi).length;
       h.realtime.current!.emit('resync', data: '{}');
       await h.settle();
       expect(callsTo(h, combosApi).length, greaterThan(asked));
       expect(callsTo(h, combosApi).last.query['page'], ['2']);
-      expect(pageText('Page 2 of 2'), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       expect(shownNames(tester), hasLength(11));
     });
 
@@ -387,7 +390,7 @@ void main() {
       final s = combosServer();
       addCombos(s.db, 30);
       final h = await pumpCombos(tester, seeded: s, locale: 'ar');
-      expect(pageText('صفحة 1 من 2'), findsOneWidget);
+      expect(dashPagerLabel(tester), '1–25 من 36');
       DashIconButton btn(String label) => tester.widget<DashIconButton>(
         inPage(
           find.byWidgetPredicate(
@@ -399,7 +402,7 @@ void main() {
       expect(btn('السابق').onPressed, isNull);
       expect(btn('التالي').icon, 'chevron-left');
       await h.tap(inPage(find.bySemanticsLabel('التالي')));
-      expect(pageText('صفحة 2 من 2'), findsOneWidget);
+      expect(dashPagerLabel(tester), '26–36 من 36');
       expect(btn('التالي').onPressed, isNull);
     });
 

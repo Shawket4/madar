@@ -433,7 +433,7 @@ void main() {
       final t = tester.widget(table) as dynamic;
       expect(t.hideViewOptions, isTrue);
       expect(columnsOf(tester).first.phone, DashPhoneRole.title);
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: table), 'Page 1 of 2');
       expect(inPage(find.text('Columns')), findsNothing);
       expect(inPage(find.text('Ingredient 26')), findsNothing);
     });

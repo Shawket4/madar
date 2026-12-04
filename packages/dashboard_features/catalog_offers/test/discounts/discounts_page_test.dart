@@ -7,6 +7,7 @@ import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_offers/src/area_seed.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show DashSidebar;
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/services.dart';
@@ -329,6 +330,7 @@ void main() {
     ) async {
       final s = discountsServer();
       addPromos(s.db, 6);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       expect(inTable(find.text('Staff Meal')), findsOneWidget);
@@ -701,12 +703,13 @@ void main() {
         'Previous and Next', (tester) async {
       final s = discountsServer();
       addPromos(s.db, 6);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(inTable(find.text('Promo 05')), findsOneWidget);
       expect(inTable(find.text('Promo 06')), findsNothing);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
-      expect(inPage(find.text('Page 2 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       expect(inTable(find.text('Promo 06')), findsOneWidget);
       expect(inTable(find.text('Student Discount')), findsOneWidget);
       await h.tap(inPage(find.bySemanticsLabel('Previous')));
@@ -722,10 +725,11 @@ void main() {
         'on page 1', (tester) async {
       final s = discountsServer();
       addPromos(s.db, 6);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDiscounts(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
       await h.tap(statusOf('Staff Meal', 'Deactivate discount'));
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(inTable(find.text('Corporate: Vodafone')), findsOneWidget);
     });
 

@@ -617,6 +617,7 @@ void main() {
 
   testWidgets('REP-OPS-020 / REP-ALL-015 search: over every column\'s raw '
       'value, case-insensitive; back to page 1', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpOps(tester);
     expect(
       tester.widget<DashDataTable<OpsTableRow>>(_table).searchPlaceholder,
@@ -626,10 +627,7 @@ void main() {
     await h.tap(
       find.descendant(of: _table, matching: find.bySemanticsLabel('Next')),
     );
-    expect(
-      find.descendant(of: _table, matching: textHas('Page 2 of')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), startsWith('Page 2 of'));
     final search = find.descendant(
       of: _table,
       matching: find.byType(DashSearchInput),
@@ -637,11 +635,17 @@ void main() {
     await h.enterText(search, 'zamalek');
     final shown = _shownTables(tester);
     expect(shown, isNotEmpty);
-    expect(
-      find.descendant(of: _table, matching: textHas('Page 2 of')),
-      findsNothing,
-    );
     final rows = _rows(tester).where((r) => r.branch == 'Zamalek').toList();
+    // Back on page 1 (no pager at all when the matches fit a short page).
+    final pager = find.descendant(
+      of: _table,
+      matching: find.byType(DashPagination),
+    );
+    if (rows.length > 10) {
+      expect(dashPagerPage(tester, of: _table), startsWith('Page 1 of'));
+    } else {
+      expect(pager, findsNothing);
+    }
     expect(shown.length, rows.length.clamp(0, 10));
     // A formatted figure never matches (the raw piastres do).
     await h.enterText(search, 'EGP');
@@ -660,29 +664,21 @@ void main() {
 
   testWidgets('REP-OPS-021 / REP-ALL-016 / 017 ten rows a page with Previous '
       '/ Next; the Columns menu lists only "Table"', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpOps(tester);
     final rows = _rows(tester);
     expect(rows.length, greaterThan(10));
     expect(_shownTables(tester), hasLength(10));
     final pages = (rows.length / 10).ceil();
-    expect(
-      find.descendant(of: _table, matching: find.text('Page 1 of $pages')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), 'Page 1 of $pages');
     await h.tap(
       find.descendant(of: _table, matching: find.bySemanticsLabel('Next')),
     );
-    expect(
-      find.descendant(of: _table, matching: find.text('Page 2 of $pages')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), 'Page 2 of $pages');
     await h.tap(
       find.descendant(of: _table, matching: find.bySemanticsLabel('Previous')),
     );
-    expect(
-      find.descendant(of: _table, matching: find.text('Page 1 of $pages')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), 'Page 1 of $pages');
     // The Columns menu: one more "Table" (its only entry), no other label.
     final tables = find.text('Table').evaluate().length;
     final sections = find.text('Section').evaluate().length;

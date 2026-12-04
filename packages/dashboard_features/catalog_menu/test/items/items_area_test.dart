@@ -255,7 +255,7 @@ void main() {
     expect(callsOf(h, 'GET', catalogPath).last.query, {
       'org_id': [sabahOrg],
       'page': ['1'],
-      'per_page': ['24'],
+      'per_page': ['25'],
     });
     await h.tap(row);
     expect(h.location.path, itemsPath);

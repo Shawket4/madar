@@ -3,6 +3,7 @@
 // tab and status (`DashRememberedState`).
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_inventory/src/area_seed.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show DashPagination;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../ingredients/support.dart' as ing;
@@ -28,11 +29,11 @@ void main() {
     await h.tap(ing.inPage(find.text('Never counted')));
     final never = _shown(s.db);
     expect(never, contains('Chai Spice Mix'));
-    expect(find.text('Page 1 of 3'), findsNothing);
+    expect(find.byType(DashPagination), findsNothing);
     await h.go('/inventory/settings');
     await h.go(ing.ingredientsPath);
     expect(_shown(s.db), never);
-    expect(find.text('Page 1 of 3'), findsNothing);
+    expect(find.byType(DashPagination), findsNothing);
   });
 
   testWidgets('Purchasing: the tab and the status filter come back', (

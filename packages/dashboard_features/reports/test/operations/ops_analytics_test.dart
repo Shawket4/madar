@@ -136,6 +136,7 @@ void main() {
 
     testWidgets('REP-OPS-048 add-on sales, top 20: Name, sold, Revenue; 10 '
         'a page so rows 11–20 are on page 2', (tester) async {
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpOps(tester);
       await openTab(h, 'Items');
       final call = h.server.callsTo(addonsRoute).single;
@@ -159,10 +160,7 @@ void main() {
         findsOneWidget,
       );
       if (t.rows.length > 10) {
-        expect(
-          find.descendant(of: table, matching: textHas('Page 1 of 2')),
-          findsOneWidget,
-        );
+        expect(dashPagerPage(tester, of: table), 'Page 1 of 2');
       }
     });
 

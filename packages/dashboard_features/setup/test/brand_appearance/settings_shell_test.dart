@@ -523,16 +523,17 @@ void main() {
           'is_active': true,
         });
       }
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpBrand(
         tester,
         path: '/settings/delivery-zones$_helio',
         backend: m,
       );
       final page = h.t('common.page', args: {'current': 1, 'total': 2});
-      expect(inShell(find.text(page)), findsOneWidget);
+      expect(dashPagerPage(tester), page);
       await h.tap(inShell(find.bySemanticsLabel(h.t('common.next'))));
       final page2 = h.t('common.page', args: {'current': 2, 'total': 2});
-      expect(inShell(find.text(page2)), findsOneWidget);
+      expect(dashPagerPage(tester), page2);
       tester.view.physicalSize = const Size(390, 844) * DashSize.pixelRatio;
       await h.settle();
       expect(inShell(find.text(h.t('common.columns'))), findsNothing);

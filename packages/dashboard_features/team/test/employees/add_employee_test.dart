@@ -249,7 +249,8 @@ void main() {
     await branch(h, 'Zamalek');
     await h.tap(field<EmployeeDateField>('Hire date'));
     expect(find.text('Clear').hitTestable(), findsNothing);
-    await h.tap(find.byType(DashSelect<int>));
+    // The calendar's year select (the list's pager behind holds one too).
+    await h.tap(find.byType(DashSelect<int>).hitTestable());
     await tester.scrollUntilVisible(
       find.text('2019'),
       100,

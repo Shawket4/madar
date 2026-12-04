@@ -221,12 +221,13 @@ void main() {
           'is_active': true,
         });
       }
+      DashHarness.pageSizeForTest = 10;
       final h = await _pump(tester, query: _helio, backend: m);
       expect(_table(tester).hideViewOptions, isTrue);
       expect(_table(tester).searchPlaceholder, isNull);
       expect(_rings(tester), hasLength(10));
       final page = h.t('common.page', args: {'current': 1, 'total': 2});
-      expect(inZones(find.text(page)), findsOneWidget);
+      expect(dashPagerPage(tester), page);
       final next = inZones(find.bySemanticsLabel(h.t('common.next')));
       await h.tap(next);
       expect(_rings(tester), [(11, 'Ring 8'), (12, 'Ring 9')]);

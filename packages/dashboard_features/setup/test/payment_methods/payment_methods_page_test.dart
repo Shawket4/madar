@@ -294,12 +294,13 @@ void main() {
           'visible_in_integrations': true,
         });
       }
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpPm(tester, backend: m);
       expect(_names(tester), hasLength(10));
       expect(inPage(find.text(h.t('common.columns'))), findsNothing);
       expect(
-        inPage(find.text(h.t('common.page', args: {'current': 1, 'total': 2}))),
-        findsOneWidget,
+        dashPagerPage(tester),
+        h.t('common.page', args: {'current': 1, 'total': 2}),
       );
       await h.tap(inPage(find.bySemanticsLabel(h.t('common.next'))));
       expect(_names(tester), ['voucher_3', 'voucher_4']);

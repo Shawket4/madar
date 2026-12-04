@@ -575,18 +575,18 @@ void main() {
         final s = combosServer();
         addCombos(s.db, 30);
         final h = await pumpCombos(tester, seeded: s);
-        expect(pageText('Page 1 of 2'), findsOneWidget);
+        expect(dashPagerPage(tester), 'Page 1 of 2');
         expect(shownNames(tester), hasLength(25));
         await h.tap(filterSelect('Status'));
         await h.tap(option('Active'));
-        expect(pageText('Page 1 of 2'), findsOneWidget);
+        expect(dashPagerPage(tester), 'Page 1 of 2');
         await h.tap(inPage(find.bySemanticsLabel('Next')));
         expect(lastQuery(h), {
           'is_active': ['true'],
           'page': ['2'],
           'per_page': ['25'],
         });
-        expect(pageText('Page 2 of 2'), findsOneWidget);
+        expect(dashPagerPage(tester), 'Page 2 of 2');
         expect(shownNames(tester), hasLength(10));
         final next = tester.widget<DashIconButton>(
           inPage(
@@ -598,7 +598,7 @@ void main() {
         expect(next.onPressed, isNull);
         final asked = callsTo(h, combosApi).length;
         await h.tap(inPage(find.bySemanticsLabel('Previous')));
-        expect(pageText('Page 1 of 2'), findsOneWidget);
+        expect(dashPagerPage(tester), 'Page 1 of 2');
         expect(callsTo(h, combosApi), hasLength(asked), reason: 'from cache');
       },
     );
@@ -889,12 +889,15 @@ void main() {
         });
         await tester.pump(const Duration(milliseconds: 50));
         expect(pageText('No combos yet'), findsNothing, reason: 'frame $i');
-        expect(pageText('Page 2 of 1'), findsNothing, reason: 'frame $i');
+        if (inPage(find.byType(DashPagination)).evaluate().isNotEmpty) {
+          expect(dashPagerPage(tester), 'Page 1 of 1', reason: 'frame $i');
+        }
       }
       await h.expectToast('Combo deleted');
       expect(lastQuery(h)['page'], ['1']);
       expect(shownNames(tester), hasLength(25));
-      expect(inPage(find.byType(DashPagination)), findsNothing);
+      // One page of 25: the pager stays (the size can change), with no Next.
+      expect(dashPagerPage(tester), 'Page 1 of 1');
     });
 
     testWidgets('OFFR-CMB-037 categories failing: only "All categories", '

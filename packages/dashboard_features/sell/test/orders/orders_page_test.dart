@@ -54,7 +54,7 @@ void main() {
     expect(call.query['from'], [scope.from]);
     expect(call.query['to'], [scope.to]);
     expect(call.query['page'], ['1']);
-    expect(call.query['per_page'], ['20']);
+    expect(call.query['per_page'], ['25']);
     for (final k in [
       'status',
       'payment_method',
@@ -66,11 +66,12 @@ void main() {
     ]) {
       expect(call.query.containsKey(k), isFalse, reason: k);
     }
-    // The first twenty of today's Heliopolis orders, newest first.
+    // Today's Heliopolis orders, newest first: they fit one page of 25.
     final today = todaysOrders(h.db!, SeedIds.heliopolis);
+    expect(today.length, inInclusiveRange(11, 25));
     expect(inTable(find.text(_ref(today.first))), findsOneWidget);
-    expect(inTable(find.text(_ref(today[19]))), findsOneWidget);
-    expect(inTable(find.text(_ref(today[20]))), findsNothing);
+    expect(inTable(find.text(_ref(today.last))), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 1');
     await h.shot('orders/default');
   });
 
@@ -203,19 +204,15 @@ void main() {
     'SELL-ORD-003/029/SELL-ALL-011 paging; a filter returns to page 1, '
     'the exclusions do not',
     (tester) async {
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpOrders(tester);
       final total = todaysOrders(h.db!, SeedIds.heliopolis).length;
-      final pages = (total / 20).ceil();
-      expect(
-        find.text(h.t('common.page', args: {'current': 1, 'total': pages})),
-        findsOneWidget,
-      );
+      final pages = (total / 10).ceil();
+      expect(pages, greaterThan(1), reason: 'the seed needs a second page');
+      expect(dashPagerPage(tester), 'Page 1 of $pages');
       await h.tapLabel(h.t('common.next'));
       expect(h.server.callsTo(listRoute).last.query['page'], ['2']);
-      expect(
-        find.text(h.t('common.page', args: {'current': 2, 'total': pages})),
-        findsOneWidget,
-      );
+      expect(dashPagerPage(tester), 'Page 2 of $pages');
       // Excluding an item keeps the page.
       await h.tap(find.byKey(const ValueKey('orders-exclude-trigger')));
       await h.enterText(
@@ -237,14 +234,8 @@ void main() {
       expect(h.server.callsTo(listRoute).last.query['page'], ['1']);
       // … and changing it back does not bring page 2 back.
       await _pickFilter(h, 'orders-status', 'All statuses');
-      expect(
-        find.text(h.t('common.page', args: {'current': 1, 'total': pages})),
-        findsOneWidget,
-      );
-      expect(
-        find.text(h.t('common.page', args: {'current': 2, 'total': pages})),
-        findsNothing,
-      );
+      expect(dashPagerPage(tester), 'Page 1 of $pages');
+      expect(dashPagerPage(tester), isNot('Page 2 of $pages'));
       final first = todaysOrders(h.db!, SeedIds.heliopolis).first;
       expect(inTable(find.text(_ref(first))), findsOneWidget);
     },

@@ -431,7 +431,7 @@ void main() {
     expect(inDialog(find.text('New booking')), findsOneWidget);
   });
 
-  testWidgets('SELL-BKG-024 fifty to a page, paged in the browser', (
+  testWidgets('SELL-BKG-024 the device size to a page, paged in the browser', (
     tester,
   ) async {
     final s = bookingsServer();
@@ -444,7 +444,9 @@ void main() {
       }, timestamps: false);
     }
     final h = await pumpBookings(tester, s: s);
-    expect(pageText('Page 1 of 2'), findsOneWidget);
+    // 55 added to the day's five: three pages at 25, counted here.
+    expect(dashPagerLabel(tester), '1–25 of 60');
+    expect(dashPagerPage(tester), 'Page 1 of 3');
     expect(h.server.callsTo(dayTemplate), hasLength(1));
     expect(
       inPage(find.text('Columns')),

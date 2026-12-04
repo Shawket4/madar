@@ -414,7 +414,7 @@ void main() {
         [for (final c in table.columns) c.numeric],
         [false, false, false, true],
       );
-      expect(_inCard(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester, of: _card()), 'Page 1 of 2');
     });
 
     testWidgets('REP-BAS-024 cells by kind in a table: money, counts, a '

@@ -106,6 +106,10 @@ abstract final class DashPaging {
   /// Whether an export of [rows] rows is large: confirmed first, never
   /// refused.
   static bool isLargeExport(int rows) => rules.isLargeExport(rows: rows);
+
+  /// The row count a large export starts at (madar-paging's; never a
+  /// number written here).
+  static int get largeExportRows => rules.largeExportRows();
 }
 
 /// The rows per page every list under it shows and sets: one choice for the

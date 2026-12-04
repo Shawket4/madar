@@ -9,6 +9,7 @@ import 'package:dashboard_api/dashboard_api.dart' show BranchKind;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show ScopePrefKeys;
 import 'package:dashboard_core/shell.dart' show DashSidebar;
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -206,6 +207,7 @@ void main() {
     for (var i = 1; i <= 8; i++) {
       addLocation(s.db, name: 'Kiosk Number $i', kind: 'branch');
     }
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpBranches(tester, server: s.server, db: s.db);
     final table = tester.widget<DashDataTable<Object?>>(
       _inPage(find.byWidgetPredicate((w) => w is DashDataTable)),
@@ -214,7 +216,11 @@ void main() {
       [for (final c in table.columns) c.label],
       ['Name', 'Phone', 'Printer', 'Status'],
     );
-    expect(_inPage(find.textContaining('Page 1')), findsOneWidget);
+    expect(table.rows.length, greaterThan(10));
+    expect(
+      dashPagerPage(tester),
+      'Page 1 of ${(table.rows.length / 10).ceil()}',
+    );
     await h.tapText('Columns');
     expect(find.text('Printer').hitTestable(), findsWidgets);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

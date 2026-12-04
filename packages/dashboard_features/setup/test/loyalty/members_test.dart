@@ -34,6 +34,11 @@ Finder _row(String name) => inPage(
   find.byWidgetPredicate((w) => w is DashPressable && w.semanticLabel == name),
 );
 
+Finder get _pager => inPage(find.byType(DashPagination));
+
+Finder get _next =>
+    find.descendant(of: _pager, matching: find.bySemanticsLabel('Next'));
+
 Future<void> _search(DashHarness h, String q) async {
   await h.enterText(inPage(find.byType(DashSearchInput)), q);
   await h.tester.pump(const Duration(milliseconds: 350));
@@ -63,7 +68,8 @@ void main() {
       'list locked to members, and its columns', (tester) async {
     final h = await _members(tester);
     final call = h.server.callsTo(LoyaltyRoutes.customers).last;
-    expect(q1(call), {'member': 'true', 'limit': '50', 'offset': '0'});
+    // One row more than the page: `/customers` counts nothing.
+    expect(q1(call), {'member': 'true', 'limit': '26', 'offset': '0'});
     for (final head in [
       'NAME',
       'PHONE',
@@ -96,7 +102,10 @@ void main() {
     grantOnly(m.server, _loyaltyOnly);
     final h = await _members(tester, backend: m);
     expect(h.server.callsTo(LoyaltyRoutes.customers), isEmpty);
-    expect(q1(h.server.callsTo(LoyaltyRoutes.members).last), {'limit': '50'});
+    expect(q1(h.server.callsTo(LoyaltyRoutes.members).last), {
+      'limit': '25',
+      'offset': '0',
+    });
     for (final head in [
       'NAME',
       'PHONE',
@@ -130,15 +139,16 @@ void main() {
     );
     expect(q1(h.server.callsTo(LoyaltyRoutes.members).last), {
       'branch_id': SeedIds.zamalek,
-      'limit': '50',
+      'limit': '25',
+      'offset': '0',
     });
   });
 
-  testWidgets('SET-LOY-054 search: debounced, trimmed, the window starts '
-      'over', (tester) async {
+  testWidgets('SET-LOY-054 search: debounced, trimmed, the list starts '
+      'over at page 1', (tester) async {
     final h = await _members(tester);
-    await h.tap(inPage(find.text('Load more')));
-    expect(q1(h.server.callsTo(LoyaltyRoutes.customers).last)['limit'], '100');
+    await h.tap(_next);
+    expect(q1(h.server.callsTo(LoyaltyRoutes.customers).last)['offset'], '25');
     final before = h.server.callsTo(LoyaltyRoutes.customers).length;
     await h.enterText(inPage(find.byType(DashSearchInput)), '  Nada ');
     await tester.pump(const Duration(milliseconds: 100));
@@ -147,7 +157,8 @@ void main() {
     await h.settle();
     final last = q1(h.server.callsTo(LoyaltyRoutes.customers).last);
     expect(last['q'], 'Nada');
-    expect(last['limit'], '50');
+    expect(last['limit'], '26');
+    expect(last['offset'], '0');
   });
 
   testWidgets('SET-LOY-055 "Came from": any source, then one', (tester) async {
@@ -170,23 +181,33 @@ void main() {
     expect(last['member'], 'true');
   });
 
-  testWidgets('SET-LOY-058 Load more widens the window by 50', (tester) async {
+  testWidgets('SET-LOY-058 Next asks for the next page: one row more than '
+      'the page, no total', (tester) async {
     final h = await _members(tester);
     expect(inPage(find.byType(DashPressable)).evaluate(), isNotEmpty);
-    await h.tap(inPage(find.text('Load more')));
-    expect(q1(h.server.callsTo(LoyaltyRoutes.customers).last)['limit'], '100');
+    expect(inPage(find.text('Load more')), findsNothing);
+    expect(dashPagerPage(tester), 'Page 1');
+    expect(dashPagerLabel(tester), '1–25');
+    await h.tap(_next);
+    final last = q1(h.server.callsTo(LoyaltyRoutes.customers).last);
+    expect(last['limit'], '26');
+    expect(last['offset'], '25');
+    expect(dashPagerPage(tester), 'Page 2');
   });
 
-  testWidgets('SET-LOY-058 the members source: "Showing 50 of N" while more '
-      'exist', (tester) async {
+  testWidgets('SET-LOY-058 the members source: the pager counts "1–25 of N" '
+      'and Next asks for the next page', (tester) async {
     final m = loyaltyServer();
     grantOnly(m.server, _loyaltyOnly);
     final h = await _members(tester, backend: m);
     final total = _memberCount(m.db);
-    expect(pageText('Showing 50 of $total'), findsOneWidget);
-    await h.tap(inPage(find.text('Load more')));
-    expect(q1(h.server.callsTo(LoyaltyRoutes.members).last)['limit'], '100');
-    expect(pageText('Showing 100 of $total'), findsOneWidget);
+    expect(pageText('Showing 25 of $total'), findsNothing);
+    expect(dashPagerLabel(tester), '1–25 of $total');
+    await h.tap(_next);
+    final last = q1(h.server.callsTo(LoyaltyRoutes.members).last);
+    expect(last['limit'], '25');
+    expect(last['offset'], '25');
+    expect(dashPagerLabel(tester), '26–50 of $total');
   });
 
   testWidgets('SET-LOY-059 no members yet; no match for a search', (

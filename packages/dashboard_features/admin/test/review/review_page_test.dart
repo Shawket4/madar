@@ -4,6 +4,7 @@ import 'package:dashboard_admin/src/review/review_data.dart';
 import 'package:dashboard_admin/src/shared/access_tabs.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart' show MadarClippedText;
 import 'package:flutter/gestures.dart';
@@ -121,11 +122,12 @@ void main() {
     expect(onPage('Farida Wael'), findsNothing);
   });
 
-  testWidgets('ADM-REV-006 columns, When as fmtStamp, 20 per page', (
+  testWidgets('ADM-REV-006 columns, When as fmtStamp, 10 per page', (
     tester,
   ) async {
     final s = reviewServer();
     addFlags(s.db, 19); // 25 open
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpReview(tester, server: s.server, db: s.db);
     for (final c in ['PERSON', 'WHAT HAPPENED', 'PERMISSION', 'WHEN']) {
       expect(onPage(c), findsOneWidget, reason: c);
@@ -135,15 +137,20 @@ void main() {
     final first = s.db.clock.now.subtract(const Duration(minutes: 10));
     expect(onPage(dashFigure(fmt.fmtStamp(first))), findsOneWidget);
     expect(fmt.fmtStamp(first), isNot(contains(' · ')));
-    // 20 on the first page: the last of the 25 rows is on page 2.
+    // 10 on the first page: the last of the 25 rows is on page 3.
     expect(onPage('Teller 101'), findsOneWidget);
     expect(onPage('Omar Khaled'), findsNothing);
     expect(
       find.descendant(of: page, matching: find.byType(DashCheckbox)),
-      findsNWidgets(21),
-      reason: '20 rows + select all',
+      findsNWidgets(11),
+      reason: '10 rows + select all',
     );
+    expect(dashPagerPage(tester), 'Page 1 of 3');
     await h.tap(find.bySemanticsLabel(h.t('common.next')).last);
+    expect(dashPagerPage(tester), 'Page 2 of 3');
+    expect(onPage('Omar Khaled'), findsNothing);
+    await h.tap(find.bySemanticsLabel(h.t('common.next')).last);
+    expect(dashPagerPage(tester), 'Page 3 of 3');
     expect(onPage('Omar Khaled'), findsOneWidget);
   });
 

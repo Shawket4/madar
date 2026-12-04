@@ -200,6 +200,7 @@ void main() {
   testWidgets(
     'TEAM-PAY-021 / TEAM-MNY-032 mark paid: first-payment words, PATCH, pill',
     (tester) async {
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpPayroll(tester);
       await approveMonth(h);
       await h.tap(inPage(find.widgetWithText(DashButton, 'Mark paid')).first);
@@ -572,10 +573,11 @@ void main() {
   testWidgets('TEAM-ALL-020 pages of 10; the Columns menu lists Name only', (
     tester,
   ) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpPayroll(tester);
-    expect(pageText('Page 1 of 2'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 2');
     await h.tap(inPage(find.bySemanticsLabel(h.t('common.next'))).last);
-    expect(pageText('Page 2 of 2'), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 2 of 2');
     await h.tap(inPage(find.text('Columns')));
     expect(find.text('Name').hitTestable(), findsOneWidget);
     expect(find.text('Salary').hitTestable(), findsNothing);

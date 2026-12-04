@@ -246,7 +246,9 @@ void main() {
       // One window, newest first: the older lines sit below, no pages.
       expect(inTable(find.text('Refund')), findsOneWidget);
       expect(inTable(find.text('Cocoa Powder')), findsOneWidget);
-      expect(inTable(find.text('Page 2 of 2')), findsNothing);
+      if (inTable(find.byType(DashPagination)).evaluate().isNotEmpty) {
+        expect(dashPagerPage(tester, of: table), 'Page 1 of 1');
+      }
       expect(
         inTable(find.text('Refund of order MD-261006-T1-0031')),
         findsOneWidget,
@@ -291,8 +293,8 @@ void main() {
       expect(inTable(find.text('No waste recorded')), findsOneWidget);
     });
 
-    testWidgets('INV-WST-012 a full window offers "Load more", which widens '
-        'it (never a silent cut at the server\'s 200)', (tester) async {
+    testWidgets('INV-WST-012 paging past a full window widens it (never a '
+        'silent cut at the server\'s 200)', (tester) async {
       final s = wasteServer();
       final table = s.db[InvTables.movements];
       final base = table.rows.firstWhere(
@@ -302,6 +304,7 @@ void main() {
       for (var i = 0; i < 120; i++) {
         table.insert({...base, 'id': 'many-waste-$i'}, timestamps: false);
       }
+      DashHarness.pageSizeForTest = 100;
       final h = await pumpWaste(
         tester,
         server: s.server,
@@ -309,25 +312,33 @@ void main() {
         branch: SeedIds.zamalek,
       );
       expect(logTable(tester).rows.length, 100);
-      final more = inTable(find.text('Load more'));
-      expect(more, findsOneWidget);
-      await tester.ensureVisible(more);
-      await h.tap(more);
+      // A full window: more rows may exist, so the pager cannot count them.
+      expect(logTable(tester).more!.hasMore, isTrue);
+      expect(dashPagerLabel(tester), '1–100');
+      expect(dashPagerPage(tester), 'Page 1');
+      final next = inTable(find.bySemanticsLabel('Next'));
+      await tester.ensureVisible(next);
+      await h.tap(next);
       expect(h.server.callsTo(logRoute).last.query, {
         'limit': ['200'],
         'offset': ['0'],
       });
-      expect(logTable(tester).rows.length, 120 + zamalekOrder.length);
-      expect(inTable(find.text('Load more')), findsNothing);
+      final total = 120 + zamalekOrder.length;
+      expect(logTable(tester).rows.length, total);
+      expect(logTable(tester).more!.hasMore, isFalse);
+      expect(dashPagerLabel(tester), '101–$total of $total');
+      expect(dashPagerPage(tester), 'Page 2 of 2');
     });
 
-    testWidgets('INV-WST-012 the loaded window, no pages; "Load more" only '
-        'when the window is full', (tester) async {
+    testWidgets('INV-WST-012 the loaded window on one page; more to fetch '
+        'only when the window is full', (tester) async {
       await pumpWaste(tester);
       expect(logTable(tester).more, isNotNull);
-      expect(inTable(find.text('Page 1 of 2')), findsNothing);
+      if (inTable(find.byType(DashPagination)).evaluate().isNotEmpty) {
+        expect(dashPagerPage(tester, of: table), 'Page 1 of 1');
+      }
       // The seed is smaller than a window.
-      expect(inTable(find.text('Load more')), findsNothing);
+      expect(logTable(tester).more!.hasMore, isFalse);
     });
   });
 

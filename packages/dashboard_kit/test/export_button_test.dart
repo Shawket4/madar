@@ -7,6 +7,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_kit/testing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 
 Widget _centered(Widget child) => Scaffold(body: Center(child: child));
 
@@ -343,9 +344,13 @@ void main() {
     return ran;
   }
 
-  testWidgets('below the threshold (9,999 rows): no dialog, the export runs '
-      'on that one click', (tester) async {
-    final ran = await large(tester, 9999);
+  // The threshold is madar-paging's, read through the bridge.
+  final at = DashPaging.largeExportRows;
+  String fig(int n) => NumberFormat.decimalPattern('en').format(n);
+
+  testWidgets('one row below the threshold: no dialog, the export runs on '
+      'that one click', (tester) async {
+    final ran = await large(tester, at - 1);
     expect(find.byType(DashConfirmDialog), findsNothing);
     expect(ran, hasLength(1));
   });
@@ -356,12 +361,14 @@ void main() {
     expect(ran, hasLength(1));
   });
 
-  testWidgets('at the threshold (10,000 rows): the dialog names the rows; '
-      '"Export anyway" runs the whole export', (tester) async {
-    final ran = await large(tester, 10000);
-    expect(find.text('Export 10,000 rows?'), findsOneWidget);
+  testWidgets('at the threshold: the dialog names the rows; "Export anyway" '
+      'runs the whole export', (tester) async {
+    final ran = await large(tester, at);
+    expect(find.text('Export ${fig(at)} rows?'), findsOneWidget);
     expect(
-      find.textContaining('This export has 10,000 rows and may take a while.'),
+      find.textContaining(
+        'This export has ${fig(at)} rows and may take a while.',
+      ),
       findsOneWidget,
     );
     expect(
@@ -380,14 +387,14 @@ void main() {
   testWidgets('"Change filters" exports nothing; so does a tap outside', (
     tester,
   ) async {
-    var ran = await large(tester, 12400);
-    expect(find.text('Export 12,400 rows?'), findsOneWidget);
+    var ran = await large(tester, at + 2400);
+    expect(find.text('Export ${fig(at + 2400)} rows?'), findsOneWidget);
     await tester.tap(find.text('Change filters'));
     await tester.pumpAndSettle();
     expect(find.byType(DashConfirmDialog), findsNothing);
     expect(ran, isEmpty);
 
-    ran = await large(tester, 12400);
+    ran = await large(tester, at + 2400);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
     expect(find.byType(DashConfirmDialog), findsNothing);
@@ -397,8 +404,8 @@ void main() {
   testWidgets('Arabic: the dialog in Arabic, the figure Western', (
     tester,
   ) async {
-    final ran = await large(tester, 10000, lang: 'ar');
-    expect(find.text('تصدير 10,000 صف؟'), findsOneWidget);
+    final ran = await large(tester, at, lang: 'ar');
+    expect(find.text('تصدير ${fig(at)} صف؟'), findsOneWidget);
     expect(find.text('تغيير عوامل التصفية'), findsOneWidget);
     await tester.tap(find.text('تصدير على أي حال'));
     await tester.pumpAndSettle();

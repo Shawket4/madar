@@ -86,8 +86,10 @@ void main() {
     expect(DashPaging.view(page: 3, size: 25, total: 1240).window, [
       1, 2, 3, 4, 5, 0, 50, //
     ]);
-    expect(DashPaging.isLargeExport(9999), isFalse);
-    expect(DashPaging.isLargeExport(10000), isTrue);
+    // The threshold is the rule's own number (it has moved once already).
+    final at = DashPaging.largeExportRows;
+    expect(DashPaging.isLargeExport(at - 1), isFalse);
+    expect(DashPaging.isLargeExport(at), isTrue);
   });
 
   testWidgets('wide: rows per page, the range, numbered pages with a gap, '

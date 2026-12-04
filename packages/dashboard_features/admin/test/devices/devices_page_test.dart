@@ -48,6 +48,12 @@ Device _device(
   lastSeenAt: DateTime.utc(2026, 10, 8, 6, 30),
 );
 
+final _devicesTable = find.byType(DevicesTable);
+final _devicesPager = find.descendant(
+  of: _devicesTable,
+  matching: find.byType(DashPagination),
+);
+
 void main() {
   group('nav, header, module', () {
     testWidgets('ADM-DEV-001 the nav leaf: branches.edit or till.open, POS '
@@ -123,20 +129,23 @@ void main() {
       expect(h.server.callsTo(DevicesRoutes.devices), isEmpty);
     });
 
-    testWidgets('ADM-DEV-004 the branch\'s devices, 20 a page, no search, no '
-        'Columns menu', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
-      final calls = h.server.callsTo(DevicesRoutes.devices);
-      expect(calls, hasLength(1));
-      expect(calls.single.query['branch_id'], [SeedIds.zamalek]);
-      expect(deviceRows(), findsNWidgets(5));
-      for (final code in ['K1', 'T1', 'T2', 'W1', 'W2']) {
-        expect(find.text(code), findsOneWidget);
-      }
-      expect(find.byType(DashSearchInput), findsNothing);
-      expect(find.text('Columns'), findsNothing);
-      expect(find.text('Page 1 of 1'), findsNothing);
-    });
+    testWidgets(
+      'ADM-DEV-004 the branch\'s devices, no pager for a few, no search, no '
+      'Columns menu',
+      (tester) async {
+        final h = await pumpDevices(tester, query: _zamalek);
+        final calls = h.server.callsTo(DevicesRoutes.devices);
+        expect(calls, hasLength(1));
+        expect(calls.single.query['branch_id'], [SeedIds.zamalek]);
+        expect(deviceRows(), findsNWidgets(5));
+        for (final code in ['K1', 'T1', 'T2', 'W1', 'W2']) {
+          expect(find.text(code), findsOneWidget);
+        }
+        expect(find.byType(DashSearchInput), findsNothing);
+        expect(find.text('Columns'), findsNothing);
+        expect(_devicesPager, findsNothing);
+      },
+    );
 
     for (final lang in ['en', 'ar']) {
       testWidgets('ADM-DEV-004/009/015/017 at tablet width ($lang) every '
@@ -189,24 +198,32 @@ void main() {
       });
     }
 
-    testWidgets('ADM-DEV-004 more than 20 devices page', (tester) async {
+    testWidgets('ADM-DEV-004 more than a page of devices pages', (
+      tester,
+    ) async {
       final b = DevicesBackend();
       b.devices.insertAll([
         for (var i = 1; i <= 21; i++) _device('P$i', label: 'Pad $i').toJson(),
       ]);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDevices(
         tester,
         query: atBranch(SeedIds.heliopolis),
         backend: b,
       );
-      expect(deviceRows(), findsNWidgets(20));
-      expect(find.text('Page 1 of 2'), findsOneWidget);
-      await h.tap(
-        find.byWidgetPredicate(
+      expect(deviceRows(), findsNWidgets(10));
+      expect(dashPagerPage(tester, of: _devicesTable), 'Page 1 of 3');
+      final next = find.descendant(
+        of: _devicesTable,
+        matching: find.byWidgetPredicate(
           (w) => w is DashIconButton && w.semanticLabel == 'Next',
         ),
       );
-      expect(find.text('Page 2 of 2'), findsOneWidget);
+      await h.tap(next);
+      expect(dashPagerPage(tester, of: _devicesTable), 'Page 2 of 3');
+      expect(deviceRows(), findsNWidgets(10));
+      await h.tap(next);
+      expect(dashPagerPage(tester, of: _devicesTable), 'Page 3 of 3');
       expect(deviceRows(), findsNWidgets(3));
     });
 

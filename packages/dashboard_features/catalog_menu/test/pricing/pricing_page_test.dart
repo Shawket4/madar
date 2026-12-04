@@ -1,7 +1,7 @@
 // `/menu/pricing` driven through the real app shell (inventory rows
 // MENU-PRC-001..033, and MENU-AREA-007/008/010 where they touch it).
-// Expectations come from the area seed. Page 1 of the items (24 of 40, by
-// name) runs from Almond Croissant to Iced Mocha; at Zamalek, Iced Latte
+// Expectations come from the area seed. Page 1 of the items (25 of 40, by
+// name) runs from Almond Croissant to Iced Spanish Latte; at Zamalek, Iced Latte
 // Regular costs EGP 145 for Outside delivery (catalog 130), oat milk costs
 // EGP 30 in-store (catalog 25) and almond milk is hidden for In-mall.
 import 'package:dashboard_api/mock.dart';
@@ -136,15 +136,15 @@ void main() {
   });
 
   group('MENU-PRC-008..018 the items tab', () {
-    testWidgets('MENU-PRC-008 24 per page, the org, no search', (tester) async {
+    testWidgets('MENU-PRC-008 25 per page, the org, no search', (tester) async {
       final h = await pumpPricing(tester);
       final call = h.server.callsTo(catalogT).single;
       expect(call.query, {
         'org_id': [SeedIds.sabahOrg],
         'page': ['1'],
-        'per_page': ['24'],
+        'per_page': ['25'],
       });
-      expect(inPage(find.byType(PricingItemHead)), findsNWidgets(24));
+      expect(inPage(find.byType(PricingItemHead)), findsNWidgets(25));
     });
 
     testWidgets('MENU-PRC-008 the search waits 300 ms, then asks the server', (
@@ -608,7 +608,7 @@ void main() {
       expect(h.server.callsTo(addonCatalogT).single.query, {
         'org_id': [SeedIds.sabahOrg],
         'page': ['1'],
-        'per_page': ['24'],
+        'per_page': ['25'],
       });
       expect(h.server.callsTo(branchAddonT).single.query, {
         'branch_id': [SeedIds.zamalek],
@@ -738,27 +738,34 @@ void main() {
       final h = await pumpPricing(tester);
       final pager = inPage(find.byType(DashPagination));
       await reveal(h, pager);
-      expect(
-        find.descendant(of: pager, matching: find.text('Page 1 of 2')),
-        findsOneWidget,
-      );
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       await h.tap(
         find.descendant(of: pager, matching: find.bySemanticsLabel('Next')),
       );
       expect(h.server.callsTo(catalogT).last.query['page'], ['2']);
       expect(pageText('Spanish Latte'), findsOneWidget);
-      expect(
-        find.descendant(of: pager, matching: find.text('Page 2 of 2')),
-        findsOneWidget,
-      );
+      expect(dashPagerPage(tester), 'Page 2 of 2');
     });
 
-    testWidgets('MENU-PRC-023 no pager on a single page (add-ons)', (
-      tester,
-    ) async {
+    testWidgets('MENU-PRC-023 a single page (add-ons): one page with Next '
+        'off; no pager at ten rows or fewer', (tester) async {
       final h = await pumpPricing(tester);
       await _addonsTab(h);
-      expect(inPage(find.byType(DashPagination)), findsNothing);
+      // More than ten add-ons on one page: the pager stays for the size.
+      final pager = inPage(find.byType(DashPagination));
+      expect(dashPagerPage(tester), 'Page 1 of 1');
+      final next = tester.widget<DashIconButton>(
+        find.descendant(
+          of: pager,
+          matching: find.byWidgetPredicate(
+            (w) => w is DashIconButton && w.semanticLabel == 'Next',
+          ),
+        ),
+      );
+      expect(next.onPressed, isNull);
+      await _search(h, 'oat');
+      expect(pageText('Oat milk'), findsOneWidget);
+      expect(pager, findsNothing);
     });
 
     testWidgets('MENU-PRC-024 the save bar: count, Discard, a busy Save; '
