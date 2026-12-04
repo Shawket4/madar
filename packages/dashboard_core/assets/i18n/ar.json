@@ -1969,6 +1969,7 @@
  "orders.takeaway": "استلام",
  "orders.startedBy": "بدأه",
  "orders.signedIn": "مسجّل الدخول",
+ "orders.servedBy": "قدّمها",
  "orders.staffDrink": "مشروب موظفين",
  "orders.staffCompAddon": "قُدّم مجانًا {{amount}}",
  "orders.staffLineNormal": "السعر العادي بالإضافات",

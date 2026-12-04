@@ -1945,6 +1945,7 @@
  "orders.takeaway": "Takeaway",
  "orders.startedBy": "Started by",
  "orders.signedIn": "Signed in",
+ "orders.servedBy": "Served by",
  "orders.staffDrink": "Staff drink",
  "orders.staffCompAddon": "given free {{amount}}",
  "orders.staffLineNormal": "Normal price, with extras",
