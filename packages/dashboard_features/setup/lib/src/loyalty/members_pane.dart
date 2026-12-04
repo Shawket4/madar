@@ -36,10 +36,10 @@ class _MembersPaneState extends ConsumerState<MembersPane>
     with DashRememberedState {
   String _q = '';
   String? _source;
-  int _pages = 1;
+  int _page = 0;
 
-  // ── memory: the search, the source filter and how far the list was
-  // loaded come back with the page (`DashRememberedState`). ──
+  // ── memory: the search, the source filter and the page come back with
+  // the page (`DashRememberedState`). ──
 
   @override
   String get memoryKey => 'setup.loyalty.members';
@@ -48,7 +48,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
   Map<String, Object?> get rememberedValues => {
     'q': _q,
     'source': _source,
-    'pages': _pages,
+    'page': _page,
   };
 
   @override
@@ -57,7 +57,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
     final source = m.string('source');
     // A source the list no longer offers is dropped.
     _source = dashStale(source, customerSources) ? null : source;
-    _pages = math.max(1, m.getOr('pages', 1));
+    _page = math.max(0, m.getOr('page', 0));
   }
 
   bool _exporting = false;
@@ -67,27 +67,31 @@ class _MembersPaneState extends ConsumerState<MembersPane>
   /// (`placeholderData: keepPreviousData`).
   List<PersonRow>? _previous;
 
-  int _limit(MembersSource s, [int? pages]) => math.min(
-    membersPageSize * (pages ?? _pages),
-    s == MembersSource.customers ? customersLimitMax : membersLimitMax,
-  );
+  /// One page (0-based, default the one shown) of `/customers`, which
+  /// counts nothing: asked for with one row more.
+  MemberCustomersQuery _customersKey({String? source, int? page}) =>
+      memberCustomersPageKey(
+        q: _q,
+        source: source ?? _source,
+        pageIndex: page ?? _page,
+        size: ref.read(pageSizeProvider),
+      );
 
-  MemberCustomersQuery _customersKey({String? source, int? limit}) => (
-    q: _q,
-    source: source ?? _source,
-    limit: limit ?? _limit(MembersSource.customers),
-  );
+  /// One page of `/loyalty/members`, which carries the total.
+  MembersQuery _membersKey([int? page]) {
+    final size = ref.read(pageSizeProvider);
+    return (
+      branchId: widget.branchId,
+      q: _q,
+      limit: size,
+      offset: (page ?? _page) * size,
+    );
+  }
 
-  MembersQuery _membersKey([int? pages]) => (
-    branchId: widget.branchId,
-    q: _q,
-    limit: _limit(MembersSource.members, pages),
-  );
-
-  /// A new search or filter starts the window over.
+  /// A new search or filter starts at page 1.
   void _reset(VoidCallback change) => setState(() {
     change();
-    _pages = 1;
+    _page = 0;
   });
 
   /// The sell area's whole customer sheet when the app wires it (the web's
@@ -141,6 +145,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
     final mode = program == null ? null : loyaltyModeOf(program);
     final showBalance = fromCustomers && mode != null;
 
+    final size = ref.watch(pageSizeProvider);
     final AsyncValue<Object> list;
     List<PersonRow>? data;
     int? total;
@@ -160,12 +165,13 @@ class _MembersPaneState extends ConsumerState<MembersPane>
     }
     if (data != null) _previous = data;
     final failed = list.failedFirst;
-    final rows = failed ? const <PersonRow>[] : (data ?? _previous ?? const []);
+    final held = failed ? const <PersonRow>[] : (data ?? _previous ?? const []);
+    // `/customers` was asked for one row more than the page.
+    final cut = fromCustomers
+        ? DashPaging.cut(held, size)
+        : (rows: held, hasMore: false);
+    final rows = cut.rows;
     final loading = list.awaitingFirst && _previous == null;
-    final limit = _limit(source);
-    final hasMore =
-        rows.length >= limit &&
-        limit < (fromCustomers ? customersLimitMax : membersLimitMax);
 
     Widget dash() =>
         Text('—', style: DashType.body.copyWith(color: c.textSecondary));
@@ -327,11 +333,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
             value: _source,
             onChanged: (v) => _reset(() => _source = v),
             onOptionIntent: (v) => ref.warm(
-              memberCustomersProvider((
-                q: _q,
-                source: v,
-                limit: membersPageSize,
-              )),
+              memberCustomersProvider(_customersKey(source: v, page: 0)),
             ),
           ),
       ],
@@ -340,18 +342,12 @@ class _MembersPaneState extends ConsumerState<MembersPane>
           key: const ValueKey('loyalty-members-export'),
           loading: _exporting,
           enabled: rows.isNotEmpty && !_exporting,
+          // `/customers` counts nothing: that export starts at once.
+          rowCount: total,
           onExport: (_) =>
               _export(source: source, mode: mode, showBalance: showBalance),
         ),
       ],
-      footer: total != null && total > rows.length
-          ? DashListCount(
-              t(
-                'loyalty.showingOf',
-                args: {'shown': rows.length, 'total': total},
-              ),
-            )
-          : null,
       table: (toolbar) => DashDataTable<PersonRow>(
         columns: columns,
         rows: rows,
@@ -368,20 +364,13 @@ class _MembersPaneState extends ConsumerState<MembersPane>
         hideViewOptions: true,
         toolbar: toolbar,
         rowSemanticLabel: (r) => r.name,
-        loadMore: DashLoadMore(
-          hasMore: hasMore,
-          loading: list.isLoading,
-          onLoadMore: () => setState(() => _pages++),
-          onIntent: () => fromCustomers
-              ? ref.warm(
-                  memberCustomersProvider(
-                    _customersKey(
-                      limit: _limit(MembersSource.customers, _pages + 1),
-                    ),
-                  ),
-                )
-              : ref.warm(loyaltyMembersProvider(_membersKey(_pages + 1))),
-        ),
+        pageIndex: _page,
+        total: total,
+        hasMore: cut.hasMore,
+        onPageChanged: (p) => setState(() => _page = p),
+        onPageIntent: (p) => fromCustomers
+            ? ref.warm(memberCustomersProvider(_customersKey(page: p)))
+            : ref.warm(loyaltyMembersProvider(_membersKey(p))),
         rowActions: access.canInspectWallet
             ? (context, r) => DashIconButton(
                 icon: 'wallet',
@@ -425,6 +414,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
       final List<PersonRow> people;
       if (source == MembersSource.customers) {
         final all = await fetchAllPages<Customer>(
+          run: ref.read(exportRunProvider.notifier),
           (offset, limit) async => ExportPage(
             await api.customers.listCustomers(
               q: q.isEmpty ? null : q,
@@ -437,15 +427,18 @@ class _MembersPaneState extends ConsumerState<MembersPane>
         );
         people = [for (final cu in all) PersonRow.ofCustomer(cu, mode)];
       } else {
-        final all = await fetchAllPages<MemberView>((offset, limit) async {
-          final page = await api.loyalty.listLoyaltyMembers(
-            branchId: branchId,
-            q: q.isEmpty ? null : q,
-            limit: limit,
-            offset: offset,
-          );
-          return ExportPage(page.members, total: page.total);
-        });
+        final all = await fetchAllPages<MemberView>(
+          run: ref.read(exportRunProvider.notifier),
+          (offset, limit) async {
+            final page = await api.loyalty.listLoyaltyMembers(
+              branchId: branchId,
+              q: q.isEmpty ? null : q,
+              limit: limit,
+              offset: offset,
+            );
+            return ExportPage(page.members, total: page.total);
+          },
+        );
         people = [for (final m in all) PersonRow.ofMember(m)];
       }
       final balanceCols = <ExcelColumn<PersonRow>>[
@@ -557,6 +550,8 @@ class _MembersPaneState extends ConsumerState<MembersPane>
         outcome is ExportDone ? DashToastKind.success : DashToastKind.error,
         outcome.message(t),
       );
+    } on ExportCancelled catch (e) {
+      if (mounted) DashToast.info(context, e.message(t));
     } on Object catch (e) {
       if (mounted) {
         DashToast.error(

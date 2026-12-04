@@ -5,6 +5,7 @@ import 'package:rust_bridge_dashboard/rules.dart' as rules;
 import 'buttons.dart';
 import 'controls.dart';
 import 'foundation/l10n.dart';
+import 'foundation/press.dart';
 import 'foundation/tokens.dart';
 import 'select.dart';
 
@@ -86,6 +87,22 @@ abstract final class DashPaging {
     hasMore: (rows?.length ?? 0) > size,
   );
 
+  /// One page of a list held whole, for a page that pages its own rows and
+  /// hands a table or grid the slice ([pageIndex] 0-based, clamped into the
+  /// list; pass the list's length as the table's `total`).
+  static ({List<T> rows, int pageIndex}) slice<T>(
+    List<T> all, {
+    required int pageIndex,
+    required int size,
+  }) {
+    final v = view(page: pageIndex + 1, size: size, total: all.length);
+    final from = v.from.toInt();
+    return (
+      rows: all.sublist(from > 0 ? from - 1 : 0, v.to.toInt()),
+      pageIndex: v.page - 1,
+    );
+  }
+
   /// Whether an export of [rows] rows is large: confirmed first, never
   /// refused.
   static bool isLargeExport(int rows) => rules.isLargeExport(rows: rows);
@@ -144,55 +161,18 @@ class _DashPageSizeHostState extends State<DashPageSizeHost> {
   );
 }
 
-/// The server pages: the list's rows are ONE page.
-@immutable
-class DashServerPaging {
-  const DashServerPaging({
-    required this.page,
-    required this.onPageChanged,
-    this.total,
-    this.hasMore = false,
-    this.onPageIntent,
-  });
-
-  /// The page shown, 1-based.
-  final int page;
-
-  /// Rows in the whole filtered list, when the endpoint counts them.
-  final int? total;
-
-  /// For an endpoint that counts nothing: rows exist past this page.
-  final bool hasMore;
-
-  /// A page was asked for (1-based): a number, an arrow, "Go to page", or
-  /// the page that keeps the first row after a size change.
-  final ValueChanged<int> onPageChanged;
-
-  /// A page is about to be asked for ([DashIntent]): warm its read.
-  final ValueChanged<int>? onPageIntent;
-}
-
 /// The list holds a window of rows from the newest and pages them here (its
 /// search and sort run over the rows it holds): rows exist past the window
 /// while [hasMore], and paging past it calls [onMore] to widen it.
 @immutable
 class DashRowWindow {
-  const DashRowWindow({
-    required this.hasMore,
-    required this.onMore,
-    this.loading = false,
-    this.onIntent,
-  });
+  const DashRowWindow({required this.hasMore, required this.onMore});
   final bool hasMore;
-  final bool loading;
   final VoidCallback onMore;
-
-  /// The window is about to be widened ([DashIntent]): warm that read.
-  final VoidCallback? onIntent;
 }
 
-/// A figure that keeps its own direction inside Arabic text (LRI … PDI).
-String _ltr(String s) => '⁦$s⁩';
+/// A figure that keeps its own direction inside Arabic text (LRI, PDI).
+String _ltr(String s) => '\u2066$s\u2069';
 
 /// THE pager under every paged list (the web's `Pager`), drawn from
 /// madar-paging's [view]. It computes nothing itself.
@@ -208,7 +188,6 @@ class DashPagination extends StatefulWidget {
   const DashPagination({
     required this.view,
     required this.onPageChanged,
-    required this.onSizeChanged,
     this.onPageIntent,
     this.narrow,
     super.key,
@@ -218,10 +197,6 @@ class DashPagination extends StatefulWidget {
 
   /// 1-based.
   final ValueChanged<int> onPageChanged;
-
-  /// A rows-per-page pick. The caller remembers it (the scope) and moves to
-  /// the page that keeps the first row ([DashPaging.resize]).
-  final ValueChanged<int> onSizeChanged;
 
   /// A page is about to be asked for ([DashIntent]): warm its read (1-based).
   final ValueChanged<int>? onPageIntent;
@@ -245,6 +220,15 @@ class _DashPaginationState extends State<DashPagination> {
     if (page != widget.view.page) widget.onPageChanged(page);
   }
 
+  /// A rows-per-page pick: remembered for every list (the scope), and the
+  /// list moves to the page that keeps its first row on screen.
+  void _resize(int size) {
+    final view = widget.view;
+    if (size == view.size) return;
+    DashPageSizeScope.maybeOf(context)?.onChanged(size);
+    _go(DashPaging.resize(view.page, view.size, size));
+  }
+
   void _submitGoTo() {
     final page = DashPaging.goTo(_typed, widget.view.lastPage);
     if (page == null) {
@@ -260,15 +244,19 @@ class _DashPaginationState extends State<DashPagination> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final narrow =
-          widget.narrow ??
-          (DashBreakpoints.isPhone(context) ||
-              (box.maxWidth.isFinite &&
-                  box.maxWidth < DashPagination.wideMin));
-      return narrow ? _narrow(context) : _wide(context);
-    },
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: context.dashStrings.pagerLabel,
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final narrow =
+            widget.narrow ??
+            (DashBreakpoints.isPhone(context) ||
+                (box.maxWidth.isFinite &&
+                    box.maxWidth < DashPagination.wideMin));
+        return narrow ? _narrow(context) : _wide(context);
+      },
+    ),
   );
 
   TextStyle _muted(BuildContext context) => DashType.body.copyWith(
@@ -295,7 +283,7 @@ class _DashPaginationState extends State<DashPagination> {
               DashOption(value: s, label: f.number(s)),
           ],
           value: view.size,
-          onChanged: widget.onSizeChanged,
+          onChanged: _resize,
           semanticLabel: t.pagerRowsPerPage,
           expand: false,
         ),
@@ -335,10 +323,7 @@ class _DashPaginationState extends State<DashPagination> {
     final view = widget.view;
     final label = view.pageCount == null
         ? t.pagerPageOnly(_ltr(f.number(view.page)))
-        : t.pagerPageOf(
-            _ltr(f.number(view.page)),
-            _ltr(f.number(view.pageCount!)),
-          );
+        : t.page(_ltr(f.number(view.page)), _ltr(f.number(view.pageCount!)));
     return Row(
       key: const ValueKey('pager-narrow'),
       spacing: Space.sm,
@@ -364,7 +349,9 @@ class _DashPaginationState extends State<DashPagination> {
     final f = context.dashFormats;
     final c = context.madarColors;
     final view = widget.view;
-    final range = _ltr('${f.number(view.from.toInt())}–${f.number(view.to.toInt())}');
+    final range = _ltr(
+      '${f.number(view.from.toInt())}–${f.number(view.to.toInt())}',
+    );
     final rangeLabel = view.total == null
         ? range
         : t.pagerRange(range, _ltr(f.number(view.total!.toInt())));
@@ -407,20 +394,21 @@ class _DashPaginationState extends State<DashPagination> {
                   ),
                 )
               else
-                DashButton(
-                  key: ValueKey('pager-page-$slot'),
-                  label: f.number(slot),
-                  semanticLabel: slot == view.page
-                      ? t.pagerCurrentPage(f.number(slot))
-                      : t.pagerPageOnly(f.number(slot)),
-                  variant: slot == view.page
-                      ? DashButtonVariant.primary
-                      : DashButtonVariant.ghost,
-                  size: DashButtonSize.compact,
-                  onPressed: () => _go(slot),
-                  onIntent: widget.onPageIntent == null || slot == view.page
-                      ? null
-                      : () => widget.onPageIntent!(slot),
+                Semantics(
+                  selected: slot == view.page,
+                  child: DashButton(
+                    key: ValueKey('pager-page-$slot'),
+                    label: f.number(slot),
+                    semanticLabel: t.pagerPageOnly(f.number(slot)),
+                    variant: slot == view.page
+                        ? DashButtonVariant.primary
+                        : DashButtonVariant.ghost,
+                    size: DashButtonSize.compact,
+                    onPressed: () => _go(slot),
+                    onIntent: widget.onPageIntent == null || slot == view.page
+                        ? null
+                        : () => widget.onPageIntent!(slot),
+                  ),
                 ),
             _next(context),
             if (view.lastPage > 1) ...[
@@ -455,13 +443,67 @@ class _DashPaginationState extends State<DashPagination> {
                 Text(
                   t.pagerGoToInvalid,
                   key: const ValueKey('pager-goto-error'),
-                  style: DashType.body.copyWith(color: DashTone.danger.foreground(c)),
+                  style: DashType.body.copyWith(
+                    color: DashTone.danger.foreground(c),
+                  ),
                 ),
               ],
             ],
           ],
         ),
       ],
+    );
+  }
+}
+
+/// The pager of a server-paged list that draws its own rows (a card list, a
+/// matrix; [DashDataTable] and [DashEditableCardGrid] do this themselves):
+/// what the endpoint counted becomes the shared view at the device's rows
+/// per page. Nothing is drawn for a short single page. Pages are 0-based
+/// here, as in the table's props. Draw it once the read has settled: a page
+/// past the end (rows were deleted) is then written back as the last one.
+class DashListPager extends StatelessWidget {
+  const DashListPager({
+    required this.pageIndex,
+    required this.shown,
+    required this.onPageChanged,
+    this.total,
+    this.hasMore = false,
+    this.onPageIntent,
+    super.key,
+  });
+
+  final int pageIndex;
+
+  /// Rows on this page.
+  final int shown;
+
+  /// Rows in the whole filtered list, when the endpoint counts them; else
+  /// [hasMore] says rows exist past this page.
+  final int? total;
+  final bool hasMore;
+  final ValueChanged<int> onPageChanged;
+  final ValueChanged<int>? onPageIntent;
+
+  @override
+  Widget build(BuildContext context) {
+    final view = DashPaging.view(
+      page: pageIndex + 1,
+      size: DashPageSizeScope.sizeOf(context),
+      total: total,
+      shown: shown,
+      hasMore: hasMore,
+    );
+    if (total != null && view.page != pageIndex + 1) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => onPageChanged(view.page - 1),
+      );
+    }
+    if (!DashPaging.shows(view)) return const SizedBox.shrink();
+    return DashPagination(
+      view: view,
+      onPageChanged: (p) => onPageChanged(p - 1),
+      onPageIntent: onPageIntent == null ? null : (p) => onPageIntent!(p - 1),
     );
   }
 }

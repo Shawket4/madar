@@ -583,7 +583,6 @@ void main() {
           );
         }
         final table = lowTable(tester);
-        expect(table.pageSize, 12);
         expect(table.hideViewOptions, isTrue);
         expect(table.searchPlaceholder, isNull);
         expect(find.text('Columns'), findsNothing);

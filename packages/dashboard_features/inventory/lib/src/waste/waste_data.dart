@@ -89,10 +89,12 @@ int wasteTotal(List<WasteReportRow> rows) =>
 /// declared as an export (`X-Madar-Export: 1`), never from the cache.
 Future<List<StockMovement>> fetchWholeWasteLog(
   ApiTransport transport,
-  String branchId,
-) {
+  String branchId, {
+  ExportRun? run,
+}) {
   final api = apiWithHeaders(transport, exportRequestHeaders);
   return fetchAllPages(
+    run: run,
     (offset, limit) async => ExportPage(
       await api.inventory.listWaste(
         branchId: branchId,

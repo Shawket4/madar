@@ -209,6 +209,7 @@ class _PaymentMethodsPageState extends ConsumerState<PaymentMethodsPage>
           onExport: (_) => _export(methods),
           loading: _exporting,
           enabled: methods.isNotEmpty,
+          rowCount: methods.length,
         ),
         DashButton(
           key: const ValueKey('pm-add'),

@@ -236,6 +236,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
           onExport: (_) => _export(users),
           loading: _exporting,
           enabled: users.isNotEmpty,
+          rowCount: users.length,
         ),
         DashButton(
           key: const ValueKey('users-new'),

@@ -273,7 +273,6 @@ void main() {
       'Columns menu', (tester) async {
     final h = await pumpReports(tester);
     final table = tester.widget<DashDataTable>(inPage(tables));
-    expect(table.pageSize, 10);
     expect(table.hideViewOptions, isTrue);
     expect(table.searchPlaceholder, isNull);
     expect(pageText('Columns'), findsNothing);

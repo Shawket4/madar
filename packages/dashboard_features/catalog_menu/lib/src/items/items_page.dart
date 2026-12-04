@@ -12,7 +12,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
@@ -410,6 +409,8 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     final categoriesQ = ref.watch(menuCategoriesProvider(orgId));
     final addonsQ = ref.watch(addonItemsProvider(orgId));
     _dropStale(categoriesQ, addonsQ);
+    // The add-ons' and categories' grids are cut here at the device's size.
+    ref.watch(pageSizeProvider);
     final query = _query(orgId, canRecipes);
     final catalogQ = ref.watch(menuCatalogProvider(query));
     final catalog = catalogQ.value ?? (catalogQ.hasError ? null : _lastCatalog);
@@ -667,7 +668,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
       }),
       searchPlaceholder: t('common.search'),
       page: _itemsPage,
-      pageCount: pages,
+      total: catalog?.total,
       onPageChanged: (p) => setState(() => _itemsPage = p),
       // `prefetchNextItemsPage`, both ways: the same params, that page.
       onPageIntent: (p) {
@@ -757,6 +758,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
             ),
           DashExportButton(
             loading: _exporting,
+            rowCount: catalog?.total,
             // The menu workbook's sheets, in `exportMenu`'s order.
             sheets: [
               DashExportSheet(t('nav.items')),
@@ -803,18 +805,17 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
 
   /// [rows] searched and paged with the shared grid state: the page clamped
   /// to the last one (`safePage`).
-  ({List<T> rows, int page, int pageCount}) _clientPage<T>(
+  ({List<T> rows, int page, int total}) _clientPage<T>(
     List<T> all,
     String Function(T) text,
   ) {
     final hits = searchRows(all, _gridSearch, text);
-    final pageCount = math.max(1, (hits.length / itemsPerPage).ceil());
-    final page = math.min(_gridPage, pageCount - 1);
-    return (
-      rows: hits.skip(page * itemsPerPage).take(itemsPerPage).toList(),
-      page: page,
-      pageCount: pageCount,
+    final cut = DashPaging.slice(
+      hits,
+      pageIndex: _gridPage,
+      size: ref.read(pageSizeProvider),
     );
+    return (rows: cut.rows, page: cut.pageIndex, total: hits.length);
   }
 
   void _setGridSearch(String v) => setState(() {
@@ -922,7 +923,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
       onSearchChanged: _setGridSearch,
       searchPlaceholder: t('common.search'),
       page: p.page,
-      pageCount: p.pageCount,
+      total: p.total,
       onPageChanged: (n) => setState(() => _gridPage = n),
       loading: loading,
       onAdd: () => showAddonDialog(context, orgId: orgId),
@@ -1023,7 +1024,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
       onSearchChanged: _setGridSearch,
       searchPlaceholder: t('common.search'),
       page: p.page,
-      pageCount: p.pageCount,
+      total: p.total,
       onPageChanged: (n) => setState(() => _gridPage = n),
       loading: loading,
       onAdd: () => showCategoryDialog(context, orgId: orgId),

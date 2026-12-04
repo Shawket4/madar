@@ -374,7 +374,6 @@ class FinChannelTab extends ConsumerWidget {
             key: const ValueKey('fin-channel-table'),
             framed: false,
             hideViewOptions: true,
-            pageSize: 50,
             rows: rows,
             rowKey: (r) => r.channel,
             loading: q.awaitingFirst,

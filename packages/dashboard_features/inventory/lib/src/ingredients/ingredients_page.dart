@@ -238,6 +238,7 @@ class _IngredientsPageState extends ConsumerState<IngredientsPage>
           key: const ValueKey('ingredients-export'),
           loading: _exporting,
           enabled: rows.isNotEmpty,
+          rowCount: rows.length,
           onExport: (_) => _export(rows, byId, hasBranch: hasBranch),
         ),
         DashButton(

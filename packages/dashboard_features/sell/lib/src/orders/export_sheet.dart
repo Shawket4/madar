@@ -70,6 +70,9 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       DashToast.error(context, t('ordersExport.noGrainsSelected'));
       return;
     }
+    // The list's own count stands for the file's (the export is one read).
+    final rows = ref.read(ordersListProvider(widget.listKey)).value?.total;
+    if (!await dashConfirmLargeExport(context, rows) || !mounted) return;
     setState(() => _busy = true);
     try {
       final m = f.merged(_preset);

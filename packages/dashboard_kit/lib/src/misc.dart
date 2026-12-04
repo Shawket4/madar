@@ -11,6 +11,8 @@ import 'foundation/popover.dart';
 import 'foundation/press.dart';
 import 'fields.dart';
 import 'foundation/tokens.dart';
+import 'overlays.dart';
+import 'paging.dart';
 import 'select.dart';
 import 'table.dart';
 
@@ -57,10 +59,16 @@ class DashExportFile {
     required this.label,
     required this.onExport,
     this.sheets = const [],
+    this.rowCount,
   });
 
   final String key;
   final String label;
+
+  /// Rows the file will hold, when the screen knows before it starts (the
+  /// list's server total, or the rows held): a large export is confirmed
+  /// first ([dashConfirmLargeExport]). Null = not known: it starts at once.
+  final int? rowCount;
 
   /// Makes the file: the exporter's `exportFile(config, pick)`, which reads
   /// the format chosen in the panel and makes a PDF or CSV of `pick.sheet`.
@@ -69,6 +77,47 @@ class DashExportFile {
   /// The workbook's sheets, in the workbook's order. A PDF or a CSV is one
   /// sheet: with two or more to choose from, the panel asks which.
   final List<DashExportSheet> sheets;
+}
+
+/// Before an export of [rows] rows: nothing to ask (true) when the count is
+/// not known up front or is below madar-paging's large-export threshold;
+/// else the confirmation, never a refusal: "Export anyway" is true (the
+/// full export runs), "Change filters", Escape or a tap outside false
+/// (nothing is exported).
+Future<bool> dashConfirmLargeExport(BuildContext context, int? rows) async {
+  if (rows == null || !DashPaging.isLargeExport(rows)) return true;
+  final t = context.dashStrings;
+  final n = context.dashFormats.number(rows);
+  return showDashConfirm(
+    context,
+    title: t.exportLargeTitle(n),
+    description: '${t.exportLargeBody(n)}\n${t.exportLargeNarrow}',
+    confirmLabel: t.exportLargeConfirm,
+    cancelLabel: t.exportLargeCancel,
+  );
+}
+
+/// The export that is running, for the [DashExportButton] that started it
+/// (the one that is `loading`): the rows gathered so far in words
+/// ("1,500 of 12,400 rows") and its cancel. dashboard_core fills it from
+/// its `exportRunProvider`; a single-request export has none.
+class DashExportRunScope extends InheritedWidget {
+  const DashExportRunScope({
+    required this.label,
+    required this.onCancel,
+    required super.child,
+    super.key,
+  });
+
+  final String? label;
+  final VoidCallback onCancel;
+
+  static DashExportRunScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DashExportRunScope>();
+
+  @override
+  bool updateShouldNotify(DashExportRunScope oldWidget) =>
+      label != oldWidget.label;
 }
 
 /// The format every [DashExportButton] under it shows and sets: one choice
@@ -304,11 +353,15 @@ class DashExportButton extends StatefulWidget {
     this.loading = false,
     this.enabled = true,
     this.compact = false,
+    this.rowCount,
     super.key,
   });
 
   /// The page's own file. See [DashExportFile.onExport].
   final ValueChanged<DashExportPick> onExport;
+
+  /// The page's file's rows, when known. See [DashExportFile.rowCount].
+  final int? rowCount;
 
   /// The page's workbook's sheets. See [DashExportFile.sheets].
   final List<DashExportSheet> sheets;
@@ -348,6 +401,30 @@ class _DashExportButtonState extends State<DashExportButton> {
     final t = context.dashStrings;
     final w = widget;
     final label = w.label ?? t.exportMenu;
+    // A walking export that is running: its rows so far, and a cancel.
+    final run = w.loading ? DashExportRunScope.maybeOf(context) : null;
+    if (run?.label case final progress?) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: Space.xs,
+        children: [
+          DashButton(
+            label: progress,
+            icon: 'download',
+            variant: DashButtonVariant.outline,
+            size: w.compact ? DashButtonSize.compact : DashButtonSize.regular,
+            loading: true,
+            onPressed: null,
+          ),
+          DashIconButton(
+            key: const ValueKey('export-cancel'),
+            icon: 'x',
+            semanticLabel: t.exportCancel,
+            onPressed: run!.onCancel,
+          ),
+        ],
+      );
+    }
     return DashPopover(
       align: DashPopoverAlign.end,
       // Wide enough for the three format pills in the dashboard's face.
@@ -371,6 +448,7 @@ class _DashExportButtonState extends State<DashExportButton> {
             label: w.fileLabel ?? t.exportMenu,
             onExport: w.onExport,
             sheets: w.sheets,
+            rowCount: w.rowCount,
           ),
           ...w.more,
         ];
@@ -420,9 +498,15 @@ class _DashExportButtonState extends State<DashExportButton> {
                   ),
                   icon: 'download',
                   expand: true,
-                  onPressed: () {
+                  onPressed: () async {
                     c.close();
-                    file.onExport(sheet.pick);
+                    // The button's own context: the panel's is gone.
+                    if (await dashConfirmLargeExport(
+                      this.context,
+                      file.rowCount,
+                    )) {
+                      file.onExport(sheet.pick);
+                    }
                   },
                 ),
               ],

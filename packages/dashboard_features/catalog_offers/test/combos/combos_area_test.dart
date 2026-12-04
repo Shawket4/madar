@@ -481,8 +481,7 @@ void main() {
     expect(pathInvalidatedBy('/combos', seen.single.single), isFalse);
   });
 
-  test('OFFR-ALL-005 the key is the request: per page fixed at 25', () {
-    expect(combosPerPage, 25);
+  test('OFFR-ALL-005 the key is the request', () {
     const a = (q: 'x', categoryId: null, isActive: true, page: 2);
     const b = (q: 'x', categoryId: null, isActive: true, page: 2);
     expect(a, b);

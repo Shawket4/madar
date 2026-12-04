@@ -147,7 +147,6 @@ void main() {
         'Revenue',
       ]);
       final t = _table<AddonSalesRow>(tester, 'ops-addons-table');
-      expect(t.pageSize, 10);
       final want = opsAddonSales(h.db!, _orders(h, SeedIds.sabahBranches));
       expect(t.rows.length, want.length.clamp(0, 20));
       final f = h.container.read(formatProvider);
@@ -294,7 +293,6 @@ void main() {
         'Tills',
       ]);
       final t = _table<TellerStats>(tester, 'ops-tellers-table');
-      expect(t.pageSize, 50);
       final want = opsTellerStats(_orders(h, SeedIds.sabahBranches));
       expect(t.rows, hasLength(want.length));
       final r = want.first;
@@ -394,7 +392,6 @@ void main() {
         'Items / Order',
         'Order voided',
       ]);
-      expect(_table<WaiterStats>(tester, 'ops-waiters-table').pageSize, 50);
       final want = opsWaiterStats(_orders(h, SeedIds.sabahBranches));
       final f = h.container.read(formatProvider);
       expect(
@@ -507,7 +504,6 @@ void main() {
         'Void Rate',
       ]);
       final t = _table<BranchComparison>(tester, 'ops-branches-table');
-      expect(t.pageSize, 50);
       final f = h.container.read(formatProvider);
       final r = t.rows.first;
       expect(

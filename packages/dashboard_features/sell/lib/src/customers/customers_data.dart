@@ -12,6 +12,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart' hide Column;
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_kit/dashboard_kit.dart' show DashPaging;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,9 +23,6 @@ import '../shared/error_text.dart';
 
 const int customerNameMax = 120;
 const int customerNotesMax = 2000;
-
-/// A list window grows by this much per "Load more" (`PAGE_SIZE`).
-const int customersPageSize = 50;
 
 /// The server clamps `limit` to 500 (`LIMIT_MAX`).
 const int customersLimitMax = 500;
@@ -375,9 +373,34 @@ VoidCallback peopleInvalidator(WidgetRef ref) {
 }
 
 /// The arguments of [customersListProvider] (`useListCustomers`).
-typedef CustomersQuery = ({String q, bool? member, String? source, int limit});
+typedef CustomersQuery = ({
+  String q,
+  bool? member,
+  String? source,
+  int limit,
+  int offset,
+});
 
-/// `GET /customers?q&member&source&limit&offset=0`.
+/// The list's key for one page (0-based) at [size] rows: the endpoint
+/// counts nothing, so one row more is asked for (`DashPaging.window`).
+CustomersQuery customersPageKey({
+  required String q,
+  required bool? member,
+  required String? source,
+  required int pageIndex,
+  required int size,
+}) {
+  final w = DashPaging.window(pageIndex + 1, size);
+  return (
+    q: q,
+    member: member,
+    source: source,
+    limit: w.limit,
+    offset: w.offset,
+  );
+}
+
+/// `GET /customers?q&member&source&limit&offset`.
 final customersListProvider = FutureProvider.autoDispose
     .family<List<Customer>, CustomersQuery>((ref, k) {
       ref.webCache();
@@ -390,7 +413,7 @@ final customersListProvider = FutureProvider.autoDispose
             member: k.member,
             source: k.source,
             limit: k.limit,
-            offset: 0,
+            offset: k.offset,
           );
     });
 

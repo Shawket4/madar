@@ -227,7 +227,6 @@ class ClientVersionsTable extends ConsumerWidget {
       retrying: retrying,
       onRetry: onRetry,
       hideViewOptions: true,
-      pageSize: 20,
       toolbar: toolbar,
       empty: legacyOnly
           ? DashEmptyState(

@@ -14,7 +14,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 import 'package:dashboard_api/dashboard_api.dart' show DealRule;
@@ -37,9 +36,6 @@ class DealsPage extends ConsumerStatefulWidget {
 
   /// The `edit` search param: a deal id, `new`, or null.
   final String? edit;
-
-  /// Deals a page (the shared table's client paging).
-  static const int pageSize = 10;
 
   @override
   ConsumerState<DealsPage> createState() => _DealsPageState();
@@ -291,12 +287,11 @@ class _DealsPageState extends ConsumerState<DealsPage>
     final seen = jsonEncode([for (final d in deals) d.toJson()]);
     if (_rowsSeen != null && seen != _rowsSeen) _page = 0;
     _rowsSeen = seen;
-    final pages = math.max(1, (deals.length / DealsPage.pageSize).ceil());
-    final page = math.min(_page, pages - 1);
-    final shown = deals
-        .skip(page * DealsPage.pageSize)
-        .take(DealsPage.pageSize)
-        .toList();
+    final (rows: shown, pageIndex: page) = DashPaging.slice(
+      deals,
+      pageIndex: _page,
+      size: ref.watch(pageSizeProvider),
+    );
 
     _syncDialog(widget.edit, q.hasValue ? deals : null, canEdit);
 
@@ -338,9 +333,8 @@ class _DealsPageState extends ConsumerState<DealsPage>
               )
             : null,
         rowActionsWidth: DashMetrics.target * 2 + Space.lg,
-        pageSize: DealsPage.pageSize,
         pageIndex: page,
-        pageCount: pages,
+        total: deals.length,
         onPageChanged: (p) => setState(() => _page = p),
         empty: DashEmptyState(
           icon: 'badge-percent',

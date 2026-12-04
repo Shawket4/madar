@@ -322,4 +322,103 @@ void main() {
     expect(card.left, greaterThanOrEqualTo(16));
     expect(card.right, lessThanOrEqualTo(screen.width - 16));
   });
+
+  // ── a large export is confirmed first, never refused ──────────────────
+
+  /// A button for a file of [rows] rows; counts the exports that ran.
+  Future<List<int>> large(
+    WidgetTester tester,
+    int? rows, {
+    String lang = 'en',
+  }) async {
+    final ran = <int>[];
+    await pumpDashApp(
+      tester,
+      _centered(DashExportButton(rowCount: rows, onExport: (_) => ran.add(1))),
+      lang: lang,
+    );
+    await _open(tester);
+    await tester.tap(_download);
+    await tester.pumpAndSettle();
+    return ran;
+  }
+
+  testWidgets('below the threshold (9,999 rows): no dialog, the export runs '
+      'on that one click', (tester) async {
+    final ran = await large(tester, 9999);
+    expect(find.byType(DashConfirmDialog), findsNothing);
+    expect(ran, hasLength(1));
+  });
+
+  testWidgets('the count not known up front: no dialog either', (tester) async {
+    final ran = await large(tester, null);
+    expect(find.byType(DashConfirmDialog), findsNothing);
+    expect(ran, hasLength(1));
+  });
+
+  testWidgets('at the threshold (10,000 rows): the dialog names the rows; '
+      '"Export anyway" runs the whole export', (tester) async {
+    final ran = await large(tester, 10000);
+    expect(find.text('Export 10,000 rows?'), findsOneWidget);
+    expect(
+      find.textContaining('This export has 10,000 rows and may take a while.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(
+        'Narrow the filters (dates, branch) for a smaller file.',
+      ),
+      findsOneWidget,
+    );
+    expect(ran, isEmpty, reason: 'nothing runs before the answer');
+    await tester.tap(find.text('Export anyway'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashConfirmDialog), findsNothing);
+    expect(ran, hasLength(1));
+  });
+
+  testWidgets('"Change filters" exports nothing; so does a tap outside', (
+    tester,
+  ) async {
+    var ran = await large(tester, 12400);
+    expect(find.text('Export 12,400 rows?'), findsOneWidget);
+    await tester.tap(find.text('Change filters'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashConfirmDialog), findsNothing);
+    expect(ran, isEmpty);
+
+    ran = await large(tester, 12400);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(DashConfirmDialog), findsNothing);
+    expect(ran, isEmpty);
+  });
+
+  testWidgets('Arabic: the dialog in Arabic, the figure Western', (
+    tester,
+  ) async {
+    final ran = await large(tester, 10000, lang: 'ar');
+    expect(find.text('تصدير 10,000 صف؟'), findsOneWidget);
+    expect(find.text('تغيير عوامل التصفية'), findsOneWidget);
+    await tester.tap(find.text('تصدير على أي حال'));
+    await tester.pumpAndSettle();
+    expect(ran, hasLength(1));
+  });
+
+  testWidgets('a running walk: the rows so far on the button, and a cancel', (
+    tester,
+  ) async {
+    var cancelled = 0;
+    await pumpDashApp(
+      tester,
+      DashExportRunScope(
+        label: '1,500 of 12,400 rows',
+        onCancel: () => cancelled++,
+        child: _centered(DashExportButton(loading: true, onExport: (_) {})),
+      ),
+    );
+    expect(find.text('1,500 of 12,400 rows'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Cancel export'));
+    expect(cancelled, 1);
+  });
 }

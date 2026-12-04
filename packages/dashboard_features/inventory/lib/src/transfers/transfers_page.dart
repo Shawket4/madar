@@ -89,9 +89,15 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
     final transport = ref.read(transportProvider);
     setState(() => _exporting = true);
     try {
-      final rows = await fetchAllTransfers(transport, key);
+      final rows = await fetchAllTransfers(
+        transport,
+        key,
+        run: ref.read(exportRunProvider.notifier),
+      );
       if (!mounted) return;
       await inventoryExportExcel(context, ref, _config(t, rows));
+    } on ExportCancelled catch (e) {
+      if (mounted) DashToast.info(context, e.message(t));
     } on ExportTooLargeError catch (e) {
       if (mounted) DashToast.error(context, e.message(t));
     } on Object catch (e) {
@@ -391,15 +397,9 @@ class _TransfersPageState extends ConsumerState<TransfersPage>
           : TransfersTable(
               rows: rows,
               loading: list!.awaitingFirst && !widening,
-              loadMore: DashLoadMore(
+              more: DashRowWindow(
                 hasMore: hasMore,
-                loading: widening,
-                onIntent: () => ref.warm(
-                  transfersProvider(
-                    _key(scope, limit: _limit + transfersWindow),
-                  ),
-                ),
-                onLoadMore: () => setState(
+                onMore: () => setState(
                   () => _limit = (_limit + transfersWindow).clamp(
                     transfersWindow,
                     transfersWindowMax,
@@ -471,12 +471,12 @@ class TransfersTable extends ConsumerWidget {
     this.retrying = false,
     required this.onOpen,
     required this.onIntent,
-    this.loadMore,
+    this.more,
     super.key,
   });
 
   /// The "Load more" footer (the list is a window from the newest).
-  final DashLoadMore? loadMore;
+  final DashRowWindow? more;
   final List<StockTransfer> rows;
   final bool loading;
   final String? errorText;
@@ -493,7 +493,7 @@ class TransfersTable extends ConsumerWidget {
     return DashDataTable<StockTransfer>(
       key: const ValueKey('transfers-table'),
       rows: rows,
-      loadMore: loadMore,
+      more: more,
       rowKey: (tr) => tr.id,
       loading: loading,
       errorMessage: errorText,

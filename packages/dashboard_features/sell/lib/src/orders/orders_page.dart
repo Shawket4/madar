@@ -386,9 +386,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
           orderPlainRef(orderRef: o.orderRef, orderNumber: o.orderNumber),
         ),
       ),
-      pageSize: ordersPerPage,
       pageIndex: page,
-      pageCount: failed ? 0 : (data?.totalPages ?? 0),
+      total: failed ? null : data?.total,
       onPageChanged: (n) => setState(() {
         _page = n;
       }),

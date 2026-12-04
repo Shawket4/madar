@@ -23,6 +23,7 @@ export 'src/foundation/tokens.dart';
 export 'src/misc.dart';
 export 'src/overlays.dart';
 export 'src/page.dart';
+export 'src/paging.dart';
 export 'src/select.dart';
 export 'src/stats.dart';
 export 'src/table.dart';

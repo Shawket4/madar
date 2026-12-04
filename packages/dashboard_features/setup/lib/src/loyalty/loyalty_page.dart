@@ -71,11 +71,14 @@ class _LoyaltyPageState extends ConsumerState<LoyaltyPage>
         switch (membersSourceOf(access)) {
           case MembersSource.customers:
             ref.warm(
-              memberCustomersProvider((
-                q: '',
-                source: null,
-                limit: membersPageSize,
-              )),
+              memberCustomersProvider(
+                memberCustomersPageKey(
+                  q: '',
+                  source: null,
+                  pageIndex: 0,
+                  size: ref.read(pageSizeProvider),
+                ),
+              ),
             );
             if (access.canReadProgram) {
               ref.warm(loyaltySettingsProvider(branchId));
@@ -85,7 +88,8 @@ class _LoyaltyPageState extends ConsumerState<LoyaltyPage>
               loyaltyMembersProvider((
                 branchId: branchId,
                 q: '',
-                limit: membersPageSize,
+                limit: ref.read(pageSizeProvider),
+                offset: 0,
               )),
             );
           case null:

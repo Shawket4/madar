@@ -5,7 +5,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_sell/dashboard_sell.dart';
 import 'package:dashboard_sell/src/tills/tills_data.dart'
-    show tillsOptionsWindow, tillsPerPage;
+    show tillsOptionsWindow;
 import 'package:dashboard_sell/src/tills/tills_page.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +14,9 @@ import '../support/sell_harness.dart';
 
 export 'package:dashboard_sell/src/mock/tills_mock.dart'
     show TillIds, TillTables, loadTillsScenario;
+
+/// Rows per page of "All tills" in a test: the device's default.
+const int tillsPerPage = 25;
 
 /// The reads' path templates.
 const String tillsList = '/tills/branches/{branchId}';
@@ -26,7 +29,7 @@ const String tillDeductions = '/reports/tills/{tillId}/deductions';
 const String tillSpotViews = '/tills/{tillId}/spot-views';
 const String tillClosePreview = '/tills/{tillId}/close-preview';
 
-/// "All tills" page reads: the table's server page (`per_page=20`), not the
+/// "All tills" page reads: the table's server page (`per_page=25`), not the
 /// Flagged KPI's count (`per_page=1`) or the filter menus' window.
 List<MockCall> pageReads(DashHarness h) => [
   for (final c in h.server.callsTo(tillsList))

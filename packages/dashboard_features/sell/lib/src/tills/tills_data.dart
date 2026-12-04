@@ -73,9 +73,6 @@ class TillsSearch {
   final int page;
 }
 
-/// Rows per page of "All tills": the server pages, never the table.
-const int tillsPerPage = 20;
-
 /// How many of the latest tills the teller/device menus are read from (the
 /// server's per-page cap). The list is one page, so its rows cannot name
 /// every teller; this bounded window covers everyone who sold lately.
@@ -116,10 +113,12 @@ typedef TillsListKey = ({
 });
 
 /// The list's key for [scope] under [s] (`?today` passes [from], the start
-/// of the day): the page in `?page=`, or [page] when given.
+/// of the day): the page in `?page=`, or [page] when given, at [perPage]
+/// rows (the device's `pageSizeProvider`: the server pages, never the table).
 TillsListKey tillsListKey(
   Scope scope,
   TillsSearch s, {
+  required int perPage,
   DateTime? from,
   int? page,
 }) => (
@@ -130,7 +129,7 @@ TillsListKey tillsListKey(
   flagged: s.flagged,
   from: from,
   page: page ?? s.page,
-  perPage: tillsPerPage,
+  perPage: perPage,
 );
 
 /// The Flagged KPI's key: the same filters, flagged only, one row. The
@@ -162,20 +161,23 @@ TillsListKey tillsOptionsKey(Scope scope) => (
 /// row ceiling): the endpoint pages by number at [tillsOptionsWindow] a page,
 /// so the walk's offset is always a whole number of pages. Only on a
 /// person's Export; [api] carries the export header.
-Future<List<Till>> fetchAllTills(DashboardApi api, TillsListKey k) =>
-    fetchAllPages<Till>((offset, _) async {
-      final res = await api.tills.listTills(
-        branchId: k.branchId,
-        status: k.status,
-        tellerId: k.tellerId,
-        deviceId: k.deviceId,
-        flagged: k.flagged ? true : null,
-        from: k.from,
-        page: offset ~/ tillsOptionsWindow + 1,
-        perPage: tillsOptionsWindow,
-      );
-      return ExportPage(res.data, total: res.total);
-    });
+Future<List<Till>> fetchAllTills(
+  DashboardApi api,
+  TillsListKey k, {
+  ExportRun? run,
+}) => fetchAllPages<Till>(run: run, (offset, _) async {
+  final res = await api.tills.listTills(
+    branchId: k.branchId,
+    status: k.status,
+    tellerId: k.tellerId,
+    deviceId: k.deviceId,
+    flagged: k.flagged ? true : null,
+    from: k.from,
+    page: offset ~/ tillsOptionsWindow + 1,
+    perPage: tillsOptionsWindow,
+  );
+  return ExportPage(res.data, total: res.total);
+});
 
 /// T3 `GET /tills/branches/{branch_id}` (the all-branches id with All
 /// branches selected), one server page.

@@ -229,7 +229,6 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
         errorMessage: q.failedFirst ? orgErrorWords(q.error, t) : null,
         retrying: q.isLoading,
         onRetry: () => ref.invalidate(reviewFlagsProvider(_showReviewed)),
-        pageSize: 20,
         hideViewOptions: true,
         toolbar: toolbar,
         rowSemanticLabel: (f) => f.authorName ?? '—',

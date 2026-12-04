@@ -431,7 +431,6 @@ void main() {
       );
       await pumpUnit(tester, path: inventoryPath, server: s.server, db: s.db);
       final t = tester.widget(table) as dynamic;
-      expect(t.pageSize, 25);
       expect(t.hideViewOptions, isTrue);
       expect(columnsOf(tester).first.phone, DashPhoneRole.title);
       expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
@@ -671,7 +670,6 @@ void main() {
         ['Name', 'Branch', 'On hand', 'Reorder point', 'Order', 'Supplier'],
       );
       final t = tester.widget(table) as dynamic;
-      expect(t.pageSize, 50);
       expect(t.hideViewOptions, isFalse);
       expect(inPage(find.text('Columns')), findsOneWidget);
       final rows = inventoryLowStock(s.db, SeedIds.sabahBranches);

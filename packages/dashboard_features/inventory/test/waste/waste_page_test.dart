@@ -324,7 +324,7 @@ void main() {
     testWidgets('INV-WST-012 the loaded window, no pages; "Load more" only '
         'when the window is full', (tester) async {
       await pumpWaste(tester);
-      expect(logTable(tester).loadMore, isNotNull);
+      expect(logTable(tester).more, isNotNull);
       expect(inTable(find.text('Page 1 of 2')), findsNothing);
       // The seed is smaller than a window.
       expect(inTable(find.text('Load more')), findsNothing);

@@ -210,7 +210,6 @@ void main() {
     final table = tester.widget<DashDataTable<Object?>>(
       _inPage(find.byWidgetPredicate((w) => w is DashDataTable)),
     );
-    expect(table.pageSize, 10);
     expect(
       [for (final c in table.columns) c.label],
       ['Name', 'Phone', 'Printer', 'Status'],

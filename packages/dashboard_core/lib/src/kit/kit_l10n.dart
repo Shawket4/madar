@@ -3,7 +3,9 @@ library;
 
 import 'package:dashboard_core/src/authz/gates.dart' show errorMessage;
 import 'package:dashboard_core/src/gateways/export.dart'
-    show exportFormatProvider;
+    show exportFormatProvider, exportRunProvider;
+import 'package:dashboard_core/src/gateways/preferences.dart'
+    show pageSizeProvider;
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/scope/scope.dart'
     show activeTimezoneProvider;
@@ -40,12 +42,29 @@ final dashKitFormatsProvider = Provider<DashKitFormats>(
 
 /// Puts the kit's localizations above [child], from the live i18n, and the
 /// export format every Export button shows and sets (the remembered
-/// [exportFormatProvider], which the exporter reads). The shell mounts it
-/// once, beside [DashI18nScope].
+/// [exportFormatProvider], which the exporter reads), and the rows per page
+/// every list pages at ([pageSizeProvider]). The shell mounts it once,
+/// beside [DashI18nScope].
 class DashKitScope extends ConsumerWidget {
   const DashKitScope({required this.child, super.key});
 
   final Widget child;
+
+  /// The running export's rows so far: "1,500 of 12,400 rows", or
+  /// "1,500 rows so far" when the endpoint reports no total.
+  static String? _runLabel(WidgetRef ref) {
+    final run = ref.watch(exportRunProvider);
+    if (run == null) return null;
+    final t = ref.watch(tProvider);
+    final f = ref.watch(dashKitFormatsProvider);
+    final rows = f.number(run.rows);
+    return run.total == null
+        ? t('export.progress.rows', args: {'rows': rows})
+        : t(
+            'export.progress.rowsOf',
+            args: {'rows': rows, 'total': f.number(run.total!)},
+          );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,7 +76,15 @@ class DashKitScope extends ConsumerWidget {
       child: DashExportFormatScope(
         format: ref.watch(exportFormatProvider),
         onChanged: ref.read(exportFormatProvider.notifier).set,
-        child: child,
+        child: DashPageSizeScope(
+          size: ref.watch(pageSizeProvider),
+          onChanged: ref.read(pageSizeProvider.notifier).set,
+          child: DashExportRunScope(
+            label: _runLabel(ref),
+            onCancel: ref.read(exportRunProvider.notifier).cancel,
+            child: child,
+          ),
+        ),
       ),
     );
   }

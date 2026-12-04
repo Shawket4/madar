@@ -12,11 +12,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/menu_options.dart';
 import '../shared/offers_cache.dart';
 
-/// Combos a page (`PER_PAGE`).
-const int combosPerPage = 25;
-
 /// What `GET /combos` is asked with (the web's key `["/combos", params]`;
-/// `per_page` is always [combosPerPage]). Null = not sent.
+/// `per_page` is the device's `pageSizeProvider`). Null = not sent.
 typedef CombosQuery = ({
   String? q,
   String? categoryId,
@@ -38,7 +35,7 @@ final combosListProvider = FutureProvider.autoDispose
             categoryId: k.categoryId,
             isActive: k.isActive,
             page: k.page,
-            perPage: combosPerPage,
+            perPage: ref.watch(pageSizeProvider),
           );
     });
 

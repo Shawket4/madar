@@ -1473,26 +1473,82 @@ class ExportPage<T> {
   final int? total;
 }
 
+/// A walking export's rows so far, out of [total] when the endpoint
+/// reports one.
+typedef ExportProgress = ({int rows, int? total});
+
+/// The walking export that is running (null: none): [fetchAllPages] reports
+/// each page here, and the Export button that started it shows the count and
+/// a cancel (`DashExportRunScope`, filled by `DashKitScope`). A running
+/// export is never interrupted by a question: only by [cancel].
+class ExportRun extends Notifier<ExportProgress?> {
+  bool _cancelled = false;
+
+  @override
+  ExportProgress? build() => null;
+
+  /// Stops the walk at its next page: nothing is saved ([ExportCancelled]).
+  void cancel() => _cancelled = state != null;
+
+  void _start() {
+    _cancelled = false;
+    state = (rows: 0, total: null);
+  }
+
+  void _report(int rows, int? total) {
+    if (_cancelled) throw const ExportCancelled();
+    state = (rows: rows, total: total);
+  }
+
+  void _done() {
+    _cancelled = false;
+    state = null;
+  }
+}
+
+final exportRunProvider = NotifierProvider<ExportRun, ExportProgress?>(
+  ExportRun.new,
+);
+
+/// The person cancelled a running export: not a failure. Nothing was saved.
+class ExportCancelled implements Exception {
+  const ExportCancelled();
+
+  /// `export.progress.cancelled`: an info toast, never an error one.
+  String message(Translator t) => t(
+    'export.progress.cancelled',
+    defaultValue: 'Export cancelled. Nothing was saved.',
+  );
+}
+
 /// Walks a paged endpoint to the end (`fetchAllPages`): stops on an EMPTY
 /// page (never a short one: endpoints clamp the limit), advances by what
 /// arrived, refuses past [exportRowCeiling] (on the first page when a total
-/// is reported).
+/// is reported). With [run] (`ref.read(exportRunProvider.notifier)`) each
+/// page is reported and the walk can be cancelled ([ExportCancelled]).
 Future<List<T>> fetchAllPages<T>(
-  Future<ExportPage<T>> Function(int offset, int limit) page,
-) async {
+  Future<ExportPage<T>> Function(int offset, int limit) page, {
+  ExportRun? run,
+}) async {
   final out = <T>[];
   var offset = 0;
-  for (;;) {
-    final p = await page(offset, exportPageSize);
-    final total = p.total;
-    if (total != null && total > exportRowCeiling) {
-      throw ExportTooLargeError(total);
+  try {
+    run?._start();
+    for (;;) {
+      final p = await page(offset, exportPageSize);
+      final total = p.total;
+      if (total != null && total > exportRowCeiling) {
+        throw ExportTooLargeError(total);
+      }
+      out.addAll(p.rows);
+      run?._report(out.length, total);
+      if (p.rows.isEmpty) break;
+      if (total != null && out.length >= total) break;
+      if (out.length > exportRowCeiling) throw ExportTooLargeError(out.length);
+      offset += p.rows.length;
     }
-    out.addAll(p.rows);
-    if (p.rows.isEmpty) break;
-    if (total != null && out.length >= total) break;
-    if (out.length > exportRowCeiling) throw ExportTooLargeError(out.length);
-    offset += p.rows.length;
+  } finally {
+    run?._done();
   }
   return out;
 }

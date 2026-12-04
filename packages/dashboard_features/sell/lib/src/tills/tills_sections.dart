@@ -402,7 +402,6 @@ class AllTillsSection extends ConsumerWidget {
     required this.list,
     required this.rows,
     required this.pageIndex,
-    required this.pageCount,
     required this.onPageChanged,
     required this.showBranch,
     this.total,
@@ -423,7 +422,6 @@ class AllTillsSection extends ConsumerWidget {
   final int? total;
   final bool loading;
   final int pageIndex;
-  final int pageCount;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<int>? onPageIntent;
   final bool showBranch;
@@ -600,9 +598,8 @@ class AllTillsSection extends ConsumerWidget {
           onRowIntent: (s) => warmTillReport(ref, s.id),
           rowSemanticLabel: (s) => s.tellerName,
           // The server pages: the table shows [rows] as they are.
-          pageSize: tillsPerPage,
           pageIndex: pageIndex,
-          pageCount: pageCount,
+          total: total,
           onPageChanged: onPageChanged,
           onPageIntent: onPageIntent,
           hideViewOptions: true,

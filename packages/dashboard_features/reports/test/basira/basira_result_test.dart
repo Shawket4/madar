@@ -405,7 +405,6 @@ void main() {
       final table = tester.widget<DashDataTable<Map<String, Object?>>>(
         _inCard(find.byType(DashDataTable<Map<String, Object?>>)),
       );
-      expect(table.pageSize, 25);
       expect(table.hideViewOptions, isTrue);
       expect(
         [for (final c in table.columns) c.label],
