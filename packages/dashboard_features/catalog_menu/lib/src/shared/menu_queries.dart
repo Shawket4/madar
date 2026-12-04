@@ -17,6 +17,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 abstract final class MenuPaths {
   static const String menuItems = '/menu-items';
   static const String categories = '/categories';
+
+  /// `listCombinedCategories`: the POS's selling shortcuts. Its writes
+  /// invalidate this and nothing else.
+  static const String combinedCategories = '/combined-categories';
   static const String addonItems = '/addon-items';
   static const String addonCatalog = '/addon-items/catalog';
   static const String branchMenuOverrides = '/branch-menu-overrides';

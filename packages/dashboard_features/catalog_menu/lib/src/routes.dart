@@ -1,5 +1,5 @@
 /// The menu catalogue area's pages (`/menu/items`, `/menu/items/:itemId`,
-/// `/menu/groups`, `/menu/pricing`, `/menu/bases`, `/menu/packaging`,
+/// `/menu/combined`, `/menu/groups`, `/menu/pricing`, `/menu/bases`, `/menu/packaging`,
 /// `/menu/import`), module `pos`.
 ///
 /// No page carries capabilities: the web's route files have no guard and no
@@ -19,6 +19,8 @@ import 'package:go_router/go_router.dart';
 import 'bases/bases_page.dart';
 import 'bases/bases_providers.dart';
 import 'bases/packaging_rules_page.dart';
+import 'combined/combined_page.dart';
+import 'combined/combined_providers.dart' show prefetchCombined;
 import 'groups/groups_page.dart';
 import 'items/items_page.dart';
 import 'items/items_providers.dart'
@@ -37,6 +39,9 @@ Widget _studio(BuildContext context, GoRouterState state) => MenuStudioPage(
   itemId: state.pathParameters['itemId']!,
   tab: state.uri.queryParameters['tab'],
 );
+
+Widget _combined(BuildContext context, GoRouterState state) =>
+    const CombinedCategoriesPage();
 
 Widget _groups(BuildContext context, GoRouterState state) =>
     GroupsPage(edit: state.uri.queryParameters['edit']);
@@ -69,6 +74,16 @@ const List<DashRoute> catalogMenuRoutes = [
     titleFallback: 'Menu item',
     module: OrgModule.pos,
     prefetch: _prefetchStudio,
+  ),
+  // The POS's selling shortcuts. Like the pages around it, it carries no
+  // capability: the server refuses what a person may not read or write.
+  DashRoute(
+    path: '/menu/combined',
+    builder: _combined,
+    titleKey: 'menu.combined.title',
+    titleFallback: 'Combined categories',
+    module: OrgModule.pos,
+    prefetch: prefetchCombined,
   ),
   DashRoute(
     path: '/menu/groups',
