@@ -1425,6 +1425,24 @@ void main() {
                     chargedPriceMinor: 800,
                   ),
                 ],
+                // The sheet draws the core's groups and nothing else.
+                groups: const [
+                  ModifierGroupView(
+                    groupId: 'g-extra',
+                    name: 'Extras',
+                    kind: ModifierGroupKind.addon,
+                    addonType: 'extra',
+                    isRequired: false,
+                    minSelections: 0,
+                    options: [
+                      ModifierOptionView(
+                        id: 'shot',
+                        name: 'Extra shot',
+                        chargedPriceMinor: 800,
+                      ),
+                    ],
+                  ),
+                ],
                 pick: _pick('s-drink', 'latte', size: 'Large'),
               ),
             );

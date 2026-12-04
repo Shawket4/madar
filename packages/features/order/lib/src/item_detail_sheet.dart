@@ -1050,9 +1050,12 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     required bool showAll,
   }) {
     // Default view: the core's groups verbatim (single source of truth for
-    // allowlist, constraints and swap pricing). "Show all" falls through to
-    // the local full-catalog derivation below.
-    if (!showAll && widget.groups.isNotEmpty) return _fromCoreGroups(bridge);
+    // allowlist, constraints and swap pricing), EMPTY INCLUDED: an item with
+    // nothing attached offers nothing. Falling through on an empty list drew
+    // every add-on of the base types on a drink with no choices at all (a
+    // lemonade opened with the shop's coffee and extras; Sash, 2026-12-04).
+    // Only "Show all" reaches the local full-catalog derivation below.
+    if (!showAll) return _fromCoreGroups(bridge);
     final groups = <AddonGroup>[];
     final slotTypes = _item.addonSlots.map((s) => s.addonType).toSet();
     for (final slot in _item.addonSlots) {
@@ -1362,13 +1365,17 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
     final groups = orderGroupsForSheet(
       _buildGroups(bridge, addonsByType, showAll: config.showAll),
     );
-    final slotTypes = _item.addonSlots.map((s) => s.addonType).toSet();
-    // True when "Show all" would reveal more than the default view.
-    final hasMore =
-        _item.allowedAddonIds.isNotEmpty ||
-        addonsByType.keys.any(
-          (t) => !slotTypes.contains(t) && !_baseTypes.contains(t),
-        );
+    // True when "Show all" would reveal more than the default view: the shop
+    // has an add-on the item's own groups do not offer. A dose's option is
+    // never one of them: it is dialled on its wheel, not ticked.
+    final assigned = {
+      for (final g in _fromCoreGroups(bridge))
+        for (final a in g.addons) a.addonItemId,
+      for (final d in config.doses) d.optionId,
+    };
+    final hasMore = widget.addons.any(
+      (a) => !assigned.contains(a.addonItemId),
+    );
 
     // Pricing — the core's, for exactly this selection (swap families
     // collapsed the way the cart will collapse them). Until the first answer
