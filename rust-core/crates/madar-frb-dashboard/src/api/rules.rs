@@ -763,6 +763,30 @@ pub fn price_options(view_json: String, selection_json: String) -> String {
     json(&madar_catalog::price_options(&view, &selection))
 }
 
+// ── The menu's order (madar-catalog `order`) ──────────────────────────
+
+/// The positions of `items` in the order a reader in `locale` sees the menu
+/// (madar-catalog's `order::item_order`; owner, 2026-12-04): by category in
+/// the manager's order, then A to Z by the name they read, then the id; an
+/// item with no category, or whose category is not in `categories` or is
+/// switched off there, after the rest. Both lists cross as the API's own rows
+/// (`/menu-items`, `/categories`; other fields are ignored, deleted
+/// categories left out): `order[0]` is the index of the first item shown.
+/// Empty for a list that does not parse, so the caller keeps the order it has.
+#[frb(sync)]
+pub fn item_order(items_json: String, categories_json: String, locale: String) -> Vec<u32> {
+    let Ok(items) = serde_json::from_str::<Vec<madar_catalog::order::Item>>(&items_json) else {
+        return Vec::new();
+    };
+    let Ok(categories) = serde_json::from_str::<Vec<madar_catalog::order::Category>>(&categories_json) else {
+        return Vec::new();
+    };
+    madar_catalog::order::item_order(&items, &categories, &locale)
+        .into_iter()
+        .map(|i| i as u32)
+        .collect()
+}
+
 /// The ids of the combo's slots that take the item (madar-catalog's
 /// `combo::choice_for`: its own item choice, else its category's), in order;
 /// none for a combo that does not parse.
