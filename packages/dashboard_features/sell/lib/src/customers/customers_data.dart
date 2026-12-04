@@ -30,9 +30,6 @@ const int customersLimitMax = 500;
 /// The merge picker's server search asks for this many.
 const int mergePickLimit = 20;
 
-/// A customer's bookings, a page at a time (`bookings-section.tsx` `PAGE`).
-const int customerBookingsPage = 10;
-
 /// The ledger the member read carries at most (`ledgerTruncated`).
 const int ledgerShownMax = 200;
 
@@ -473,9 +470,9 @@ final customerAddressesProvider = FutureProvider.autoDispose
     });
 
 /// The arguments of [customerBookingsProvider].
-typedef CustomerBookingsQuery = ({String id, int limit});
+typedef CustomerBookingsQuery = ({String id, int limit, int offset});
 
-/// `GET /customers/{id}/bookings?limit&offset=0`
+/// `GET /customers/{id}/bookings?limit&offset`
 /// (`useListCustomerBookings`).
 final customerBookingsProvider = FutureProvider.autoDispose
     .family<List<BookingView>, CustomerBookingsQuery>((ref, k) {
@@ -484,5 +481,5 @@ final customerBookingsProvider = FutureProvider.autoDispose
       return ref
           .watch(apiProvider)
           .customers
-          .listCustomerBookings(id: k.id, limit: k.limit, offset: 0);
+          .listCustomerBookings(id: k.id, limit: k.limit, offset: k.offset);
     });
