@@ -103,6 +103,8 @@ class _Fake implements MadarBridge {
   bool mayUseLoyalty = true;
 
   final calls = <Symbol, int>{};
+  /// `(orderId, orderKey, customerId)` for every award asked.
+  final awards = <(String?, String?, String?)>[];
   final accepted = <String>[];
   final ignored = <String>[];
 
@@ -145,6 +147,23 @@ class _Fake implements MadarBridge {
       ignored.add(id);
       taps.removeWhere((t) => t.tapId == id);
       return Future<void>.value();
+    }
+    if (name == #loyaltyAward) {
+      awards.add((
+        a[#orderId] as String?,
+        a[#orderKey] as String?,
+        a[#customerId] as String?,
+      ));
+      return Future.value(
+        const LoyaltyAwardOutcome(
+          queued: false,
+          alreadyCollected: false,
+          pointsAwarded: 1,
+          tracks: [],
+          headline: '+1 visit',
+          detail: '',
+        ),
+      );
     }
     if (name == #cartMeta) return Future.value(const CartMeta(name: ''));
     if (name == #cartSetMeta) {
@@ -326,6 +345,72 @@ void main() {
     expect(bridge.ignored, isEmpty);
   });
 
+  // Owner, 2026-12-04: a tapped and accepted customer earns without a
+  // second press. Mid-order the sale is marked and its points are added when
+  // it is paid (the Done card); tapped while paying, the points go to the
+  // sale just paid, not to the next customer's.
+  testWidgets('Accept marks the member so the sale earns when it is paid', (
+    tester,
+  ) async {
+    final bridge = _Fake()..taps.add(_tap('t-1'));
+    final c = await _mount(tester, bridge);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(c.read(tappedMembersProvider), {'c-mona'});
+    expect(bridge.awards, isEmpty);
+  });
+
+  testWidgets('a tap answered right after a payment earns on that sale', (
+    tester,
+  ) async {
+    final bridge = _Fake()..taps.add(_tap('t-1'));
+    final c = await _mount(tester, bridge);
+    c
+        .read(lastSaleProvider.notifier)
+        .set(
+          LastSale(
+            orderKey: 'k-1',
+            createdAt: '2026-12-04T10:00:00Z',
+            paidAt: DateTime.now(),
+            hasMember: false,
+          ),
+        );
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.awards, [(null, 'k-1', 'c-mona')]);
+    expect(bridge.cartCustomers, isEmpty, reason: 'not the next sale');
+    expect(c.read(tappedMembersProvider), isEmpty);
+    expect(c.read(lastSaleProvider), isNull, reason: 'one tap per sale');
+    expect(c.read(appToastProvider)?.text, contains('+1 visit'));
+  });
+
+  testWidgets('a sale paid long ago, or one that names a member, takes no '
+      'tap: the customer goes on the cart', (tester) async {
+    for (final sale in [
+      LastSale(
+        orderKey: 'k-1',
+        createdAt: '2026-12-04T10:00:00Z',
+        paidAt: DateTime.now().subtract(const Duration(minutes: 5)),
+        hasMember: false,
+      ),
+      LastSale(
+        orderKey: 'k-2',
+        createdAt: '2026-12-04T10:00:00Z',
+        paidAt: DateTime.now(),
+        hasMember: true,
+      ),
+    ]) {
+      final bridge = _Fake()..taps.add(_tap('t-1'));
+      final c = await _mount(tester, bridge);
+      c.read(lastSaleProvider.notifier).set(sale);
+      await tester.tap(find.text('Attach to this order'));
+      await _settle(tester);
+      expect(bridge.awards, isEmpty);
+      expect(bridge.cartCustomers, [(null, 'c-mona')]);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('Accept asks the core, then puts the customer on the cart', (
     tester,
   ) async {
@@ -342,7 +427,8 @@ void main() {
     expect(toast?.text, contains('Mona Adel'));
     expect(toast?.text, contains('Attached to this order'));
     expect(toast?.tone, ChipTone.success);
-    // Accepting identifies; it never earns, and it looks nothing up.
+    // With no sale just paid, accepting awards nothing yet and looks nothing
+    // up: the points are added when this sale is paid.
     expect(bridge.calls.keys, isNot(contains(#loyaltyAward)));
     expect(bridge.calls.keys, isNot(contains(#loyaltyRefresh)));
     expect(bridge.calls.keys, isNot(contains(#loyaltyLookup)));

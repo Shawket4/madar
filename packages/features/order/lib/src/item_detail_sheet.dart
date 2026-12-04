@@ -149,8 +149,16 @@ class ItemConfigState {
   final Map<String, int> dialled;
 
   /// What a dose's wheel rests on: the dialled stop, else the core's start
-  /// for the size.
-  int doseTicks(ItemDoseView dose) => dialled[dose.optionId] ?? dose.startTicks;
+  /// for the size. A dose dialled at one size and carried to a size with a
+  /// lower ceiling rests on that size's last stop, which is what the core
+  /// sells for it.
+  int doseTicks(ItemDoseView dose) {
+    final ticks = dialled[dose.optionId];
+    if (ticks == null) return dose.startTicks;
+    if (dose.stops.isEmpty) return ticks;
+    final most = dose.stops.last.ticks;
+    return ticks > most ? most : ticks;
+  }
 
   /// The dialled doses, as the core takes them. One nobody touched is not
   /// sent: the core makes it at the size's own amount.
@@ -1500,6 +1508,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
                       highlighted: _flash == g.id,
                     )
                   : ItemSheetGroupCard(
+                      alone: groups.length == 1,
                       // Stable identity: the "show all" toggle inserts /
                       // removes groups, and each card carries its own
                       // search-field state.
@@ -2720,12 +2729,18 @@ class ItemSheetGroupCard extends ConsumerStatefulWidget {
     this.optionKey,
     this.below,
     this.highlighted = false,
+    this.alone = false,
     this.unavailable,
     super.key,
   });
 
   /// Flashed: the group a guided sheet just brought into view.
   final bool highlighted;
+
+  /// The item's ONLY group: it opens with the sheet (owner, 2026-12-04).
+  /// With one group there is no wall of extras to fold away, and a folded
+  /// card is then one more tap between the person and the only choice.
+  final bool alone;
 
   /// Why an option can't be picked now ("Unavailable"), or null when it can.
   /// Such an option is SHOWN greyed with that word and takes no tap (a combo
@@ -2760,14 +2775,15 @@ class ItemSheetGroupCard extends ConsumerStatefulWidget {
 class _ItemSheetGroupCardState extends ConsumerState<ItemSheetGroupCard> {
   final _search = TextEditingController();
 
-  /// Required groups open, optional groups closed (the owner's decision).
+  /// Required groups open, optional groups closed (the owner's decision),
+  /// except an item's only group, which opens ([ItemSheetGroupCard.alone]).
   ///
   /// A required group must be answered before the button works, so hiding it
   /// only hides the reason nothing happens. An optional one is almost always
   /// left alone, and a wall of extras between the person and Add is what made
   /// the sheet long enough to scroll on a busy morning. Closed, it still shows
   /// what is chosen, so nothing is hidden — only folded.
-  late bool _expanded = widget.group.isRequired;
+  late bool _expanded = widget.group.isRequired || widget.alone;
 
   @override
   void didUpdateWidget(ItemSheetGroupCard old) {

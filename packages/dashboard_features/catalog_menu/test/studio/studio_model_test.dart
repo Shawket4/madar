@@ -8,6 +8,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         Combo,
         ComboChoice,
         ComboSlot,
+        ItemDose,
         OrgIngredient,
         PreviewOptionPrice,
         PreviewPrice,
@@ -713,6 +714,108 @@ void main() {
         'option_ids': ['full', 'opt'],
         'quantity': 1,
         'service_mode': 'takeaway',
+      });
+    });
+
+    group('the dose in the preview', () {
+      final dose = ItemDose.fromJson({
+        'group_id': 'g-dose',
+        'group_name': 'Coffee dose',
+        'option_id': 'coffee',
+        'option_name': 'Coffee',
+        'rule': {
+          'min': 0,
+          'max': 30,
+          'step': 0.5,
+          'default': 7,
+          'decimals': 1,
+          'unit': 'g',
+        },
+        'by_size': {'Single': 3.5},
+        'max_by_size': {'Single': 15},
+        'doubles_up': false,
+      });
+      const doseGroup = PreviewGroup(
+        id: 'g-dose',
+        name: 'Coffee dose',
+        single: true,
+        required: false,
+        max: 1,
+        options: [(id: 'coffee', name: 'Coffee', price: 0)],
+      );
+
+      test("dials inside the size's own range and starts at the size's "
+          'amount', () {
+        final d = toPreviewDials([dose], 'Single')['g-dose']!;
+        expect(
+          (d.optionId, d.min, d.max, d.start, d.step, d.places, d.unit),
+          ('coffee', 0.0, 15.0, 3.5, 0.5, 1, 'g'),
+        );
+        for (final size in ['Double', null]) {
+          final other = toPreviewDials([dose], size)['g-dose']!;
+          expect((other.max, other.start), (30.0, 7.0));
+        }
+        final noOption = ItemDose.fromJson(
+          {...dose.toJson()}..remove('option_id'),
+        );
+        expect(toPreviewDials([noOption], 'Single'), isEmpty);
+      });
+
+      test("a ceiling above the rule's max is the rule's; a start above the "
+          'ceiling is the ceiling', () {
+        final odd = ItemDose.fromJson({
+          ...dose.toJson(),
+          'by_size': {'Single': 20, 'Double': 9},
+          'max_by_size': {'Single': 15, 'Double': 40},
+        });
+        final single = toPreviewDials([odd], 'Single')['g-dose']!;
+        expect((single.max, single.start), (15.0, 15.0));
+        final double_ = toPreviewDials([odd], 'Double')['g-dose']!;
+        expect((double_.max, double_.start), (30.0, 9.0));
+      });
+
+      test('sends a dialled dose with its amount, and nothing for one nobody '
+          'touched', () {
+        final dials = toPreviewDials([dose], 'Single');
+        // Even ticked, a dose option never travels in option_ids.
+        const picked = {
+          'g-dose': ['coffee'],
+        };
+        final untouched = toPreviewBody(
+          const PreviewSelection(size: 'Single', picks: picked),
+          [doseGroup, single],
+          defaults,
+          dials,
+        ).toJson();
+        expect(untouched['option_ids'], ['full']);
+        expect(untouched.containsKey('doses'), isFalse);
+        final dialled = toPreviewBody(
+          const PreviewSelection(size: 'Single', doses: {'coffee': 12.5}),
+          [doseGroup],
+          const {},
+          dials,
+        ).toJson();
+        expect(dialled['option_ids'], isEmpty);
+        expect(dialled['doses'], [
+          {'amount': 12.5, 'option_id': 'coffee'},
+        ]);
+        // Carried over from a bigger size: held to this size's ceiling.
+        expect(
+          toPreviewBody(
+            const PreviewSelection(size: 'Single', doses: {'coffee': 22}),
+            [doseGroup],
+            const {},
+            dials,
+          ).doses!.single.amount,
+          15,
+        );
+        // Without dials the group is an ordinary one.
+        expect(
+          toPreviewBody(const PreviewSelection(picks: picked), [
+            doseGroup,
+          ], const {}).toJson()['option_ids'],
+          ['coffee'],
+        );
       });
     });
 

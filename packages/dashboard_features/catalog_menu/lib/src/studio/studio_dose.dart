@@ -1,6 +1,8 @@
-/// Where a dose starts for each size of this item (the web's
-/// `studio/dose-by-size.tsx`): Small 14 g, Large 18 g; a size left empty
-/// starts at the group's default. It saves on its own, like the base and the
+/// Where a dose starts for each size of this item, and the most each size
+/// may be dialled to (the web's `studio/dose-by-size.tsx`): Small starts at
+/// 14 g and goes up to 15, Large starts at 18 and goes up to 30; a start
+/// left empty is the group's default, a most left empty is the group's max.
+/// One Save sends both. It saves on its own, like the base and the
 /// recipe link above it: the server keeps these amounts apart from the
 /// attachment, so the Studio's Save of the attached groups never touches
 /// them.
@@ -49,26 +51,42 @@ class StudioDoseBySize extends ConsumerStatefulWidget {
 class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
   /// What is typed, by size label. A label not in here shows what is stored.
   final Map<String, String> _typed = {};
+
+  /// The same for each size's most ("up to").
+  final Map<String, String> _typedMost = {};
   bool _submitted = false;
   bool _busy = false;
 
   int get _places => amountPlaces(widget.dose.rule);
 
-  /// A stored amount as its field shows it.
-  String _storedText(String label) {
-    final n = widget.dose.bySize[label];
+  String _shown(double? n) {
     if (n == null) return '';
     return _places == 0 ? jsNumberText(n) : n.toStringAsFixed(_places);
   }
 
+  /// A stored amount as its field shows it.
+  String _storedText(String label) => _shown(widget.dose.bySize[label]);
+
+  /// A stored most as its field shows it.
+  String _storedMost(String label) => _shown(widget.dose.maxBySize[label]);
+
   String _text(String label) => _typed[label] ?? _storedText(label);
+
+  String _mostText(String label) => _typedMost[label] ?? _storedMost(label);
 
   List<(String, String)> get _rows => [
     for (final label in widget.sizes) (label, _text(label)),
   ];
 
+  /// Each size's most as typed, in the rows' order.
+  List<String> get _most => [for (final l in widget.sizes) _mostText(l)];
+
   /// Something typed differs from what is stored.
-  bool get _dirty => widget.sizes.any((l) => _text(l).trim() != _storedText(l));
+  bool get _dirty => widget.sizes.any(
+    (l) =>
+        _text(l).trim() != _storedText(l) ||
+        _mostText(l).trim() != _storedMost(l),
+  );
 
   @override
   void didUpdateWidget(StudioDoseBySize old) {
@@ -76,6 +94,7 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
     // The server's amounts changed (a save, a refresh): what was typed and
     // now says the same as the stored value is no longer an edit.
     _typed.removeWhere((label, text) => text.trim() == _storedText(label));
+    _typedMost.removeWhere((label, text) => text.trim() == _storedMost(label));
   }
 
   Future<void> _save() async {
@@ -84,7 +103,11 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
     final fmt = amountText(ref.read(formatProvider));
     setState(() => _submitted = true);
     final rows = _rows;
-    if (validateBySize(widget.dose.rule, rows, _messages(t, fmt)).isNotEmpty) {
+    final most = _most;
+    final rule = widget.dose.rule;
+    final m = _messages(t, fmt);
+    if (validateBySize(rule, rows, m, most: most).isNotEmpty ||
+        validateMostBySize(rule, rows, most, m).isNotEmpty) {
       return;
     }
     setState(() => _busy = true);
@@ -94,7 +117,8 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
       await api.putMenuItemDose(
         id: widget.itemId,
         gid: widget.dose.groupId,
-        body: bySizeBody(rows),
+        // The ceilings always go: an empty map clears the stored ones.
+        body: bySizeBody(rows, most: most),
       );
     } on Object catch (e) {
       if (!mounted) return;
@@ -124,6 +148,7 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
           'max': fmt(rule.max, _places),
         },
       ),
+      startAboveMost: t('menu.dose.bySize.startAboveMost'),
     );
   }
 
@@ -137,9 +162,16 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
     final unit = (rule.unit ?? '').trim();
     String withUnit(num n) =>
         unit.isEmpty ? fmt(n, _places) : '${fmt(n, _places)} $unit';
+    final messages = _messages(t, fmt);
     final errors = _submitted
-        ? validateBySize(rule, _rows, _messages(t, fmt))
+        ? validateBySize(rule, _rows, messages, most: _most)
         : const <int, String>{};
+    final mostErrors = _submitted
+        ? validateMostBySize(rule, _rows, _most, messages)
+        : const <int, String>{};
+    // One place is always typeable: 17.5 in a whole-number dose is refused
+    // in words, never rounded away.
+    final digits = [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))];
     final title = t('menu.dose.bySize.title', args: {'name': dose.groupName});
 
     Widget warn(String text, {Widget? action, bool alert = false}) => Semantics(
@@ -203,13 +235,20 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
               spacing: DashMetrics.hair,
               children: [
                 Text(
-                  t('menu.dose.bySize.heading'),
+                  t('menu.dose.bySize.headingBoth'),
                   style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                 ),
                 Text(
                   t(
                     'menu.dose.bySize.hint',
                     args: {'default': withUnit(rule.default_)},
+                  ),
+                  style: DashType.small.copyWith(color: c.textSecondary),
+                ),
+                Text(
+                  t(
+                    'menu.dose.bySize.hintMost',
+                    args: {'max': withUnit(rule.max)},
                   ),
                   style: DashType.small.copyWith(color: c.textSecondary),
                 ),
@@ -237,28 +276,59 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
                 for (final (i, label) in widget.sizes.indexed)
                   SizedBox(
                     width: Space.xxl * 4,
-                    child: DashTextField(
-                      key: ValueKey('dose-size-${dose.groupId}-$label'),
-                      label: label == oneSize
-                          ? t('menu.dose.bySize.oneSize')
-                          : label,
-                      value: _text(label),
-                      // An empty field means the group's default.
-                      // Kept left to right: "16 g" must not read "g 16" in Arabic.
-                      placeholder: '\u2066${withUnit(rule.default_)}\u2069',
-                      enabled: !widget.readOnly,
-                      mono: true,
-                      errorText: errors[i],
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                      ),
-                      // One place is always typeable: 17.5 in a whole-number
-                      // dose is refused in words, never rounded away.
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: Space.sm,
+                      children: [
+                        DashTextField(
+                          key: ValueKey('dose-size-${dose.groupId}-$label'),
+                          label: label == oneSize
+                              ? t('menu.dose.bySize.oneSize')
+                              : label,
+                          value: _text(label),
+                          // An empty field means the group's default.
+                          // Kept left to right: "16 g" must not read "g 16"
+                          // in Arabic.
+                          placeholder: '\u2066${withUnit(rule.default_)}\u2069',
+                          enabled: !widget.readOnly,
+                          mono: true,
+                          errorText: errors[i],
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: digits,
+                          onChanged: (v) => setState(() => _typed[label] = v),
+                          onSubmitted: (_) => _save(),
+                        ),
+                        // The most this size may be dialled to. The size's
+                        // name is on the field above; a reader hears it with
+                        // the words ("Large goes up to").
+                        Semantics(
+                          label: label == oneSize
+                              ? null
+                              : t(
+                                  'menu.dose.bySize.sizeMost',
+                                  args: {'size': label},
+                                ),
+                          child: DashTextField(
+                            key: ValueKey('dose-most-${dose.groupId}-$label'),
+                            label: t('menu.dose.bySize.most'),
+                            value: _mostText(label),
+                            // An empty field means the group's max.
+                            placeholder: '\u2066${withUnit(rule.max)}\u2069',
+                            enabled: !widget.readOnly,
+                            mono: true,
+                            errorText: mostErrors[i],
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            inputFormatters: digits,
+                            onChanged: (v) =>
+                                setState(() => _typedMost[label] = v),
+                            onSubmitted: (_) => _save(),
+                          ),
+                        ),
                       ],
-                      onChanged: (v) => setState(() => _typed[label] = v),
-                      onSubmitted: (_) => _save(),
                     ),
                   ),
               ],

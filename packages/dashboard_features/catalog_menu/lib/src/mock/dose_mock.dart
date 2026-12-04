@@ -5,17 +5,22 @@
 ///
 /// The rule lives on the group row as `amount` (`GroupAmount`, real numbers),
 /// so the shared `GET /modifier-groups` lists it; a size's starting amount
-/// lives on the item↔group attachment as `dose_by_size` (`{label: number}`).
+/// lives on the item↔group attachment as `dose_by_size` (`{label: number}`),
+/// and a size's own ceiling beside it as `dose_max_by_size`.
 ///
 /// Endpoints (`menu.items.read` / `menu.items.edit`, the org guard, 404s):
 /// - `PUT /modifier-groups/{gid}/amount`: 400 `DOSE_RULE_INVALID` for a rule
 ///   that does not hold together, 409 `DOSE_GROUP_SWAPS` for a swap group;
-///   the group becomes additive, and per-size amounts that no longer fit
-///   (outside the range, or any when the precision changes) are dropped.
-/// - `DELETE /modifier-groups/{gid}/amount`: 204; the per-size amounts go too.
+///   the group becomes additive, and per-size amounts and ceilings that no
+///   longer fit (outside the range, or any when the precision changes) are
+///   dropped.
+/// - `DELETE /modifier-groups/{gid}/amount`: 204; the per-size amounts and
+///   ceilings go too.
 /// - `GET /menu-items/{id}/doses`: the item's attached, active dose groups.
-/// - `PUT /menu-items/{id}/doses/{gid}`: replaces the per-size amounts; 400
-///   for a size the item does not have or an amount outside the rule.
+/// - `PUT /menu-items/{id}/doses/{gid}`: replaces the per-size amounts, and
+///   the per-size ceilings when `max_by_size` is sent (left out, the stored
+///   ones stay); 400 for a size the item does not have, an amount or a
+///   ceiling outside the rule, or a size that starts above its ceiling.
 ///
 /// Seeded with no dose group: a test (or a person in mock mode) makes one.
 library;
@@ -146,16 +151,20 @@ class DoseBackend {
       if (unit != null && unit.isNotEmpty) 'unit': unit,
     };
     _groups.update(g['id'] as String, {'amount': rule, 'effect': 'adds'});
-    // A size's starting amount the new rule no longer holds is dropped.
+    // A size's starting amount, or its ceiling, the new rule no longer
+    // holds is dropped.
+    Map<String, double> kept(Map<String, double> sizes) => {
+      if (!precisionChanged)
+        for (final e in sizes.entries)
+          if (e.value >= n(min) && e.value <= n(max)) e.key: e.value,
+    };
     for (final l in _links.where((l) => l['group_id'] == g['id'])) {
       final sizes = _bySize(l);
-      if (sizes.isEmpty) continue;
+      final most = _maxBySize(l);
+      if (sizes.isEmpty && most.isEmpty) continue;
       _links.update(l['id'] as String, {
-        'dose_by_size': {
-          if (!precisionChanged)
-            for (final e in sizes.entries)
-              if (e.value >= n(min) && e.value <= n(max)) e.key: e.value,
-        },
+        'dose_by_size': kept(sizes),
+        'dose_max_by_size': kept(most),
       });
     }
     return rule;
@@ -165,14 +174,24 @@ class DoseBackend {
   void deleteAmount(MockRow g) {
     _groups.update(g['id'] as String, {'amount': null});
     for (final l in _links.where((l) => l['group_id'] == g['id'])) {
-      _links.update(l['id'] as String, {'dose_by_size': null});
+      _links.update(l['id'] as String, {
+        'dose_by_size': null,
+        'dose_max_by_size': null,
+      });
     }
   }
 
-  static Map<String, double> _bySize(MockRow link) => {
-    for (final e in (link['dose_by_size'] as Map? ?? const {}).entries)
+  static Map<String, double> _numbers(Object? cell) => {
+    for (final e in (cell as Map? ?? const {}).entries)
       e.key as String: (e.value as num).toDouble(),
   };
+
+  static Map<String, double> _bySize(MockRow link) =>
+      _numbers(link['dose_by_size']);
+
+  /// The most each size may be dialled to, where it has a ceiling of its own.
+  static Map<String, double> _maxBySize(MockRow link) =>
+      _numbers(link['dose_max_by_size']);
 
   /// The categories of these ingredients (the ones that have one).
   Set<Object> _categories(Iterable<Object?> ingredientIds) => {
@@ -223,13 +242,15 @@ class DoseBackend {
                 'option_name': ?option?['name'],
                 'rule': g['amount'],
                 'by_size': _bySize(link),
+                'max_by_size': _maxBySize(link),
                 'doubles_up': deducts.any(recipe.contains),
               };
             }(),
     ];
   }
 
-  /// `PUT /menu-items/{id}/doses/{gid}`: replaces the per-size amounts.
+  /// `PUT /menu-items/{id}/doses/{gid}`: replaces the per-size amounts, and
+  /// the per-size ceilings when `max_by_size` is sent.
   void putBySize(MockRequest req, MockRow item, String gid) {
     final dose = doses(item).where((d) => d['group_id'] == gid).firstOrNull;
     if (dose == null) {
@@ -242,6 +263,11 @@ class DoseBackend {
     if (bySize is! Map) {
       req.badRequest('Json deserialize error: missing field `by_size`');
     }
+    // Left out (an editor that predates it), the stored ceilings stay.
+    final sent = req.json['max_by_size'];
+    final Map<Object?, Object?> most = sent is Map
+        ? sent
+        : dose['max_by_size']! as Map;
     final rule = (dose['rule']! as Map).cast<String, Object?>();
     final decimals = (rule['decimals'] as num?)?.toInt() ?? 0;
     final min = (rule['min'] as num?) ?? 0;
@@ -252,27 +278,47 @@ class DoseBackend {
       ))
         s['label'],
     };
-    final next = <String, double>{};
-    for (final e in bySize.entries) {
-      final label = e.key as String;
-      if (!labels.contains(label)) {
-        req.badRequest('"$label" is not a size of this item');
+    Map<String, double> checked(String what, Map<Object?, Object?> given) {
+      final next = <String, double>{};
+      for (final e in given.entries) {
+        final label = e.key! as String;
+        if (!labels.contains(label)) {
+          req.badRequest('"$label" is not a size of this item');
+        }
+        final amount = e.value;
+        if (amount is! num ||
+            _ticks(decimals, amount) == null ||
+            amount < min ||
+            amount > max) {
+          req.badRequest(
+            'The $what for "$label" must be between $min and $max',
+            code: doseRuleInvalid,
+          );
+        }
+        next[label] = amount.toDouble();
       }
-      final amount = e.value;
-      if (amount is! num ||
-          _ticks(decimals, amount) == null ||
-          amount < min ||
-          amount > max) {
+      return next;
+    }
+
+    final next = checked('amount', bySize);
+    final nextMost = checked('most', most);
+    // A size starts at its own amount, else the group's default: never above
+    // its own ceiling.
+    final start = (rule['default']! as num).toDouble();
+    for (final e in nextMost.entries) {
+      if ((next[e.key] ?? start) > e.value) {
         req.badRequest(
-          'The amount for "$label" must be between $min and $max',
+          '"${e.key}" starts above the most it may be',
           code: doseRuleInvalid,
         );
       }
-      next[label] = amount.toDouble();
     }
     final link = _links
         .where((l) => l['menu_item_id'] == item['id'] && l['group_id'] == gid)
         .first;
-    _links.update(link['id'] as String, {'dose_by_size': next});
+    _links.update(link['id'] as String, {
+      'dose_by_size': next,
+      'dose_max_by_size': nextMost,
+    });
   }
 }

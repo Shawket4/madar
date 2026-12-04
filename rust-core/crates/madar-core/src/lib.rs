@@ -5371,6 +5371,19 @@ impl MadarCore {
                 &catalog.locale,
             );
         }
+        // Listed in the unified menu with NO group: nothing is attached, and
+        // the sheet offers nothing. The legacy projection below reads an item
+        // with no allow-list as "every add-on the shop has", so a drink with
+        // no choices at all (a lemonade) opened with the shop's coffee beans
+        // and extras on it (Sash, 2026-12-04). It stays for a menu the
+        // unified mirror does not cover (an older server, an item it lacks).
+        if catalog
+            .unified
+            .as_ref()
+            .is_some_and(|doc| doc.lists_without_groups(&item.id))
+        {
+            return Vec::new();
+        }
         cart::item_modifier_groups(item, &catalog.addons, &catalog.pricing)
     }
     /// Check a selection against the item's group constraints (min/max/required).

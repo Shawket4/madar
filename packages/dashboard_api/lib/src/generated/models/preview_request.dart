@@ -6,6 +6,7 @@ part of '../models.dart';
 class PreviewRequest {
   const PreviewRequest({
     this.branchId,
+    this.doses,
     this.optionIds,
     this.quantity,
     this.serviceMode,
@@ -15,6 +16,11 @@ class PreviewRequest {
 
   factory PreviewRequest.fromJson(Map<String, Object?> json) => PreviewRequest(
     branchId: decStringN(json['branch_id'], 'PreviewRequest.branch_id'),
+    doses: decListN<PreviewDose>(
+      json['doses'],
+      'PreviewRequest.doses',
+      (e) => decObject(e, 'PreviewRequest.doses[]', PreviewDose.fromJson),
+    ),
     optionIds: decListN<String>(
       json['option_ids'],
       'PreviewRequest.option_ids',
@@ -30,6 +36,11 @@ class PreviewRequest {
 
   /// Price and cost as at this branch; absent = catalogue / org-level cost.
   final String? branchId;
+
+  /// The doses dialled: a dose group's option and the amount, as a teller
+  /// would dial it (held to the size's range like a sale). A dose not named
+  /// is made at the size's starting amount, as a sale that says nothing is.
+  final List<PreviewDose>? doses;
 
   /// Chosen modifier options, including item-private optional-field ids.
   final List<String>? optionIds;
@@ -50,6 +61,8 @@ class PreviewRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (branchId != null || explicitNulls.contains('branch_id'))
       'branch_id': branchId,
+    if (doses != null || explicitNulls.contains('doses'))
+      'doses': doses?.map((e) => e.toJson()).toList(),
     if (optionIds != null || explicitNulls.contains('option_ids'))
       'option_ids': optionIds,
     if (quantity != null || explicitNulls.contains('quantity'))

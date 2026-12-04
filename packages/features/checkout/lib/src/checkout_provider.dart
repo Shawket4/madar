@@ -1518,7 +1518,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       orderKey: receipt.localOrderId,
       orderNumber: receipt.orderNumber,
       changeMinor: receipt.changeMinor,
-      loyaltyCustomerId: s.loyaltyMember?.id,
+      // The member on the sale: the card scanned to pay, else the customer
+      // the sale names (a tap, a lookup) when they hold a card.
+      loyaltyCustomerId: s.loyaltyMember?.id ?? s.customer?.loyaltyCustomerId,
       loyaltyOffered: s.loyaltyOffered,
     );
   }
@@ -1585,7 +1587,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       changeMinor: receipt?.changeMinor ?? (s.showsChange ? s.changeMinor : 0),
       tableId: ticket.tableId,
       tableLabel: tableLabel,
-      loyaltyCustomerId: s.loyaltyMember?.id,
+      // The member on the sale: the card scanned to pay, else the customer
+      // the sale names (a tap, a lookup) when they hold a card.
+      loyaltyCustomerId: s.loyaltyMember?.id ?? s.customer?.loyaltyCustomerId,
       loyaltyOffered: s.loyaltyOffered,
     );
   }

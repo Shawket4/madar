@@ -2,18 +2,22 @@
 /// dry run of the SAVED item on the server: pick a size and choices, see the
 /// price, what is deducted, the cost and any issues. Asked 300 ms after the
 /// last change; the previous answer stays on screen while a new one loads.
+/// A dose group is dialled as an amount, as on the till, inside the range of
+/// the size being previewed; it is never ticked.
 library;
 
 import 'dart:async';
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show PreviewRequest, PreviewResponse, StudioAggregate;
+    show ItemDose, PreviewRequest, PreviewResponse, StudioAggregate;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../groups/dose_model.dart' show amountText;
 import '../shared/menu_text.dart';
 import 'preview_model.dart';
 import 'studio_providers.dart';
@@ -39,6 +43,9 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
   /// The last answer, kept while a new one loads (`placeholderData`).
   PreviewResponse? _last;
 
+  /// What is typed in each dose's amount field, by dose option id.
+  final Map<String, String> _doseText = {};
+
   @override
   void initState() {
     super.initState();
@@ -53,7 +60,24 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
 
   List<PreviewGroup> get _groups => toPreviewGroups(widget.studio);
 
-  PreviewRequest _body() => toPreviewBody(_sel, _groups, _defaults);
+  /// The item's dose groups as dialled for the size being previewed: the
+  /// one picked, else the one the last answer resolved.
+  Map<String, PreviewDial> get _dials => toPreviewDials(
+    ref.read(itemDosesProvider(widget.studio.id)).value ?? const <ItemDose>[],
+    _sel.size ?? _last?.sizeLabel,
+  );
+
+  PreviewRequest _body() => toPreviewBody(_sel, _groups, _defaults, _dials);
+
+  /// An amount typed for a dose: a number is dialled, anything else (empty)
+  /// goes back to the size's start.
+  void _dial(PreviewDial dial, String text) {
+    _doseText[dial.optionId] = text;
+    final n = double.tryParse(text.trim());
+    final doses = {..._sel.doses}..remove(dial.optionId);
+    if (n != null && n.isFinite) doses[dial.optionId] = n;
+    _change(_sel.copyWith(doses: doses));
+  }
 
   void _change(PreviewSelection next) {
     setState(() => _sel = next);
@@ -83,6 +107,18 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
     final q = ref.watch(studioPreviewProvider(_key!));
     final fresh = q.value;
     if (fresh != null) _last = fresh;
+    // The doses arriving (or changing) change what the body says.
+    ref.listen(itemDosesProvider(widget.studio.id), (_, _) => _schedule());
+    final dials = _dials;
+    if (fresh != null &&
+        _timer?.isActive != true &&
+        previewKeyOf(widget.studio.id, _body()) != _key) {
+      // The size the answer resolved gave the dials a new ceiling.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _timer?.isActive != true) _schedule();
+      });
+    }
+    final amount = amountText(fmt);
     final data = fresh ?? _last;
     if (fresh != null) {
       final d = fresh.defaults;
@@ -186,18 +222,59 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
               ),
           ]),
         for (final g in groups)
-          row(g.name, required: g.required, [
-            for (final o in g.options)
-              DashChoiceChip(
-                label: [
-                  o.name,
-                  if (o.price != 0) plus(o.price),
-                  if (_defaults[g.id] == o.id) t('modeling.preview.default'),
-                ].join(' '),
-                selected: pickedIn(_sel, g.id, _defaults).contains(o.id),
-                onTap: () => _change(togglePick(_sel, g, o.id, _defaults)),
+          if (dials[g.id] case final dial?)
+            row(g.name, [
+              SizedBox(
+                width: Space.xxl * 4,
+                child: DashTextInput(
+                  key: ValueKey('preview-dose-${g.id}'),
+                  value: _doseText[dial.optionId] ?? '',
+                  semanticLabel: t(
+                    'modeling.preview.doseAmount',
+                    args: {'name': g.name},
+                  ),
+                  // Empty = the size's start. Kept left to right: "16 g"
+                  // must not read "g 16" in Arabic.
+                  placeholder:
+                      '\u2066${[amount(dial.start, dial.places), if (dial.unit.isNotEmpty) dial.unit].join(' ')}\u2069',
+                  mono: true,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [
+                    FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
+                  ],
+                  onChanged: (v) => _dial(dial, v),
+                ),
               ),
-          ]),
+              Padding(
+                padding: const EdgeInsets.only(top: Space.md),
+                child: Text(
+                  t(
+                    'modeling.preview.doseRange',
+                    args: {
+                      'start': amount(dial.start, dial.places),
+                      'max': amount(dial.max, dial.places),
+                      'unit': dial.unit,
+                    },
+                  ),
+                  style: DashType.small.copyWith(color: c.textSecondary),
+                ),
+              ),
+            ])
+          else
+            row(g.name, required: g.required, [
+              for (final o in g.options)
+                DashChoiceChip(
+                  label: [
+                    o.name,
+                    if (o.price != 0) plus(o.price),
+                    if (_defaults[g.id] == o.id) t('modeling.preview.default'),
+                  ].join(' '),
+                  selected: pickedIn(_sel, g.id, _defaults).contains(o.id),
+                  onTap: () => _change(togglePick(_sel, g, o.id, _defaults)),
+                ),
+            ]),
         if (optionals.isNotEmpty)
           row(t('modeling.preview.itemOptions'), [
             for (final o in optionals)

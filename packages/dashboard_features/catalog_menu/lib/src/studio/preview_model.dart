@@ -38,6 +38,7 @@ class PreviewSelection {
     this.optionals = const [],
     this.service = 'takeaway',
     this.quantity = 1,
+    this.doses = const {},
   });
 
   /// A size label; null = the server's default.
@@ -51,19 +52,79 @@ class PreviewSelection {
   final ServiceMode service;
   final int quantity;
 
+  /// Dose option id → the amount dialled. Absent = untouched (the size's
+  /// start applies).
+  final Map<String, double> doses;
+
   PreviewSelection copyWith({
     String? size,
     Map<String, List<String>>? picks,
     List<String>? optionals,
     ServiceMode? service,
     int? quantity,
+    Map<String, double>? doses,
   }) => PreviewSelection(
     size: size ?? this.size,
     picks: picks ?? this.picks,
     optionals: optionals ?? this.optionals,
     service: service ?? this.service,
     quantity: quantity ?? this.quantity,
+    doses: doses ?? this.doses,
   );
+}
+
+/// A dose group as the preview dials it for one size: the till's wheel, as a
+/// number field.
+class PreviewDial {
+  const PreviewDial({
+    required this.groupId,
+    required this.optionId,
+    required this.min,
+    required this.max,
+    required this.step,
+    required this.start,
+    required this.places,
+    required this.unit,
+  });
+
+  final String groupId;
+  final String optionId;
+  final double min;
+
+  /// The size's own ceiling, else the group's.
+  final double max;
+  final double step;
+
+  /// Where the wheel starts for the size: its own amount, else the group's
+  /// default.
+  final double start;
+  final int places;
+  final String unit;
+}
+
+/// `toPreviewDials`: the item's doses for [size], by group id. A dose with
+/// no option to sell has no dial.
+Map<String, PreviewDial> toPreviewDials(List<ItemDose> doses, String? size) {
+  final dials = <String, PreviewDial>{};
+  for (final d in doses) {
+    final optionId = d.optionId;
+    if (optionId == null || optionId.isEmpty) continue;
+    final rule = d.rule;
+    final own = size == null ? null : d.maxBySize[size];
+    final max = own == null || own > rule.max ? rule.max : own;
+    final amount = (size == null ? null : d.bySize[size]) ?? rule.default_;
+    dials[d.groupId] = PreviewDial(
+      groupId: d.groupId,
+      optionId: optionId,
+      min: rule.min ?? 0,
+      max: max,
+      step: rule.step ?? 1,
+      start: amount > max ? max : amount,
+      places: rule.decimals ?? 0,
+      unit: rule.unit?.trim() ?? '',
+    );
+  }
+  return dials;
 }
 
 /// `toPreviewGroups`: attached groups by sort, offered active options only,
@@ -135,20 +196,36 @@ PreviewSelection toggleOptional(PreviewSelection sel, String id) =>
           : [...sel.optionals, id],
     );
 
-/// The request body (`toPreviewBody`).
+/// The request body (`toPreviewBody`). A dose is dialled, never ticked: its
+/// option travels in `doses` with its amount, and only once someone has
+/// dialled it. Untouched, the server makes the drink at the size's start, as
+/// it does for a sale that says nothing.
 PreviewRequest toPreviewBody(
   PreviewSelection sel,
   List<PreviewGroup> groups,
-  Map<String, String> defaults,
-) => PreviewRequest(
-  sizeLabel: sel.size,
-  optionIds: [
-    for (final g in groups) ...pickedIn(sel, g.id, defaults),
-    ...sel.optionals,
-  ],
-  quantity: sel.quantity < 1 ? 1 : sel.quantity,
-  serviceMode: sel.service,
-);
+  Map<String, String> defaults, [
+  Map<String, PreviewDial> dials = const {},
+]) {
+  final doses = [
+    for (final d in dials.values)
+      if (sel.doses[d.optionId] case final amount? when amount.isFinite)
+        PreviewDose(
+          optionId: d.optionId,
+          amount: amount > d.max ? d.max : amount,
+        ),
+  ];
+  return PreviewRequest(
+    sizeLabel: sel.size,
+    optionIds: [
+      for (final g in groups)
+        if (!dials.containsKey(g.id)) ...pickedIn(sel, g.id, defaults),
+      ...sel.optionals,
+    ],
+    quantity: sel.quantity < 1 ? 1 : sel.quantity,
+    serviceMode: sel.service,
+    doses: doses.isEmpty ? null : doses,
+  );
+}
 
 /// "150 + 55 + 30 = 235", with "(…) × q" when q > 1; zero deltas left out.
 /// [plain] formats piastres as a bare figure.

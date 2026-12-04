@@ -149,6 +149,7 @@ pub(crate) fn compute_recipe_dosed(
             )
             .collect(),
         optionals: Vec::new(),
+        as_dialled: false,
     };
     let priced = madar_catalog::price_options(&view, &selection).unwrap_or_default();
     for p in &priced.options {

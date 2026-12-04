@@ -4,7 +4,11 @@ part of '../models.dart';
 
 @immutable
 class ItemDoseInput {
-  const ItemDoseInput({required this.bySize});
+  const ItemDoseInput({
+    required this.bySize,
+    this.maxBySize,
+    this.explicitNulls = const {},
+  });
 
   factory ItemDoseInput.fromJson(Map<String, Object?> json) => ItemDoseInput(
     bySize: decMap<double>(
@@ -12,13 +16,33 @@ class ItemDoseInput {
       'ItemDoseInput.by_size',
       (e) => decDouble(e, 'ItemDoseInput.by_size{}'),
     ),
+    maxBySize: decMapN<double>(
+      json['max_by_size'],
+      'ItemDoseInput.max_by_size',
+      (e) => decDouble(e, 'ItemDoseInput.max_by_size{}'),
+    ),
   );
 
   /// The starting amount for each size, by the size's label. A size left
   /// out starts at the group's default. Replaces what was stored.
   final Map<String, double> bySize;
 
-  Map<String, Object?> toJson() => <String, Object?>{'by_size': bySize};
+  /// The most each size may be dialled to, by the size's label, inside the
+  /// group's range. A size left out goes up to the group's `max`. Replaces
+  /// what was stored; LEFT OUT altogether (an editor that predates it),
+  /// the stored ceilings stay. A size's starting amount (its own, else the
+  /// group's default) must not be above it.
+  final Map<String, double>? maxBySize;
+
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
+  Map<String, Object?> toJson() => <String, Object?>{
+    'by_size': bySize,
+    if (maxBySize != null || explicitNulls.contains('max_by_size'))
+      'max_by_size': maxBySize,
+  };
 
   @override
   String toString() => 'ItemDoseInput(${toJson()})';

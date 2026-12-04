@@ -992,7 +992,7 @@ pub(crate) fn resolve_combo_line(
                 .expect("rule_inputs found every pick's item");
             let part_view = pricing.view_for(item, addon_catalog);
             let (addons, optionals) =
-                stored_options(item, addon_catalog, &part_view, &part.options, &[]);
+                stored_options(item, addon_catalog, &part_view, input.size_label.as_deref(), &part.options, &[]);
             StoredPick {
                 slot_id: part.slot_id.clone(),
                 slot_name: def
@@ -1078,7 +1078,7 @@ fn price_selection(
     // Every picked option is in the view, so the rule cannot refuse.
     let priced = madar_catalog::price_options(view, &selection).unwrap_or_default();
     let dialled: Vec<&str> = dialled.iter().map(|d| d.option_id.as_str()).collect();
-    let (mut addons, optionals) = stored_options(item, addon_catalog, view, &priced, &dialled);
+    let (mut addons, optionals) = stored_options(item, addon_catalog, view, size_label, &priced, &dialled);
     // A dose of nothing is an answer the rule leaves out of what it prices.
     // The line keeps it, free: the order tells the server (so it is not made
     // at the default) and the chit tells the barista.
@@ -1089,7 +1089,7 @@ fn price_selection(
         }
         addons.push(StoredAddon {
             addon_item_id: option.to_string(),
-            name: crate::dose::named(&option_name(addon_catalog, view, option), rule, 0),
+            name: crate::dose::named(&option_name(addon_catalog, view, option), rule, size_label, 0),
             price_modifier_minor: 0,
             qty: 1,
             dose: Some(StoredDose {
@@ -1145,6 +1145,9 @@ pub(crate) fn selection_for(
             })
             .collect(),
         optionals: optional_selection(item, addon_catalog, addon_sels, optional_ids),
+        // The till rings lines NOW: a dose is held to the rule. Only the server
+        // reads a queued sale as already made.
+        as_dialled: false,
     }
 }
 
@@ -1157,6 +1160,7 @@ fn stored_options(
     item: &menu::MenuItemView,
     addon_catalog: &[menu::AddonItemView],
     view: &madar_catalog::CatalogView,
+    size_label: Option<&str>,
     priced: &madar_catalog::PricedOptions,
     dialled: &[&str],
 ) -> (Vec<StoredAddon>, Vec<StoredOptional>) {
@@ -1177,7 +1181,7 @@ fn stored_options(
             StoredAddon {
                 addon_item_id: o.id.clone(),
                 name: match (o.dose, rule) {
-                    (Some(d), Some(rule)) => crate::dose::named(&name, rule, d.ticks),
+                    (Some(d), Some(rule)) => crate::dose::named(&name, rule, size_label, d.ticks),
                     _ => name,
                 },
                 price_modifier_minor: o.unit_price,

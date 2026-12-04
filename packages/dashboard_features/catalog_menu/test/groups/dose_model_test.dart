@@ -171,5 +171,69 @@ void main() {
         0: 'oneDecimal',
       });
     });
+
+    group('the most a size may be dialled to', () {
+      const most = BySizeMessages(
+        required: 'required',
+        whole: 'whole',
+        oneDecimal: 'oneDecimal',
+        range: 'range',
+        startAboveMost: 'above',
+      );
+
+      test('an empty most is the group max and is left out; sent, the map '
+          'is always there', () {
+        final rows = [('Single', '14'), ('Double', '')];
+        expect(validateBySize(rule, rows, most, most: ['15', ' ']), isEmpty);
+        expect(validateMostBySize(rule, rows, ['15', ' '], most), isEmpty);
+        expect(bySizeBody(rows, most: ['15', ' ']).toJson(), {
+          'by_size': {'Single': 14.0},
+          'max_by_size': {'Single': 15.0},
+        });
+        expect(bySizeBody(rows, most: ['', '']).toJson(), {
+          'by_size': {'Single': 14.0},
+          'max_by_size': <String, Object?>{},
+        });
+        // Without it the body says nothing of the ceilings (they stay).
+        expect(bySizeBody(rows).toJson(), {
+          'by_size': {'Single': 14.0},
+        });
+      });
+
+      test('a most with no start of its own; a start equal to the most', () {
+        final rows = [('Single', ''), ('Double', '18')];
+        // Single starts at the default (16), which 16 allows.
+        expect(validateBySize(rule, rows, most, most: ['16', '18']), isEmpty);
+        expect(validateMostBySize(rule, rows, ['16', '18'], most), isEmpty);
+      });
+
+      test('outside the range, off the precision, not a number', () {
+        final rows = [('S', ''), ('M', ''), ('L', ''), ('XL', '')];
+        final typed = ['4', '17.5', 'x', '21'];
+        expect(validateMostBySize(rule, rows, typed, most), {
+          0: 'range',
+          1: 'whole',
+          2: 'required',
+          3: 'range',
+        });
+        expect(validateBySize(rule, rows, most, most: typed), isEmpty);
+      });
+
+      test('a start above the most: on the start when the size has one, '
+          'else on the most', () {
+        final rows = [('Single', '18'), ('Double', '')];
+        final typed = ['15', '12'];
+        expect(validateBySize(rule, rows, most, most: typed), {0: 'above'});
+        expect(validateMostBySize(rule, rows, typed, most), {1: 'above'});
+        // A number that does not hold on its own says only that.
+        expect(validateBySize(rule, [('Single', '21')], most, most: ['15']), {
+          0: 'range',
+        });
+        expect(
+          validateMostBySize(rule, [('Single', '21')], ['15'], most),
+          isEmpty,
+        );
+      });
+    });
   });
 }

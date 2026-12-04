@@ -169,7 +169,8 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     });
   }
 
-  /// Whether any item holds a per-size starting amount for this dose group.
+  /// Whether any item holds a per-size starting amount, or a per-size most,
+  /// for this dose group (a change of precision drops both).
   /// Read fresh, when the precision is about to change; a failed read counts
   /// as "yes", so the question is asked rather than amounts dropped
   /// unannounced.
@@ -181,7 +182,11 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
         for (final u in items) api.getMenuItemDoses(id: u.itemId),
       ]);
       return doses.any(
-        (list) => list.any((d) => d.groupId == groupId && d.bySize.isNotEmpty),
+        (list) => list.any(
+          (d) =>
+              d.groupId == groupId &&
+              (d.bySize.isNotEmpty || d.maxBySize.isNotEmpty),
+        ),
       );
     } on Object {
       return true;

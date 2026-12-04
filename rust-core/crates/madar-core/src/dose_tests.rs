@@ -172,6 +172,7 @@ fn by_the_rule(core: &MadarCore, size: &str, picks: &[(&str, i64)]) -> madar_cat
             size_label: Some(size.into()),
             options: picks.iter().map(|(id, q)| madar_catalog::Pick { id: (*id).into(), quantity: *q }).collect(),
             optionals: vec![],
+            as_dialled: false,
         },
     )
     .unwrap()
@@ -284,6 +285,47 @@ async fn the_sheet_gets_a_wheel_it_can_show_without_deciding_anything() {
     assert!(core.list_item_doses(TEA.into(), None).unwrap().is_empty());
 }
 
+/// One drink, two sizes: a Small dials up to 15 g, a Large up to the group's
+/// 20. The wheel stops where the size does, and a dose dialled past it (at
+/// another size, or by a sheet that kept it) is sold at the ceiling.
+#[tokio::test]
+async fn a_sizes_own_ceiling_ends_its_wheel_and_holds_its_line() {
+    let mut r = rule();
+    r["by_size"] = json!([{ "label": "Small", "amount": 35, "max": 150 }, { "label": "Large", "amount": 70 }]);
+    let core = core_with(Some(r)).await;
+    let wheel = |size: &str| core.list_item_doses(LATTE.into(), Some(size.into())).unwrap().remove(0);
+    let small = wheel("Small");
+    assert_eq!(small.stops.last().unwrap().ticks, 150);
+    assert_eq!(small.stops.len(), 31);
+    assert_eq!(small.start_ticks, 35);
+    let large = wheel("Large");
+    assert_eq!((large.stops.last().unwrap().ticks, large.start_ticks), (200, 70));
+
+    let line = add(&core, "Small", vec![], dial(180));
+    assert_eq!(coffee(&line).dose.unwrap().ticks, 150, "held to the Small's 15.0");
+    core.cart_clear(None).unwrap();
+    let line = add(&core, "Large", vec![], dial(180));
+    assert_eq!(coffee(&line).dose.unwrap().ticks, 180);
+}
+
+/// A drink with nothing attached offers nothing (Sash, 2026-12-04: a lemonade
+/// opened with the shop's coffee and extras on it). The unified menu lists
+/// the tea with no group, so the legacy "every add-on of the shop" reading
+/// does not apply; an item the unified menu does not list at all still gets it.
+#[tokio::test]
+async fn an_item_listed_with_no_group_offers_no_add_ons() {
+    let core = core_with(Some(rule())).await;
+    // Not listed: the legacy projection, every add-on by its type.
+    assert!(!core.list_item_modifier_groups(TEA.into()).unwrap().is_empty());
+    let mut doc = unified();
+    doc["items"].as_array_mut().unwrap().push(json!({ "id": TEA, "modifier_groups": [] }));
+    core.store.kv_put(menu::K_UNIFIED, &doc.to_string()).unwrap();
+    core.invalidate_catalog_cache();
+    assert!(core.list_item_modifier_groups(TEA.into()).unwrap().is_empty());
+    // The latte keeps its own.
+    assert_eq!(core.list_item_modifier_groups(LATTE.into()).unwrap().len(), 1);
+}
+
 #[tokio::test]
 async fn the_wheel_is_named_in_the_tills_language() {
     let core = core_with(Some(rule())).await;
@@ -315,7 +357,7 @@ async fn a_line_that_says_nothing_is_made_at_the_sizes_amount() {
     let d = c.dose.expect("a dose");
     assert_eq!((d.ticks, d.decimals, d.dialled), (140, 1, false));
     assert_eq!((c.qty, c.price_modifier_minor), (1, 700), "one line: 14 g at 50");
-    assert_eq!(c.name, "Coffee 14.0 g");
+    assert_eq!(c.name, "Coffee 14.0 g (standard)");
     assert_eq!(line.line_total_minor, 6000 + 700);
     // The plain tap on the tile rings the same line.
     core.cart_clear(None).unwrap();
@@ -346,7 +388,7 @@ async fn a_dialled_dose_is_priced_by_the_shared_rule() {
     // 17.5 g at 50 a gram, and the half step: 17.8 snaps down to 17.5.
     core.cart_clear(None).unwrap();
     let line = add(&core, "Large", vec![], dial(178));
-    assert_eq!((coffee(&line).name.as_str(), coffee(&line).price_modifier_minor), ("Coffee 17.5 g", 875));
+    assert_eq!((coffee(&line).name.as_str(), coffee(&line).price_modifier_minor), ("Coffee 17.5 g (standard 18.0 g)", 875));
     assert_eq!(line.line_total_minor, 9000 + 875);
 }
 
@@ -429,7 +471,7 @@ async fn the_sheets_live_price_follows_the_wheel() {
     assert_eq!(at(Some(175)).line_total_minor, 2 * (6000 + 875));
     assert_eq!(at(Some(0)).unit_total_minor, 6000);
     let words: Vec<String> = at(Some(175)).summary.into_iter().map(|w| w.text).collect();
-    assert_eq!(words, ["Small", "Coffee 17.5 g"]);
+    assert_eq!(words, ["Small", "Coffee 17.5 g (standard 14.0 g)"]);
     assert_eq!(at(Some(175)).paid[0].amount_minor, 875);
 }
 
@@ -558,14 +600,14 @@ async fn the_chit_and_the_receipt_read_the_amount_with_its_unit() {
     let line = add(&core, "Large", vec![sel(SHOT, 2)], dial(175));
     // The cart line's words.
     let words: Vec<String> = cart::line_words(&line).into_iter().map(|w| w.text).collect();
-    assert_eq!(words, ["Large", "Extra shot ×2", "Coffee 17.5 g"]);
+    assert_eq!(words, ["Large", "Extra shot ×2", "Coffee 17.5 g (standard 18.0 g)"]);
     // The kitchen chit.
     let chit = receipt::slip_item_for_cart_line(&line);
-    assert_eq!(chit.modifiers, ["Extra shot x2", "Coffee 17.5 g"]);
+    assert_eq!(chit.modifiers, ["Extra shot x2", "Coffee 17.5 g (standard 18.0 g)"]);
     // The receipt: one add-on line at the dose's whole charge.
     let (_, receipt) = sold(&core).await;
     let printed: Vec<(&str, i64)> = receipt.lines[0].addons.iter().map(|a| (a.name.as_str(), a.price_minor)).collect();
-    assert_eq!(printed, [("Extra shot ×2", 3000), ("Coffee 17.5 g", 875)]);
+    assert_eq!(printed, [("Extra shot ×2", 3000), ("Coffee 17.5 g (standard 18.0 g)", 875)]);
 }
 
 #[tokio::test]
@@ -586,7 +628,7 @@ async fn the_dose_reads_in_arabic_with_the_options_arabic_name() {
     core.set_locale("ar".into());
     core.invalidate_catalog_cache();
     let line = add(&core, "Large", vec![], dial(175));
-    assert_eq!(coffee(&line).name, "قهوة 17.5 g");
+    assert_eq!(coffee(&line).name, "قهوة 17.5 g (المعتاد 18.0 g)");
     core.cart_clear(None).unwrap();
     let none = add(&core, "Large", vec![], dial(0));
     assert_eq!(receipt::slip_item_for_cart_line(&none).modifiers, ["قهوة 0.0 g"]);
@@ -596,10 +638,10 @@ async fn the_dose_reads_in_arabic_with_the_options_arabic_name() {
 async fn whole_units_and_no_unit_word_read_plainly() {
     let core = core_with(Some(json!({ "min": 0, "max": 20, "step": 1, "default": 16 }))).await;
     let line = add(&core, "Small", vec![], dial(18));
-    assert_eq!(coffee(&line).name, "Coffee 18");
+    assert_eq!(coffee(&line).name, "Coffee 18 (standard 16)");
     seed(&core, Some(json!({ "min": 0, "max": 20, "step": 1, "default": 16, "unit": "g" })));
     core.cart_clear(None).unwrap();
-    assert_eq!(coffee(&add(&core, "Small", vec![], dial(18))).name, "Coffee 18 g");
+    assert_eq!(coffee(&add(&core, "Small", vec![], dial(18))).name, "Coffee 18 g (standard 16 g)");
     core.cart_clear(None).unwrap();
     assert_eq!(coffee(&add(&core, "Small", vec![], dial(0))).name, "Coffee 0 g");
 }

@@ -5871,6 +5871,9 @@
     "doubles_up": true,
     "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "group_name": "text",
+    "max_by_size": {
+     "key": 1.5
+    },
     "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "option_name": "text",
     "rule": {
@@ -13354,6 +13357,9 @@
     "doubles_up": true,
     "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "group_name": "text",
+    "max_by_size": {
+     "key": 1.5
+    },
     "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "option_name": "text",
     "rule": {
@@ -22570,6 +22576,9 @@
    "doubles_up": true,
    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "group_name": "text",
+   "max_by_size": {
+    "key": 1.5
+   },
    "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "option_name": "text",
    "rule": {
@@ -22583,6 +22592,9 @@
   },
   "ItemDoseInput": {
    "by_size": {
+    "key": 1.5
+   },
+   "max_by_size": {
     "key": 1.5
    }
   },
@@ -26682,6 +26694,10 @@
    "source": "text",
    "unit": "text"
   },
+  "PreviewDose": {
+   "amount": 1.5,
+   "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "PreviewIngredient": {
    "category": "text",
    "ingredient_name": "text",
@@ -26723,6 +26739,12 @@
   },
   "PreviewRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "doses": [
+    {
+     "amount": 1.5,
+     "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    }
+   ],
    "option_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],

@@ -81,3 +81,5 @@ export 'src/receipt_sheet.dart'
         ReceiptPreviewState,
         ReceiptSheet,
         receiptPreviewProvider;
+export 'src/tap_award.dart'
+    show LastSale, lastSaleProvider, tappedMembersProvider;

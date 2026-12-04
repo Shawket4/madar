@@ -240,7 +240,7 @@ DoseOptions doseOptionState(Iterable<bool> active) {
       : DoseOptions.many;
 }
 
-// ── Where the dial starts for each size of an item ───────────────────────
+// ── Where the dial starts, and how far it goes, for each size of an item ──
 
 /// The per-size block's words (`BySizeMessages`).
 class BySizeMessages {
@@ -249,43 +249,113 @@ class BySizeMessages {
     required this.whole,
     required this.oneDecimal,
     required this.range,
+    this.startAboveMost = 'Starts above the most this size may be',
   });
 
   final String required;
   final String whole;
   final String oneDecimal;
   final String range;
+
+  /// A size starts (at its own amount, else the group's default) above its
+  /// own most.
+  final String startAboveMost;
 }
 
-/// The messages of the per-size rows, by row index (`makeBySizeSchema`). A
-/// row is `(size label, amount as typed)`; a blank amount = the size starts
-/// at the group's default and is never an error.
+/// What one typed number of a size says against the rule; null when it
+/// holds (or is blank).
+String? _sizeNumberError(GroupAmount rule, String text, BySizeMessages m) {
+  if (text.trim().isEmpty) return null;
+  final places = amountPlaces(rule);
+  final n = _number(text);
+  if (n == null) return m.required;
+  if (n < (rule.min ?? 0) || n > rule.max) return m.range;
+  if (!_fits(n, places)) return places == 0 ? m.whole : m.oneDecimal;
+  return null;
+}
+
+/// The size of row [i] starts above its own most: both numbers hold on
+/// their own, and the start (its own, else the group's default) is the
+/// higher. [most] is each row's "up to" as typed, in the rows' order.
+bool _startsAboveMost(
+  GroupAmount rule,
+  List<(String, String)> rows,
+  List<String> most,
+  BySizeMessages m,
+  int i,
+) {
+  if (i >= most.length) return false;
+  final ceiling = _number(most[i]);
+  if (ceiling == null) return false;
+  if (_sizeNumberError(rule, most[i], m) != null ||
+      _sizeNumberError(rule, rows[i].$2, m) != null) {
+    return false;
+  }
+  return (_number(rows[i].$2) ?? rule.default_) > ceiling;
+}
+
+/// The messages of the per-size rows' STARTING amounts, by row index
+/// (`makeBySizeSchema`). A row is `(size label, amount as typed)`; a blank
+/// amount = the size starts at the group's default and is never an error.
+/// With [most] (each row's "up to" as typed), a size that has a start of its
+/// own above its most says so here.
 Map<int, String> validateBySize(
   GroupAmount rule,
   List<(String, String)> rows,
-  BySizeMessages m,
-) {
-  final places = amountPlaces(rule);
+  BySizeMessages m, {
+  List<String> most = const [],
+}) {
   final errors = <int, String>{};
   for (final (i, (_, text)) in rows.indexed) {
-    if (text.trim().isEmpty) continue;
-    final n = _number(text);
-    if (n == null) {
-      errors[i] = m.required;
-    } else if (n < (rule.min ?? 0) || n > rule.max) {
-      errors[i] = m.range;
-    } else if (!_fits(n, places)) {
-      errors[i] = places == 0 ? m.whole : m.oneDecimal;
+    final error = _sizeNumberError(rule, text, m);
+    if (error != null) {
+      errors[i] = error;
+    } else if (text.trim().isNotEmpty &&
+        _startsAboveMost(rule, rows, most, m, i)) {
+      errors[i] = m.startAboveMost;
+    }
+  }
+  return errors;
+}
+
+/// The messages of the per-size rows' MOST ("up to"), by row index: what the
+/// server checks, said first. A blank most = the size goes up to the group's
+/// max and is never an error; a most is inside the rule's range and
+/// precision; and a size with no start of its own (it starts at the group's
+/// default) whose most is under that default says so here.
+Map<int, String> validateMostBySize(
+  GroupAmount rule,
+  List<(String, String)> rows,
+  List<String> most,
+  BySizeMessages m,
+) {
+  final errors = <int, String>{};
+  for (final (i, text) in most.indexed) {
+    final error = _sizeNumberError(rule, text, m);
+    if (error != null) {
+      errors[i] = error;
+    } else if (rows[i].$2.trim().isEmpty &&
+        _startsAboveMost(rule, rows, most, m, i)) {
+      errors[i] = m.startAboveMost;
     }
   }
   return errors;
 }
 
 /// The `PUT /menu-items/{id}/doses/{gid}` body: only the sizes that have a
-/// value.
-ItemDoseInput bySizeBody(List<(String, String)> rows) => ItemDoseInput(
-  bySize: {for (final (label, text) in rows) label: ?_number(text)},
-);
+/// value. With [most] (each row's "up to" as typed, in the rows' order) the
+/// body also carries `max_by_size`, which REPLACES the stored ceilings (an
+/// empty map clears them); without it the server keeps what it holds.
+ItemDoseInput bySizeBody(List<(String, String)> rows, {List<String>? most}) =>
+    ItemDoseInput(
+      bySize: {for (final (label, text) in rows) label: ?_number(text)},
+      maxBySize: most == null
+          ? null
+          : {
+              for (final (i, (label, _)) in rows.indexed)
+                if (i < most.length) label: ?_number(most[i]),
+            },
+    );
 
 /// `fmtAmount`: an amount for reading, as the rule's precision says: "18" at
 /// whole numbers; "17.5" and "18.0" at one decimal.

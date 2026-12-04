@@ -60,6 +60,14 @@ void main() {
       }
     });
 
+    test('ADM-REV-008 a dose rung offline outside its size: a warning', () {
+      final r = readFlagCapability('orders.dose:outside_range');
+      expect(r.capability, 'orders.dose');
+      expect(r.known?.tone, DashTone.warning);
+      expect(r.known?.key, 'access.review.details.orders_dose.outside_range');
+      expect(readFlagCapability('orders.dose:new').known, isNull);
+    });
+
     test('ADM-REV-008 a plain cell or an unknown detail has none', () {
       expect(readFlagCapability('orders.void').known, isNull);
       expect(readFlagCapability('orders.void').capability, 'orders.void');

@@ -10,6 +10,7 @@ class ItemDose {
     required this.doublesUp,
     required this.groupId,
     required this.groupName,
+    required this.maxBySize,
     this.optionId,
     this.optionName,
     required this.rule,
@@ -25,6 +26,11 @@ class ItemDose {
     doublesUp: decBool(json['doubles_up'], 'ItemDose.doubles_up'),
     groupId: decString(json['group_id'], 'ItemDose.group_id'),
     groupName: decString(json['group_name'], 'ItemDose.group_name'),
+    maxBySize: decMap<double>(
+      json['max_by_size'],
+      'ItemDose.max_by_size',
+      (e) => decDouble(e, 'ItemDose.max_by_size{}'),
+    ),
     optionId: decStringN(json['option_id'], 'ItemDose.option_id'),
     optionName: decStringN(json['option_name'], 'ItemDose.option_name'),
     rule: decObject(json['rule'], 'ItemDose.rule', GroupAmount.fromJson),
@@ -42,6 +48,11 @@ class ItemDose {
   final String groupId;
 
   final String groupName;
+
+  /// The most a size may be dialled to, by the size's label, where it has
+  /// a ceiling of its own under the rule's `max`. A size not named goes up
+  /// to the rule's `max`.
+  final Map<String, double> maxBySize;
 
   /// The option the dose sells: one unit of it is what one unit of the dose
   /// deducts. Absent when the group has no live option yet (nothing can be
@@ -61,6 +72,7 @@ class ItemDose {
     'doubles_up': doublesUp,
     'group_id': groupId,
     'group_name': groupName,
+    'max_by_size': maxBySize,
     if (optionId != null || explicitNulls.contains('option_id'))
       'option_id': optionId,
     if (optionName != null || explicitNulls.contains('option_name'))

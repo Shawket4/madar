@@ -552,6 +552,7 @@ final Map<String, Object Function(Map<String, Object?> json)> schemaDecoders = {
   'PreviewBalance': PreviewBalance.fromJson,
   'PreviewCost': PreviewCost.fromJson,
   'PreviewDeduction': PreviewDeduction.fromJson,
+  'PreviewDose': PreviewDose.fromJson,
   'PreviewIngredient': PreviewIngredient.fromJson,
   'PreviewOptionPrice': PreviewOptionPrice.fromJson,
   'PreviewPrice': PreviewPrice.fromJson,

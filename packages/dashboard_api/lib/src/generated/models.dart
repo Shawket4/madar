@@ -579,6 +579,7 @@ part 'models/preview_addon_input.dart';
 part 'models/preview_balance.dart';
 part 'models/preview_cost.dart';
 part 'models/preview_deduction.dart';
+part 'models/preview_dose.dart';
 part 'models/preview_ingredient.dart';
 part 'models/preview_option_price.dart';
 part 'models/preview_price.dart';

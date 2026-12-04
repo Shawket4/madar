@@ -58,6 +58,9 @@ class _Fake implements MadarBridge {
   /// Every table the Done page cleared, in order.
   final List<String> cleared = [];
 
+  /// `(orderId, customerId)` for every award asked.
+  final awards = <(String?, String?)>[];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
@@ -81,6 +84,19 @@ class _Fake implements MadarBridge {
     }
     if (name == #humanMessage) return 'refused';
     if (name == #loyaltyAwardWindowOpen) return true;
+    if (name == #loyaltyAward) {
+      awards.add((a[#orderId] as String?, a[#customerId] as String?));
+      return Future.value(
+        const LoyaltyAwardOutcome(
+          queued: false,
+          alreadyCollected: false,
+          pointsAwarded: 1,
+          tracks: [],
+          headline: '+1 visit',
+          detail: '',
+        ),
+      );
+    }
     return null;
   }
 }
@@ -129,6 +145,24 @@ ChargeOutcome _counter({PrintState print = PrintState.printed}) =>
       loyaltyOffered: true,
       printState: print,
     );
+
+/// A counter sale that names a member (a tap, a scanned card).
+ChargeOutcome _counterFor(String member) => ChargeOutcome(
+  target: const ChargeTarget.cart(),
+  queued: false,
+  amountMinor: 15390,
+  methodLabel: 'Cash',
+  isCash: true,
+  currency: 'EGP',
+  createdAt: '2026-09-10T19:45:00Z',
+  receipt: _receipt(queued: false, number: 1043),
+  orderId: 'o-1043',
+  orderNumber: 1043,
+  changeMinor: 4610,
+  loyaltyCustomerId: member,
+  loyaltyOffered: true,
+  printState: PrintState.printed,
+);
 
 /// A table's bill, settled and printed: the floor waits for "cleared?".
 ChargeOutcome _table() => ChargeOutcome(
@@ -502,6 +536,47 @@ void main() {
       });
     });
   }
+
+  // Owner, 2026-12-04: a customer a tap put on the sale earns its points
+  // when it is paid, with nothing to press. Anyone else still has Add points.
+  testWidgets('a sale that names no member awards nothing, and is remembered '
+      'for a tap answered after it', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    final c = ProviderScope.containerOf(_hostContext(tester));
+    c.read(tappedMembersProvider.notifier).add('c-mona');
+    final sale = _counter();
+    unawaited(showDonePage(_hostContext(tester), sale));
+    await _settle(tester);
+    expect(bridge.awards, isEmpty, reason: 'this sale names no member');
+    expect(c.read(lastSaleProvider)?.orderId, 'o-1043');
+    expect(c.read(lastSaleProvider)?.hasMember, isFalse);
+  });
+
+  testWidgets('a tapped member on the sale: awarded at once, said on the '
+      'toast', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    final c = ProviderScope.containerOf(_hostContext(tester));
+    c.read(tappedMembersProvider.notifier).add('c-mona');
+    unawaited(showDonePage(_hostContext(tester), _counterFor('c-mona')));
+    await _settle(tester);
+    expect(bridge.awards, [('o-1043', 'c-mona')]);
+    expect(c.read(tappedMembersProvider), isEmpty);
+    expect(c.read(appToastProvider)?.text, '+1 visit');
+    expect(_inPage(find.text(coreWord('loyalty.add_points'))), findsNothing);
+    expect(c.read(lastSaleProvider)?.hasMember, isTrue);
+  });
+
+  testWidgets('a member who was not tapped still has Add points, and nothing '
+      'is awarded unasked', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    unawaited(showDonePage(_hostContext(tester), _counterFor('c-mona')));
+    await _settle(tester);
+    expect(bridge.awards, isEmpty);
+    expect(_inPage(find.text(coreWord('loyalty.add_points'))), findsOneWidget);
+  });
 
   testWidgets('a counter sale steps back to the menu by itself, as the card '
       'does', (tester) async {

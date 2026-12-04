@@ -57,7 +57,57 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   /// Add points is offered only where a programme runs — and the sale must
   /// name itself. Read off the OUTCOME: the Charge session may already be
   /// gone, and a fresh one knows nothing about the programme.
-  bool get _offersPoints => _outcome.canAwardPoints && _outcome.loyaltyOffered;
+  bool get _offersPoints =>
+      _outcome.canAwardPoints && _outcome.loyaltyOffered && !_pointsAdded;
+
+  /// A tapped customer's points were added on their own: nothing to press.
+  bool _pointsAdded = false;
+
+  /// The sale just paid is told to the tap question, and a customer a tap
+  /// put on it gets its points now (tap_award.dart). Never throws: a refusal
+  /// is said on the toast and Add points stays for the teller.
+  Future<void> _afterPaid() async {
+    final o = _outcome;
+    if (!mounted || !o.canAwardPoints || !o.loyaltyOffered) return;
+    final member = o.loyaltyCustomerId;
+    ref
+        .read(lastSaleProvider.notifier)
+        .set(
+          LastSale(
+            orderId: o.orderId,
+            orderKey: o.orderKey,
+            createdAt: o.createdAt,
+            paidAt: DateTime.now(),
+            hasMember: member != null,
+          ),
+        );
+    if (member == null ||
+        !ref.read(tappedMembersProvider.notifier).take(member)) {
+      return;
+    }
+    final bridge = ref.read(bridgeProvider);
+    final toast = ref.read(appToastProvider.notifier);
+    try {
+      final outcome = await bridge.loyaltyAward(
+        orderId: o.orderId,
+        orderKey: o.orderId == null ? o.orderKey : null,
+        orderCreatedAt: o.createdAt,
+        customerId: member,
+      );
+      toast.show(
+        outcome.headline,
+        tone: ChipTone.success,
+        icon: 'checkmark.circle',
+      );
+      if (mounted) setState(() => _pointsAdded = true);
+    } on MadarError catch (e) {
+      toast.show(
+        UiText.error(e).of(bridge),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+    }
+  }
 
   void _holdOpen() {
     _autoDismiss?.cancel();
@@ -87,6 +137,10 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   void initState() {
     super.initState();
     _armDismiss();
+    // After the frame: a provider is not written while the tree builds.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_afterPaid());
+    });
     // The auto-print is still running in the background: say "Printing…"
     // until it answers. It always answers — a timeout is a state too.
     final job = _outcome.printJob;

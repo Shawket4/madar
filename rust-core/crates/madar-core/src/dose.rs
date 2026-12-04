@@ -98,26 +98,35 @@ pub(crate) fn said(rule: &AmountView, ticks: i64) -> String {
     }
 }
 
-/// A sold dose as a line names it: `Coffee 17.5 g`. The server writes the
-/// same words on the sale's add-on line (`component_resolve`), so a receipt
-/// printed offline reads like one printed from the server's record.
-pub(crate) fn named(option_name: &str, rule: &AmountView, ticks: i64) -> String {
-    format!("{option_name} {}", said(rule, ticks))
+/// A sold dose as a line names it: `Coffee 17.5 g (standard 14.0 g)`, or
+/// `Coffee 14.0 g (standard)` at the size's own amount. The words after the
+/// name are madar-shared's (`madar_catalog::dose::written`), the ones the
+/// server writes on the sale's add-on line, so a receipt printed offline
+/// reads like one printed from the server's record. They follow the language
+/// the option's name is in: the name arrives already in the till's language,
+/// and a line must not mix two.
+pub(crate) fn named(option_name: &str, rule: &AmountView, size: Option<&str>, ticks: i64) -> String {
+    let arabic = option_name.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let lang = if arabic { "ar" } else { "en" };
+    format!("{option_name} {}", madar_catalog::dose::written(rule, size, ticks, lang))
 }
 
-/// Every amount a rule allows, least first: from `min` in steps up to `max`.
-fn stops(rule: &AmountView) -> Vec<DoseStopView> {
+/// Every amount a rule allows a line of `size`, least first: from `min` in
+/// steps up to the size's own ceiling, else the group's `max`
+/// (`madar_catalog::dose::max_for`: a single dials up to 15 g, a double to 30).
+fn stops(rule: &AmountView, size: Option<&str>) -> Vec<DoseStopView> {
+    let max = madar_catalog::dose::max_for(rule, size);
     let stop = |ticks: i64| DoseStopView {
         ticks,
         label: madar_catalog::dose::format(rule.decimals, ticks),
     };
-    if rule.max <= rule.min {
+    if max <= rule.min {
         return vec![stop(rule.min)];
     }
     let step = rule.step.max(1);
     (0..)
         .map(|i| rule.min + i * step)
-        .take_while(|t| *t <= rule.max)
+        .take_while(|t| *t <= max)
         .take(MOST_STOPS)
         .map(stop)
         .collect()
@@ -157,7 +166,7 @@ pub(crate) fn item_doses(
                     .map(str::trim)
                     .filter(|u| !u.is_empty())
                     .map(str::to_string),
-                stops: stops(rule),
+                stops: stops(rule, size),
                 start_ticks: madar_catalog::dose::default_for(rule, size),
                 unit_price_minor: view.option(option).map_or(0, |o| o.price),
             }

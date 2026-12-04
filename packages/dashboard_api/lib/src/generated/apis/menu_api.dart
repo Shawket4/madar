@@ -834,7 +834,8 @@ class MenuApi {
     );
   }
 
-  /// Where the dose starts for each size of this item.
+  /// Where the dose starts for each size of this item, and how far each size
+  /// may be dialled.
   ///
   /// `PUT /menu-items/{id}/doses/{gid}` (put_menu_item_dose)
   Future<List<ItemDose>> putMenuItemDose({

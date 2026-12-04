@@ -32,7 +32,9 @@ DashTone reasonTone(String reason) => switch (reason) {
   _ => DashTone.neutral,
 };
 
-/// Every detail the staff-drink replay path writes, with its tone.
+/// Every detail a replay path writes that we have words for, with its tone:
+/// the staff drink's, and a dose rung offline outside what its size is
+/// allowed today (the sale is kept as dialled).
 const Map<String, Map<String, DashTone>> _details = {
   'orders.staff_drink.record': {
     'comp_mismatch': DashTone.warning,
@@ -44,6 +46,7 @@ const Map<String, Map<String, DashTone>> _details = {
     'item_not_eligible': DashTone.danger,
     'note_required': DashTone.warning,
   },
+  'orders.dose': {'outside_range': DashTone.warning},
 };
 
 /// A flag's `capability` cell read (`readFlagCapability`): the capability

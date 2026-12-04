@@ -196,6 +196,99 @@ void main() {
       );
     });
 
+    test('max_by_size: stored and answered; sent it replaces, left out it '
+        'stays', () async {
+      var doses = await api.menu.putMenuItemDose(
+        id: frappe,
+        gid: toppingsId,
+        body: const ItemDoseInput(
+          bySize: {'Large': 18},
+          maxBySize: {'Regular': 16, 'Large': 19},
+        ),
+      );
+      expect(doses.single.bySize, {'Large': 18.0});
+      expect(doses.single.maxBySize, {'Regular': 16.0, 'Large': 19.0});
+      // An editor that predates it: the ceilings stay.
+      doses = await api.menu.putMenuItemDose(
+        id: frappe,
+        gid: toppingsId,
+        body: const ItemDoseInput(bySize: {'Large': 17}),
+      );
+      expect(doses.single.maxBySize, {'Regular': 16.0, 'Large': 19.0});
+      doses = await api.menu.putMenuItemDose(
+        id: frappe,
+        gid: toppingsId,
+        body: const ItemDoseInput(bySize: {'Large': 17}, maxBySize: {}),
+      );
+      expect(doses.single.maxBySize, isEmpty);
+      expect(
+        (await api.menu.getMenuItemDoses(id: mocha)).single.maxBySize,
+        isEmpty,
+      );
+    });
+
+    test('a ceiling outside the rule, and a size that starts above its '
+        'ceiling', () async {
+      Future<ApiException> put(
+        Map<String, double> sizes,
+        Map<String, double> most,
+      ) => refused(
+        api.menu.putMenuItemDose(
+          id: frappe,
+          gid: toppingsId,
+          body: ItemDoseInput(bySize: sizes, maxBySize: most),
+        ),
+      );
+      expect((await put({}, {'Jumbo': 14})).status, 400);
+      for (final bad in [
+        await put({}, {'Large': 21}),
+        await put({}, {'Large': 17.5}),
+        // Its own start is above it.
+        await put({'Large': 18}, {'Large': 17}),
+        // No start of its own: it starts at the default, 16.
+        await put({}, {'Large': 15}),
+      ]) {
+        expect((bad.status, bad.code), (400, 'DOSE_RULE_INVALID'));
+      }
+      // The stored ceiling holds a later start too, when it is left out.
+      await api.menu.putMenuItemDose(
+        id: frappe,
+        gid: toppingsId,
+        body: const ItemDoseInput(bySize: {}, maxBySize: {'Large': 17}),
+      );
+      final later = await refused(
+        api.menu.putMenuItemDose(
+          id: frappe,
+          gid: toppingsId,
+          body: const ItemDoseInput(bySize: {'Large': 18}),
+        ),
+      );
+      expect((later.status, later.code), (400, 'DOSE_RULE_INVALID'));
+    });
+
+    test('a new range drops the ceilings outside it; DELETE amount drops '
+        'them all', () async {
+      await api.menu.putMenuItemDose(
+        id: frappe,
+        gid: toppingsId,
+        body: const ItemDoseInput(
+          bySize: {'Regular': 6},
+          maxBySize: {'Regular': 7, 'Large': 18},
+        ),
+      );
+      await api.menu.putModifierGroupAmount(
+        gid: toppingsId,
+        body: const GroupAmount(min: 8, max: 20, default_: 16),
+      );
+      var dose = (await api.menu.getMenuItemDoses(id: frappe)).single;
+      expect(dose.bySize, isEmpty);
+      expect(dose.maxBySize, {'Large': 18.0});
+      await api.menu.deleteModifierGroupAmount(gid: toppingsId);
+      await api.menu.putModifierGroupAmount(gid: toppingsId, body: _rule);
+      dose = (await api.menu.getMenuItemDoses(id: frappe)).single;
+      expect(dose.maxBySize, isEmpty);
+    });
+
     test('DELETE amount: an ordinary group again, the amounts gone', () async {
       await api.menu.putMenuItemDose(
         id: frappe,

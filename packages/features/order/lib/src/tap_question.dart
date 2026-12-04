@@ -19,7 +19,12 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart'
-    show chargeOpenProvider, loyaltyTrackProgress, loyaltyUnit;
+    show
+        chargeOpenProvider,
+        lastSaleProvider,
+        loyaltyTrackProgress,
+        loyaltyUnit,
+        tappedMembersProvider;
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -117,9 +122,32 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
       // said to have been.
       final customer = answer.customer;
       if (customer == null) return;
+      final name = customer.name.trim();
+      final member = customer.loyaltyCustomerId ?? customer.id;
+      // Tapped while paying: the question waited for the payment, and the
+      // sale it belongs to is the one just paid, not the next customer's.
+      // Its points are added now, which also puts the customer on it.
+      final paid = ref.read(lastSaleProvider);
+      if (paid != null && paid.takesTapAt(DateTime.now()) && _nothingOnScreen) {
+        ref.read(lastSaleProvider.notifier).set(null);
+        final outcome = await bridge.loyaltyAward(
+          orderId: paid.orderId,
+          orderKey: paid.orderId == null ? paid.orderKey : null,
+          orderCreatedAt: paid.createdAt,
+          customerId: member,
+        );
+        if (!ref.mounted) return;
+        _say(
+          name.isEmpty ? outcome.headline : '$name · ${outcome.headline}',
+          ok: true,
+        );
+        return;
+      }
       await _attach(customer);
       if (!ref.mounted) return;
-      final name = customer.name.trim();
+      // On the sale on screen: its points are added when it is paid, with
+      // no second press (tap_award.dart).
+      ref.read(tappedMembersProvider.notifier).add(member);
       final done = bridge.tr(key: 'tap.attached');
       _say(name.isEmpty ? done : '$name · $done', ok: true);
     } on MadarError catch (e) {
@@ -152,6 +180,15 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
     state = TapQuestionState(taps: state.taps);
     _reread();
   }
+
+  /// No sale is in front of the teller: no open bill, and an empty cart.
+  bool get _nothingOnScreen => switch (ref.read(saleOnScreenProvider)) {
+    BillOnScreen() => false,
+    CartOnScreen(:final tableId) =>
+      cartTicket(ref.read(orderProvider), ref.read(cartProvider(tableId))) ==
+              null &&
+          ref.read(cartProvider(tableId)).lines.isEmpty,
+  };
 
   /// Put [customer] on the sale on screen: the open bill in front (or the
   /// one this cart's round goes on), else the cart, which may be empty (the
