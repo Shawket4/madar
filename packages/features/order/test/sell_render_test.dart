@@ -179,6 +179,7 @@ void main() {
       expect(bridge.carts[null]!.map((l) => l.dineIn), [true, null]);
       expect(chipOf(tester).label, coreWord('charge.dine_in'));
       expect(chipOf(tester).variant, MadarButtonVariant.primary);
+      await _capture(tester, 'line-mode-own-way-ipad-en');
       await tester.tap(find.byKey(chip));
       await _settle(tester);
       expect(bridge.carts[null]!.map((l) => l.dineIn), [null, null]);
