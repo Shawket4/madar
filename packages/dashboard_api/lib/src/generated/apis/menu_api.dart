@@ -380,6 +380,155 @@ class MenuApi {
     )).bodyBytes;
   }
 
+  /// `GET /combined-categories` (list_combined_categories)
+  Future<List<CombinedCategory>> listCombinedCategories({
+    required String orgId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/combined-categories',
+        query: {
+          'org_id': [queryValue(orgId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_combined_categories',
+      (json) => decList<CombinedCategory>(
+        json,
+        'list_combined_categories',
+        (e) => decObject(
+          e,
+          'list_combined_categories[]',
+          CombinedCategory.fromJson,
+        ),
+      ),
+    );
+  }
+
+  /// `POST /combined-categories` (create_combined_category)
+  Future<CombinedCategory> createCombinedCategory({
+    required CreateCombinedCategoryRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/combined-categories',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'create_combined_category',
+      (json) => decObject(
+        json,
+        'create_combined_category',
+        CombinedCategory.fromJson,
+      ),
+    );
+  }
+
+  /// `PUT /combined-categories/order` (reorder_combined_categories)
+  Future<List<CombinedCategory>> reorderCombinedCategories({
+    required ReorderCombinedCategoriesRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/combined-categories/order',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'reorder_combined_categories',
+      (json) => decList<CombinedCategory>(
+        json,
+        'reorder_combined_categories',
+        (e) => decObject(
+          e,
+          'reorder_combined_categories[]',
+          CombinedCategory.fromJson,
+        ),
+      ),
+    );
+  }
+
+  /// `DELETE /combined-categories/{id}` (delete_combined_category)
+  Future<void> deleteCombinedCategory({required String id}) async {
+    await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path: '/combined-categories/${pathSegment(id)}',
+      ),
+    );
+  }
+
+  /// `PATCH /combined-categories/{id}` (update_combined_category)
+  Future<CombinedCategory> updateCombinedCategory({
+    required String id,
+    required UpdateCombinedCategoryRequest body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PATCH',
+        path: '/combined-categories/${pathSegment(id)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'update_combined_category',
+      (json) => decObject(
+        json,
+        'update_combined_category',
+        CombinedCategory.fromJson,
+      ),
+    );
+  }
+
+  /// `DELETE /combined-categories/{id}/hidden-branches/{branch_id}` (show_combined_category)
+  Future<CombinedCategory> showCombinedCategory({
+    required String id,
+    required String branchId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'DELETE',
+        path:
+            '/combined-categories/${pathSegment(id)}/hidden-branches/${pathSegment(branchId)}',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'show_combined_category',
+      (json) =>
+          decObject(json, 'show_combined_category', CombinedCategory.fromJson),
+    );
+  }
+
+  /// `PUT /combined-categories/{id}/hidden-branches/{branch_id}` (hide_combined_category)
+  Future<CombinedCategory> hideCombinedCategory({
+    required String id,
+    required String branchId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path:
+            '/combined-categories/${pathSegment(id)}/hidden-branches/${pathSegment(branchId)}',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'hide_combined_category',
+      (json) =>
+          decObject(json, 'hide_combined_category', CombinedCategory.fromJson),
+    );
+  }
+
   /// `GET /combos` (list_combos)
   Future<PaginatedCombos> listCombos({
     String? q,
