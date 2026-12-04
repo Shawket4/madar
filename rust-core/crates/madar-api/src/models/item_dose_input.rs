@@ -16,10 +16,21 @@ pub struct ItemDoseInput {
     /// The starting amount for each size, by the size's label. A size left out starts at the group's default. Replaces what was stored.
     #[serde(rename = "by_size")]
     pub by_size: std::collections::HashMap<String, f64>,
+    /// The most each size may be dialled to, by the size's label, inside the group's range. A size left out goes up to the group's `max`. Replaces what was stored; LEFT OUT altogether (an editor that predates it), the stored ceilings stay. A size's starting amount (its own, else the group's default) must not be above it.
+    #[serde(
+        rename = "max_by_size",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub max_by_size: Option<Option<std::collections::HashMap<String, f64>>>,
 }
 
 impl ItemDoseInput {
     pub fn new(by_size: std::collections::HashMap<String, f64>) -> ItemDoseInput {
-        ItemDoseInput { by_size }
+        ItemDoseInput {
+            by_size,
+            max_by_size: None,
+        }
     }
 }

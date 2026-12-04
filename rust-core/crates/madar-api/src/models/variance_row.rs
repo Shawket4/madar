@@ -27,7 +27,7 @@ pub struct VarianceRow {
     pub counted_qty: Option<Option<f64>>,
     #[serde(rename = "ingredient_name")]
     pub ingredient_name: String,
-    /// True when |difference| exceeds the org threshold (or appears/vanishes from zero).
+    /// True when the row is short by the org threshold or more, or counted at double its book stock or more. A smaller surplus is not flagged.
     #[serde(rename = "is_flagged")]
     pub is_flagged: bool,
     /// Book stock when the count opened.

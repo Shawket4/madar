@@ -13,6 +13,7 @@ Method | HTTP request | Description
 [**create_addon_slot**](MenuApi.md#create_addon_slot) | **POST** /menu-items/{id}/addon-slots | 
 [**create_base**](MenuApi.md#create_base) | **POST** /recipe-bases | 
 [**create_category**](MenuApi.md#create_category) | **POST** /categories | 
+[**create_combined_category**](MenuApi.md#create_combined_category) | **POST** /combined-categories | 
 [**create_combo**](MenuApi.md#create_combo) | **POST** /combos | 
 [**create_deal**](MenuApi.md#create_deal) | **POST** /deals | 
 [**create_group**](MenuApi.md#create_group) | **POST** /modifier-groups | 
@@ -28,6 +29,7 @@ Method | HTTP request | Description
 [**delete_branch_channels**](MenuApi.md#delete_branch_channels) | **DELETE** /settings/combos/branches/{branch_id} | 
 [**delete_branch_menu_override**](MenuApi.md#delete_branch_menu_override) | **DELETE** /branch-menu-overrides | 
 [**delete_category**](MenuApi.md#delete_category) | **DELETE** /categories/{id} | 
+[**delete_combined_category**](MenuApi.md#delete_combined_category) | **DELETE** /combined-categories/{id} | 
 [**delete_deal**](MenuApi.md#delete_deal) | **DELETE** /deals/{id} | 
 [**delete_deal_branch**](MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
 [**delete_group**](MenuApi.md#delete_group) | **DELETE** /modifier-groups/{gid} | 
@@ -52,6 +54,7 @@ Method | HTTP request | Description
 [**get_recipe_link**](MenuApi.md#get_recipe_link) | **GET** /menu-items/{id}/recipe-link | 
 [**get_settings**](MenuApi.md#get_settings) | **GET** /settings/combos | Needs `org.settings.read` or `menu.combos.edit`.
 [**get_studio**](MenuApi.md#get_studio) | **GET** /menu-items/{id}/studio | 
+[**hide_combined_category**](MenuApi.md#hide_combined_category) | **PUT** /combined-categories/{id}/hidden-branches/{branch_id} | 
 [**list_addon_catalog**](MenuApi.md#list_addon_catalog) | **GET** /addon-items/catalog | 
 [**list_addon_items**](MenuApi.md#list_addon_items) | **GET** /addon-items | 
 [**list_addon_overrides**](MenuApi.md#list_addon_overrides) | **GET** /menu-items/{id}/overrides | 
@@ -61,6 +64,7 @@ Method | HTTP request | Description
 [**list_branch_menu_overrides**](MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 [**list_categories**](MenuApi.md#list_categories) | **GET** /categories | 
 [**list_category_images**](MenuApi.md#list_category_images) | **GET** /category-images | 
+[**list_combined_categories**](MenuApi.md#list_combined_categories) | **GET** /combined-categories | 
 [**list_combos**](MenuApi.md#list_combos) | **GET** /combos | 
 [**list_deals**](MenuApi.md#list_deals) | **GET** /deals | 
 [**list_groups**](MenuApi.md#list_groups) | **GET** /modifier-groups | 
@@ -79,7 +83,7 @@ Method | HTTP request | Description
 [**put_deal_branch**](MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 [**put_item_options**](MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 [**put_meal**](MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
-[**put_menu_item_dose**](MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item.
+[**put_menu_item_dose**](MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
 [**put_modifier_group_amount**](MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 [**put_modifier_groups**](MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 [**put_option_recipe**](MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
@@ -89,10 +93,13 @@ Method | HTTP request | Description
 [**put_size_recipe**](MenuApi.md#put_size_recipe) | **PUT** /menu-item-sizes/{size_id}/recipe | 
 [**put_sizes**](MenuApi.md#put_sizes) | **PUT** /menu-items/{id}/sizes | 
 [**reorder_categories**](MenuApi.md#reorder_categories) | **PUT** /categories/order | 
+[**reorder_combined_categories**](MenuApi.md#reorder_combined_categories) | **PUT** /combined-categories/order | 
 [**set_category_image**](MenuApi.md#set_category_image) | **PUT** /categories/{id}/image | 
+[**show_combined_category**](MenuApi.md#show_combined_category) | **DELETE** /combined-categories/{id}/hidden-branches/{branch_id} | 
 [**update_addon_item**](MenuApi.md#update_addon_item) | **PATCH** /addon-items/{id} | 
 [**update_addon_slot**](MenuApi.md#update_addon_slot) | **PATCH** /menu-items/{id}/addon-slots/{slot_id} | 
 [**update_category**](MenuApi.md#update_category) | **PATCH** /categories/{id} | 
+[**update_combined_category**](MenuApi.md#update_combined_category) | **PATCH** /combined-categories/{id} | 
 [**update_combo**](MenuApi.md#update_combo) | **PUT** /combos/{id} | 
 [**update_deal**](MenuApi.md#update_deal) | **PUT** /deals/{id} | 
 [**update_menu_item**](MenuApi.md#update_menu_item) | **PATCH** /menu-items/{id} | 
@@ -344,6 +351,34 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::Category**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## create_combined_category
+
+> models::CombinedCategory create_combined_category(create_combined_category_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**create_combined_category_request** | [**CreateCombinedCategoryRequest**](CreateCombinedCategoryRequest.md) |  | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
 
 ### Authorization
 
@@ -766,6 +801,34 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Category ID | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## delete_combined_category
+
+> delete_combined_category(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID | [required] |
 
 ### Return type
 
@@ -1457,6 +1520,35 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## hide_combined_category
+
+> models::CombinedCategory hide_combined_category(id, branch_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID (one of the organization's) | [required] |
+**branch_id** | **uuid::Uuid** | The branch whose tills stop showing it | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## list_addon_catalog
 
 > models::PaginatedAddonItems list_addon_catalog(org_id, addon_type, search, page, per_page, branch_id, overridden, sort)
@@ -1702,6 +1794,34 @@ This endpoint does not need any parameter.
 ### Return type
 
 [**models::CategoryImageCatalog**](CategoryImageCatalog.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_combined_categories
+
+> Vec<models::CombinedCategory> list_combined_categories(org_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | **uuid::Uuid** |  | [required] |
+
+### Return type
+
+[**Vec<models::CombinedCategory>**](CombinedCategory.md)
 
 ### Authorization
 
@@ -2248,7 +2368,7 @@ Name | Type | Description  | Required | Notes
 ## put_menu_item_dose
 
 > Vec<models::ItemDose> put_menu_item_dose(id, gid, item_dose_input)
-Where the dose starts for each size of this item.
+Where the dose starts for each size of this item, and how far each size may be dialled.
 
 ### Parameters
 
@@ -2535,6 +2655,34 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## reorder_combined_categories
+
+> Vec<models::CombinedCategory> reorder_combined_categories(reorder_combined_categories_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**reorder_combined_categories_request** | [**ReorderCombinedCategoriesRequest**](ReorderCombinedCategoriesRequest.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::CombinedCategory>**](CombinedCategory.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## set_category_image
 
 > models::Category set_category_image(id, set_category_image_request)
@@ -2559,6 +2707,35 @@ Name | Type | Description  | Required | Notes
 ### HTTP request headers
 
 - **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## show_combined_category
+
+> models::CombinedCategory show_combined_category(id, branch_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID (one of the organization's) | [required] |
+**branch_id** | **uuid::Uuid** | The branch whose tills show it again | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
 - **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
@@ -2639,6 +2816,35 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::Category**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## update_combined_category
+
+> models::CombinedCategory update_combined_category(id, update_combined_category_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID | [required] |
+**update_combined_category_request** | [**UpdateCombinedCategoryRequest**](UpdateCombinedCategoryRequest.md) |  | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
 
 ### Authorization
 

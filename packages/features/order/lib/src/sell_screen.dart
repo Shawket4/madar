@@ -50,6 +50,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
+// Combined categories (a POS-only selling shortcut): the headed item page.
+part 'sell_combined.dart';
+
 /// Tile geometry — a VERTICAL card: the picture on top, the name and the
 /// price under it, full width.
 ///
@@ -1151,9 +1154,6 @@ class _CategoryChips extends ConsumerWidget {
   }
 }
 
-/// The category row's entry kinds, as the core names them.
-const String kRowCombined = 'combined';
-
 /// Fast mode's front page: every active category as a box — its picture (or
 /// its monogram on a wash of its colour), its name, how many items it holds.
 /// A tap opens it.
@@ -1553,131 +1553,6 @@ class _CategoryBar extends ConsumerWidget {
   }
 }
 
-/// The tile grid's columns and tile height for a menu column [width] wide
-/// (gutters included): one rule for a category's grid and for each section of
-/// a combined category.
-SliverGridDelegate _sellGridDelegate(
-  MadarLayout layout,
-  double width,
-  TextScaler textScaler,
-) {
-  final usable = width - layout.gutter * 2;
-  final columns = sellGridColumns(
-    usable,
-    compact: layout.isTablet && usable < Responsive.sellGridCompact,
-  );
-  final tileWidth = (usable - kSellTileGap * (columns - 1)) / columns;
-  return SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: columns,
-    // Height from the width AND the text scale: a larger type setting
-    // grows the card instead of clipping its second line.
-    mainAxisExtent: sellTileExtent(tileWidth, textScaler),
-    mainAxisSpacing: kSellTileGap,
-    crossAxisSpacing: kSellTileGap,
-  );
-}
-
-/// What a combined category opens: every item of its member categories, laid
-/// out category by category in the manager's order, each under a small
-/// heading that is the category's name. The sections and their items are the
-/// core's (madar-shared's rule); this draws them with the catalog's own tiles
-/// and grid, in one scroll.
-class _CombinedCatalog extends ConsumerWidget {
-  const _CombinedCatalog({
-    required this.tableId,
-    required this.combinedId,
-    required this.onItemTap,
-    required this.onItemLongPress,
-  });
-
-  final String? tableId;
-  final String combinedId;
-  final void Function(MenuItemView item, Offset origin) onItemTap;
-  final ValueChanged<MenuItemView> onItemLongPress;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bridge = ref.bridge;
-    final notifier = ref.read(orderProvider.notifier);
-    final colors = context.madarColors;
-    final layout = MadarLayout.of(context);
-    final textScaler = MediaQuery.textScalerOf(context);
-    final currency = ref.watch(orderProvider.select((s) => s.currency));
-    final combined = ref.watch(
-      orderProvider.select((s) => s.combinedById(combinedId)),
-    );
-    final items = ref.watch(orderProvider.select((s) => s.menuItems));
-    final cartLines = ref.watch(cartProvider(tableId).select((c) => c.lines));
-    final sections = combined?.sections ?? const <CombinedSectionView>[];
-    final byId = {for (final i in items) i.id: i};
-    int inCart(String id) =>
-        cartLines.where((l) => l.itemId == id).fold(0, (n, l) => n + l.qty);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final itemsWord = bridge.tr(key: 'order.items');
-    return LayoutBuilder(
-      builder: (context, box) {
-        final delegate = _sellGridDelegate(layout, box.maxWidth, textScaler);
-        return CustomScrollView(
-          key: PageStorageKey('sell-combined-$combinedId'),
-          slivers: [
-            for (final (n, section) in sections.indexed) ...[
-              SliverPadding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  layout.gutter,
-                  n == 0 ? layout.gutter : Space.sm,
-                  layout.gutter,
-                  Space.sm,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: MadarSectionHeader(
-                    key: ValueKey('combined-heading-${section.categoryId}'),
-                    text: section.name,
-                    trailing: Text(
-                      '${section.itemIds.length} $itemsWord',
-                      style: MadarType.bodySm.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              SliverPadding(
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  layout.gutter,
-                  0,
-                  layout.gutter,
-                  layout.gutter,
-                ),
-                sliver: SliverGrid.builder(
-                  gridDelegate: delegate,
-                  itemCount: section.itemIds.length,
-                  itemBuilder: (context, i) {
-                    final item = byId[section.itemIds[i]];
-                    if (item == null) return const SizedBox.shrink();
-                    return SellTile(
-                      item: item,
-                      currency: currency,
-                      inCart: inCart(item.id),
-                      accent: hexColor(
-                        notifier.categoryStyle(section.name, dark: dark).accent,
-                      ),
-                      badge: item.kind == 'combo'
-                          ? bridge.tr(key: 'combo.badge')
-                          : null,
-                      onTap: (origin) => onItemTap(item, origin),
-                      onLongPress: () => onItemLongPress(item),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
-}
-
 /// The tile grid, filtered by category and search.
 class _Catalog extends ConsumerWidget {
   const _Catalog({
@@ -1710,8 +1585,22 @@ class _Catalog extends ConsumerWidget {
     // the window minus the rail minus the cart, not the window — so the same
     // rule holds on a phone, a split iPad and a 13".
     final textScaler = MediaQuery.textScalerOf(context);
-    SliverGridDelegate delegateFor(double width) =>
-        _sellGridDelegate(layout, width, textScaler);
+    SliverGridDelegate delegateFor(double width) {
+      final usable = width - layout.gutter * 2;
+      final columns = sellGridColumns(
+        usable,
+        compact: layout.isTablet && usable < Responsive.sellGridCompact,
+      );
+      final tileWidth = (usable - kSellTileGap * (columns - 1)) / columns;
+      return SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        // Height from the width AND the text scale: a larger type setting
+        // grows the card instead of clipping its second line.
+        mainAxisExtent: sellTileExtent(tileWidth, textScaler),
+        mainAxisSpacing: kSellTileGap,
+        crossAxisSpacing: kSellTileGap,
+      );
+    }
 
     // Card-shaped placeholders in the grid the cards will land in (the
     // pre-rebuild catalog's skeleton), not a list of rows.

@@ -285,6 +285,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**create_addon_slot**](docs/MenuApi.md#create_addon_slot) | **POST** /menu-items/{id}/addon-slots | 
 *MenuApi* | [**create_base**](docs/MenuApi.md#create_base) | **POST** /recipe-bases | 
 *MenuApi* | [**create_category**](docs/MenuApi.md#create_category) | **POST** /categories | 
+*MenuApi* | [**create_combined_category**](docs/MenuApi.md#create_combined_category) | **POST** /combined-categories | 
 *MenuApi* | [**create_combo**](docs/MenuApi.md#create_combo) | **POST** /combos | 
 *MenuApi* | [**create_deal**](docs/MenuApi.md#create_deal) | **POST** /deals | 
 *MenuApi* | [**create_group**](docs/MenuApi.md#create_group) | **POST** /modifier-groups | 
@@ -300,6 +301,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**delete_branch_channels**](docs/MenuApi.md#delete_branch_channels) | **DELETE** /settings/combos/branches/{branch_id} | 
 *MenuApi* | [**delete_branch_menu_override**](docs/MenuApi.md#delete_branch_menu_override) | **DELETE** /branch-menu-overrides | 
 *MenuApi* | [**delete_category**](docs/MenuApi.md#delete_category) | **DELETE** /categories/{id} | 
+*MenuApi* | [**delete_combined_category**](docs/MenuApi.md#delete_combined_category) | **DELETE** /combined-categories/{id} | 
 *MenuApi* | [**delete_deal**](docs/MenuApi.md#delete_deal) | **DELETE** /deals/{id} | 
 *MenuApi* | [**delete_deal_branch**](docs/MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**delete_group**](docs/MenuApi.md#delete_group) | **DELETE** /modifier-groups/{gid} | 
@@ -324,6 +326,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**get_recipe_link**](docs/MenuApi.md#get_recipe_link) | **GET** /menu-items/{id}/recipe-link | 
 *MenuApi* | [**get_settings**](docs/MenuApi.md#get_settings) | **GET** /settings/combos | Needs `org.settings.read` or `menu.combos.edit`.
 *MenuApi* | [**get_studio**](docs/MenuApi.md#get_studio) | **GET** /menu-items/{id}/studio | 
+*MenuApi* | [**hide_combined_category**](docs/MenuApi.md#hide_combined_category) | **PUT** /combined-categories/{id}/hidden-branches/{branch_id} | 
 *MenuApi* | [**list_addon_catalog**](docs/MenuApi.md#list_addon_catalog) | **GET** /addon-items/catalog | 
 *MenuApi* | [**list_addon_items**](docs/MenuApi.md#list_addon_items) | **GET** /addon-items | 
 *MenuApi* | [**list_addon_overrides**](docs/MenuApi.md#list_addon_overrides) | **GET** /menu-items/{id}/overrides | 
@@ -333,6 +336,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**list_branch_menu_overrides**](docs/MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 *MenuApi* | [**list_categories**](docs/MenuApi.md#list_categories) | **GET** /categories | 
 *MenuApi* | [**list_category_images**](docs/MenuApi.md#list_category_images) | **GET** /category-images | 
+*MenuApi* | [**list_combined_categories**](docs/MenuApi.md#list_combined_categories) | **GET** /combined-categories | 
 *MenuApi* | [**list_combos**](docs/MenuApi.md#list_combos) | **GET** /combos | 
 *MenuApi* | [**list_deals**](docs/MenuApi.md#list_deals) | **GET** /deals | 
 *MenuApi* | [**list_groups**](docs/MenuApi.md#list_groups) | **GET** /modifier-groups | 
@@ -351,7 +355,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**put_deal_branch**](docs/MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**put_item_options**](docs/MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 *MenuApi* | [**put_meal**](docs/MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
-*MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item.
+*MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
 *MenuApi* | [**put_modifier_group_amount**](docs/MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 *MenuApi* | [**put_modifier_groups**](docs/MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 *MenuApi* | [**put_option_recipe**](docs/MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
@@ -361,10 +365,13 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**put_size_recipe**](docs/MenuApi.md#put_size_recipe) | **PUT** /menu-item-sizes/{size_id}/recipe | 
 *MenuApi* | [**put_sizes**](docs/MenuApi.md#put_sizes) | **PUT** /menu-items/{id}/sizes | 
 *MenuApi* | [**reorder_categories**](docs/MenuApi.md#reorder_categories) | **PUT** /categories/order | 
+*MenuApi* | [**reorder_combined_categories**](docs/MenuApi.md#reorder_combined_categories) | **PUT** /combined-categories/order | 
 *MenuApi* | [**set_category_image**](docs/MenuApi.md#set_category_image) | **PUT** /categories/{id}/image | 
+*MenuApi* | [**show_combined_category**](docs/MenuApi.md#show_combined_category) | **DELETE** /combined-categories/{id}/hidden-branches/{branch_id} | 
 *MenuApi* | [**update_addon_item**](docs/MenuApi.md#update_addon_item) | **PATCH** /addon-items/{id} | 
 *MenuApi* | [**update_addon_slot**](docs/MenuApi.md#update_addon_slot) | **PATCH** /menu-items/{id}/addon-slots/{slot_id} | 
 *MenuApi* | [**update_category**](docs/MenuApi.md#update_category) | **PATCH** /categories/{id} | 
+*MenuApi* | [**update_combined_category**](docs/MenuApi.md#update_combined_category) | **PATCH** /combined-categories/{id} | 
 *MenuApi* | [**update_combo**](docs/MenuApi.md#update_combo) | **PUT** /combos/{id} | 
 *MenuApi* | [**update_deal**](docs/MenuApi.md#update_deal) | **PUT** /deals/{id} | 
 *MenuApi* | [**update_menu_item**](docs/MenuApi.md#update_menu_item) | **PATCH** /menu-items/{id} | 
@@ -908,6 +915,7 @@ Class | Method | HTTP request | Description
  - [Colours](docs/Colours.md)
  - [Column](docs/Column.md)
  - [ColumnKind](docs/ColumnKind.md)
+ - [CombinedCategory](docs/CombinedCategory.md)
  - [CombinedItemSalesRow](docs/CombinedItemSalesRow.md)
  - [Combo](docs/Combo.md)
  - [ComboChoice](docs/ComboChoice.md)
@@ -952,6 +960,7 @@ Class | Method | HTTP request | Description
  - [CreateBranchRequest](docs/CreateBranchRequest.md)
  - [CreateCatalogItemRequest](docs/CreateCatalogItemRequest.md)
  - [CreateCategoryRequest](docs/CreateCategoryRequest.md)
+ - [CreateCombinedCategoryRequest](docs/CreateCombinedCategoryRequest.md)
  - [CreateCredentialRequest](docs/CreateCredentialRequest.md)
  - [CreateCustomerRequest](docs/CreateCustomerRequest.md)
  - [CreateDecisionRequest](docs/CreateDecisionRequest.md)
@@ -1326,6 +1335,7 @@ Class | Method | HTTP request | Description
  - [PreviewBalance](docs/PreviewBalance.md)
  - [PreviewCost](docs/PreviewCost.md)
  - [PreviewDeduction](docs/PreviewDeduction.md)
+ - [PreviewDose](docs/PreviewDose.md)
  - [PreviewIngredient](docs/PreviewIngredient.md)
  - [PreviewOptionPrice](docs/PreviewOptionPrice.md)
  - [PreviewPrice](docs/PreviewPrice.md)
@@ -1459,6 +1469,7 @@ Class | Method | HTTP request | Description
  - [RenameConversationRequest](docs/RenameConversationRequest.md)
  - [RenameRoleRequest](docs/RenameRoleRequest.md)
  - [ReorderCategoriesRequest](docs/ReorderCategoriesRequest.md)
+ - [ReorderCombinedCategoriesRequest](docs/ReorderCombinedCategoriesRequest.md)
  - [ReorderLine](docs/ReorderLine.md)
  - [ReorderSuggestion](docs/ReorderSuggestion.md)
  - [ReplaceIdentityRequest](docs/ReplaceIdentityRequest.md)
@@ -1659,6 +1670,7 @@ Class | Method | HTTP request | Description
  - [UpdateBranchRequest](docs/UpdateBranchRequest.md)
  - [UpdateCatalogItemRequest](docs/UpdateCatalogItemRequest.md)
  - [UpdateCategoryRequest](docs/UpdateCategoryRequest.md)
+ - [UpdateCombinedCategoryRequest](docs/UpdateCombinedCategoryRequest.md)
  - [UpdateCustomerRequest](docs/UpdateCustomerRequest.md)
  - [UpdateDeviceRequest](docs/UpdateDeviceRequest.md)
  - [UpdateDiscountRequest](docs/UpdateDiscountRequest.md)
@@ -1701,6 +1713,7 @@ Class | Method | HTTP request | Description
  - [VoidReason](docs/VoidReason.md)
  - [WaiterStats](docs/WaiterStats.md)
  - [WaiterStatsReport](docs/WaiterStatsReport.md)
+ - [WaitingTap](docs/WaitingTap.md)
  - [WaiveDeductionRequest](docs/WaiveDeductionRequest.md)
  - [Wallet](docs/Wallet.md)
  - [WalletProvider](docs/WalletProvider.md)

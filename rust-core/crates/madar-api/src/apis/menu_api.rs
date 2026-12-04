@@ -71,6 +71,12 @@ pub struct CreateCategoryParams {
     pub create_category_request: models::CreateCategoryRequest,
 }
 
+/// struct for passing parameters to the method [`create_combined_category`]
+#[derive(Clone, Debug)]
+pub struct CreateCombinedCategoryParams {
+    pub create_combined_category_request: models::CreateCombinedCategoryRequest,
+}
+
 /// struct for passing parameters to the method [`create_combo`]
 #[derive(Clone, Debug)]
 pub struct CreateComboParams {
@@ -174,6 +180,13 @@ pub struct DeleteBranchMenuOverrideParams {
 #[derive(Clone, Debug)]
 pub struct DeleteCategoryParams {
     /// Category ID
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`delete_combined_category`]
+#[derive(Clone, Debug)]
+pub struct DeleteCombinedCategoryParams {
+    /// Combined category ID
     pub id: String,
 }
 
@@ -347,6 +360,15 @@ pub struct GetStudioParams {
     pub id: String,
 }
 
+/// struct for passing parameters to the method [`hide_combined_category`]
+#[derive(Clone, Debug)]
+pub struct HideCombinedCategoryParams {
+    /// Combined category ID (one of the organization's)
+    pub id: String,
+    /// The branch whose tills stop showing it
+    pub branch_id: String,
+}
+
 /// struct for passing parameters to the method [`list_addon_catalog`]
 #[derive(Clone, Debug)]
 pub struct ListAddonCatalogParams {
@@ -407,6 +429,12 @@ pub struct ListBranchMenuOverridesParams {
 /// struct for passing parameters to the method [`list_categories`]
 #[derive(Clone, Debug)]
 pub struct ListCategoriesParams {
+    pub org_id: String,
+}
+
+/// struct for passing parameters to the method [`list_combined_categories`]
+#[derive(Clone, Debug)]
+pub struct ListCombinedCategoriesParams {
     pub org_id: String,
 }
 
@@ -643,12 +671,27 @@ pub struct ReorderCategoriesParams {
     pub reorder_categories_request: models::ReorderCategoriesRequest,
 }
 
+/// struct for passing parameters to the method [`reorder_combined_categories`]
+#[derive(Clone, Debug)]
+pub struct ReorderCombinedCategoriesParams {
+    pub reorder_combined_categories_request: models::ReorderCombinedCategoriesRequest,
+}
+
 /// struct for passing parameters to the method [`set_category_image`]
 #[derive(Clone, Debug)]
 pub struct SetCategoryImageParams {
     /// Category ID
     pub id: String,
     pub set_category_image_request: models::SetCategoryImageRequest,
+}
+
+/// struct for passing parameters to the method [`show_combined_category`]
+#[derive(Clone, Debug)]
+pub struct ShowCombinedCategoryParams {
+    /// Combined category ID (one of the organization's)
+    pub id: String,
+    /// The branch whose tills show it again
+    pub branch_id: String,
 }
 
 /// struct for passing parameters to the method [`update_addon_item`]
@@ -675,6 +718,14 @@ pub struct UpdateCategoryParams {
     /// Category ID
     pub id: String,
     pub update_category_request: models::UpdateCategoryRequest,
+}
+
+/// struct for passing parameters to the method [`update_combined_category`]
+#[derive(Clone, Debug)]
+pub struct UpdateCombinedCategoryParams {
+    /// Combined category ID
+    pub id: String,
+    pub update_combined_category_request: models::UpdateCombinedCategoryRequest,
 }
 
 /// struct for passing parameters to the method [`update_combo`]
@@ -851,6 +902,19 @@ pub enum CreateBaseError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CreateCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`create_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateCombinedCategoryError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1052,6 +1116,19 @@ pub enum DeleteBranchMenuOverrideError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteCombinedCategoryError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1374,6 +1451,19 @@ pub enum GetStudioError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`hide_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum HideCombinedCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_addon_catalog`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1483,6 +1573,19 @@ pub enum ListCategoriesError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ListCategoryImagesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_combined_categories`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListCombinedCategoriesError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1857,10 +1960,36 @@ pub enum ReorderCategoriesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`reorder_combined_categories`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ReorderCombinedCategoriesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`set_category_image`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SetCategoryImageError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`show_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ShowCombinedCategoryError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1902,6 +2031,19 @@ pub enum UpdateAddonSlotError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum UpdateCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`update_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UpdateCombinedCategoryError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -2415,6 +2557,52 @@ pub async fn create_category(
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn create_combined_category(
+    configuration: &configuration::Configuration,
+    params: CreateCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<CreateCombinedCategoryError>> {
+    let uri_str = format!("{}/combined-categories", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.create_combined_category_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreateCombinedCategoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -3036,6 +3224,44 @@ pub async fn delete_category(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_combined_category(
+    configuration: &configuration::Configuration,
+    params: DeleteCombinedCategoryParams,
+) -> Result<(), Error<DeleteCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteCombinedCategoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -4081,6 +4307,54 @@ pub async fn get_studio(
     }
 }
 
+pub async fn hide_combined_category(
+    configuration: &configuration::Configuration,
+    params: HideCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<HideCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}/hidden-branches/{branch_id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<HideCombinedCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn list_addon_catalog(
     configuration: &configuration::Configuration,
     params: ListAddonCatalogParams,
@@ -4496,6 +4770,50 @@ pub async fn list_category_images(
     } else {
         let content = resp.text().await?;
         let entity: Option<ListCategoryImagesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_combined_categories(
+    configuration: &configuration::Configuration,
+    params: ListCombinedCategoriesParams,
+) -> Result<Vec<models::CombinedCategory>, Error<ListCombinedCategoriesError>> {
+    let uri_str = format!("{}/combined-categories", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("org_id", &params.org_id.to_string())]);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListCombinedCategoriesError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -5833,6 +6151,50 @@ pub async fn reorder_categories(
     }
 }
 
+pub async fn reorder_combined_categories(
+    configuration: &configuration::Configuration,
+    params: ReorderCombinedCategoriesParams,
+) -> Result<Vec<models::CombinedCategory>, Error<ReorderCombinedCategoriesError>> {
+    let uri_str = format!("{}/combined-categories/order", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.reorder_combined_categories_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ReorderCombinedCategoriesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn set_category_image(
     configuration: &configuration::Configuration,
     params: SetCategoryImageParams,
@@ -5873,6 +6235,56 @@ pub async fn set_category_image(
     } else {
         let content = resp.text().await?;
         let entity: Option<SetCategoryImageError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn show_combined_category(
+    configuration: &configuration::Configuration,
+    params: ShowCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<ShowCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}/hidden-branches/{branch_id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ShowCombinedCategoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -6002,6 +6414,56 @@ pub async fn update_category(
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn update_combined_category(
+    configuration: &configuration::Configuration,
+    params: UpdateCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<UpdateCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.update_combined_category_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UpdateCombinedCategoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

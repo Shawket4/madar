@@ -2100,11 +2100,22 @@ class _SizeProbe {
     await _check();
     // The second section is a scroll away at most, and whole once there.
     if (hotHeading.evaluate().isEmpty) {
-      // Built lazily: bring the end of the page into view.
-      await tester.drag(
-        find.byType(CustomScrollView).last,
-        const Offset(0, -600),
+      // Below the fold (a short window shows one section at a time): scroll
+      // the page as a finger does, a little at a time, until it comes up.
+      final page = find.descendant(
+        of: find.byKey(const PageStorageKey('sell-combined-k-drinks')),
+        matching: find.byType(Scrollable),
       );
+      try {
+        await tester.scrollUntilVisible(
+          hotHeading,
+          80,
+          scrollable: page.first,
+          maxScrolls: 60,
+        );
+      } on Object {
+        // Not found: said below.
+      }
       await _settle(tester);
     }
     if (hotHeading.evaluate().isEmpty) {
@@ -2123,9 +2134,11 @@ class _SizeProbe {
         find.byKey(const ValueKey('category-box-hot')),
       );
     } else {
+      // The strip scrolls sideways: opening a chip further along can leave
+      // All off its near edge, a swipe away. [_tap] brings it back first.
       await _tap(
         'the All chip',
-        find.widgetWithText(MadarChip, w('order.all')),
+        find.widgetWithText(MadarChip, w('order.all'), skipOffstage: false),
       );
     }
   }
