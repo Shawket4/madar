@@ -1443,12 +1443,8 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
           serveSplit,
           tableLabel: tableLabel,
         ),
-        CartChargeTarget() || null => _chargeCart(
-          s,
-          method,
-          soldBy,
-          serveSplit,
-        ),
+        CartChargeTarget() ||
+        null => _chargeCart(s, method, soldBy, serveSplit),
       };
       // Auto-print — the Done card's Reprint is for REPRINTS. It runs in the
       // background with a timeout and reports a state; a slow or dead printer

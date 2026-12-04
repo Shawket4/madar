@@ -362,6 +362,100 @@ void main() {
     expect(inSheet(find.text('Signed in')), findsNothing);
   });
 
+  // A sale split across the people who served it (`serve_shares`, each
+  // line's `served_by`): the flat whites divided one each, the cheesecake
+  // Mona's, the orange juice Karim's, a 20.00 tip stated 12.00 / 8.00.
+  ({MockServer server, MockDb db, String id}) splitSale() {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('split');
+    final mona = SeedIds.user('mona');
+    final karim = SeedIds.user('karim');
+    Map<String, Object?> share(
+      String person,
+      String name,
+      int units,
+      int tip,
+    ) => {
+      'person': person,
+      'name': name,
+      'units': units,
+      'subtotal': 0,
+      'discount': 0,
+      'tax': 0,
+      'service_charge': 0,
+      'delivery_fee': 0,
+      'total': 0,
+      'tip': tip,
+      'refunded': 0,
+    };
+    Map<String, Object?> by(String person, String name, int units) => {
+      'person': person,
+      'name': name,
+      'units': units,
+    };
+    s.db['orders'].find(id)!
+      ..['sold_by'] = mona
+      ..['sold_by_name'] = 'Mona Adel'
+      ..['serve_shares'] = [
+        share(mona, 'Mona Adel', 2, 1200),
+        share(karim, 'Karim Nabil', 2, 800),
+      ];
+    final lines = (s.db['order_details'].find(id)!['items']! as List)
+        .cast<Map<String, Object?>>();
+    lines[0]['served_by'] = [
+      by(mona, 'Mona Adel', 1),
+      by(karim, 'Karim Nabil', 1),
+    ];
+    lines[1]['served_by'] = [by(mona, 'Mona Adel', 1)];
+    lines[2]['served_by'] = [by(karim, 'Karim Nabil', 1)];
+    return (server: s.server, db: s.db, id: id);
+  }
+
+  testWidgets('serve split: the Teller row names everyone, each line says who '
+      'served it (units where divided), the tip shows by person', (
+    tester,
+  ) async {
+    final s = splitSale();
+    final h = await _open(tester, s.id, server: s.server, db: s.db);
+    final fmt = h.container.read(formatProvider);
+    expect(
+      inKey('order-sheet-teller', find.text('Mona Adel, Karim Nabil')),
+      findsOneWidget,
+    );
+    final items = find.byKey(const ValueKey('order-sheet-items'));
+    Finder line(String text) =>
+        find.descendant(of: items, matching: find.text(text));
+    expect(line('Served by Mona Adel 1 · Karim Nabil 1'), findsOneWidget);
+    expect(line('Served by Mona Adel'), findsOneWidget);
+    expect(line('Served by Karim Nabil'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('order-sheet-tip-split')))
+          .data,
+      'Mona Adel ${fmt.fmtMoney(1200)} · Karim Nabil ${fmt.fmtMoney(800)}',
+    );
+  });
+
+  testWidgets('serve split in Arabic: "Served by" is said in Arabic', (
+    tester,
+  ) async {
+    final s = splitSale();
+    await _open(tester, s.id, server: s.server, db: s.db, locale: 'ar');
+    final items = find.byKey(const ValueKey('order-sheet-items'));
+    expect(
+      find.descendant(of: items, matching: find.text('قدّمها Mona Adel')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('orders.servedBy'), findsNothing);
+  });
+
+  testWidgets('a sale one person served has no "Served by" lines and no tip '
+      'by person', (tester) async {
+    await _open(tester, OrderSeedIds.showcase('split'));
+    expect(inSheet(find.textContaining('Served by')), findsNothing);
+    expect(find.byKey(const ValueKey('order-sheet-tip-split')), findsNothing);
+  });
+
   testWidgets('SELL-ORD-043/044/045 an outside delivery: the card, the note, '
       'Open in Maps, the progress', (tester) async {
     final s = ordersServer();
