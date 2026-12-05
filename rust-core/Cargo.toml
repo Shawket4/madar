@@ -21,6 +21,7 @@ members = [
     "crates/madar-frb-staff",
     "crates/madar-kitchen-ffi",
     "crates/madar-updater",
+    "crates/madar-diag",
 ]
 
 [workspace.package]
