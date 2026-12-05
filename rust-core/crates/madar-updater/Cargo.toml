@@ -1,0 +1,34 @@
+# The Windows update helper (madar-updater.exe), shipped beside madar.exe and
+# madar_dashboard.exe. madar-core stages a new build and starts THE NEW BUILD'S
+# copy of this helper; it waits for the app to exit, swaps the install folder
+# in place (the old build kept as `previous`), starts the new build to see its
+# core come up, and puts the old one back if it does not. No network, no UI.
+[package]
+name = "madar-updater"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "madar_updater"
+path = "src/lib.rs"
+
+[[bin]]
+name = "madar-updater"
+path = "src/main.rs"
+
+# A stand-in for madar.exe in the swap tests: writes the boot marker, crashes,
+# hangs or keeps running, as `fake.json` beside it says. Never shipped.
+[[bin]]
+name = "madar-fake-app"
+path = "src/bin/fake_app.rs"
+test = false
+doc = false
+
+[dependencies]
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Diagnostics_Debug"] }

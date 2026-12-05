@@ -124,6 +124,9 @@ socket2 = { version = "0.6", features = ["all"] }
 # are trusted, so the relay can't be an injection vector.
 hmac = "0.13"
 sha2 = "0.11"
+# Unzips a Windows update (updates.rs). Already linked by the dashboard bridge
+# (calamine / rust_xlsxwriter); deflate only, pure Rust.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # Content-addressed assets (assets.rs): pure-Rust zstd DECODER for `.lottie.zst`.
 ruzstd = "0.9"
 

@@ -5,4 +5,5 @@ pub mod reports;
 pub mod rules;
 pub mod transport;
 pub mod types;
+pub mod updates;
 pub mod xlsx;
