@@ -28,20 +28,25 @@ class MadarCore {
   /// stream controllers die, so any live realtime subscription is torn down
   /// before callers re-attach sinks.
   static Future<MadarCore> start({required MadarConfig config}) async {
-    if (!_runtimeReady) {
-      // On Apple platforms the Cargokit podspec force_loads the Rust
-      // staticlib INTO rust_bridge.framework, so the symbols live in the
-      // process image — FRB's default macOS loader would instead look for
-      // a madar_frb.framework that doesn't exist.
-      final externalLibrary = (Platform.isMacOS || Platform.isIOS)
-          ? ExternalLibrary.process(iKnowHowToUseIt: true)
-          : null;
-      await RustBridge.init(externalLibrary: externalLibrary);
-      _runtimeReady = true;
-    }
+    await initRuntime();
     final bridge = await MadarBridge.newInstance(config: config);
     bridge.unsubscribeRealtime();
     return MadarCore._(bridge);
+  }
+
+  /// Load the Rust library without starting a core: the diagnostic screen's
+  /// core-free functions (`diagSeal`, `diagSend`, …) need only this.
+  static Future<void> initRuntime() async {
+    if (_runtimeReady) return;
+    // On Apple platforms the Cargokit podspec force_loads the Rust
+    // staticlib INTO rust_bridge.framework, so the symbols live in the
+    // process image — FRB's default macOS loader would instead look for
+    // a madar_frb.framework that doesn't exist.
+    final externalLibrary = (Platform.isMacOS || Platform.isIOS)
+        ? ExternalLibrary.process(iKnowHowToUseIt: true)
+        : null;
+    await RustBridge.init(externalLibrary: externalLibrary);
+    _runtimeReady = true;
   }
 
   /// Load a native library from an explicit path — for host-side unit tests

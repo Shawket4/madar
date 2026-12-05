@@ -174,6 +174,8 @@ pub mod reconfigure;
 pub mod timefmt;
 /// Windows over-the-air updates (check, verify, download, stage, hand-off).
 pub mod updates;
+/// A diagnostics request the owner opened for this device (`madar-diag`).
+pub mod diag;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
 /// `cfg(fuzzing)` (set automatically by `cargo +nightly fuzz`), so it never

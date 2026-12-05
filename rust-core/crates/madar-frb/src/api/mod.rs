@@ -7,6 +7,7 @@ pub mod customers;
 pub mod catalog;
 pub mod delivery;
 pub mod device;
+pub mod diag;
 pub mod error;
 pub mod floor;
 pub mod kds;

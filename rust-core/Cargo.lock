@@ -2527,6 +2527,7 @@ dependencies = [
  "madar-authz",
  "madar-catalog",
  "madar-dawam",
+ "madar-diag",
  "madar-flow",
  "madar-ids",
  "madar-loyalty",
@@ -2725,6 +2726,7 @@ version = "0.1.0"
 dependencies = [
  "flutter_rust_bridge",
  "madar-core",
+ "madar-diag",
  "thiserror 2.0.18",
 ]
 

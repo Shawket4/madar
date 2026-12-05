@@ -12,6 +12,7 @@ import 'catalog.dart';
 import 'customers.dart';
 import 'delivery.dart';
 import 'device.dart';
+import 'diag.dart';
 import 'drawer.dart';
 import 'error.dart';
 import 'floor.dart';
@@ -729,6 +730,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   DeviceConfigView deviceConfig();
 
   String deviceId();
+
+  /// This build's release secret and who it is, once after boot, so the core
+  /// can answer a request the owner opened for this device. Empty secret: never.
+  void diagConfigure({required String releaseSecret, required DiagMeta meta});
+
+  /// A request answered in the background, worded once; `None` when nothing new.
+  String? diagTakeNotice();
 
   /// Discard a parked draft (frees its table + any waitlist wish). One
   /// someone else started carries the manager's `approval` when
