@@ -29,6 +29,7 @@ class WhoServing extends StatelessWidget {
     required this.onToggleMore,
     required this.tr,
     this.split = false,
+    this.units = const {},
     this.onToggleSplit,
     super.key,
   });
@@ -43,6 +44,11 @@ class WhoServing extends StatelessWidget {
   /// "Split by item" is open: the order's lines are listed under the strip
   /// and say what is missing themselves.
   final bool split;
+
+  /// With [split] open: the units each person has so far, by user id (the
+  /// core's count, `ServeSplitView.people`). Everyone who has some shows it
+  /// on their tile, so the active person never reads as the only one serving.
+  final Map<String, int> units;
 
   /// Open or close "Split by item"; null hides the control.
   final VoidCallback? onToggleSplit;
@@ -63,6 +69,8 @@ class WhoServing extends StatelessWidget {
     Widget tile(PickPerson p, {required bool quiet}) => _PersonTile(
       person: p,
       selected: p.userId == picked,
+      units: split ? units[p.userId] ?? 0 : null,
+      tr: tr,
       // A green ring says "on shift now" only where the core vouched for it.
       onShift: focused && !quiet,
       quiet: quiet,
@@ -162,11 +170,15 @@ class WhoServing extends StatelessWidget {
 }
 
 /// One person: their initials disc and name. Selected reads as the accent
-/// tone AND a check — never colour alone.
+/// tone AND a check — never colour alone. In a split the check gives way to
+/// how many units the person has: on the active person and on everyone else
+/// who has some.
 class _PersonTile extends StatelessWidget {
   const _PersonTile({
     required this.person,
     required this.selected,
+    required this.units,
+    required this.tr,
     required this.onShift,
     required this.quiet,
     required this.onTap,
@@ -174,6 +186,10 @@ class _PersonTile extends StatelessWidget {
 
   final PickPerson person;
   final bool selected;
+
+  /// The units this person has in the split; null when the order is not split.
+  final int? units;
+  final String Function(String) tr;
 
   /// Draws the disc's solid ring (on shift now); dashed otherwise.
   final bool onShift;
@@ -193,11 +209,17 @@ class _PersonTile extends StatelessWidget {
         : quiet
         ? colors.textSecondary
         : colors.textPrimary;
+    final held = units ?? 0;
+    final showUnits = units != null && (selected || held > 0);
     return Semantics(
       key: ValueKey('teller-pick-${person.userId}'),
       button: true,
       selected: selected,
-      label: name,
+      label: showUnits
+          ? tr(
+              'charge.split_has',
+            ).replaceAll('{name}', name).replaceAll('{count}', '$held')
+          : name,
       excludeSemantics: true,
       child: TactileScale(
         haptic: false,
@@ -254,7 +276,12 @@ class _PersonTile extends StatelessWidget {
                   style: MadarType.button.copyWith(color: fg),
                 ),
               ),
-              if (selected)
+              if (showUnits)
+                _UnitsDisc(
+                  key: ValueKey('teller-units-${person.userId}'),
+                  units: held,
+                )
+              else if (selected)
                 MadarGlyphIcon(
                   MadarGlyph.checkCircle,
                   size: IconSize.md,
@@ -264,6 +291,47 @@ class _PersonTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// How many units a person has in the split: filled once they have some, an
+/// outline at none (the active person before their first item).
+class _UnitsDisc extends StatelessWidget {
+  const _UnitsDisc({required this.units, super.key});
+
+  final int units;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    final has = units > 0;
+    // No `alignment:` here: in a Row's loose constraints it would stretch the
+    // disc. The inner Row centres the figure.
+    return Container(
+      constraints: const BoxConstraints(
+        minWidth: IconSize.xl,
+        minHeight: IconSize.xl,
+      ),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.xs),
+      decoration: BoxDecoration(
+        color: has ? colors.accent : null,
+        borderRadius: BorderRadius.circular(Radii.pill),
+        border: Border.all(color: colors.accent),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            '$units',
+            textDirection: TextDirection.ltr,
+            style: MadarType.num.copyWith(
+              color: has ? colors.textOnAccent : colors.textPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }

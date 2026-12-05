@@ -542,6 +542,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                   picked: serving.picked,
                   expanded: serving.showMore,
                   split: serving.split,
+                  units: {
+                    for (final p in view?.people ?? const <ServePersonView>[])
+                      p.userId: p.units,
+                  },
                   tr: tr,
                   onPick: servingNotifier.pick,
                   onToggleMore: servingNotifier.toggleMore,

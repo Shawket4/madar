@@ -590,6 +590,17 @@ Future<void> _loadFonts() async {
 
 Finder _person(PickPerson p) => find.byKey(ValueKey('teller-pick-${p.userId}'));
 Finder _line(String key) => find.byKey(ValueKey('serve-line-$key'));
+
+/// The units a person's tile says they have in the split; null when it says
+/// nothing.
+String? _tileUnits(WidgetTester tester, PickPerson p) {
+  final disc = find.byKey(ValueKey('teller-units-${p.userId}'));
+  if (disc.evaluate().isEmpty) return null;
+  return tester
+      .widget<Text>(find.descendant(of: disc, matching: find.byType(Text)))
+      .data;
+}
+
 Finder _divide(String key) => find.byKey(ValueKey('serve-divide-$key'));
 Finder _counter(String key, PickPerson p) =>
     find.byKey(ValueKey('serve-units-$key-${p.userId}'));
@@ -684,8 +695,12 @@ void main() {
       find.text(coreWord('charge.split_tap_hint').replaceAll('{name}', 'Mona')),
       findsOneWidget,
     );
+    // The active person's tile counts from nothing; nobody else has a count.
+    expect(_tileUnits(tester, _mona), '0');
+    expect(_tileUnits(tester, _ahmed), isNull);
     await _tap(tester, _line('latte'));
     expect(_who(tester, 'latte'), 'Mona');
+    expect(_tileUnits(tester, _mona), '3');
     // The cake still has nobody: the tender stays locked and says why.
     expect(_barEnabled(tester), isFalse);
     expect(
@@ -698,6 +713,10 @@ void main() {
     await _tap(tester, _person(_ahmed));
     await _tap(tester, _line('cake'));
     expect(_who(tester, 'cake'), 'Ahmed');
+    // Mona is no longer the active one and her tile still says she has three:
+    // the active person never reads as the only one serving.
+    expect(_tileUnits(tester, _mona), '3');
+    expect(_tileUnits(tester, _ahmed), '1');
     expect(_barEnabled(tester), isTrue);
     expect(_restButton, findsNothing);
     await _capture(tester, 'serve-split-4-whole');
@@ -928,5 +947,11 @@ void main() {
     await _settle(tester);
     expect(_tips, findsOneWidget);
     await _capture(tester, 'serve-split-9-phone');
+    // The people, with the split open: both say what they have.
+    await tester.ensureVisible(find.text(coreWord('charge.who_serving')));
+    await _settle(tester);
+    expect(_tileUnits(tester, _mona), '3');
+    expect(_tileUnits(tester, _ahmed), '1');
+    await _capture(tester, 'serve-split-10-phone-people');
   });
 }
