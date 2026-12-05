@@ -190,6 +190,24 @@ impl MadarCore {
                 elsewhere: Some(e),
             };
         }
+        // This person's till here was force-closed (from the dashboard, or by
+        // someone on another till): say so, instead of the start-of-day words
+        // over a drawer that was open a moment ago.
+        let force_closed = till::current_record(&self.store)
+            .ok()
+            .flatten()
+            .is_some_and(|r| r.teller_id == session.user_id && r.status == "force_closed");
+        if force_closed {
+            return till::TillLockView {
+                locked: true,
+                reason: "force_closed".into(),
+                title: t("till.lock_force_closed_title"),
+                body: t("till.lock_force_closed_body"),
+                can_open: true,
+                holds_drawer: true,
+                elsewhere: None,
+            };
+        }
         till::TillLockView {
             locked: true,
             reason: "no_till".into(),

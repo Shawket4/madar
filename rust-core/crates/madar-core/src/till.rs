@@ -695,11 +695,15 @@ pub(crate) fn update_record(store: &Store, till: &TillRecord) -> CoreResult<()> 
     let v = serde_json::to_value(till)?;
     store.with_tx_touch(|tx, touched| {
         use crate::ledger::{self as l, T_TILL};
-        if l::is_protected(tx, T_TILL, &till.id)? && l::stored(tx, T_TILL, &till.id)?.is_some() {
+        // The server's close of a till stands over a queued or dead open.
+        let closed_by_server = l::server_close_wins(tx, T_TILL, &till.id, &v)?;
+        if l::is_protected(tx, T_TILL, &till.id)? && l::stored(tx, T_TILL, &till.id)?.is_some() && !closed_by_server {
             l::shadow(tx, T_TILL, &till.id, &v, 0)?;
         } else {
             l::write_row(tx, T_TILL, &till.id, &v, l::Origin::Fetch, None)?;
-            l::local::reapply_pending(tx, T_TILL, &till.id)?;
+            if !closed_by_server {
+                l::local::reapply_pending(tx, T_TILL, &till.id)?;
+            }
         }
         touched.push(crate::changes::TILLS);
         Ok(())

@@ -1144,6 +1144,8 @@ fn en(key: &str) -> Option<&'static str> {
         // drawer is open on it (owner decision 2026-09-19).
         "till.lock_title" => "Open the till to start the day",
         "till.lock_body" => "Nothing is sold on this device until the drawer is counted and open. Count what is in the drawer, then open the till.",
+        "till.lock_force_closed_title" => "A manager closed your till",
+        "till.lock_force_closed_body" => "It was force-closed while it was open on this device. Count what is in the drawer and open a new till to keep selling.",
         "till.lock_not_permitted_title" => "You cannot open a till",
         "till.lock_not_permitted_body" => "Your account does not open drawers. Ask a manager to open the till, or sign in with an account that can.",
         "till.lock_elsewhere_title" => "Your till is open on another device",
@@ -3730,6 +3732,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "till.opening_reason_required" => "أضِف سبباً لاختلاف النقدية.",
         "till.lock_title" => "افتح الوردية علشان تبدأ اليوم",
         "till.lock_body" => "مفيش بيع على الجهاز ده قبل ما الدرج يتعدّ ويتفتح. عُدّ اللي في الدرج وافتح الوردية.",
+        "till.lock_force_closed_title" => "المدير قفل ورديتك",
+        "till.lock_force_closed_body" => "الوردية اتقفلت إجباري وهي مفتوحة على الجهاز ده. عُدّ اللي في الدرج وافتح وردية جديدة علشان تكمّل بيع.",
         "till.lock_not_permitted_title" => "مش مسموح لك تفتح وردية",
         "till.lock_not_permitted_body" => "حسابك مابيفتحش الأدراج. كلّم المدير يفتح الوردية، أو ادخل بحساب يقدر يفتحها.",
         "till.lock_elsewhere_title" => "ورديتك مفتوحة على جهاز تاني",

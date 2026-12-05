@@ -94,6 +94,26 @@ pub(crate) fn is_protected(conn: &Connection, ty: &str, key: &str) -> CoreResult
         .is_some())
 }
 
+/// The server says this till is closed, and no close of this device's own is
+/// still on its way. Then the server's row is taken as it is, whatever else
+/// this device still holds on the till: an `open_till` whose answer never
+/// came (pending, in flight or dead) must not keep a force-closed till open
+/// here and selling, a dead one for ever (owner, 2026-12-05).
+pub(crate) fn server_close_wins(conn: &Connection, ty: &str, key: &str, v: &Value) -> CoreResult<bool> {
+    if ty != T_TILL || s(v, "status").is_none_or(|st| st == "open") {
+        return Ok(false);
+    }
+    let own_close = conn
+        .prepare_cached(
+            "SELECT 1 FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND status IN ('pending','inflight','dead') \
+             AND op_type IN ('close_till','close_shift') LIMIT 1",
+        )?
+        .query_row(params![ty, key], |_| Ok(()))
+        .optional()?
+        .is_some();
+    Ok(!own_close)
+}
+
 /// What the store holds for one ledger row.
 #[derive(Debug, Clone)]
 pub(crate) struct Stored {

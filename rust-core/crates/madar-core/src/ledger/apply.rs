@@ -54,8 +54,11 @@ pub(crate) fn upsert(conn: &Connection, ty: &str, v: &Value, seq: i64, ctx: &Pag
         }
     }
     let protected = is_protected(conn, ty, &key)?;
+    // A till the server closed is closed here too, over an open of this
+    // device's that is still queued or dead.
+    let closed_by_server = protected && super::server_close_wins(conn, ty, &key, v)?;
     let mut changed = false;
-    if protected && prev.is_some() {
+    if protected && prev.is_some() && !closed_by_server {
         super::shadow(conn, ty, &key, v, seq)?;
     } else {
         write_row(conn, ty, &key, v, Origin::Feed(seq), None)?;
@@ -68,7 +71,7 @@ pub(crate) fn upsert(conn: &Connection, ty: &str, v: &Value, seq: i64, ctx: &Pag
                 super::fold::put_order_detail(conn, id, v)?;
             }
         }
-        if protected {
+        if protected && !closed_by_server {
             // The op's row was not on this device (a void of a sale this device
             // never held): put the teller's intent back over the server row.
             super::local::reapply_pending(conn, ty, &key)?;

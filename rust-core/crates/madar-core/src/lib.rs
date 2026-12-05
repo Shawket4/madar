@@ -14313,6 +14313,61 @@ mod lifecycle_tests {
         assert_one_till_answer(&core, None, "force-closed by a pull");
     }
 
+    /// A till the server force-closed is closed here even while this device's
+    /// own `open_till` is still queued (or dead): that op used to keep the row
+    /// open, hiding the close, and the till went on selling. Both ways a
+    /// server row lands are covered: the pull and a fetched record. The lock
+    /// then says a manager closed it, not the start-of-day words.
+    #[tokio::test]
+    async fn a_server_close_wins_over_a_queued_open_and_the_lock_says_so() {
+        for by_pull in [true, false] {
+            let core = signed_in_offline_core().await;
+            let opened = core.open_till(50_000, None).await.unwrap().till.unwrap();
+            assert!(core.own_open_till().is_some());
+            assert!(
+                core.store.pending().unwrap().iter().any(|o| o.op_type == "open_till"),
+                "the open is still queued: the row is protected"
+            );
+            let mut rec = till::record(&core.store, &opened.id).unwrap();
+            rec.status = "force_closed".into();
+            rec.force_closed_at = Some("2026-12-04T05:35:17+00:00".into());
+            if by_pull {
+                let row = serde_json::to_value(&rec).unwrap();
+                let ctx = crate::ledger::apply::PageCtx {
+                    full: false,
+                    window_from: None,
+                    stream_window_from: None,
+                    now_ms: 0,
+                    horizon: None,
+                };
+                core.store
+                    .with_tx(|tx| crate::ledger::apply::upsert(tx, crate::ledger::T_TILL, &row, 9_000, &ctx))
+                    .unwrap();
+            } else {
+                till::update_record(&core.store, &rec).unwrap();
+            }
+            assert!(core.own_open_till().is_none(), "by_pull={by_pull}: the queued open does not hide the close");
+            let lock = core.till_lock();
+            assert_eq!((lock.locked, lock.reason.as_str(), lock.can_open), (true, "force_closed", true));
+            assert_eq!(lock.title, "A manager closed your till");
+        }
+    }
+
+    /// The device's OWN queued close still stands over the server's row: the
+    /// till is closed here already, with the figures this device counted.
+    #[tokio::test]
+    async fn a_queued_close_of_this_devices_own_still_shadows_the_servers_row() {
+        let core = signed_in_offline_core().await;
+        let opened = core.open_till(50_000, None).await.unwrap().till.unwrap();
+        core.close_till(50_000, None, vec![]).await.unwrap();
+        let before = till::record(&core.store, &opened.id).unwrap();
+        assert_ne!(before.status, "open");
+        let mut server = before.clone();
+        server.status = "force_closed".into();
+        till::update_record(&core.store, &server).unwrap();
+        assert_eq!(till::record(&core.store, &opened.id).unwrap().status, before.status, "the local close is kept");
+    }
+
     /// Opening over an open till mints NOTHING: the core answers with the till
     /// already open, flagged, and queues no second open — whatever screen asked.
     #[tokio::test]
