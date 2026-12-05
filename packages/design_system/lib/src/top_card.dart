@@ -45,7 +45,9 @@ class MadarTopCardRoute<T> extends ModalRoute<T> {
     required this.barrierResult,
     this.padding = EdgeInsets.zero,
     this.maxWidth = 600,
-  });
+    // The card does not block the page behind it, the keyboard included: the
+    // keys stay with the Sell screen, so the next sale is typed at once.
+  }) : super(requestFocus: false);
 
   /// Builds the card.
   final WidgetBuilder builder;

@@ -216,41 +216,48 @@ class SellCart extends ConsumerWidget {
     // ⋯. Pickup / Dine in, the note and the kitchen print moved to the
     // toolbar over Charge, in the thumb zone; the lines get the height.
     List<Widget> headFor(CartDensity density) => [
-      _CartHeader(
-        // As a COLUMN the page header above already says where this sale
-        // is going ("T2 · Round 3"); saying it again here was the owner's
-        // "Takeaway twice". The phone's sheet has no page header over it,
-        // so there the cart carries the context itself.
-        title: onClose == null
-            ? orderWord(bridge, 'sell.order_title')
-            : _title(bridge, state, cart, ticket, tableLabel),
-        itemCount: cart.totals.itemCount,
-        onMore: () => unawaited(_moreSheet(context, ref, cart)),
-        onClose: onClose,
-        moreLabel: orderWord(bridge, 'chrome.more'),
-        density: density,
-        // The parked-orders strip: what is already parked, and the pencil
-        // to rename the order in hand. Without it parking reads as a dead
-        // end. Full chips only where the strip itself has the room (a
-        // phone's sheet also carries its close tile).
-        parked: isCounterFlow && (state.drafts.isNotEmpty || lines.isNotEmpty)
-            ? LayoutBuilder(
-                builder: (context, box) => TellerHeldStrip(
-                  tableId: tableId,
-                  inline: true,
-                  style:
-                      density == CartDensity.full &&
-                          box.maxWidth >= kHeldFullChipsMinWidth
-                      ? HeldChipStyle.full
-                      : HeldChipStyle.number,
-                  // Folded under 320 (Option D), and wherever the strip is
-                  // too short to show even the order in hand.
-                  fold:
-                      density == CartDensity.icons ||
-                      box.maxWidth < kHeldStripFoldBelow,
-                ),
-              )
-            : null,
+      // The cart's keys, on its header while the legend is on. Only as a
+      // column do the page's keys reach it (behind the bar it is a sheet);
+      // there the legend shows nothing extra.
+      MadarKeyHint(
+        keys: onClose == null ? '↑ ↓  + −  Del' : '',
+        alignment: AlignmentDirectional.bottomEnd,
+        child: _CartHeader(
+          // As a COLUMN the page header above already says where this sale
+          // is going ("T2 · Round 3"); saying it again here was the owner's
+          // "Takeaway twice". The phone's sheet has no page header over it,
+          // so there the cart carries the context itself.
+          title: onClose == null
+              ? orderWord(bridge, 'sell.order_title')
+              : _title(bridge, state, cart, ticket, tableLabel),
+          itemCount: cart.totals.itemCount,
+          onMore: () => unawaited(_moreSheet(context, ref, cart)),
+          onClose: onClose,
+          moreLabel: orderWord(bridge, 'chrome.more'),
+          density: density,
+          // The parked-orders strip: what is already parked, and the pencil
+          // to rename the order in hand. Without it parking reads as a dead
+          // end. Full chips only where the strip itself has the room (a
+          // phone's sheet also carries its close tile).
+          parked: isCounterFlow && (state.drafts.isNotEmpty || lines.isNotEmpty)
+              ? LayoutBuilder(
+                  builder: (context, box) => TellerHeldStrip(
+                    tableId: tableId,
+                    inline: true,
+                    style:
+                        density == CartDensity.full &&
+                            box.maxWidth >= kHeldFullChipsMinWidth
+                        ? HeldChipStyle.full
+                        : HeldChipStyle.number,
+                    // Folded under 320 (Option D), and wherever the strip is
+                    // too short to show even the order in hand.
+                    fold:
+                        density == CartDensity.icons ||
+                        box.maxWidth < kHeldStripFoldBelow,
+                  ),
+                )
+              : null,
+        ),
       ),
       const MadarHairline(light: true),
       // The customers who tapped and wait their turn (tap_queue.dart).
@@ -746,6 +753,10 @@ class SelectedCartLine extends Notifier<String?> {
     state = state == key ? null : key;
     return state == key;
   }
+
+  /// The selected line (null: none); set as the arrow keys do.
+  String? get selected => state;
+  set selected(String? key) => state = key;
 }
 
 /// How much the cart's controls say, from the cart COLUMN's width (never the
@@ -1914,14 +1925,17 @@ class _CartFooter extends ConsumerWidget {
                       currency: currency,
                       muted: true,
                     ),
-                  MadarButton(
-                    key: const ValueKey('cart-fire'),
-                    label: '${cta.label} · ${cta.itemCount} $itemsWord',
-                    glyph: MadarGlyph.flame,
-                    size: MadarButtonSize.bar,
-                    loading: isBusy,
-                    enabled: cta.enabled,
-                    onTap: onTerminal,
+                  MadarKeyHint(
+                    keys: 'Enter',
+                    child: MadarButton(
+                      key: const ValueKey('cart-fire'),
+                      label: '${cta.label} · ${cta.itemCount} $itemsWord',
+                      glyph: MadarGlyph.flame,
+                      size: MadarButtonSize.bar,
+                      loading: isBusy,
+                      enabled: cta.enabled,
+                      onTap: onTerminal,
+                    ),
                   ),
                 ] else ...[
                   if (cta.needsTill) SellNoTillNotice(text: cta.reason!),
@@ -1970,17 +1984,20 @@ class _CartFooter extends ConsumerWidget {
                           onTap: onHold,
                         ),
                       Expanded(
-                        child: MadarMoneyBar(
-                          key: const ValueKey('cart-charge'),
-                          label: cta.label,
-                          amountMinor: cta.amountMinor,
-                          currency: currency,
-                          size: MadarButtonSize.bar,
-                          enabled: cta.enabled,
-                          // The notice above says it, with its action.
-                          reason: cta.needsTill ? null : cta.reason,
-                          loading: isBusy,
-                          onTap: onTerminal,
+                        child: MadarKeyHint(
+                          keys: 'Enter',
+                          child: MadarMoneyBar(
+                            key: const ValueKey('cart-charge'),
+                            label: cta.label,
+                            amountMinor: cta.amountMinor,
+                            currency: currency,
+                            size: MadarButtonSize.bar,
+                            enabled: cta.enabled,
+                            // The notice above says it, with its action.
+                            reason: cta.needsTill ? null : cta.reason,
+                            loading: isBusy,
+                            onTap: onTerminal,
+                          ),
                         ),
                       ),
                     ],

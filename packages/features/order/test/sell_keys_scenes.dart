@@ -1,0 +1,153 @@
+// A hardware keyboard on the Sell screen (owner, 2026-12-05): typing
+// searches the menu and Enter adds the first match; Enter with no search
+// opens Charge; the arrows walk the cart, + and − step a line, Delete takes
+// it off. With no keyboard attached nothing here shows or changes.
+part of 'sell_render_test.dart';
+
+/// The fake, with the cart's quantity and remove calls answered.
+class _KeysBridge extends _FakeBridge {
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final name = invocation.memberName;
+    if (name == #cartSetQty || name == #cartRemove) {
+      final cart = _cartOf(invocation);
+      final key = invocation.namedArguments[#itemId] as String;
+      final i = cart.indexWhere((l) => l.key == key);
+      final qty = name == #cartRemove
+          ? 0
+          : invocation.namedArguments[#qty] as int;
+      if (i >= 0) {
+        if (qty <= 0) {
+          cart.removeAt(i);
+        } else {
+          final l = cart[i];
+          cart[i] = _cartLine(l.itemId, l.name, l.unitPriceMinor, qty);
+        }
+      }
+      return Future<List<CartLineView>>.value(List.of(cart));
+    }
+    return super.noSuchMethod(invocation);
+  }
+}
+
+Future<void> _press(
+  WidgetTester tester,
+  LogicalKeyboardKey key, {
+  String? character,
+}) async {
+  await tester.sendKeyEvent(key, character: character);
+  await _settle(tester);
+}
+
+int _qtyOf(_KeysBridge bridge, String itemId) =>
+    bridge.carts[null]!.where((l) => l.itemId == itemId).firstOrNull?.qty ?? 0;
+
+void _sellKeysMain() {
+  testWidgets('typing searches; Enter adds the first match and closes the '
+      'search for the next one', (tester) async {
+    final bridge = _KeysBridge()..carts[null] = [];
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _ipad,
+      bridge: bridge,
+    );
+    await _settle(tester);
+    expect(find.byType(MadarField), findsNothing, reason: 'not searching');
+
+    // A letter typed with nothing focused starts the search and lands in it.
+    await _press(tester, LogicalKeyboardKey.keyL, character: 'l');
+    final field = tester.widget<MadarField>(find.byType(MadarField));
+    expect(field.controller.text, 'l');
+    expect(field.focusNode!.hasFocus, isTrue, reason: 'the rest is typed in');
+    // The rest of the word, typed into the field itself.
+    await tester.enterText(find.byType(MadarField), 'lat');
+    await _settle(tester);
+    expect(find.text('Latte'), findsOneWidget);
+    expect(find.text('Espresso'), findsNothing);
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _settle(tester);
+    expect(_qtyOf(bridge, 'latte'), 1, reason: 'the first match is added');
+    expect(find.byType(MadarField), findsNothing, reason: 'the search closed');
+
+    // Esc closes a search without adding anything.
+    await _press(tester, LogicalKeyboardKey.keyE, character: 'e');
+    expect(find.byType(MadarField), findsOneWidget);
+    await _press(tester, LogicalKeyboardKey.escape);
+    expect(find.byType(MadarField), findsNothing);
+    expect(bridge.carts[null], hasLength(1));
+  });
+
+  testWidgets('the arrows walk the cart, + and − step a line, Delete takes '
+      'it off', (tester) async {
+    final bridge = _KeysBridge()
+      ..carts[null] = [
+        _cartLine('espresso', 'Espresso', 3500, 1),
+        _cartLine('latte', 'Latte', 4500, 1),
+      ];
+    final container = await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _ipad,
+      bridge: bridge,
+    );
+    await _settle(tester);
+    String? selected() => container.read(selectedCartLineProvider(null));
+
+    // With no line picked, + means the line just added: the last one.
+    await _press(tester, LogicalKeyboardKey.numpadAdd);
+    expect(_qtyOf(bridge, 'latte'), 2);
+    expect(selected(), 'k-latte');
+
+    await _press(tester, LogicalKeyboardKey.arrowUp);
+    expect(selected(), 'k-espresso');
+    await _press(tester, LogicalKeyboardKey.equal, character: '+');
+    await _press(tester, LogicalKeyboardKey.equal, character: '+');
+    expect(_qtyOf(bridge, 'espresso'), 3);
+    await _press(tester, LogicalKeyboardKey.minus, character: '-');
+    expect(_qtyOf(bridge, 'espresso'), 2);
+
+    await _press(tester, LogicalKeyboardKey.arrowDown);
+    expect(selected(), 'k-latte');
+    await _press(tester, LogicalKeyboardKey.delete);
+    expect(_qtyOf(bridge, 'latte'), 0, reason: 'the picked line is gone');
+    expect(_qtyOf(bridge, 'espresso'), 2);
+    expect(selected(), 'k-espresso', reason: 'its neighbour is picked next');
+
+    // Esc lets the line go; nothing was typed into a search.
+    await _press(tester, LogicalKeyboardKey.escape);
+    expect(selected(), isNull);
+    expect(find.byType(MadarField), findsNothing);
+  });
+
+  testWidgets('Enter with no search opens Charge; on a phone the cart keys '
+      'do nothing (the cart is out of sight)', (tester) async {
+    final bridge = _KeysBridge()
+      ..carts[null] = [_cartLine('latte', 'Latte', 4500, 1)];
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _ipad,
+      bridge: bridge,
+    );
+    await _settle(tester);
+    expect(find.byType(ChargeSheet), findsNothing);
+    await _press(tester, LogicalKeyboardKey.enter);
+    expect(find.byType(ChargeSheet), findsOneWidget);
+
+    final phone = _KeysBridge()
+      ..carts[null] = [_cartLine('latte', 'Latte', 4500, 1)];
+    await tester.pumpWidget(const SizedBox());
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _phone,
+      bridge: phone,
+    );
+    await _settle(tester);
+    await _press(tester, LogicalKeyboardKey.numpadAdd);
+    await _press(tester, LogicalKeyboardKey.delete);
+    expect(_qtyOf(phone, 'latte'), 1, reason: 'never changed out of sight');
+  });
+}

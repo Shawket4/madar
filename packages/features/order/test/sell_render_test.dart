@@ -34,7 +34,7 @@ import 'package:feature_order/src/widgets.dart' show monogram;
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show FontLoader;
+import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +46,7 @@ part 'cart_layout_scenes.dart';
 part 'category_picture_scenes.dart';
 part 'combined_category_scenes.dart';
 part 'sell_harness.dart';
+part 'sell_keys_scenes.dart';
 part 'sell_size_matrix.dart';
 
 const Size _ipadPortrait = Size(834, 1194);
@@ -82,6 +83,7 @@ void main() {
   setUpAll(_loadFonts);
   group('Fast mode category pictures', _categoryPicturesMain);
   group('the menu under category headings', _menuHeadingsMain);
+  group('a hardware keyboard', _sellKeysMain);
   group('Combined categories', _combinedCategoriesMain);
   group('a tap after Clear', _clearThenTapMain);
   group('one tap on a combo with nothing to choose', _oneTapComboMain);

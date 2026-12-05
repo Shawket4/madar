@@ -9,6 +9,7 @@ import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -332,6 +333,17 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 }
 
 final Finder _bar = find.byType(MadarMoneyBar);
+
+/// One key press, as a hardware keyboard sends it.
+Future<void> _key(
+  WidgetTester tester,
+  LogicalKeyboardKey key, {
+  String? character,
+}) async {
+  await tester.sendKeyEvent(key, character: character);
+  await _settle(tester);
+}
+
 final Finder _hint = find.text(coreWord('charge.pick_hint'));
 final Finder _title = find.text(coreWord('charge.who_serving'));
 
@@ -517,5 +529,96 @@ void main() {
     await _open(tester, const ChargeTarget.cart());
     expect(_selected(tester, _mona), isFalse);
     expect(_hint, findsOneWidget);
+  });
+
+  // Owner, 2026-12-05: the till on a computer. A whole sale without the
+  // mouse; with no keyboard attached nothing here shows or changes.
+  group('a hardware keyboard', () {
+    testWidgets('1–9 pick the person, F1 the method, digits type the cash, '
+        'Enter charges', (tester) async {
+      final bridge = _Fake(_all);
+      final container = await _mount(tester, bridge);
+      await _open(tester, const ChargeTarget.cart());
+      // Nobody picked yet: a digit is a person, never money.
+      await _key(tester, LogicalKeyboardKey.digit2, character: '2');
+      expect(_selected(tester, _karim), isTrue, reason: 'the second tile');
+      expect(container.read(checkoutProvider).tenderedMinor, 0);
+
+      // F1: the first method, cash. Nothing is preselected.
+      expect(container.read(checkoutProvider).selectedMethodId, isNull);
+      await _key(tester, LogicalKeyboardKey.f1);
+      expect(container.read(checkoutProvider).selectedMethodId, 'cash');
+
+      // A digit now starts the cash received and lands in its field, which
+      // takes the rest of the figure and the Enter.
+      await _key(tester, LogicalKeyboardKey.digit1, character: '1');
+      expect(container.read(checkoutProvider).tenderedMinor, 100);
+      final amount = find.byType(MadarAmountField);
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: amount, matching: find.byType(EditableText)),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.enterText(amount, '150');
+      await _settle(tester);
+      expect(container.read(checkoutProvider).tenderedMinor, 15000);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _settle(tester);
+      expect(bridge.charged, [(#checkout, 'u-karim')]);
+    });
+
+    testWidgets('Space is Exact; Alt+digit changes the person afterwards', (
+      tester,
+    ) async {
+      final bridge = _Fake(_all);
+      final container = await _mount(tester, bridge);
+      await _open(tester, const ChargeTarget.cart());
+      // Locked for a person: neither Space nor Enter takes money.
+      container.read(checkoutProvider.notifier).selectMethod('cash');
+      await _settle(tester);
+      await _key(tester, LogicalKeyboardKey.space, character: ' ');
+      await _key(tester, LogicalKeyboardKey.enter);
+      expect(bridge.charged, isEmpty);
+
+      await _key(tester, LogicalKeyboardKey.digit1, character: '1');
+      expect(_selected(tester, _aya), isTrue);
+      // Someone is picked: Alt+3 changes who, a bare digit would be money.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await _key(tester, LogicalKeyboardKey.digit3, character: '3');
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await _settle(tester);
+      expect(_selected(tester, _mona), isTrue);
+      expect(container.read(checkoutProvider).tenderedMinor, 0);
+
+      await _key(tester, LogicalKeyboardKey.space, character: ' ');
+      expect(bridge.charged, [(#checkout, 'u-mona')]);
+    });
+
+    testWidgets("holding Alt shows each control's key; letting go hides "
+        'them', (tester) async {
+      await _mount(tester, _Fake(_all));
+      await _open(tester, const ChargeTarget.cart());
+      expect(find.text('F1'), findsNothing);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      // Not at once: Alt on its way to another key never flashes it.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('F1'), findsNothing);
+      await tester.pump(MadarKeyLegend.holdFor);
+      expect(find.text('F1'), findsOneWidget, reason: 'cash');
+      expect(find.text('F2'), findsOneWidget, reason: 'card');
+      expect(find.text('Enter'), findsOneWidget, reason: 'the Charge bar');
+      // The people answer to their place among the tiles.
+      for (final n in ['1', '2', '3', '4']) {
+        expect(find.text(n), findsOneWidget);
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump();
+      expect(find.text('F1'), findsNothing);
+      expect(find.text('Enter'), findsNothing);
+    });
   });
 }

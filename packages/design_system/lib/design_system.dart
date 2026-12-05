@@ -24,6 +24,7 @@ export 'src/glyphs.dart';
 export 'src/header.dart';
 export 'src/icons.dart';
 export 'src/input.dart';
+export 'src/key_hints.dart';
 export 'src/list_row.dart';
 export 'src/modal.dart';
 export 'src/money.dart';

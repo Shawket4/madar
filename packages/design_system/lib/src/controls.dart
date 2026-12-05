@@ -1200,8 +1200,13 @@ class MadarAmountField extends StatefulWidget {
     this.onAmount,
     this.autofocus = false,
     this.onSubmitted,
+    this.focusNode,
     super.key,
   });
+
+  /// The field's focus, when its owner moves it (a key that starts typing an
+  /// amount). The field makes its own otherwise.
+  final FocusNode? focusNode;
 
   /// Current value in minor units; null (or 0) shows the blank field.
   final int? amountMinor;
@@ -1239,7 +1244,8 @@ class _MadarAmountFieldState extends State<MadarAmountField>
 
   static String _textFor(int? minor) =>
       minor == null || minor == 0 ? '' : minorToText(minor);
-  final FocusNode _focus = FocusNode();
+  // The owner's node when it gave one (kept for the field's life), else ours.
+  late final FocusNode _focus = widget.focusNode ?? FocusNode();
 
   /// The last amount this field and its owner agreed on. Set in initState,
   /// never lazily: a `late` initialiser here is first evaluated inside
@@ -1301,7 +1307,13 @@ class _MadarAmountFieldState extends State<MadarAmountField>
   void didUpdateWidget(MadarAmountField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.amountMinor != _lastEmitted) {
-      _controller.text = _textFor(widget.amountMinor);
+      final text = _textFor(widget.amountMinor);
+      // The caret after the figure: an amount started from outside (a digit
+      // key pressed with the field not yet focused) is typed on from its end.
+      _controller.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
       _lastEmitted = widget.amountMinor;
     }
   }
@@ -1312,7 +1324,7 @@ class _MadarAmountFieldState extends State<MadarAmountField>
     _focus.removeListener(_onFocusChanged);
     MadarKeyboardDone.release(_focus);
     _controller.dispose();
-    _focus.dispose();
+    if (widget.focusNode == null) _focus.dispose();
     super.dispose();
   }
 

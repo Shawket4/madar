@@ -48,6 +48,7 @@ import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:feature_till/feature_till.dart' show TillSyncStrip;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -173,6 +174,16 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   final _search = TextEditingController();
   bool _searching = false;
 
+  /// Holds the screen's keys with a hardware keyboard: typing searches,
+  /// Enter adds the first match or opens Charge, the arrows walk the cart,
+  /// + and − step a line and Delete takes it off. It shows nothing: with no
+  /// keyboard attached the screen is as it was.
+  final FocusNode _keys = FocusNode(debugLabel: 'sell-keys');
+  final FocusNode _searchFocus = FocusNode(debugLabel: 'sell-search');
+
+  /// Whether this screen's tab was the one shown at the last build.
+  bool _tabShown = false;
+
   /// Whether an item needs its sheet, remembered per item. The answer needs
   /// the item's modifier groups from the core, which is a bridge call — once
   /// per item per menu read is plenty; per tap would put a round-trip
@@ -235,7 +246,162 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   void dispose() {
     _slowTimer?.cancel();
     _search.dispose();
+    _keys.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  // ── a hardware keyboard ────────────────────────────────────────────────────
+
+  /// The screen's keys take the focus back (a search closed, the tab shown
+  /// again), unless someone is typing in a field.
+  void _claimKeys() {
+    if (!mounted || madarTyping()) return;
+    _keys.requestFocus();
+  }
+
+  void _closeSearch() {
+    setState(() {
+      _searching = false;
+      _search.clear();
+    });
+    _keys.requestFocus();
+  }
+
+  /// A character typed with no field focused starts (or carries on) a search.
+  void _typeIntoSearch(String char) {
+    final text = _search.text + char;
+    setState(() {
+      _searching = true;
+      _search.value = TextEditingValue(
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
+      );
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searching) _searchFocus.requestFocus();
+    });
+  }
+
+  /// Enter in the search: the first item shown goes into the cart (or opens,
+  /// when it has a choice to make), and the search closes for the next one.
+  void _addFirstMatch() {
+    final first = menuItemsMatching(
+      ref.read(orderProvider).menuItems,
+      query: _search.text,
+    ).firstOrNull;
+    if (_search.text.trim().isEmpty || first == null) return;
+    final box = context.findRenderObject();
+    final origin = box is RenderBox && box.hasSize
+        ? box.localToGlobal(box.size.topCenter(Offset.zero))
+        : Offset.zero;
+    _closeSearch();
+    unawaited(_onTileTap(first, origin));
+  }
+
+  /// The cart's keys: only where the cart is a column beside the menu, so a
+  /// line is never changed out of sight.
+  KeyEventResult _cartKey(KeyEvent event) {
+    final lines = ref.read(cartProvider(_tableId)).lines;
+    if (!_split || lines.isEmpty) return KeyEventResult.ignored;
+    final selection = ref.read(selectedCartLineProvider(_tableId).notifier);
+    final selectedKey = ref.read(selectedCartLineProvider(_tableId));
+    final at = lines.indexWhere((l) => l.key == selectedKey);
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowUp) {
+      final down = key == LogicalKeyboardKey.arrowDown;
+      final next = at < 0
+          ? (down ? 0 : lines.length - 1)
+          : (at + (down ? 1 : -1)).clamp(0, lines.length - 1);
+      selection.selected = lines[next].key;
+      return KeyEventResult.handled;
+    }
+    // With no line picked, + and − mean the line just added (the last one).
+    final line = at < 0 ? lines.last : lines[at];
+    final plus =
+        key == LogicalKeyboardKey.add ||
+        key == LogicalKeyboardKey.numpadAdd ||
+        event.character == '+' ||
+        event.character == '=';
+    final minus =
+        key == LogicalKeyboardKey.minus ||
+        key == LogicalKeyboardKey.numpadSubtract ||
+        event.character == '-';
+    if (plus || minus) {
+      selection.selected = line.key;
+      unawaited(_cart.setQty(line.key, line.qty + (plus ? 1 : -1)));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.delete ||
+        key == LogicalKeyboardKey.backspace) {
+      // Never a line nobody picked: the first press picks the last one.
+      if (at < 0) {
+        selection.selected = lines.last.key;
+        return KeyEventResult.handled;
+      }
+      // A held key takes one line off, not the cart.
+      if (event is KeyRepeatEvent) return KeyEventResult.handled;
+      final after = lines.length == 1
+          ? null
+          : lines[at == lines.length - 1 ? at - 1 : at + 1].key;
+      selection.selected = after;
+      unawaited(_cart.swipeRemove(line));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // Only the page in front answers: a tab behind another keeps its focus.
+    // Charge up in the panel, or a sheet in it, has the keys meanwhile.
+    if (!MadarPages.inFront(context) ||
+        _chargingInPanel ||
+        (_panelNav.currentState?.canPop() ?? false)) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      if (_searching) {
+        _closeSearch();
+        return KeyEventResult.handled;
+      }
+      if (ref.read(selectedCartLineProvider(_tableId)) != null) {
+        ref.read(selectedCartLineProvider(_tableId).notifier).selected = null;
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    // A field has the keyboard: its keys are its own (the search's Enter is
+    // its `onSubmitted`).
+    if (madarTyping()) return KeyEventResult.ignored;
+    final pressed = HardwareKeyboard.instance;
+    if (pressed.isControlPressed ||
+        pressed.isMetaPressed ||
+        pressed.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    if (madarIsEnter(event) || key == LogicalKeyboardKey.f9) {
+      // Never twice from a held key.
+      if (event is! KeyRepeatEvent) unawaited(_terminal());
+      return KeyEventResult.handled;
+    }
+    final cart = _cartKey(event);
+    if (cart == KeyEventResult.handled) return cart;
+    // Anything printable is a search: letters and digits in any script.
+    final char = event.character;
+    if (char != null &&
+        char.length == 1 &&
+        char.trim().isNotEmpty &&
+        char.codeUnitAt(0) >= 0x20 &&
+        char != '+' &&
+        char != '-' &&
+        char != '=') {
+      _typeIntoSearch(char);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   // ── quick-add ──────────────────────────────────────────────────────────────
@@ -610,6 +776,14 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
         unawaited(_notifier.loadCatalog());
       });
 
+    // Back on this tab: the keys come back with it (another tab's field
+    // may have held the focus meanwhile).
+    final tabShown = MadarPages.watchTabShown(context);
+    if (tabShown && !_tabShown) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _claimKeys());
+    }
+    _tabShown = tabShown;
+
     final layout = MadarLayout.of(context);
     final wantsFast = ref.watch(sellLayoutProvider) == SellLayout.fast;
     final order = ref.watch(orderProvider);
@@ -648,16 +822,21 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           // shows until it opens.
           cartShowsMode: split,
         );
-        return _page(
-          context,
-          bridge: bridge,
-          header: header,
-          split: split,
-          panel: panel,
-          fast: fast,
-          counter: counter,
-          drafts: drafts,
-          cartWidth: cartWidth,
+        return Focus(
+          focusNode: _keys,
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: _page(
+            context,
+            bridge: bridge,
+            header: header,
+            split: split,
+            panel: panel,
+            fast: fast,
+            counter: counter,
+            drafts: drafts,
+            cartWidth: cartWidth,
+          ),
         );
       },
     );
@@ -675,13 +854,19 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     required double cartWidth,
   }) {
     final headerActions = <Widget>[
-      MadarGlyphTile(
-        glyph: _searching ? MadarGlyph.close : MadarGlyph.search,
-        semanticLabel: bridge.tr(key: 'order.search'),
-        onTap: () => setState(() {
-          _searching = !_searching;
-          if (!_searching) _search.clear();
-        }),
+      MadarKeyHint(
+        keys: 'A–Z',
+        child: MadarGlyphTile(
+          glyph: _searching ? MadarGlyph.close : MadarGlyph.search,
+          semanticLabel: bridge.tr(key: 'order.search'),
+          onTap: () {
+            if (_searching) {
+              _closeSearch();
+            } else {
+              setState(() => _searching = true);
+            }
+          },
+        ),
       ),
       // Behind its bar the cart (and its parked strip) is a sheet, so this
       // is that sheet's door — only with something parked.
@@ -702,7 +887,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
             kind: MadarFieldKind.search,
             glyph: MadarGlyph.search,
             autofocus: true,
+            focusNode: _searchFocus,
             onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _addFirstMatch(),
           )
         // The sync opening a till started, for its first minute: one line,
         // never in the way of selling.
@@ -1589,6 +1776,28 @@ class _CategoryBar extends ConsumerWidget {
   }
 }
 
+/// The items the menu shows for a category and a search: active, in the
+/// category (null: every one), matching the words typed by name or
+/// description, in the menu's order. The grid and the keyboard's "Enter adds
+/// the first match" read the same list.
+List<MenuItemView> menuItemsMatching(
+  List<MenuItemView> items, {
+  String? categoryId,
+  String query = '',
+}) {
+  final q = query.trim().toLowerCase();
+  return items
+      .where(
+        (i) =>
+            i.isActive &&
+            (categoryId == null || i.categoryId == categoryId) &&
+            (q.isEmpty ||
+                i.name.toLowerCase().contains(q) ||
+                (i.description?.toLowerCase().contains(q) ?? false)),
+      )
+      .toList(growable: false);
+}
+
 /// The tile grid, filtered by category and search.
 class _Catalog extends ConsumerWidget {
   const _Catalog({
@@ -1662,19 +1871,13 @@ class _Catalog extends ConsumerWidget {
     final items = ref.watch(orderProvider.select((s) => s.menuItems));
     final cartLines = ref.watch(cartProvider(tableId).select((c) => c.lines));
     final categories = ref.watch(orderProvider.select((s) => s.categories));
-    final q = query.trim().toLowerCase();
-    final visible = items
-        .where(
-          (i) =>
-              i.isActive &&
-              (categoryId == null || i.categoryId == categoryId) &&
-              (q.isEmpty ||
-                  i.name.toLowerCase().contains(q) ||
-                  (i.description?.toLowerCase().contains(q) ?? false)),
-        )
-        .toList(growable: false);
+    final visible = menuItemsMatching(
+      items,
+      categoryId: categoryId,
+      query: query,
+    );
     if (visible.isEmpty) {
-      if (q.isNotEmpty) {
+      if (query.trim().isNotEmpty) {
         return EmptyState(
           icon: 'magnifyingglass',
           lottieAsset: 'no_results',

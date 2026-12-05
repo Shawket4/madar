@@ -31,6 +31,7 @@ class WhoServing extends StatelessWidget {
     this.split = false,
     this.units = const {},
     this.onToggleSplit,
+    this.keyHints = false,
     super.key,
   });
 
@@ -53,6 +54,10 @@ class WhoServing extends StatelessWidget {
   /// Open or close "Split by item"; null hides the control.
   final VoidCallback? onToggleSplit;
 
+  /// Whether the people answer to 1–9 on a hardware keyboard (the Charge
+  /// sheet): their tiles then show the number while the legend is on.
+  final bool keyHints;
+
   /// Focused: the rest are shown.
   final bool expanded;
   final ValueChanged<String> onPick;
@@ -66,19 +71,26 @@ class WhoServing extends StatelessWidget {
     final focused = pick.mode == PickMode.focused;
     final duration = reduced ? Duration.zero : MotionSpec.standardDuration;
 
-    Widget tile(PickPerson p, {required bool quiet}) => _PersonTile(
-      person: p,
-      selected: p.userId == picked,
-      units: split ? units[p.userId] ?? 0 : null,
-      tr: tr,
-      // A green ring says "on shift now" only where the core vouched for it.
-      onShift: focused && !quiet,
-      quiet: quiet,
-      onTap: () {
-        MadarHaptics.selection();
-        onPick(p.userId);
-      },
-    );
+    // The number each person answers to: their place among the tiles shown.
+    final shown = [...pick.primary, if (focused && expanded) ...pick.more];
+    Widget tile(PickPerson p, {required bool quiet}) {
+      final person = _PersonTile(
+        person: p,
+        selected: p.userId == picked,
+        units: split ? units[p.userId] ?? 0 : null,
+        tr: tr,
+        // A green ring says "on shift now" only where the core vouched for it.
+        onShift: focused && !quiet,
+        quiet: quiet,
+        onTap: () {
+          MadarHaptics.selection();
+          onPick(p.userId);
+        },
+      );
+      final at = shown.indexOf(p) + 1;
+      if (!keyHints || split || at < 1 || at > 9) return person;
+      return MadarKeyHint(keys: '$at', child: person);
+    }
 
     final more = pick.more;
     final people = Wrap(

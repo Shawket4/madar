@@ -17,6 +17,7 @@ import 'package:feature_checkout/src/serve_split_panel.dart';
 import 'package:feature_checkout/src/who_serving.dart';
 import 'package:feature_checkout/src/who_serving_provider.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -307,10 +308,111 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   /// carried to another sheet or sale.
   bool _lockedFor(WhoServingState who) => _pick.required_ && !who.answered;
 
+  /// Holds the sheet's keys with a hardware keyboard: F1… pick the payment
+  /// method, 1–9 pick who's serving, a digit starts the cash received, Space
+  /// is Exact and Enter charges. It shows nothing: with no keyboard attached
+  /// the sheet is as it was.
+  final FocusNode _keys = FocusNode(debugLabel: 'charge-keys');
+
+  /// The cash-received field's focus, so a digit typed anywhere starts it.
+  final FocusNode _amountFocus = FocusNode(debugLabel: 'charge-amount');
+
   @override
   void dispose() {
     _scroll.dispose();
+    _keys.dispose();
+    _amountFocus.dispose();
     super.dispose();
+  }
+
+  /// The people "Who's serving?" shows, in the order their tiles stand.
+  List<PickPerson> _peopleShown(WhoServingState who) => [
+    ..._pick.primary,
+    if (_pick.mode == PickMode.focused && who.showMore) ..._pick.more,
+  ];
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    if (event is KeyUpEvent || _popped) return KeyEventResult.ignored;
+    final s = ref.read(checkoutProvider);
+    // Money is moving: nothing more is taken.
+    if (s.block == ChargeBlock.charging) return KeyEventResult.ignored;
+    final notifier = ref.read(checkoutProvider.notifier);
+    final serving = ref.read(whoServingProvider);
+    final locked = _lockedFor(serving);
+    final repeat = event is KeyRepeatEvent;
+    final pressed = HardwareKeyboard.instance;
+    final typing = madarTyping();
+
+    // F1…: the payment methods, in the order their tiles stand. They work
+    // while an amount is being typed too.
+    if (madarFunctionKeyOf(event) case final n?) {
+      if (!locked &&
+          !repeat &&
+          !s.splitMode &&
+          s.takesTender &&
+          n <= s.paymentMethods.length) {
+        notifier.selectMethod(s.paymentMethods[n - 1].id);
+      }
+      return KeyEventResult.handled;
+    }
+    // Who's serving: 1–9 until someone is picked (nothing else can be typed
+    // before that); Alt+1–9 changes the person afterwards.
+    final digit = madarDigitOf(event);
+    if (digit != null &&
+        digit >= 1 &&
+        _pick.required_ &&
+        !serving.split &&
+        (locked || pressed.isAltPressed) &&
+        !typing) {
+      final people = _peopleShown(serving);
+      if (!repeat && digit <= people.length) {
+        ref.read(whoServingProvider.notifier).pick(people[digit - 1].userId);
+      }
+      return KeyEventResult.handled;
+    }
+    // A field has the keyboard (the amount, a tip): its keys are its own, and
+    // the amount's Enter is its `onSubmitted`.
+    if (typing) return KeyEventResult.ignored;
+    if (pressed.isControlPressed ||
+        pressed.isMetaPressed ||
+        pressed.isAltPressed ||
+        locked) {
+      return KeyEventResult.ignored;
+    }
+    if (madarIsEnter(event)) {
+      if (!repeat) _chargeFromKey();
+      return KeyEventResult.handled;
+    }
+    final cash = s.takesTender && s.isCash && !s.splitMode;
+    if (event.logicalKey == LogicalKeyboardKey.space) {
+      if (!repeat && cash && s.canChargeExact) {
+        unawaited(
+          notifier.chargeExact(
+            soldBy: serving.soldBy,
+            serveSplit: serving.serveSplit,
+          ),
+        );
+      }
+      return KeyEventResult.handled;
+    }
+    // A digit starts the cash received: it lands in the field, which takes
+    // the rest of the figure.
+    if (digit != null && cash) {
+      notifier.setTendered(textToMinor('$digit'));
+      _amountFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Enter: the bar's own tap, when the bar could be tapped.
+  void _chargeFromKey() {
+    final s = ref.read(checkoutProvider);
+    if (s.block != ChargeBlock.none ||
+        _lockedFor(ref.read(whoServingProvider))) {
+      return;
+    }
+    unawaited(_chargeGated(context, ref.read(checkoutProvider.notifier)));
   }
 
   /// Bring the foot of the sheet into view — the change figure lives there,
@@ -495,6 +597,8 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             bridge: bridge,
             layout: layout,
             showChange: !wide,
+            amountFocus: _amountFocus,
+            onSubmitted: _chargeFromKey,
             onTendered: notifier.setTendered,
             onExact: () => unawaited(
               notifier.chargeExact(
@@ -541,6 +645,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
                   pick: _pick,
                   picked: serving.picked,
                   expanded: serving.showMore,
+                  keyHints: true,
                   split: serving.split,
                   units: {
                     for (final p in view?.people ?? const <ServePersonView>[])
@@ -587,17 +692,21 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
               tone: ChipTone.danger,
               icon: 'exclamationmark.circle',
             );
-      final bar = MadarMoneyBar(
-        label: tr('charge.title'),
-        amountMinor: s.chargeTotalMinor,
-        currency: s.currency,
-        enabled: block == ChargeBlock.none && !locked,
-        loading: paying || block == ChargeBlock.loading,
-        // Locked for a person: the figure stays on the bar (the total is still
-        // in view) and the section above says what is missing — unless the
-        // till itself cannot charge (no till, no methods), which still says so.
-        reason: locked && block == ChargeBlock.needTender ? null : reason,
-        onTap: () => unawaited(_chargeGated(context, notifier)),
+      final bar = MadarKeyHint(
+        keys: 'Enter',
+        child: MadarMoneyBar(
+          label: tr('charge.title'),
+          amountMinor: s.chargeTotalMinor,
+          currency: s.currency,
+          enabled: block == ChargeBlock.none && !locked,
+          loading: paying || block == ChargeBlock.loading,
+          // Locked for a person: the figure stays on the bar (the total is
+          // still in view) and the section above says what is missing — unless
+          // the till itself cannot charge (no till, no methods), which still
+          // says so.
+          reason: locked && block == ChargeBlock.needTender ? null : reason,
+          onTap: () => unawaited(_chargeGated(context, notifier)),
+        ),
       );
       final oneMethod =
           s.paymentMethods.length == 1 && s.effectiveMethod != null
@@ -776,8 +885,13 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
 
     return PopScope<Object?>(
       canPop: !paying || _popped,
-      child: LayoutBuilder(
-        builder: (context, box) => arrange(box.maxWidth, box.maxHeight),
+      child: Focus(
+        focusNode: _keys,
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: LayoutBuilder(
+          builder: (context, box) => arrange(box.maxWidth, box.maxHeight),
+        ),
       ),
     );
   }
@@ -1801,12 +1915,15 @@ class _MethodsRow extends StatelessWidget {
         // In a split the allocator below names every method with its own
         // amount; the tiles above it were the same list twice.
         if (!s.splitMode)
-          for (final m in s.paymentMethods)
-            _MethodTile(
-              method: m,
-              tr: tr,
-              selected: m.id == selected,
-              onTap: () => onSelect(m.id),
+          for (final (i, m) in s.paymentMethods.indexed)
+            MadarKeyHint(
+              keys: 'F${i + 1}',
+              child: _MethodTile(
+                method: m,
+                tr: tr,
+                selected: m.id == selected,
+                onTap: () => onSelect(m.id),
+              ),
             ),
         if (s.canSplit)
           SizedBox(
@@ -2191,6 +2308,8 @@ class _CashSection extends StatelessWidget {
     required this.layout,
     required this.onTendered,
     required this.onExact,
+    this.amountFocus,
+    this.onSubmitted,
     this.showChange = true,
   });
 
@@ -2198,6 +2317,12 @@ class _CashSection extends StatelessWidget {
   final String Function(String) tr;
   final MadarBridge bridge;
   final MadarLayout layout;
+
+  /// The amount field's focus, held by the sheet (a digit key starts it).
+  final FocusNode? amountFocus;
+
+  /// Enter in the amount field: charge.
+  final VoidCallback? onSubmitted;
 
   /// Off on the tablet, whose figures column carries the change in large.
   final bool showChange;
@@ -2221,13 +2346,16 @@ class _CashSection extends StatelessWidget {
     // One selected style for the whole row: the amount in the field is the
     // filled tile, every other tile is secondary — Exact included, until the
     // amount in hand IS the due.
-    final exact = _PresetTile(
-      word: bridge.tr(key: 'order.exact'),
-      label: MadarFormat.ltr(Money.format(due)),
-      selected: typed && s.tenderedMinor == due,
-      enabled: s.canChargeExact,
-      loading: s.isPlacingOrder,
-      onTap: onExact,
+    final exact = MadarKeyHint(
+      keys: 'Space',
+      child: _PresetTile(
+        word: bridge.tr(key: 'order.exact'),
+        label: MadarFormat.ltr(Money.format(due)),
+        selected: typed && s.tenderedMinor == due,
+        enabled: s.canChargeExact,
+        loading: s.isPlacingOrder,
+        onTap: onExact,
+      ),
     );
     final tiles = [
       for (final p in presets)
@@ -2287,6 +2415,8 @@ class _CashSection extends StatelessWidget {
                 amountMinor: s.tenderedMinor,
                 onAmountMinor: onTendered,
                 currencyCode: s.currency,
+                focusNode: amountFocus,
+                onSubmitted: (_) => onSubmitted?.call(),
               ),
             ),
             if (s.showsChange && showChange)

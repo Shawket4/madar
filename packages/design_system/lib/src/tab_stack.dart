@@ -34,6 +34,24 @@ abstract final class MadarPages {
     return _active?.currentState ?? Navigator.of(context);
   }
 
+  /// Whether [context]'s page is the one in front of the person: its tab is
+  /// the tab shown (or no shell is mounted) and no page is pushed over it.
+  /// What a page-wide key handler asks before it acts: a tab left mounted
+  /// behind another keeps its focus, and must not answer keys from there.
+  /// (A surface over the window holds the focus itself, so it never reaches
+  /// the page.)
+  static bool inFront(BuildContext context) {
+    final scope = context.getInheritedWidgetOfExactType<_TabStackScope>();
+    if (scope != null && !scope.active) return false;
+    return ModalRoute.of(context)?.isCurrent ?? true;
+  }
+
+  /// Whether [context]'s tab is the tab shown (true with no shell), and
+  /// rebuild [context] when that changes.
+  static bool watchTabShown(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_TabStackScope>()?.active ??
+      true;
+
   /// Push [page] as a page — see [navigatorOf].
   static Future<T?> push<T>(BuildContext context, WidgetBuilder page) =>
       navigatorOf(context).push(MaterialPageRoute<T>(builder: page));
