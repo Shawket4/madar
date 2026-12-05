@@ -5,10 +5,11 @@
 /// in order, and the wheel reports the INDEX it rests on. What a stop is
 /// worth is its owner's business.
 ///
-/// One finger drags it; a mouse wheel turns it and it settles on a stop; the
-/// arrow keys, Page Up / Down, Home and End step it once it has the focus; a
-/// tap on a neighbour moves to it; a screen reader hears the wheel's name with
-/// the chosen stop and can increase or decrease it.
+/// A finger, or a mouse pressed and dragged, turns it; each notch of a mouse
+/// wheel moves it exactly one stop; the arrow keys, Page Up / Down, Home and
+/// End step it once it has the focus; a tap on a neighbour moves to it; a
+/// screen reader hears the wheel's name with the chosen stop and can increase
+/// or decrease it.
 library;
 
 import 'dart:async';
@@ -18,6 +19,7 @@ import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/motion.dart';
 import 'package:design_system/src/tokens/typography.dart';
 import 'package:design_system/src/touch.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -77,6 +79,19 @@ class _MadarWheelState extends State<MadarWheel> {
   /// it without tabbing there first.
   final FocusNode _focus = FocusNode(debugLabel: 'MadarWheel');
 
+  /// The stop a step is turning the wheel to, while it turns: two quick
+  /// notches (or key presses) go two stops, never one.
+  int? _heading;
+
+  /// A mouse wheel's movement not yet worth a stop (a high-resolution wheel
+  /// or a fine scroll sends many small ones).
+  double _wheelTravel = 0;
+
+  /// The scroll that makes one stop: under a notch of any mouse wheel, so
+  /// one notch is always exactly one stop (owner, 2026-12-05: a notch jumped
+  /// two or three stops of 0.5 g).
+  static const double _wheelNotch = 24;
+
   int get _last => widget.labels.length - 1;
 
   int _held(int i) => i.clamp(0, widget.labels.length - 1);
@@ -112,6 +127,7 @@ class _MadarWheelState extends State<MadarWheel> {
     final to = _held(stop);
     if (to == _controller.selectedItem) return;
     if (quiet) _following = true;
+    _heading = to;
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpToItem(to);
     } else {
@@ -121,6 +137,8 @@ class _MadarWheelState extends State<MadarWheel> {
         curve: MotionSpec.standardCurve,
       );
     }
+    // A later step may have taken over the turn: only the last one clears it.
+    if (_heading == to) _heading = null;
     if (quiet) _following = false;
   }
 
@@ -131,7 +149,33 @@ class _MadarWheelState extends State<MadarWheel> {
     widget.onChanged(stop);
   }
 
-  void _step(int by) => unawaited(_turnTo(_reported + by));
+  /// Where the wheel is, or is already turning to.
+  int get _at => _heading ?? _reported;
+
+  void _step(int by) => unawaited(_turnTo(_at + by));
+
+  /// A mouse wheel over the wheel: one notch, one stop. Taken only when the
+  /// wheel can move that way; at an end the sheet around it scrolls instead.
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    final dy = event.scrollDelta.dy;
+    if (dy == 0) return;
+    final by = dy > 0 ? 1 : -1;
+    final next = _at + by;
+    if (next < 0 || next > _last) return;
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (_wheelTravel != 0 && _wheelTravel.sign != dy.sign) _wheelTravel = 0;
+      _wheelTravel += dy;
+      if (_wheelTravel.abs() < _wheelNotch) return;
+      _wheelTravel = 0;
+      // At once, not animated: while the list turns it lets no pointer reach
+      // its stops, and the next notch would scroll its pixels instead.
+      final to = _held(_at + by);
+      if (!_controller.hasClients || to == _controller.selectedItem) return;
+      _heading = null;
+      _controller.jumpToItem(to);
+    });
+  }
 
   String _said(int i) {
     final label = widget.labels[_held(i)];
@@ -176,7 +220,7 @@ class _MadarWheelState extends State<MadarWheel> {
                   _turnTo(switch (step.end) {
                     _WheelEnd.first => 0,
                     _WheelEnd.last => _last,
-                    null => _reported + step.by,
+                    null => _at + step.by,
                   }),
                 );
                 return null;
@@ -214,23 +258,39 @@ class _MadarWheelState extends State<MadarWheel> {
                         ),
                       ),
                     ),
-                    ListWheelScrollView.useDelegate(
-                      controller: _controller,
-                      itemExtent: MadarWheel.rowExtent,
-                      physics: const FixedExtentScrollPhysics(),
-                      diameterRatio: 1.8,
-                      overAndUnderCenterOpacity: 0.45,
-                      onSelectedItemChanged: _passed,
-                      childDelegate: ListWheelChildBuilderDelegate(
-                        childCount: widget.labels.length,
-                        builder: (context, i) => Center(
-                          child: Text(
-                            widget.labels[i],
-                            maxLines: 1,
-                            textDirection: TextDirection.ltr,
-                            style: MadarType.numLg.copyWith(
-                              fontSize: 18,
-                              color: colors.textPrimary,
+                    // A mouse pressed and dragged turns it too: a computer's
+                    // lists leave the mouse out of dragging by default, so a
+                    // press-and-drag did nothing and only a tap moved it.
+                    ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context).copyWith(
+                        dragDevices: PointerDeviceKind.values.toSet(),
+                        scrollbars: false,
+                      ),
+                      child: ListWheelScrollView.useDelegate(
+                        controller: _controller,
+                        itemExtent: MadarWheel.rowExtent,
+                        physics: const FixedExtentScrollPhysics(),
+                        diameterRatio: 1.8,
+                        overAndUnderCenterOpacity: 0.45,
+                        onSelectedItemChanged: _passed,
+                        childDelegate: ListWheelChildBuilderDelegate(
+                          childCount: widget.labels.length,
+                          // The mouse wheel is heard on each stop, under the
+                          // list's own scrolling, so a notch is a stop and
+                          // never the list's pixels.
+                          builder: (context, i) => Listener(
+                            behavior: HitTestBehavior.opaque,
+                            onPointerSignal: _onPointerSignal,
+                            child: Center(
+                              child: Text(
+                                widget.labels[i],
+                                maxLines: 1,
+                                textDirection: TextDirection.ltr,
+                                style: MadarType.numLg.copyWith(
+                                  fontSize: 18,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
                             ),
                           ),
                         ),

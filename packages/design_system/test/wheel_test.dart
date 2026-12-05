@@ -99,16 +99,52 @@ void main() {
     expect(_state(tester).index, _stops.length - 1);
   });
 
-  testWidgets('the mouse wheel moves it and it settles on a stop', (
+  // Owner, 2026-12-05: a notch jumped two or three stops (of 0.5 g). Mouse
+  // wheels send very different amounts per notch (Windows ~100, a fine wheel
+  // a few points at a time): one notch is one stop, whatever it sends.
+  testWidgets('each notch of a mouse wheel moves it exactly one stop', (
     tester,
   ) async {
     await tester.pumpWidget(const _Host(start: 2));
     await tester.pumpAndSettle();
     final pointer = TestPointer(1, PointerDeviceKind.mouse)
       ..hover(tester.getCenter(find.byType(MadarWheel)));
-    await tester.sendEventToBinding(
-      pointer.scroll(const Offset(0, MadarWheel.rowExtent * 2 - 6)),
-    );
+    for (final notch in [100.0, 53.0, 120.0]) {
+      final before = _state(tester).index;
+      await tester.sendEventToBinding(pointer.scroll(Offset(0, notch)));
+      await tester.pumpAndSettle();
+      expect(_state(tester).index, before + 1, reason: 'a notch of $notch');
+    }
+    // Back up one notch.
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -100)));
+    await tester.pumpAndSettle();
+    expect(_state(tester).index, 4);
+    // Three quick notches, before the first has finished turning: three stops.
+    for (var n = 0; n < 3; n++) {
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, -100)));
+      await tester.pump(const Duration(milliseconds: 40));
+    }
+    await tester.pumpAndSettle();
+    expect(_state(tester).index, 1);
+    // A fine wheel's small movements add up to one stop.
+    for (var n = 0; n < 4; n++) {
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 8)));
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(_state(tester).index, 2);
+  });
+
+  testWidgets('a mouse pressed and dragged turns it', (tester) async {
+    await tester.pumpWidget(const _Host(start: 2));
+    await tester.pumpAndSettle();
+    final at = tester.getCenter(find.byType(MadarWheel));
+    final mouse = await tester.startGesture(at, kind: PointerDeviceKind.mouse);
+    for (var y = 0; y < 2 * MadarWheel.rowExtent; y += 8) {
+      await mouse.moveBy(const Offset(0, -8));
+      await tester.pump();
+    }
+    await mouse.up();
     await tester.pumpAndSettle();
     expect(_state(tester).index, 4);
   });

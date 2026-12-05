@@ -1121,18 +1121,23 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
     ];
     final notes = line.notes?.trim();
     final bridge = ref.read(bridgeProvider);
-    // This line's own dine in / pickup, said on the line itself and not in
-    // the tools row (one more tile there broke its one-row fit) (counter carts: a table's bill is
-    // dine in as a whole). A tap sends it the other way from the cart; a
-    // second tap lets it go the cart's way again.
+    // This line's own dine in / pickup (counter carts: a table's bill is dine
+    // in as a whole). The open line shows "This item: Pickup | Dine in", the
+    // same switch as the cart's, on what the line is now; choosing the cart's
+    // way lets it follow the cart again. It used to be one button naming the
+    // line's state, which read as what a tap would do (owner, 2026-12-05:
+    // "the line level pickup is pretty confusing").
     final cartDineIn = ref.watch(dineInProvider(tableId));
     final ownWay = line.dineIn != null && line.dineIn != cartDineIn;
     final lineDineIn = line.dineIn ?? cartDineIn;
     final modeWord = bridge.tr(
       key: lineDineIn ? 'charge.dine_in' : 'charge.pickup',
     );
-    void flipMode() => unawaited(
-      notifier.setLineDineIn(line.key, dineIn: ownWay ? null : !cartDineIn),
+    void setMode({required bool dineIn}) => unawaited(
+      notifier.setLineDineIn(
+        line.key,
+        dineIn: dineIn == cartDineIn ? null : dineIn,
+      ),
     );
 
     // The name owns the row's whole width and may take two lines: the
@@ -1200,14 +1205,27 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
             overflow: TextOverflow.ellipsis,
             style: MadarType.bodySm.copyWith(color: colors.success),
           ),
-        // Closed, a line going its own way says so (open: its own button).
+        // Closed, a line going its own way says so, with the same glyph the
+        // switch uses (open: the switch itself).
         if (ownWay && !open)
-          MadarClippedText(
-            modeWord,
-            key: ValueKey('line-mode-${line.key}'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: MadarType.bodySm.copyWith(color: colors.accent),
+          Row(
+            spacing: Space.xs,
+            children: [
+              MadarGlyphIcon(
+                lineDineIn ? MadarGlyph.table : MadarGlyph.bag,
+                size: IconSize.xs,
+                color: colors.accent,
+              ),
+              Flexible(
+                child: MadarClippedText(
+                  modeWord,
+                  key: ValueKey('line-mode-${line.key}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MadarType.bodySm.copyWith(color: colors.accent),
+                ),
+              ),
+            ],
           ),
         if (line.kitchenNote case final k? when k.trim().isNotEmpty)
           MadarClippedText(
@@ -1476,15 +1494,38 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
             // broke their one-row fit, and a chip in the line's body sat
             // under the tap that folds the line.
             if (open && counterSale)
-              MadarButton(
-                key: ValueKey('mode-${line.key}'),
-                label: modeWord,
-                glyph: lineDineIn ? MadarGlyph.table : MadarGlyph.bag,
-                variant: ownWay
-                    ? MadarButtonVariant.primary
-                    : MadarButtonVariant.secondary,
-                size: MadarButtonSize.dense,
-                onTap: flipMode,
+              Row(
+                spacing: Space.sm,
+                children: [
+                  Text(
+                    orderWord(bridge, 'sell.line_mode'),
+                    style: MadarType.bodySm.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  Expanded(
+                    child: MadarSegmented<bool>(
+                      key: ValueKey('mode-${line.key}'),
+                      style: MadarSegmentStyle.track,
+                      items: [
+                        MadarSegmentItem(
+                          false,
+                          bridge.tr(key: 'charge.pickup'),
+                          glyph: MadarGlyph.bag,
+                          key: ValueKey('mode-${line.key}-pickup'),
+                        ),
+                        MadarSegmentItem(
+                          true,
+                          bridge.tr(key: 'charge.dine_in'),
+                          glyph: MadarGlyph.table,
+                          key: ValueKey('mode-${line.key}-dine-in'),
+                        ),
+                      ],
+                      value: lineDineIn,
+                      onChanged: (dineIn) => setMode(dineIn: dineIn),
+                    ),
+                  ),
+                ],
               ),
           ],
         ),
