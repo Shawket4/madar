@@ -353,7 +353,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // A computer only (Windows, Linux, macOS): a tablet keeps its touch
+    // behaviour, a keyboard clipped onto it included.
+    if (!madarOnDesktop || event is KeyUpEvent) return KeyEventResult.ignored;
     // Only the page in front answers: a tab behind another keeps its focus.
     // Charge up in the panel, or a sheet in it, has the keys meanwhile.
     if (!MadarPages.inFront(context) ||
@@ -889,7 +891,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
             autofocus: true,
             focusNode: _searchFocus,
             onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => _addFirstMatch(),
+            // A computer's Enter. On a tablet the on-screen keyboard's own
+            // search key must not put an item in the cart.
+            onSubmitted: madarOnDesktop ? (_) => _addFirstMatch() : null,
           )
         // The sync opening a till started, for its first minute: one line,
         // never in the way of selling.

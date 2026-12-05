@@ -2,7 +2,8 @@
 /// shares, and the legend — hold Alt and each control that has a key shows it,
 /// so nobody has to memorise them.
 ///
-/// Nothing here shows or changes anything without a keyboard attached.
+/// Nothing here shows or changes anything without a keyboard attached, and
+/// all of it is for a computer only ([madarOnDesktop]).
 library;
 
 import 'dart:async';
@@ -10,8 +11,20 @@ import 'dart:async';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/typography.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+/// Whether this till is a computer: Windows, Linux or macOS. The keyboard
+/// shortcuts and their legend are for those only (owner, 2026-12-05): a
+/// tablet or a phone keeps exactly its touch behaviour, a keyboard clipped
+/// onto it included.
+bool get madarOnDesktop => switch (defaultTargetPlatform) {
+  TargetPlatform.windows ||
+  TargetPlatform.linux ||
+  TargetPlatform.macOS => true,
+  _ => false,
+};
 
 /// Whether a text field has the keyboard: its keys are its own.
 bool madarTyping() {
@@ -157,11 +170,13 @@ class _MadarKeyHintState extends State<MadarKeyHint> {
   @override
   void initState() {
     super.initState();
-    MadarKeyLegend.ensureListening();
+    if (madarOnDesktop) MadarKeyLegend.ensureListening();
   }
 
   @override
   Widget build(BuildContext context) {
+    // A computer only: elsewhere Alt is left alone and nothing is drawn.
+    if (!madarOnDesktop) return widget.child;
     final keys = widget.keys;
     final alignment = widget.alignment;
     return ValueListenableBuilder<bool>(

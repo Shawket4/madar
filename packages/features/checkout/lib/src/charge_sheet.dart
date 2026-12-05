@@ -332,7 +332,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   ];
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent || _popped) return KeyEventResult.ignored;
+    // A computer only (Windows, Linux, macOS).
+    if (!madarOnDesktop || event is KeyUpEvent || _popped) {
+      return KeyEventResult.ignored;
+    }
     final s = ref.read(checkoutProvider);
     // Money is moving: nothing more is taken.
     if (s.block == ChargeBlock.charging) return KeyEventResult.ignored;
@@ -598,7 +601,9 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             layout: layout,
             showChange: !wide,
             amountFocus: _amountFocus,
-            onSubmitted: _chargeFromKey,
+            // A computer's Enter. On a tablet the number pad's own done key
+            // must never take the money.
+            onSubmitted: madarOnDesktop ? _chargeFromKey : null,
             onTendered: notifier.setTendered,
             onExact: () => unawaited(
               notifier.chargeExact(

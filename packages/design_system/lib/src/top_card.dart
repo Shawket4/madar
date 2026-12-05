@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:design_system/src/key_hints.dart';
 import 'package:design_system/src/sheet.dart';
 import 'package:design_system/src/tokens/motion.dart';
 import 'package:flutter/material.dart';
@@ -45,9 +46,10 @@ class MadarTopCardRoute<T> extends ModalRoute<T> {
     required this.barrierResult,
     this.padding = EdgeInsets.zero,
     this.maxWidth = 600,
-    // The card does not block the page behind it, the keyboard included: the
-    // keys stay with the Sell screen, so the next sale is typed at once.
-  }) : super(requestFocus: false);
+    // On a computer the card does not block the page behind it, the keyboard
+    // included: the keys stay with the Sell screen, so the next sale is typed
+    // at once. Elsewhere it takes the focus as it always did.
+  }) : super(requestFocus: madarOnDesktop ? false : null);
 
   /// Builds the card.
   final WidgetBuilder builder;

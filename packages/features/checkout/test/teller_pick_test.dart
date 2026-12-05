@@ -569,7 +569,7 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await _settle(tester);
       expect(bridge.charged, [(#checkout, 'u-karim')]);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('Space is Exact; Alt+digit changes the person afterwards', (
       tester,
@@ -596,7 +596,7 @@ void main() {
 
       await _key(tester, LogicalKeyboardKey.space, character: ' ');
       expect(bridge.charged, [(#checkout, 'u-mona')]);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets("holding Alt shows each control's key; letting go hides "
         'them', (tester) async {
@@ -619,6 +619,24 @@ void main() {
       await tester.pump();
       expect(find.text('F1'), findsNothing);
       expect(find.text('Enter'), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    // Gated by OS (owner, 2026-12-05): off a computer (the test default is
+    // Android) a digit picks nobody, Enter takes no money, Alt shows nothing.
+    testWidgets('off a computer the keys do nothing', (tester) async {
+      final bridge = _Fake(_all);
+      final container = await _mount(tester, bridge);
+      await _open(tester, const ChargeTarget.cart());
+      await _key(tester, LogicalKeyboardKey.digit2, character: '2');
+      expect(_selected(tester, _karim), isFalse);
+      await _key(tester, LogicalKeyboardKey.f1);
+      expect(container.read(checkoutProvider).selectedMethodId, isNull);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('F1'), findsNothing);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await _settle(tester);
+      expect(bridge.charged, isEmpty);
     });
   });
 }

@@ -42,6 +42,10 @@ Future<void> _press(
 int _qtyOf(_KeysBridge bridge, String itemId) =>
     bridge.carts[null]!.where((l) => l.itemId == itemId).firstOrNull?.qty ?? 0;
 
+/// The keys are for a computer only: Windows here (Linux and macOS take the
+/// same branch).
+final _onAComputer = TargetPlatformVariant.only(TargetPlatform.windows);
+
 void _sellKeysMain() {
   testWidgets('typing searches; Enter adds the first match and closes the '
       'search for the next one', (tester) async {
@@ -77,7 +81,7 @@ void _sellKeysMain() {
     await _press(tester, LogicalKeyboardKey.escape);
     expect(find.byType(MadarField), findsNothing);
     expect(bridge.carts[null], hasLength(1));
-  });
+  }, variant: _onAComputer);
 
   testWidgets('the arrows walk the cart, + and − step a line, Delete takes '
       'it off', (tester) async {
@@ -119,7 +123,7 @@ void _sellKeysMain() {
     await _press(tester, LogicalKeyboardKey.escape);
     expect(selected(), isNull);
     expect(find.byType(MadarField), findsNothing);
-  });
+  }, variant: _onAComputer);
 
   testWidgets('Enter with no search opens Charge; on a phone the cart keys '
       'do nothing (the cart is out of sight)', (tester) async {
@@ -149,5 +153,32 @@ void _sellKeysMain() {
     await _press(tester, LogicalKeyboardKey.numpadAdd);
     await _press(tester, LogicalKeyboardKey.delete);
     expect(_qtyOf(phone, 'latte'), 1, reason: 'never changed out of sight');
+  }, variant: _onAComputer);
+
+  // Owner, 2026-12-05: gated by OS. A tablet or a phone (the test default is
+  // Android) keeps its touch behaviour, a keyboard clipped onto it included.
+  testWidgets('off a computer the keys do nothing and no key cap shows', (
+    tester,
+  ) async {
+    final bridge = _KeysBridge()
+      ..carts[null] = [_cartLine('latte', 'Latte', 4500, 1)];
+    await _mount(
+      tester,
+      screen: const TakeawaySellScreen(),
+      size: _ipad,
+      bridge: bridge,
+    );
+    await _settle(tester);
+    await _press(tester, LogicalKeyboardKey.keyL, character: 'l');
+    expect(find.byType(MadarField), findsNothing, reason: 'no search started');
+    await _press(tester, LogicalKeyboardKey.numpadAdd);
+    expect(_qtyOf(bridge, 'latte'), 1);
+    await _press(tester, LogicalKeyboardKey.enter);
+    expect(find.byType(ChargeSheet), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Enter'), findsNothing, reason: 'no legend');
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
   });
 }
