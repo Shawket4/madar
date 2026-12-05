@@ -285,7 +285,10 @@ class _CountEditorState extends ConsumerState<CountEditor>
     final threshold = data?.varianceThresholdPct ?? 10;
     final scopeKind = stocktakeScopeKind(data?.scope);
     final orgId = ref.watch(orgIdProvider);
-    final catalog = orgId != null && scopeKind != 'full'
+    // A whole-branch count lists the catalog as it was when it opened: an
+    // ingredient added since is offered by "Add an item…" too (owner,
+    // 2026-12-05), so every open count reads the catalog (INV-CNT-031).
+    final catalog = orgId != null
         ? ref.watch(inventoryCatalogProvider(orgId)).value
         : null;
 
@@ -320,11 +323,8 @@ class _CountEditorState extends ConsumerState<CountEditor>
       for (final i in catalog ?? const <OrgIngredient>[])
         if (!present.contains(i.id) && isPickable(i)) i,
     ];
-    // The archived badge reads the catalog: a whole-branch count never
-    // fetches it for that alone (INV-CNT-031), but uses it once it is held.
-    _archivedIds =
-        orgId != null &&
-            (scopeKind != 'full' || ref.exists(inventoryCatalogProvider(orgId)))
+    // The archived badge reads the same catalog.
+    _archivedIds = orgId != null
         ? ref.watch(archivedIngredientIdsProvider(orgId))
         : const {};
 
@@ -460,7 +460,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
                     ),
                   ],
                 ),
-                if (data != null && scopeKind != 'full')
+                if (data != null && (scopeKind != 'full' || addable.isNotEmpty))
                   SizedBox(
                     width: full ? box.maxWidth : DashMetrics.menu,
                     child: DashSelect<String>(

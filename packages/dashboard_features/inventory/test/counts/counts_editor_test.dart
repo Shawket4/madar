@@ -823,11 +823,32 @@ void main() {
       );
     });
 
-    testWidgets('INV-CNT-031 a whole-branch count: no picker, no catalog '
-        'read', (tester) async {
+    testWidgets('INV-CNT-031 a whole-branch count that holds the whole '
+        'catalog offers nothing to add', (tester) async {
       final h = await pumpOpen(tester);
+      expect(h.server.callsTo(catalogRoute), hasLength(1));
       expect(inEditor(byKey('count-add')), findsNothing);
-      expect(h.server.callsTo(catalogRoute), isEmpty);
+    });
+
+    testWidgets('INV-CNT-031 an ingredient that joined the catalog after a '
+        'whole-branch count opened can be added to it', (tester) async {
+      final s = countsServer();
+      // Sugar is in the catalog and not in the count's snapshot.
+      s.db[InvTables.stocktakeItems].removeWhere(
+        (i) =>
+            i['stocktake_id'] == openNewCairo &&
+            i['org_ingredient_id'] == _id('sugar'),
+      );
+      final h = await pumpOpen(tester, s: s);
+      final picker = tester.widget<DashSelect<String>>(
+        inEditor(byKey('count-add')),
+      );
+      expect(picker.options.map((o) => o.label), ['Sugar']);
+      await pickSearch(h, inEditor(byKey('count-add')), 'Sugar');
+      expect(shownRows(tester).last, 'Sugar');
+      expect(inRow('sugar', find.text('New here')), findsOneWidget);
+      // Back in the count: nothing left to offer.
+      expect(inEditor(byKey('count-add')), findsNothing);
     });
 
     testWidgets('INV-CNT-027 the new-here banner counts the new rows; none '
