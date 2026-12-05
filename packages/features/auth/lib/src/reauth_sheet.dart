@@ -138,6 +138,7 @@ class ReauthSheet extends ConsumerWidget {
                   pin: pin,
                   onDigit: (digit) => _digit(context, ref, digit),
                   onBackspace: ref.read(authProvider.notifier).popDigit,
+                  onEnter: () => unawaited(_submit(context, ref)),
                 ),
                 if (error != null) ...[
                   const SizedBox(height: Space.sm),

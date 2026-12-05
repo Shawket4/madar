@@ -109,6 +109,42 @@ void _sellKeysMain() {
     expect(bridge.carts[null], hasLength(1));
   }, variant: _onAComputer);
 
+  // Owner, 2026-12-05: typing "sa" searched for "a". The first letter lands
+  // in the field before it has the focus; a field taking the focus on a
+  // computer selects its text, so the next letter (which the system types
+  // into the field) replaced it.
+  testWidgets('every letter typed stays in the search', (tester) async {
+    final bridge = _KeysBridge()..carts[null] = [];
+    await _mount(
+      tester,
+      screen: const _BesideAFocusedTab(),
+      size: _ipad,
+      bridge: bridge,
+    );
+    await _settle(tester);
+    await _focusOtherTab(tester);
+
+    await _press(tester, LogicalKeyboardKey.keyL, character: 'l');
+    final field = tester.widget<MadarField>(find.byType(MadarField));
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(
+      field.controller.selection,
+      const TextSelection.collapsed(offset: 1),
+      reason: 'the caret after the l, nothing selected',
+    );
+    // The next letters, as the system types them: into the selection.
+    for (final char in ['a', 't']) {
+      final value = field.controller.value;
+      tester.testTextInput.updateEditingValue(
+        value.replaced(value.selection, char),
+      );
+      await _settle(tester);
+    }
+    expect(field.controller.text, 'lat');
+    expect(find.text('Latte'), findsOneWidget);
+    expect(find.text('Espresso'), findsNothing);
+  }, variant: _onAComputer);
+
   testWidgets('the arrows walk the cart, + and − step a line, Delete takes '
       'it off', (tester) async {
     final bridge = _KeysBridge()

@@ -52,6 +52,20 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
     super.dispose();
   }
 
+  /// Enter on a computer: the same close, asked first. Closing locks the
+  /// till, and an Enter is easily pressed.
+  Future<void> _closeFromKey() async {
+    final bridge = ref.bridge;
+    final go = await showMadarConfirm(
+      context,
+      title: bridge.tr(key: 'till.close_title'),
+      body: bridge.tr(key: 'till.close_hint'),
+      confirmLabel: bridge.tr(key: 'till.close_title'),
+      cancelLabel: bridge.tr(key: 'common.cancel'),
+    );
+    if (go && mounted) await _close();
+  }
+
   Future<void> _close() async {
     // Capture the shell hand-off up front: a successful close pops this
     // route, which disposes this widget's ref.
@@ -129,7 +143,11 @@ class _CloseTillScreenState extends ConsumerState<CloseTillScreen> {
         if (figures != null) notifier.showFigures(figures);
       },
     );
-    final count = _Count(note: _note, onClose: () => unawaited(_close()));
+    final count = _Count(
+      note: _note,
+      onClose: () => unawaited(_close()),
+      onEnter: () => unawaited(_closeFromKey()),
+    );
 
     return MadarPageScaffold(
       title: t('till.close_title'),
@@ -345,10 +363,17 @@ class _Expected extends ConsumerWidget {
 /// reason (required when off), what closing does, the error beside the
 /// action, and the one red button.
 class _Count extends ConsumerWidget {
-  const _Count({required this.note, required this.onClose});
+  const _Count({
+    required this.note,
+    required this.onClose,
+    required this.onEnter,
+  });
 
   final TextEditingController note;
   final VoidCallback onClose;
+
+  /// Enter on a computer: Close till, asked first.
+  final VoidCallback onEnter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -382,88 +407,92 @@ class _Count extends ConsumerWidget {
       _ => MadarStatus(t('till.drawer_short'), tone: MadarTone.danger),
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.md,
-      children: [
-        MadarSectionHeader(text: t('till.counted_cash')),
-        MadarCard.column(
-          children: [
-            MadarAmountField(
-              key: const ValueKey('close-count'),
-              amountMinor: countedMinor,
-              onAmount: (v) =>
-                  ref.read(closeTillProvider.notifier).setCounted(v),
-              currencyCode: currency,
-              autofocus: true,
-            ),
-            if (verdict != null)
-              Row(
-                spacing: Space.md,
-                children: [
-                  MadarStatusPill(verdict),
-                  if (diff != 0)
-                    MoneyText(
-                      diff!.abs(),
-                      currency: currency,
-                      style: MadarType.numMd,
-                      color: verdict.tone.color(colors),
-                    ),
-                  const Spacer(),
-                  if (needsReason)
-                    Flexible(
-                      flex: 4,
-                      child: Text(
-                        t('till.reason_required'),
-                        textAlign: TextAlign.end,
-                        style: MadarType.bodySm.copyWith(
-                          color: verdict.tone.color(colors),
+    // On a computer Enter closes the till, from the count too, asked first.
+    return MadarEnterKey(
+      onEnter: canClose && !busy ? onEnter : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          MadarSectionHeader(text: t('till.counted_cash')),
+          MadarCard.column(
+            children: [
+              MadarAmountField(
+                key: const ValueKey('close-count'),
+                amountMinor: countedMinor,
+                onAmount: (v) =>
+                    ref.read(closeTillProvider.notifier).setCounted(v),
+                currencyCode: currency,
+                autofocus: true,
+              ),
+              if (verdict != null)
+                Row(
+                  spacing: Space.md,
+                  children: [
+                    MadarStatusPill(verdict),
+                    if (diff != 0)
+                      MoneyText(
+                        diff!.abs(),
+                        currency: currency,
+                        style: MadarType.numMd,
+                        color: verdict.tone.color(colors),
+                      ),
+                    const Spacer(),
+                    if (needsReason)
+                      Flexible(
+                        flex: 4,
+                        child: Text(
+                          t('till.reason_required'),
+                          textAlign: TextAlign.end,
+                          style: MadarType.bodySm.copyWith(
+                            color: verdict.tone.color(colors),
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
+              MadarField(
+                controller: note,
+                kind: MadarFieldKind.note,
+                placeholder: switch (diff) {
+                  null || 0 => t('till.cash_note'),
+                  < 0 => t('till.why_short'),
+                  _ => t('till.why_over'),
+                },
+                glyph: needsReason ? MadarGlyph.alertCircle : MadarGlyph.note,
               ),
-            MadarField(
-              controller: note,
-              kind: MadarFieldKind.note,
-              placeholder: switch (diff) {
-                null || 0 => t('till.cash_note'),
-                < 0 => t('till.why_short'),
-                _ => t('till.why_over'),
-              },
-              glyph: needsReason ? MadarGlyph.alertCircle : MadarGlyph.note,
-            ),
-          ],
-        ),
-        const _MethodChecks(),
-        MadarCard.column(
-          children: [
-            Text(
-              t('till.close_hint'),
-              style: MadarType.bodySm.copyWith(color: colors.textSecondary),
-            ),
-            if (error != null)
-              NoticeBanner(
-                text: error.of(bridge),
-                tone: ChipTone.danger,
-                icon: 'exclamationmark.circle',
+            ],
+          ),
+          const _MethodChecks(),
+          MadarCard.column(
+            children: [
+              Text(
+                t('till.close_hint'),
+                style: MadarType.bodySm.copyWith(color: colors.textSecondary),
               ),
-            MadarButton(
-              label: t('till.close_title'),
-              glyph: MadarGlyph.lock,
-              variant: MadarButtonVariant.danger,
-              loading: busy,
-              enabled: canClose || busy,
-              tooltip: expectedMinor == null
-                  ? t('chrome.syncing')
-                  : countedMinor == null
-                  ? t('till.count_required')
-                  : null,
-              onTap: onClose,
-            ),
-          ],
-        ),
-      ],
+              if (error != null)
+                NoticeBanner(
+                  text: error.of(bridge),
+                  tone: ChipTone.danger,
+                  icon: 'exclamationmark.circle',
+                ),
+              MadarButton(
+                label: t('till.close_title'),
+                glyph: MadarGlyph.lock,
+                variant: MadarButtonVariant.danger,
+                loading: busy,
+                enabled: canClose || busy,
+                tooltip: expectedMinor == null
+                    ? t('chrome.syncing')
+                    : countedMinor == null
+                    ? t('till.count_required')
+                    : null,
+                onTap: onClose,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

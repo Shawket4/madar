@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:app_core/app_core.dart';
+import 'package:design_system/design_system.dart' show MadarKeyLegend;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // `Override` moved to the misc library in Riverpod 3.
@@ -73,6 +74,18 @@ String _trOr(MadarBridge? bridge, String key, String fallback) {
 /// Boot: open the store, start the core, attach the vault command stream,
 /// restore the persisted session. NO business logic lives here — the core
 /// decides online/offline, token custody, validation, and the route.
+/// Saves the legend choice as it changes; one listener however many boots.
+VoidCallback? _keyLegendPersister;
+
+void _restoreKeyLegend(HostVault vault) {
+  final always = MadarKeyLegend.always;
+  if (_keyLegendPersister case final old?) always.removeListener(old);
+  always.value = vault.keyLegendAlways;
+  always.addListener(
+    _keyLegendPersister = () => vault.keyLegendAlways = always.value,
+  );
+}
+
 class BootNotifier extends AsyncNotifier<BootData> {
   @override
   Future<BootData> build() async {
@@ -122,6 +135,9 @@ class BootNotifier extends AsyncNotifier<BootData> {
       OrientationController.instance.restoreMode(
         OrientationMode.parse(vault.orientationMode),
       );
+      // The keyboard keys always shown, or only while Alt is held: an
+      // app-global switch like the flip, seeded and persisted the same way.
+      _restoreKeyLegend(vault);
       return BootData(core: core, vault: vault);
     } on Object catch (e) {
       final bridge = core?.bridge;

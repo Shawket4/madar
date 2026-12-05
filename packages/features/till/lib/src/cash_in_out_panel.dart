@@ -103,58 +103,62 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.xl,
       children: [
-        MadarCard.column(
-          children: [
-            // Pay out leads: it is the movement a till actually makes.
-            MadarSegmented<bool>(
-              items: [
-                MadarSegmentItem(
-                  false,
-                  t('cash.pay_out'),
-                  glyph: MadarGlyph.arrowUpEnd,
-                ),
-                MadarSegmentItem(
-                  true,
-                  t('cash.pay_in'),
-                  glyph: MadarGlyph.arrowDownStart,
-                ),
-              ],
-              value: isIn,
-              onChanged: (v) => notifier.setDirection(isIn: v),
-            ),
-            MadarAmountField(
-              amountMinor: amountMinor,
-              onAmountMinor: notifier.setAmount,
-              currencyCode: currency,
-              autofocus: widget.autofocusAmount,
-            ),
-            MadarField(
-              controller: _note,
-              placeholder: t('cash.note_hint'),
-              kind: MadarFieldKind.note,
-              glyph: MadarGlyph.note,
-              onChanged: notifier.setNote,
-              onSubmitted: (_) => unawaited(_record()),
-              trailing: Text(
-                t('cash.note_required'),
-                style: MadarType.labelSm.copyWith(color: colors.textMuted),
+        // On a computer Enter records it, from the amount too.
+        MadarEnterKey(
+          onEnter: canRecord && !busy ? () => unawaited(_record()) : null,
+          child: MadarCard.column(
+            children: [
+              // Pay out leads: it is the movement a till actually makes.
+              MadarSegmented<bool>(
+                items: [
+                  MadarSegmentItem(
+                    false,
+                    t('cash.pay_out'),
+                    glyph: MadarGlyph.arrowUpEnd,
+                  ),
+                  MadarSegmentItem(
+                    true,
+                    t('cash.pay_in'),
+                    glyph: MadarGlyph.arrowDownStart,
+                  ),
+                ],
+                value: isIn,
+                onChanged: (v) => notifier.setDirection(isIn: v),
               ),
-            ),
-            if (!isIn && tillDawamOn(ref.bridge)) const _AdvanceToPicker(),
-            if (error != null)
-              NoticeBanner(
-                text: error.of(bridge),
-                tone: ChipTone.danger,
-                icon: 'exclamationmark.circle',
+              MadarAmountField(
+                amountMinor: amountMinor,
+                onAmountMinor: notifier.setAmount,
+                currencyCode: currency,
+                autofocus: widget.autofocusAmount,
               ),
-            MadarButton(
-              label: t(isIn ? 'cash.record_pay_in' : 'cash.record_pay_out'),
-              loading: busy,
-              enabled: canRecord,
-              tooltip: canRecord ? null : t('cash.note_hint'),
-              onTap: () => unawaited(_record()),
-            ),
-          ],
+              MadarField(
+                controller: _note,
+                placeholder: t('cash.note_hint'),
+                kind: MadarFieldKind.note,
+                glyph: MadarGlyph.note,
+                onChanged: notifier.setNote,
+                onSubmitted: (_) => unawaited(_record()),
+                trailing: Text(
+                  t('cash.note_required'),
+                  style: MadarType.labelSm.copyWith(color: colors.textMuted),
+                ),
+              ),
+              if (!isIn && tillDawamOn(ref.bridge)) const _AdvanceToPicker(),
+              if (error != null)
+                NoticeBanner(
+                  text: error.of(bridge),
+                  tone: ChipTone.danger,
+                  icon: 'exclamationmark.circle',
+                ),
+              MadarButton(
+                label: t(isIn ? 'cash.record_pay_in' : 'cash.record_pay_out'),
+                loading: busy,
+                enabled: canRecord,
+                tooltip: canRecord ? null : t('cash.note_hint'),
+                onTap: () => unawaited(_record()),
+              ),
+            ],
+          ),
         ),
         const CashLedger(),
       ],

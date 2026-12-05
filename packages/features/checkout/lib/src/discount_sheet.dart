@@ -211,98 +211,102 @@ class _CartDiscountSheetState extends ConsumerState<_CartDiscountSheet> {
     String t(String key) => bridge.tr(key: key);
     final kinds = _kinds;
     final current = widget.current;
-    return Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(
-            t('order.discount'),
-            style: MadarType.h3.copyWith(color: colors.textPrimary),
-          ),
-          if (current.approvedByName != null)
+    // On a computer Enter applies the discount typed (a preset is a tap).
+    return MadarEnterKey(
+      onEnter: kinds.isNotEmpty && _kind != 'preset' && !_busy ? _apply : null,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
             Text(
-              t(
-                'approval.approved_by',
-              ).replaceAll('{name}', current.approvedByName!),
-              style: MadarType.bodySm.copyWith(color: colors.textMuted),
+              t('order.discount'),
+              style: MadarType.h3.copyWith(color: colors.textPrimary),
             ),
-          if (kinds.length > 1)
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                for (final k in kinds)
-                  MadarChip(
-                    label: t('discount.$k'),
-                    selected: _kind == k,
-                    onTap: () => setState(() {
-                      _kind = k;
-                      _error = null;
-                    }),
-                  ),
-              ],
-            ),
-          if (kinds.isEmpty)
-            Text(
-              t('discount.none_allowed'),
-              style: MadarType.body.copyWith(color: colors.textSecondary),
-            )
-          else if (_kind == 'preset')
-            Wrap(
-              spacing: Space.sm,
-              runSpacing: Space.sm,
-              children: [
-                for (final d in widget.presets)
-                  MadarChip(
-                    label: _presetLabel(d),
-                    selected:
-                        current.kind == 'preset' && current.presetId == d.id,
-                    enabled: !_busy,
-                    onTap: () => _apply(presetId: d.id),
-                  ),
-              ],
-            )
-          else if (_kind == 'manual_amount')
-            MadarAmountField(
-              amountMinor: _amountMinor,
-              currencyCode: widget.currency,
-              autofocus: true,
-              onAmountMinor: (v) => _amountMinor = v,
-              onSubmitted: (_) => _apply(),
-            )
-          else
-            MadarField(
-              controller: _percent,
-              placeholder: t('discount.percent_hint'),
-              kind: MadarFieldKind.decimal,
-              glyph: MadarGlyph.percent,
-              autofocus: true,
-              enabled: !_busy,
-              onSubmitted: (_) => _apply(),
-            ),
-          if (_error != null)
-            NoticeBanner(
-              text: _error!.of(bridge),
-              tone: ChipTone.danger,
-              icon: 'exclamationmark.circle',
-            ),
-          if (kinds.isNotEmpty && _kind != 'preset')
-            MadarButton(
-              label: t('discount.apply'),
-              onTap: _apply,
-              loading: _busy,
-              icon: 'checkmark.circle',
-            ),
-          if (current.kind.isNotEmpty)
-            MadarButton(
-              label: t('order.no_discount'),
-              variant: MadarButtonVariant.ghost,
-              onTap: _clear,
-            ),
-        ],
+            if (current.approvedByName != null)
+              Text(
+                t(
+                  'approval.approved_by',
+                ).replaceAll('{name}', current.approvedByName!),
+                style: MadarType.bodySm.copyWith(color: colors.textMuted),
+              ),
+            if (kinds.length > 1)
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: [
+                  for (final k in kinds)
+                    MadarChip(
+                      label: t('discount.$k'),
+                      selected: _kind == k,
+                      onTap: () => setState(() {
+                        _kind = k;
+                        _error = null;
+                      }),
+                    ),
+                ],
+              ),
+            if (kinds.isEmpty)
+              Text(
+                t('discount.none_allowed'),
+                style: MadarType.body.copyWith(color: colors.textSecondary),
+              )
+            else if (_kind == 'preset')
+              Wrap(
+                spacing: Space.sm,
+                runSpacing: Space.sm,
+                children: [
+                  for (final d in widget.presets)
+                    MadarChip(
+                      label: _presetLabel(d),
+                      selected:
+                          current.kind == 'preset' && current.presetId == d.id,
+                      enabled: !_busy,
+                      onTap: () => _apply(presetId: d.id),
+                    ),
+                ],
+              )
+            else if (_kind == 'manual_amount')
+              MadarAmountField(
+                amountMinor: _amountMinor,
+                currencyCode: widget.currency,
+                autofocus: true,
+                onAmountMinor: (v) => _amountMinor = v,
+                onSubmitted: (_) => _apply(),
+              )
+            else
+              MadarField(
+                controller: _percent,
+                placeholder: t('discount.percent_hint'),
+                kind: MadarFieldKind.decimal,
+                glyph: MadarGlyph.percent,
+                autofocus: true,
+                enabled: !_busy,
+                onSubmitted: (_) => _apply(),
+              ),
+            if (_error != null)
+              NoticeBanner(
+                text: _error!.of(bridge),
+                tone: ChipTone.danger,
+                icon: 'exclamationmark.circle',
+              ),
+            if (kinds.isNotEmpty && _kind != 'preset')
+              MadarButton(
+                label: t('discount.apply'),
+                onTap: _apply,
+                loading: _busy,
+                icon: 'checkmark.circle',
+              ),
+            if (current.kind.isNotEmpty)
+              MadarButton(
+                label: t('order.no_discount'),
+                variant: MadarButtonVariant.ghost,
+                onTap: _clear,
+              ),
+          ],
+        ),
       ),
     );
   }

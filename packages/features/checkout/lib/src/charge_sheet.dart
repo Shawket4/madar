@@ -368,15 +368,19 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       }
       return KeyEventResult.handled;
     }
-    // Who's serving: 1–9 until someone is picked (nothing else can be typed
-    // before that); Alt+1–9 changes the person afterwards.
+    // Who's serving: the number row's 1–9 pick the person, and pick again
+    // to change it (owner, 2026-12-05: "the numbers work once"); the
+    // numeric keypad is for money. Alt+1–9 picks even from inside the
+    // amount (never the keypad's: Alt + keypad digits type a character on
+    // Windows).
     final digit = madarDigitOf(event);
+    final numpad = madarOnNumpad(event);
+    final asks = _pick.required_ && !serving.split;
     if (digit != null &&
         digit >= 1 &&
-        _pick.required_ &&
-        !serving.split &&
-        (locked || pressed.isAltPressed) &&
-        !typing) {
+        asks &&
+        !numpad &&
+        (pressed.isAltPressed || !typing)) {
       final people = _peopleShown(serving);
       if (!repeat && digit <= people.length) {
         ref.read(whoServingProvider.notifier).pick(people[digit - 1].userId);
@@ -388,15 +392,24 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     if (typing) return KeyEventResult.ignored;
     if (pressed.isControlPressed ||
         pressed.isMetaPressed ||
-        pressed.isAltPressed ||
-        locked) {
+        pressed.isAltPressed) {
       return KeyEventResult.ignored;
     }
+    final cash = s.takesTender && s.isCash && !s.splitMode;
+    // A digit starts the cash received: it lands in the field, which takes
+    // the rest of the figure. The keypad's always; the number row's only
+    // where it picks nobody. Before a person is picked too: the bar still
+    // waits for one.
+    if (digit != null && cash && (numpad || !asks)) {
+      notifier.setTendered(textToMinor('$digit'));
+      _amountFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (locked) return KeyEventResult.ignored;
     if (madarIsEnter(event)) {
       if (!repeat) _chargeFromKey();
       return KeyEventResult.handled;
     }
-    final cash = s.takesTender && s.isCash && !s.splitMode;
     if (event.logicalKey == LogicalKeyboardKey.space) {
       if (!repeat && cash && s.canChargeExact) {
         unawaited(
@@ -406,13 +419,6 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
           ),
         );
       }
-      return KeyEventResult.handled;
-    }
-    // A digit starts the cash received: it lands in the field, which takes
-    // the rest of the figure.
-    if (digit != null && cash) {
-      notifier.setTendered(textToMinor('$digit'));
-      _amountFocus.requestFocus();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -2431,6 +2437,9 @@ class _CashSection extends StatelessWidget {
                 onAmountMinor: onTendered,
                 currencyCode: s.currency,
                 focusNode: amountFocus,
+                // A digit typed outside starts the figure here: selecting it
+                // on focus would let the next digit replace it.
+                selectAllOnFocus: false,
                 onSubmitted: (_) => onSubmitted?.call(),
               ),
             ),

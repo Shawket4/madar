@@ -899,6 +899,9 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
             glyph: MadarGlyph.search,
             autofocus: true,
             focusNode: _searchFocus,
+            // The first letter was typed before the field had the focus:
+            // selecting it would let the second one replace it.
+            selectAllOnFocus: false,
             onChanged: (_) => setState(() {}),
             // A computer's Enter. On a tablet the on-screen keyboard's own
             // search key must not put an item in the cart.

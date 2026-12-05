@@ -544,8 +544,8 @@ void main() {
   // Owner, 2026-12-05: the till on a computer. A whole sale without the
   // mouse; with no keyboard attached nothing here shows or changes.
   group('a hardware keyboard', () {
-    testWidgets('1–9 pick the person, F1 the method, digits type the cash, '
-        'Enter charges', (tester) async {
+    testWidgets('1–9 pick the person, F1 the method, the keypad types the '
+        'cash, Enter charges', (tester) async {
       final bridge = _Fake(_all);
       final container = await _mount(tester, bridge);
       await _open(tester, const ChargeTarget.cart());
@@ -560,9 +560,9 @@ void main() {
       await _key(tester, LogicalKeyboardKey.f1);
       expect(container.read(checkoutProvider).selectedMethodId, 'cash');
 
-      // A digit now starts the cash received and lands in its field, which
-      // takes the rest of the figure and the Enter.
-      await _key(tester, LogicalKeyboardKey.digit1, character: '1');
+      // A keypad digit starts the cash received and lands in its field,
+      // which takes the rest of the figure and the Enter.
+      await _key(tester, LogicalKeyboardKey.numpad1, character: '1');
       expect(container.read(checkoutProvider).tenderedMinor, 100);
       final amount = find.byType(MadarAmountField);
       expect(
@@ -598,7 +598,7 @@ void main() {
 
       await _key(tester, LogicalKeyboardKey.digit1, character: '1');
       expect(_selected(tester, _aya), isTrue);
-      // Someone is picked: Alt+3 changes who, a bare digit would be money.
+      // Someone is picked: Alt+3 changes who too (a bare 3 would as well).
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
       await _key(tester, LogicalKeyboardKey.digit3, character: '3');
       await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
@@ -610,8 +610,92 @@ void main() {
       expect(bridge.charged, [(#checkout, 'u-mona')]);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-    testWidgets("holding Alt shows each control's key; letting go hides "
-        'them', (tester) async {
+    // Owner, 2026-12-05: "the numbers work once": a second digit has to
+    // pick another person, as many times as it takes.
+    testWidgets('the number row picks the person again and again; it is '
+        'never money', (tester) async {
+      final bridge = _Fake(_all);
+      final container = await _mount(tester, bridge);
+      await _open(tester, const ChargeTarget.cart());
+      await _focusElsewhere(tester);
+      container.read(checkoutProvider.notifier).selectMethod('cash');
+      await _settle(tester);
+
+      for (final (key, char, who) in [
+        (LogicalKeyboardKey.digit2, '2', _karim),
+        (LogicalKeyboardKey.digit3, '3', _mona),
+        (LogicalKeyboardKey.digit1, '1', _aya),
+        (LogicalKeyboardKey.digit2, '2', _karim),
+      ]) {
+        await _key(tester, key, character: char);
+        expect(_selected(tester, who), isTrue, reason: 'digit $char');
+      }
+      expect(container.read(checkoutProvider).tenderedMinor, 0);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    // The keypad is for money, before a person is picked too, and every
+    // digit stays: the field it lands in must not select the first one as
+    // it takes the focus, or the next digit (typed into the field by the
+    // system) replaces it. Num Lock off, its keys still type digits.
+    testWidgets('the keypad types the cash and every digit stays', (
+      tester,
+    ) async {
+      final bridge = _Fake(_all);
+      final container = await _mount(tester, bridge);
+      await _open(tester, const ChargeTarget.cart());
+      await _focusElsewhere(tester);
+      container.read(checkoutProvider.notifier).selectMethod('cash');
+      await _settle(tester);
+
+      await _key(tester, LogicalKeyboardKey.numpad5, character: '5');
+      expect(container.read(checkoutProvider).tenderedMinor, 500);
+      expect(_hint, findsOneWidget, reason: 'nobody picked: still asked');
+      final editable = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byType(MadarAmountField),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(editable.focusNode.hasFocus, isTrue);
+      final value = editable.controller.value;
+      expect(
+        value.selection,
+        TextSelection.collapsed(offset: value.text.length),
+      );
+      // The next digit, as the system types it: into the selection.
+      tester.testTextInput.updateEditingValue(
+        value.replaced(value.selection, '0'),
+      );
+      await _settle(tester);
+      expect(container.read(checkoutProvider).tenderedMinor, 5000);
+
+      // Num Lock off: the keypad's 7 arrives as Home, and is still a 7.
+      container.read(checkoutProvider.notifier).setTendered(0);
+      await _focusElsewhere(tester);
+      await tester.sendKeyEvent(
+        LogicalKeyboardKey.home,
+        physicalKey: PhysicalKeyboardKey.numpad7,
+      );
+      await _settle(tester);
+      expect(container.read(checkoutProvider).tenderedMinor, 700);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    // Settings › Keyboard keys: Always shown is the default.
+    testWidgets('by default each control shows its key, Alt or not', (
+      tester,
+    ) async {
+      await _mount(tester, _Fake(_all));
+      await _open(tester, const ChargeTarget.cart());
+      await _focusElsewhere(tester);
+      expect(MadarKeyLegend.always.value, isTrue);
+      expect(find.text('F1'), findsOneWidget, reason: 'cash');
+      expect(find.text('Enter'), findsOneWidget, reason: 'the Charge bar');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets("set to Hold Alt: holding Alt shows each control's key; "
+        'letting go hides them', (tester) async {
+      MadarKeyLegend.always.value = false;
+      addTearDown(() => MadarKeyLegend.always.value = true);
       await _mount(tester, _Fake(_all));
       await _open(tester, const ChargeTarget.cart());
       await _focusElsewhere(tester);

@@ -39,10 +39,15 @@ bool get madarOnDesktop => switch (defaultTargetPlatform) {
 /// the focus first left the Sell screen's keys deaf on Windows (owner,
 /// 2026-12-05: "the keyboard shortcuts don't work on windows; alt shows the
 /// legends").
-bool madarKeysAreFor(BuildContext context, FocusNode own) {
-  if (!madarOnDesktop || !context.mounted || !MadarPages.inFront(context)) {
-    return false;
-  }
+bool madarKeysAreFor(BuildContext context, FocusNode own) =>
+    madarOnDesktop && madarKeysReach(context, own);
+
+/// [madarKeysAreFor] on any device: for what a keyboard does on a tablet too
+/// (a PIN typed on an iPad's keyboard).
+bool madarKeysReach(BuildContext context, FocusNode own) {
+  if (!context.mounted || !MadarPages.inFront(context)) return false;
+  // Not `route.isCurrent`: the Done card is a route over the screen that
+  // blocks nothing; the focus test below is what tells a surface over it.
   final route = ModalRoute.of(context);
   final primary = FocusManager.instance.primaryFocus;
   if (route == null || primary == null) return true;
@@ -95,7 +100,21 @@ final _digitKeys = <LogicalKeyboardKey, int>{
   LogicalKeyboardKey.numpad9: 9,
 };
 
-/// 0–9 as typed on any layout: the digit row, the numpad, or an Arabic
+final _numpadKeys = <PhysicalKeyboardKey, int>{
+  PhysicalKeyboardKey.numpad0: 0,
+  PhysicalKeyboardKey.numpad1: 1,
+  PhysicalKeyboardKey.numpad2: 2,
+  PhysicalKeyboardKey.numpad3: 3,
+  PhysicalKeyboardKey.numpad4: 4,
+  PhysicalKeyboardKey.numpad5: 5,
+  PhysicalKeyboardKey.numpad6: 6,
+  PhysicalKeyboardKey.numpad7: 7,
+  PhysicalKeyboardKey.numpad8: 8,
+  PhysicalKeyboardKey.numpad9: 9,
+};
+
+/// 0–9 as typed on any layout: the digit row, the numpad (Num Lock on or
+/// off: off, its keys arrive as arrows and Home / End), or an Arabic
 /// keyboard's Arabic-Indic digits. Null for any other key.
 int? madarDigitOf(KeyEvent event) {
   final char = event.character;
@@ -105,8 +124,12 @@ int? madarDigitOf(KeyEvent event) {
       if (unit >= zero && unit <= zero + 9) return unit - zero;
     }
   }
-  return _digitKeys[event.logicalKey];
+  return _digitKeys[event.logicalKey] ?? _numpadKeys[event.physicalKey];
 }
+
+/// Whether a digit came from the numeric keypad rather than the number row.
+bool madarOnNumpad(KeyEvent event) =>
+    _numpadKeys.containsKey(event.physicalKey);
 
 /// F1–F12 as 1–12; null for any other key.
 int? madarFunctionKeyOf(KeyEvent event) {
@@ -133,10 +156,101 @@ bool madarIsEnter(KeyEvent event) =>
     event.logicalKey == LogicalKeyboardKey.enter ||
     event.logicalKey == LogicalKeyboardKey.numpadEnter;
 
-/// The legend's switch: on while Alt is held by itself.
+/// Enter, on a computer, presses the main action of the form or dialog it
+/// wraps (owner, 2026-12-05: "enter doesn't work for like the open till
+/// button").
+///
+/// Enter presses [onEnter] while this surface has the keyboard
+/// ([madarKeysAreFor]) and no field holds it. A kit field inside with no
+/// Return of its own takes [onEnter] as its Return ([MadarEnterKey.of]), so
+/// Enter typed in the field presses it too; a note keeps its Enter for a new
+/// line. Null: Enter does nothing here now (busy, blocked).
+class MadarEnterKey extends StatefulWidget {
+  const MadarEnterKey({required this.onEnter, required this.child, super.key});
+
+  final VoidCallback? onEnter;
+  final Widget child;
+
+  /// The action of the [MadarEnterKey] around [context], on a computer only.
+  static VoidCallback? of(BuildContext context) => madarOnDesktop
+      ? context.getInheritedWidgetOfExactType<_EnterScope>()?.onEnter
+      : null;
+
+  @override
+  State<MadarEnterKey> createState() => _MadarEnterKeyState();
+}
+
+class _MadarEnterKeyState extends State<MadarEnterKey> {
+  /// Tells which surface this is ([madarKeysAreFor]); never takes the focus.
+  final FocusNode _own = FocusNode(
+    debugLabel: 'MadarEnterKey',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (madarOnDesktop) HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _own.dispose();
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent event) {
+    final enter = widget.onEnter;
+    if (enter == null || event is! KeyDownEvent || !madarIsEnter(event)) {
+      return false;
+    }
+    final pressed = HardwareKeyboard.instance;
+    if (!mounted ||
+        !madarKeysAreFor(context, _own) ||
+        // A field's Enter is its own Return (this action, through the kit).
+        madarTyping() ||
+        pressed.isControlPressed ||
+        pressed.isAltPressed ||
+        pressed.isMetaPressed) {
+      return false;
+    }
+    enter();
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) => _EnterScope(
+    onEnter: widget.onEnter,
+    child: Focus(focusNode: _own, child: widget.child),
+  );
+}
+
+class _EnterScope extends InheritedWidget {
+  const _EnterScope({required this.onEnter, required super.child});
+
+  final VoidCallback? onEnter;
+
+  @override
+  bool updateShouldNotify(_EnterScope old) => old.onEnter != onEnter;
+}
+
+/// The legend's switch: on while Alt is held by itself, or all the time.
 abstract final class MadarKeyLegend {
-  /// Whether the keys are shown on their controls right now.
+  /// Whether Alt is held for the keys right now.
   static final ValueNotifier<bool> shown = ValueNotifier<bool>(false);
+
+  /// The keys on their controls all the time, not only while Alt is held
+  /// (owner, 2026-12-05: a Settings choice, on by default). The app sets it
+  /// from the device's saved choice at boot.
+  static final ValueNotifier<bool> always = ValueNotifier<bool>(true);
+
+  /// Whether the keys show now.
+  static bool get visible => shown.value || always.value;
+
+  /// Fires when [visible] may have changed.
+  static final Listenable changes = Listenable.merge([shown, always]);
 
   /// Held this long before the legend shows: Alt on the way to another key
   /// (Alt+Tab, a typed character) never flashes it.
@@ -217,11 +331,11 @@ class _MadarKeyHintState extends State<MadarKeyHint> {
     if (!madarOnDesktop) return widget.child;
     final keys = widget.keys;
     final alignment = widget.alignment;
-    return ValueListenableBuilder<bool>(
-      valueListenable: MadarKeyLegend.shown,
+    return ListenableBuilder(
+      listenable: MadarKeyLegend.changes,
       child: widget.child,
-      builder: (context, shown, child) {
-        if (!shown || keys.isEmpty) return child!;
+      builder: (context, child) {
+        if (!MadarKeyLegend.visible || keys.isEmpty) return child!;
         final colors = context.madarColors;
         return Stack(
           clipBehavior: Clip.none,
