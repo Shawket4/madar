@@ -246,7 +246,7 @@ fn only_a_newer_build_is_offered() {
     assert!(!is_newer(&r, "0.22.1", 1), "a downgrade");
     assert!(!is_newer(&r, "1.0.0", 1), "a downgrade");
     assert!(is_newer(&r, "0.21.10", 1), "numbers, not text: 0.21.10 is older than 0.22.0");
-    assert!(!is_newer(&release("0.21.10", 1, b"z"), "0.21.9", 99) == false, "0.21.10 is newer than 0.21.9");
+    assert!(is_newer(&release("0.21.10", 1, b"z"), "0.21.9", 99), "0.21.10 is newer than 0.21.9");
     assert!(is_newer(&release("0.22.0-beta.1", 41, b"z"), "0.22.0", 40), "the suffix is ignored, the build decides");
     assert!(!is_newer(&release("garbage", 99, b"z"), "0.1.0", 1), "an unreadable version is never newer");
     assert_eq!(parse_version("0.21.7"), Some((0, 21, 7)));
