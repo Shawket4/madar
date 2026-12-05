@@ -36,6 +36,7 @@ export 'src/generated/api/tickets.dart';
 export 'src/generated/api/till.dart';
 export 'src/generated/api/till_review.dart';
 export 'src/generated/api/types.dart';
+export 'src/generated/api/updates.dart';
 export 'src/generated/api/vault.dart';
 export 'src/generated/api/waste.dart';
 export 'src/tr_check.dart';

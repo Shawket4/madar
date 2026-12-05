@@ -10,6 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'reports.dart';
 import 'transport.dart';
 import 'types.dart';
+import 'updates.dart';
 
 /// FFI contract version this wrapper was written against. Dart asserts equality.
 int ffiSurfaceVersion() =>
@@ -115,4 +116,40 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Localized UI string for `key` (en/ar; falls back to en, then the key).
   String tr({required String key});
+
+  /// The last attempt's result has been shown.
+  void updateAckResult();
+
+  /// Start the staged build's helper; the app exits right after `Ok`.
+  void updateApply({required bool restart});
+
+  /// The downloads host's signed manifest for this channel.
+  Future<UpdateStatusView> updateCheck();
+
+  /// Who this build is, once after boot. `enabled`: a Windows release build.
+  UpdateStatusView updateConfigure({
+    required String app,
+    required String version,
+    required PlatformInt64 build,
+    required bool enabled,
+  });
+
+  /// Download, check (size, SHA-256) and stage the available release.
+  Future<UpdateStatusView> updateDownload();
+
+  void updateLog({required String line});
+
+  /// The core is up: the helper's sign that a new build started.
+  void updateNoteBootOk();
+
+  /// A cart holds lines (a sale is being rung up).
+  bool updateOrderInProgress();
+
+  /// No order in progress and no till open: "Restart now" may be offered.
+  bool updateSafeToRestart();
+
+  /// This till's channel: beta (pre-release tags) or stable.
+  UpdateStatusView updateSetBeta({required bool beta});
+
+  UpdateStatusView updateStatus();
 }

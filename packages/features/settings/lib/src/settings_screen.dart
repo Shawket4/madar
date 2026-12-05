@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:app_core/app_core.dart';
+import 'package:app_update/app_update.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_settings/src/labels.dart';
 import 'package:feature_settings/src/metrics_screen.dart';
@@ -99,7 +100,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Space.xl,
-            children: [const _Preferences(), sync],
+            // The version, Check for updates and the beta switch: on a
+            // Windows OTA build only (nothing elsewhere).
+            children: [
+              const _Preferences(),
+              sync,
+              const UpdateSettingsSection(),
+            ],
           ),
         ),
       ),

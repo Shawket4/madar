@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:madar/app/host_vault.dart';
 import 'package:madar/app/lan_bonjour.dart';
 import 'package:madar/app/lan_retry.dart';
+import 'package:madar/app/updates.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -86,22 +87,34 @@ void _restoreKeyLegend(HostVault vault) {
   );
 }
 
+/// Open the vault and start the core: the first half of a boot, shared with
+/// the headless update starts (`--madar-verify-boot`, the update selftest),
+/// which run the same core against the same store with no window.
+Future<(MadarCore, HostVault)> startCore() async {
+  final vault = await HostVault.open();
+  final docs = await getApplicationSupportDirectory();
+  final core = await MadarCore.start(
+    config: MadarConfig(
+      baseUrl: _apiBase,
+      environment: _environment,
+      dbPath: '${docs.path}${Platform.pathSeparator}madar.db',
+      locale: vault.locale.isEmpty ? 'en' : vault.locale,
+      appVersion: await appVersion(),
+    ),
+  );
+  return (core, vault);
+}
+
 class BootNotifier extends AsyncNotifier<BootData> {
   @override
   Future<BootData> build() async {
     MadarCore? core;
     try {
-      final vault = await HostVault.open();
-      final docs = await getApplicationSupportDirectory();
-      core = await MadarCore.start(
-        config: MadarConfig(
-          baseUrl: _apiBase,
-          environment: _environment,
-          dbPath: '${docs.path}${Platform.pathSeparator}madar.db',
-          locale: vault.locale.isEmpty ? 'en' : vault.locale,
-          appVersion: await appVersion(),
-        ),
-      );
+      final (started, vault) = await startCore();
+      core = started;
+      // Who this build is, for the updater; on Windows its start is also
+      // the sign the update helper waits for (`boot-ok`).
+      await configureUpdates(core.bridge);
 
       // Session durability is core-owned now: one sync local read re-hydrates
       // the persisted session from the core's own store. No host vault, no

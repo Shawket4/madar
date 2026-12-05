@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io' show exit;
 
 import 'package:app_core/app_core.dart';
+import 'package:app_update/app_update.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,13 +11,31 @@ import 'package:madar/app/connectivity.dart';
 import 'package:madar/app/observability.dart';
 import 'package:madar/app/shell.dart';
 import 'package:madar/app/splash_mark.dart';
+import 'package:madar/app/updates.dart';
 
-void main() {
+void main(List<String> args) {
+  // The update helper (`--madar-verify-boot`) and the release gate
+  // (`--madar-update-selftest`) start the till with no window: the core
+  // only, then exit (windows/runner keeps the window hidden for these).
+  if (isHeadlessUpdateStart(args)) {
+    unawaited(_headless(args));
+    return;
+  }
   // Crash reporting wraps the WHOLE bootstrap so errors thrown while the
   // core is starting are reported too. When no SENTRY_DSN was baked in,
   // this is a straight pass-through — an unreported build is a supported
   // configuration, and an unreachable Sentry never blocks the till.
   unawaited(initObservability(_bootstrap));
+}
+
+Future<void> _headless(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final code = await runHeadlessUpdate(args, () async {
+    final (core, _) = await startCore();
+    final engine = await configureUpdates(core.bridge);
+    return engine;
+  });
+  exit(code);
 }
 
 void _bootstrap() {
@@ -110,6 +130,10 @@ class _ReadyScopeState extends State<_ReadyScope> {
   late ProviderContainer _container;
   ConnectivityService? _connectivity;
 
+  /// Windows over-the-air updates: checks, prompts, the install at close.
+  /// An `off` build (every other platform, a debug build) arms nothing.
+  late UpdateController _updates;
+
   /// Bumped by a reconfigure wipe: keys the shell so every screen, navigator
   /// and provider starts over exactly like a first launch.
   int _generation = 0;
@@ -118,7 +142,12 @@ class _ReadyScopeState extends State<_ReadyScope> {
   void initState() {
     super.initState();
     _container = _createContainer();
+    _updates = _createUpdates();
   }
+
+  UpdateController _createUpdates() =>
+      UpdateController(engine: PosUpdateEngine(widget.boot.core.bridge))
+        ..start();
 
   @override
   void didUpdateWidget(_ReadyScope oldWidget) {
@@ -129,6 +158,8 @@ class _ReadyScopeState extends State<_ReadyScope> {
       _connectivity?.dispose();
       _container.dispose();
       _container = _createContainer();
+      _updates.dispose();
+      _updates = _createUpdates();
     }
   }
 
@@ -186,14 +217,18 @@ class _ReadyScopeState extends State<_ReadyScope> {
   void dispose() {
     _connectivity?.dispose();
     _container.dispose();
+    _updates.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return UncontrolledProviderScope(
-      container: _container,
-      child: MadarShell(key: ValueKey(_generation)),
+    return UpdateScope(
+      controller: _updates,
+      child: UncontrolledProviderScope(
+        container: _container,
+        child: MadarShell(key: ValueKey(_generation)),
+      ),
     );
   }
 }

@@ -9,6 +9,7 @@ environment:
   flutter: ">=3.41.0"
 
 dependencies:
+  app_update: ^0.1.0
   rust_bridge_dashboard: ^0.1.0
   flutter:
     sdk: flutter

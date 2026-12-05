@@ -11,6 +11,7 @@ workspace:
   - apps/staff
   - packages/app_core
   - packages/design_system
+  - packages/app_update
   - packages/rust_bridge
   - packages/rust_bridge_dashboard
   - packages/dashboard_api

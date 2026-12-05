@@ -194,7 +194,12 @@ its outbox op commit in ONE transaction; acks fold the server's answer in.
   - background FILLS of what the feed cannot give yet, never on a beat: a past
     till not held here (filled once, and again only when the feed moves that
     till), the past-till history backfill (one attempt per session), a
-    branch-settings field an older backend omits (once per session).
+    branch-settings field an older backend omits (once per session);
+  - the Windows update check (owner, 2026-12-05): the signed manifest from
+    the DOWNLOADS host (`downloads.madar-pos.cloud/updates/...`, never the
+    API), at launch and every 6 h or on "Check for updates", plus the zip it
+    names (`madar-core/src/updates.rs`, `packages/app_update`). Windows
+    release builds only; offline it stays silent. See RELEASING.md.
   Branch settings the till reads (routing mode, stations, delivery settings, the
   loyalty programme, the tax policy) ride `branch_settings`
   (`branch_reads.rs`; MadarRust `20260917090000_sync_feed_branch_reads.sql`).

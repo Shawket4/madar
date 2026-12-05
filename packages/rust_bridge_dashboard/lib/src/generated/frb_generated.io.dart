@@ -10,6 +10,7 @@ import 'api/reports.dart';
 import 'api/rules.dart';
 import 'api/transport.dart';
 import 'api/types.dart';
+import 'api/updates.dart';
 import 'api/xlsx.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -429,6 +430,9 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   UnitSpec dco_decode_unit_spec(dynamic raw);
+
+  @protected
+  UpdateStatusView dco_decode_update_status_view(dynamic raw);
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
@@ -875,6 +879,9 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   UnitSpec sse_decode_unit_spec(SseDeserializer deserializer);
+
+  @protected
+  UpdateStatusView sse_decode_update_status_view(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
@@ -1448,6 +1455,12 @@ abstract class DashboardBridgeApiImplPlatform
 
   @protected
   void sse_encode_unit_spec(UnitSpec self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_status_view(
+    UpdateStatusView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);

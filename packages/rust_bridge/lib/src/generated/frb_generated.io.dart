@@ -31,6 +31,7 @@ import 'api/tickets.dart';
 import 'api/till.dart';
 import 'api/till_review.dart';
 import 'api/types.dart';
+import 'api/updates.dart';
 import 'api/waste.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -1371,6 +1372,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateStatusView dco_decode_update_status_view(dynamic raw);
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
@@ -3113,6 +3117,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateStatusView sse_decode_update_status_view(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
@@ -5376,6 +5383,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_status_view(
+    UpdateStatusView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);

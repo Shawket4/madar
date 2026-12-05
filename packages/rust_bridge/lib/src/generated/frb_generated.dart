@@ -31,6 +31,7 @@ import 'api/tickets.dart';
 import 'api/till.dart';
 import 'api/till_review.dart';
 import 'api/types.dart';
+import 'api/updates.dart';
 import 'api/waste.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -93,7 +94,7 @@ class RustBridge
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 719252519;
+  int get rustContentHash => -444840652;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1996,6 +1997,53 @@ abstract class RustBridgeApi extends BaseApi {
   });
 
   void crateApiBridgeMadarBridgeUnsubscribeRealtime({
+    required MadarBridge that,
+  });
+
+  void crateApiBridgeMadarBridgeUpdateAckResult({required MadarBridge that});
+
+  void crateApiBridgeMadarBridgeUpdateApply({
+    required MadarBridge that,
+    required bool restart,
+  });
+
+  Future<UpdateStatusView> crateApiBridgeMadarBridgeUpdateCheck({
+    required MadarBridge that,
+  });
+
+  UpdateStatusView crateApiBridgeMadarBridgeUpdateConfigure({
+    required MadarBridge that,
+    required String app,
+    required String version,
+    required PlatformInt64 build,
+    required bool enabled,
+  });
+
+  Future<UpdateStatusView> crateApiBridgeMadarBridgeUpdateDownload({
+    required MadarBridge that,
+  });
+
+  void crateApiBridgeMadarBridgeUpdateLog({
+    required MadarBridge that,
+    required String line,
+  });
+
+  void crateApiBridgeMadarBridgeUpdateNoteBootOk({required MadarBridge that});
+
+  bool crateApiBridgeMadarBridgeUpdateOrderInProgress({
+    required MadarBridge that,
+  });
+
+  bool crateApiBridgeMadarBridgeUpdateSafeToRestart({
+    required MadarBridge that,
+  });
+
+  UpdateStatusView crateApiBridgeMadarBridgeUpdateSetBeta({
+    required MadarBridge that,
+    required bool beta,
+  });
+
+  UpdateStatusView crateApiBridgeMadarBridgeUpdateStatus({
     required MadarBridge that,
   });
 
@@ -15826,6 +15874,403 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       );
 
   @override
+  void crateApiBridgeMadarBridgeUpdateAckResult({required MadarBridge that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 347,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateAckResultConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateAckResultConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_ack_result",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiBridgeMadarBridgeUpdateApply({
+    required MadarBridge that,
+    required bool restart,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_bool(restart, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 348,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_madar_error,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateApplyConstMeta,
+        argValues: [that, restart],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateApplyConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_apply",
+        argNames: ["that", "restart"],
+      );
+
+  @override
+  Future<UpdateStatusView> crateApiBridgeMadarBridgeUpdateCheck({
+    required MadarBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 349,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_update_status_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateCheckConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateCheckConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_check",
+        argNames: ["that"],
+      );
+
+  @override
+  UpdateStatusView crateApiBridgeMadarBridgeUpdateConfigure({
+    required MadarBridge that,
+    required String app,
+    required String version,
+    required PlatformInt64 build,
+    required bool enabled,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(app, serializer);
+          sse_encode_String(version, serializer);
+          sse_encode_i_64(build, serializer);
+          sse_encode_bool(enabled, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 350,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_update_status_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateConfigureConstMeta,
+        argValues: [that, app, version, build, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateConfigureConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_configure",
+        argNames: ["that", "app", "version", "build", "enabled"],
+      );
+
+  @override
+  Future<UpdateStatusView> crateApiBridgeMadarBridgeUpdateDownload({
+    required MadarBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 351,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_update_status_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateDownloadConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateDownloadConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_download",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiBridgeMadarBridgeUpdateLog({
+    required MadarBridge that,
+    required String line,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(line, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 352,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateLogConstMeta,
+        argValues: [that, line],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateLogConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_log",
+        argNames: ["that", "line"],
+      );
+
+  @override
+  void crateApiBridgeMadarBridgeUpdateNoteBootOk({required MadarBridge that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 353,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateNoteBootOkConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateNoteBootOkConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_note_boot_ok",
+        argNames: ["that"],
+      );
+
+  @override
+  bool crateApiBridgeMadarBridgeUpdateOrderInProgress({
+    required MadarBridge that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 354,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateOrderInProgressConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateOrderInProgressConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_order_in_progress",
+        argNames: ["that"],
+      );
+
+  @override
+  bool crateApiBridgeMadarBridgeUpdateSafeToRestart({
+    required MadarBridge that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 355,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateSafeToRestartConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateSafeToRestartConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_safe_to_restart",
+        argNames: ["that"],
+      );
+
+  @override
+  UpdateStatusView crateApiBridgeMadarBridgeUpdateSetBeta({
+    required MadarBridge that,
+    required bool beta,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          sse_encode_bool(beta, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 356,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_update_status_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateSetBetaConstMeta,
+        argValues: [that, beta],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateSetBetaConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_set_beta",
+        argNames: ["that", "beta"],
+      );
+
+  @override
+  UpdateStatusView crateApiBridgeMadarBridgeUpdateStatus({
+    required MadarBridge that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerMadarBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 357,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_update_status_view,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiBridgeMadarBridgeUpdateStatusConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiBridgeMadarBridgeUpdateStatusConstMeta =>
+      const TaskConstMeta(
+        debugName: "MadarBridge_update_status",
+        argNames: ["that"],
+      );
+
+  @override
   Future<List<GroupViolationView>>
   crateApiBridgeMadarBridgeValidateItemSelections({
     required MadarBridge that,
@@ -15847,7 +16292,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 347,
+            funcId: 358,
             port: port_,
           );
         },
@@ -15881,7 +16326,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 348,
+            funcId: 359,
           )!;
         },
         codec: SseCodec(
@@ -15921,7 +16366,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 349,
+            funcId: 360,
             port: port_,
           );
         },
@@ -15967,7 +16412,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 350,
+            funcId: 361,
             port: port_,
           );
         },
@@ -16014,7 +16459,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 351,
+            funcId: 362,
             port: port_,
           );
         },
@@ -16056,7 +16501,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 352,
+            funcId: 363,
             port: port_,
           );
         },
@@ -16094,7 +16539,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 353,
+            funcId: 364,
           )!;
         },
         codec: SseCodec(
@@ -16131,7 +16576,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 354,
+            funcId: 365,
           )!;
         },
         codec: SseCodec(
@@ -16166,7 +16611,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 355,
+            funcId: 366,
           )!;
         },
         codec: SseCodec(
@@ -16204,7 +16649,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 356,
+              funcId: 367,
               port: port_,
             );
           },
@@ -16236,7 +16681,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 357,
+            funcId: 368,
           )!;
         },
         codec: SseCodec(
@@ -16262,7 +16707,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 358,
+            funcId: 369,
           )!;
         },
         codec: SseCodec(
@@ -16289,7 +16734,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 359,
+            funcId: 370,
           )!;
         },
         codec: SseCodec(
@@ -21184,6 +21629,31 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   void dco_decode_unit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return;
+  }
+
+  @protected
+  UpdateStatusView dco_decode_update_status_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return UpdateStatusView(
+      state: dco_decode_String(arr[0]),
+      currentVersion: dco_decode_String(arr[1]),
+      currentBuild: dco_decode_i_64(arr[2]),
+      version: dco_decode_opt_String(arr[3]),
+      build: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      notes: dco_decode_String(arr[5]),
+      mandatory: dco_decode_bool(arr[6]),
+      serverRequires: dco_decode_bool(arr[7]),
+      downloaded: dco_decode_i_64(arr[8]),
+      total: dco_decode_i_64(arr[9]),
+      detail: dco_decode_opt_String(arr[10]),
+      lastResult: dco_decode_opt_String(arr[11]),
+      lastResultDetail: dco_decode_opt_String(arr[12]),
+      lastCheckedAt: dco_decode_opt_String(arr[13]),
+      beta: dco_decode_bool(arr[14]),
+    );
   }
 
   @protected
@@ -28087,6 +28557,43 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  UpdateStatusView sse_decode_update_status_view(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_state = sse_decode_String(deserializer);
+    var var_currentVersion = sse_decode_String(deserializer);
+    var var_currentBuild = sse_decode_i_64(deserializer);
+    var var_version = sse_decode_opt_String(deserializer);
+    var var_build = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_notes = sse_decode_String(deserializer);
+    var var_mandatory = sse_decode_bool(deserializer);
+    var var_serverRequires = sse_decode_bool(deserializer);
+    var var_downloaded = sse_decode_i_64(deserializer);
+    var var_total = sse_decode_i_64(deserializer);
+    var var_detail = sse_decode_opt_String(deserializer);
+    var var_lastResult = sse_decode_opt_String(deserializer);
+    var var_lastResultDetail = sse_decode_opt_String(deserializer);
+    var var_lastCheckedAt = sse_decode_opt_String(deserializer);
+    var var_beta = sse_decode_bool(deserializer);
+    return UpdateStatusView(
+      state: var_state,
+      currentVersion: var_currentVersion,
+      currentBuild: var_currentBuild,
+      version: var_version,
+      build: var_build,
+      notes: var_notes,
+      mandatory: var_mandatory,
+      serverRequires: var_serverRequires,
+      downloaded: var_downloaded,
+      total: var_total,
+      detail: var_detail,
+      lastResult: var_lastResult,
+      lastResultDetail: var_lastResultDetail,
+      lastCheckedAt: var_lastCheckedAt,
+      beta: var_beta,
+    );
+  }
+
+  @protected
   BigInt sse_decode_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getBigUint64();
@@ -33488,6 +33995,29 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_update_status_view(
+    UpdateStatusView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.state, serializer);
+    sse_encode_String(self.currentVersion, serializer);
+    sse_encode_i_64(self.currentBuild, serializer);
+    sse_encode_opt_String(self.version, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.build, serializer);
+    sse_encode_String(self.notes, serializer);
+    sse_encode_bool(self.mandatory, serializer);
+    sse_encode_bool(self.serverRequires, serializer);
+    sse_encode_i_64(self.downloaded, serializer);
+    sse_encode_i_64(self.total, serializer);
+    sse_encode_opt_String(self.detail, serializer);
+    sse_encode_opt_String(self.lastResult, serializer);
+    sse_encode_opt_String(self.lastResultDetail, serializer);
+    sse_encode_opt_String(self.lastCheckedAt, serializer);
+    sse_encode_bool(self.beta, serializer);
+  }
+
+  @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
@@ -36595,6 +37125,60 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
   /// sinks — including on Flutter hot restart.
   void unsubscribeRealtime() => RustBridge.instance.api
       .crateApiBridgeMadarBridgeUnsubscribeRealtime(that: this);
+
+  /// The last attempt's result has been shown.
+  void updateAckResult() => RustBridge.instance.api
+      .crateApiBridgeMadarBridgeUpdateAckResult(that: this);
+
+  /// Start the staged build's helper; the app exits right after `Ok`.
+  void updateApply({required bool restart}) => RustBridge.instance.api
+      .crateApiBridgeMadarBridgeUpdateApply(that: this, restart: restart);
+
+  /// The downloads host's signed manifest for this channel.
+  Future<UpdateStatusView> updateCheck() =>
+      RustBridge.instance.api.crateApiBridgeMadarBridgeUpdateCheck(that: this);
+
+  /// Who this build is, once after boot. `enabled`: a Windows release build.
+  UpdateStatusView updateConfigure({
+    required String app,
+    required String version,
+    required PlatformInt64 build,
+    required bool enabled,
+  }) => RustBridge.instance.api.crateApiBridgeMadarBridgeUpdateConfigure(
+    that: this,
+    app: app,
+    version: version,
+    build: build,
+    enabled: enabled,
+  );
+
+  /// Download, check (size, SHA-256) and stage the available release.
+  Future<UpdateStatusView> updateDownload() => RustBridge.instance.api
+      .crateApiBridgeMadarBridgeUpdateDownload(that: this);
+
+  void updateLog({required String line}) => RustBridge.instance.api
+      .crateApiBridgeMadarBridgeUpdateLog(that: this, line: line);
+
+  /// The core is up: the helper's sign that a new build started.
+  void updateNoteBootOk() => RustBridge.instance.api
+      .crateApiBridgeMadarBridgeUpdateNoteBootOk(that: this);
+
+  /// A cart holds lines (a sale is being rung up).
+  bool updateOrderInProgress() => RustBridge.instance.api
+      .crateApiBridgeMadarBridgeUpdateOrderInProgress(that: this);
+
+  /// No order in progress and no till open: "Restart now" may be offered.
+  bool updateSafeToRestart() => RustBridge.instance.api
+      .crateApiBridgeMadarBridgeUpdateSafeToRestart(that: this);
+
+  /// This till's channel: beta (pre-release tags) or stable.
+  UpdateStatusView updateSetBeta({required bool beta}) => RustBridge
+      .instance
+      .api
+      .crateApiBridgeMadarBridgeUpdateSetBeta(that: this, beta: beta);
+
+  UpdateStatusView updateStatus() =>
+      RustBridge.instance.api.crateApiBridgeMadarBridgeUpdateStatus(that: this);
 
   /// Check a selection against the item's group constraints (min/max/required).
   /// Empty result = valid; each entry is one violated group for inline display.
