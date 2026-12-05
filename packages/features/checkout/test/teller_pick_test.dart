@@ -334,6 +334,16 @@ Future<void> _tap(WidgetTester tester, Finder f) async {
 
 final Finder _bar = find.byType(MadarMoneyBar);
 
+/// The focus on what holds the sheet rather than in it, as the app leaves it
+/// on a computer (the panel's page took it first): the keys must still reach
+/// the sheet (they listen to the keyboard itself).
+Future<void> _focusElsewhere(WidgetTester tester) async {
+  // The default disposition: the enclosing scope itself takes the focus.
+  FocusManager.instance.primaryFocus?.unfocus();
+  await tester.pump();
+  expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
+}
+
 /// One key press, as a hardware keyboard sends it.
 Future<void> _key(
   WidgetTester tester,
@@ -539,6 +549,7 @@ void main() {
       final bridge = _Fake(_all);
       final container = await _mount(tester, bridge);
       await _open(tester, const ChargeTarget.cart());
+      await _focusElsewhere(tester);
       // Nobody picked yet: a digit is a person, never money.
       await _key(tester, LogicalKeyboardKey.digit2, character: '2');
       expect(_selected(tester, _karim), isTrue, reason: 'the second tile');
@@ -577,6 +588,7 @@ void main() {
       final bridge = _Fake(_all);
       final container = await _mount(tester, bridge);
       await _open(tester, const ChargeTarget.cart());
+      await _focusElsewhere(tester);
       // Locked for a person: neither Space nor Enter takes money.
       container.read(checkoutProvider.notifier).selectMethod('cash');
       await _settle(tester);
@@ -602,6 +614,7 @@ void main() {
         'them', (tester) async {
       await _mount(tester, _Fake(_all));
       await _open(tester, const ChargeTarget.cart());
+      await _focusElsewhere(tester);
       expect(find.text('F1'), findsNothing);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
       // Not at once: Alt on its way to another key never flashes it.

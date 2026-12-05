@@ -30,6 +30,31 @@ class _KeysBridge extends _FakeBridge {
   }
 }
 
+/// The Sell screen as the app holds it: the till's other tabs are built
+/// beside it, and one of them took the focus first. That left the keys deaf
+/// on Windows while they listened through the focus (owner, 2026-12-05).
+class _BesideAFocusedTab extends StatelessWidget {
+  const _BesideAFocusedTab();
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Expanded(child: TakeawaySellScreen()),
+      Focus(focusNode: _otherTab, child: const SizedBox(width: 1)),
+    ],
+  );
+}
+
+/// A field on the other tab.
+final FocusNode _otherTab = FocusNode(debugLabel: 'other-tab');
+
+/// The other tab takes the focus, as it does in the app.
+Future<void> _focusOtherTab(WidgetTester tester) async {
+  _otherTab.requestFocus();
+  await tester.pump();
+  expect(FocusManager.instance.primaryFocus, _otherTab);
+}
+
 Future<void> _press(
   WidgetTester tester,
   LogicalKeyboardKey key, {
@@ -52,11 +77,12 @@ void _sellKeysMain() {
     final bridge = _KeysBridge()..carts[null] = [];
     await _mount(
       tester,
-      screen: const TakeawaySellScreen(),
+      screen: const _BesideAFocusedTab(),
       size: _ipad,
       bridge: bridge,
     );
     await _settle(tester);
+    await _focusOtherTab(tester);
     expect(find.byType(MadarField), findsNothing, reason: 'not searching');
 
     // A letter typed with nothing focused starts the search and lands in it.
@@ -92,11 +118,12 @@ void _sellKeysMain() {
       ];
     final container = await _mount(
       tester,
-      screen: const TakeawaySellScreen(),
+      screen: const _BesideAFocusedTab(),
       size: _ipad,
       bridge: bridge,
     );
     await _settle(tester);
+    await _focusOtherTab(tester);
     String? selected() => container.read(selectedCartLineProvider(null));
 
     // With no line picked, + means the line just added: the last one.
@@ -131,14 +158,18 @@ void _sellKeysMain() {
       ..carts[null] = [_cartLine('latte', 'Latte', 4500, 1)];
     await _mount(
       tester,
-      screen: const TakeawaySellScreen(),
+      screen: const _BesideAFocusedTab(),
       size: _ipad,
       bridge: bridge,
     );
     await _settle(tester);
+    await _focusOtherTab(tester);
     expect(find.byType(ChargeSheet), findsNothing);
     await _press(tester, LogicalKeyboardKey.enter);
     expect(find.byType(ChargeSheet), findsOneWidget);
+    // Charge is over the Sell screen: the cart's keys are not the screen's.
+    await _press(tester, LogicalKeyboardKey.numpadAdd);
+    expect(_qtyOf(bridge, 'latte'), 1, reason: 'nothing changes under Charge');
 
     final phone = _KeysBridge()
       ..carts[null] = [_cartLine('latte', 'Latte', 4500, 1)];

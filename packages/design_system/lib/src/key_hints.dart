@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 
+import 'package:design_system/src/tab_stack.dart';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/typography.dart';
@@ -25,6 +26,43 @@ bool get madarOnDesktop => switch (defaultTargetPlatform) {
   TargetPlatform.macOS => true,
   _ => false,
 };
+
+/// Whether a key pressed now is for the page or surface at [context]: on a
+/// computer, its tab is the tab shown, its route is the top of its navigator,
+/// and no surface over the window (a sheet, a dialog, a menu) holds the
+/// keyboard. The Done card, which blocks nothing, does not count. [own] is a
+/// focus node in the screen's own tree (it tells which surface it is on).
+///
+/// What a screen's keys are gated on. They listen to the keyboard itself
+/// ([HardwareKeyboard]), never through the focus: in the app the till's
+/// other tabs are built beside the Sell screen, and whichever of them took
+/// the focus first left the Sell screen's keys deaf on Windows (owner,
+/// 2026-12-05: "the keyboard shortcuts don't work on windows; alt shows the
+/// legends").
+bool madarKeysAreFor(BuildContext context, FocusNode own) {
+  if (!madarOnDesktop || !context.mounted || !MadarPages.inFront(context)) {
+    return false;
+  }
+  final route = ModalRoute.of(context);
+  final primary = FocusManager.instance.primaryFocus;
+  if (route == null || primary == null) return true;
+  // The surface on the window each node belongs to: its ancestor just under
+  // the root navigator. A sheet or a dialog takes the focus as it opens, so
+  // the focus being in another surface means one is over this one.
+  final root = Navigator.of(context, rootNavigator: true).focusNode;
+  FocusNode? surfaceOf(FocusNode node) {
+    if (node == root) return null;
+    var under = node;
+    for (final above in node.ancestors) {
+      if (above == root) return under;
+      under = above;
+    }
+    return null;
+  }
+
+  final theirs = surfaceOf(primary);
+  return theirs == null || theirs == surfaceOf(own);
+}
 
 /// Whether a text field has the keyboard: its keys are its own.
 bool madarTyping() {

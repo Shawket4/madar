@@ -319,11 +319,17 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _scroll.dispose();
     _keys.dispose();
     _amountFocus.dispose();
     super.dispose();
   }
+
+  /// A key, from the keyboard itself (see [madarKeysAreFor]): taken (true)
+  /// when the sheet used it.
+  bool _onHardwareKey(KeyEvent event) =>
+      _onKey(event) == KeyEventResult.handled;
 
   /// The people "Who's serving?" shows, in the order their tiles stand.
   List<PickPerson> _peopleShown(WhoServingState who) => [
@@ -331,9 +337,13 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     if (_pick.mode == PickMode.focused && who.showMore) ..._pick.more,
   ];
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
-    // A computer only (Windows, Linux, macOS).
-    if (!madarOnDesktop || event is KeyUpEvent || _popped) {
+  KeyEventResult _onKey(KeyEvent event) {
+    // A computer only, and only while nothing is over the sheet (a manager's
+    // PIN, the customer search): those have the keys then.
+    if (!mounted ||
+        event is KeyUpEvent ||
+        _popped ||
+        !madarKeysAreFor(context, _keys)) {
       return KeyEventResult.ignored;
     }
     final s = ref.read(checkoutProvider);
@@ -436,6 +446,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   @override
   void initState() {
     super.initState();
+    if (madarOnDesktop) HardwareKeyboard.instance.addHandler(_onHardwareKey);
     // Post-frame: notifier writes during initState land mid-build (crash).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -893,7 +904,6 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       child: Focus(
         focusNode: _keys,
         autofocus: true,
-        onKeyEvent: _onKey,
         child: LayoutBuilder(
           builder: (context, box) => arrange(box.maxWidth, box.maxHeight),
         ),

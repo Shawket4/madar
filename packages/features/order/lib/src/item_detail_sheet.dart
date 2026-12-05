@@ -761,7 +761,15 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
       _claimKeys();
     });
     FocusManager.instance.addListener(_reclaimKeys);
+    // On a computer the keys come from the keyboard itself: the focus can
+    // rest elsewhere there (see [madarKeysAreFor]). Elsewhere, through it.
+    if (madarOnDesktop) HardwareKeyboard.instance.addHandler(_onHardwareKey);
   }
+
+  bool _onHardwareKey(KeyEvent event) =>
+      mounted &&
+      madarKeysAreFor(context, _keys) &&
+      _onKey(_keys, event) == KeyEventResult.handled;
 
   late final ItemSheetArgs _args = ItemSheetArgs(
     item: widget.item,
@@ -804,6 +812,7 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_reclaimKeys);
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _flashTimer?.cancel();
     _keys.dispose();
     _notes.dispose();
@@ -1356,8 +1365,11 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
 
   /// The keys (see [_keys]) around the sheet itself.
   @override
-  Widget build(BuildContext context) =>
-      Focus(focusNode: _keys, onKeyEvent: _onKey, child: _sheet(context));
+  Widget build(BuildContext context) => Focus(
+    focusNode: _keys,
+    onKeyEvent: madarOnDesktop ? null : _onKey,
+    child: _sheet(context),
+  );
 
   Widget _sheet(BuildContext context) {
     final bridge = ref.bridge;

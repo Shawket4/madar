@@ -236,6 +236,8 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
   @override
   void initState() {
     super.initState();
+    // A computer's keys, from the keyboard itself (see [madarKeysAreFor]).
+    if (madarOnDesktop) HardwareKeyboard.instance.addHandler(_onHardwareKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_notifier.ensureInit());
@@ -244,6 +246,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onHardwareKey);
     _slowTimer?.cancel();
     _search.dispose();
     _keys.dispose();
@@ -352,13 +355,18 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     return KeyEventResult.ignored;
   }
 
-  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+  /// A key, from the keyboard itself: taken (true) when the screen used it.
+  bool _onHardwareKey(KeyEvent event) =>
+      _onKey(event) == KeyEventResult.handled;
+
+  KeyEventResult _onKey(KeyEvent event) {
     // A computer only (Windows, Linux, macOS): a tablet keeps its touch
     // behaviour, a keyboard clipped onto it included.
-    if (!madarOnDesktop || event is KeyUpEvent) return KeyEventResult.ignored;
-    // Only the page in front answers: a tab behind another keeps its focus.
-    // Charge up in the panel, or a sheet in it, has the keys meanwhile.
-    if (!MadarPages.inFront(context) ||
+    if (!mounted || event is KeyUpEvent) return KeyEventResult.ignored;
+    // Only the screen in front answers: never under a sheet or a dialog, nor
+    // from a tab behind another. Charge up in the panel, or a sheet in it,
+    // has the keys meanwhile.
+    if (!madarKeysAreFor(context, _keys) ||
         _chargingInPanel ||
         (_panelNav.currentState?.canPop() ?? false)) {
       return KeyEventResult.ignored;
@@ -824,10 +832,11 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           // shows until it opens.
           cartShowsMode: split,
         );
+        // A place for the focus to rest in this screen (a search closed);
+        // the keys themselves come from the keyboard ([_onHardwareKey]).
         return Focus(
           focusNode: _keys,
           autofocus: true,
-          onKeyEvent: _onKey,
           child: _page(
             context,
             bridge: bridge,
