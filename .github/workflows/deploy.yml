@@ -173,6 +173,14 @@ jobs:
       - name: Pub get
         run: dart pub get
 
+      # Diagnostics: this build's own secret, registered with the backend
+      # (.github/scripts/diag-secret.sh; refuses while madar-diag has no keys).
+      - name: Diagnostics secret
+        shell: bash
+        env:
+          DIAG_CI_TOKEN: ${{ secrets.DIAG_CI_TOKEN }}
+        run: .github/scripts/diag-secret.sh android ${{ github.run_number }}
+
       # Both artifacts share one build number so the APK you test and the AAB
       # you upload are the same versionCode. Play refuses a reused one.
       - name: Build APKs (one per ABI — ~half the size each)
@@ -180,13 +188,13 @@ jobs:
         run: |
           flutter build apk --release --split-per-abi \
             --target-platform android-arm64,android-arm \
-            --build-number=${{ github.run_number }}
+            --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
 
       # Play accepts only an App Bundle. Built from the same signed config;
       # never published from CI — a human uploads it to the Play Console.
       - name: Build App Bundle (Play upload)
         working-directory: apps/madar
-        run: flutter build appbundle --release --build-number=${{ github.run_number }}
+        run: flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
 
       # Catch a debug-signed "release" before it reaches a store or a customer.
       - name: Verify release signing
@@ -335,9 +343,17 @@ jobs:
           sed -i '' 's/CODE_SIGN_STYLE = Automatic;/CODE_SIGN_STYLE = Manual;/g' Runner.xcodeproj/project.pbxproj
           sed -i '' 's/DEVELOPMENT_TEAM = 6HNBMW6X75;//g' Runner.xcodeproj/project.pbxproj
 
+      # Diagnostics: this build's own secret, registered with the backend
+      # (.github/scripts/diag-secret.sh; refuses while madar-diag has no keys).
+      - name: Diagnostics secret
+        shell: bash
+        env:
+          DIAG_CI_TOKEN: ${{ secrets.DIAG_CI_TOKEN }}
+        run: .github/scripts/diag-secret.sh macos ${{ github.run_number }}
+
       - name: Build macOS
         working-directory: apps/madar
-        run: flutter build macos --release --build-number=${{ github.run_number }}
+        run: flutter build macos --release --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
 
       - name: Zip macOS build
         working-directory: apps/madar/build/macos/Build/Products/Release
@@ -397,9 +413,17 @@ jobs:
       # Unsigned. There is no code-signing certificate in CI, so SmartScreen
       # will warn on first launch — this artifact is for direct download and
       # for the shop's own machines, not for wide distribution.
+      # Diagnostics: this build's own secret, registered with the backend
+      # (.github/scripts/diag-secret.sh; refuses while madar-diag has no keys).
+      - name: Diagnostics secret
+        shell: bash
+        env:
+          DIAG_CI_TOKEN: ${{ secrets.DIAG_CI_TOKEN }}
+        run: .github/scripts/diag-secret.sh windows ${{ github.run_number }}
+
       - name: Build Windows
         working-directory: apps/madar
-        run: flutter build windows --release --build-number=${{ github.run_number }}
+        run: flutter build windows --release --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
 
       # The update helper beside the exe (Windows OTA, crates/madar-updater):
       # the build installed today starts the NEXT build's copy to swap itself.
@@ -517,11 +541,20 @@ jobs:
       # Flutter writes Generated.xcconfig (version from pubspec, build number
       # from the run) and installs the pods; Xcode does the actual build, the
       # Rust core included (Cargokit), inside the archive.
+      # Diagnostics: this build's own secret, registered with the backend
+      # (.github/scripts/diag-secret.sh; refuses while madar-diag has no keys).
+      - name: Diagnostics secret
+        if: steps.asc.outputs.ready == 'true'
+        shell: bash
+        env:
+          DIAG_CI_TOKEN: ${{ secrets.DIAG_CI_TOKEN }}
+        run: .github/scripts/diag-secret.sh ios ${{ github.run_number }}
+
       - name: Prepare the Xcode project
         if: steps.asc.outputs.ready == 'true'
         working-directory: apps/madar
         run: |
-          flutter build ios --release --config-only --build-number=${{ github.run_number }}
+          flutter build ios --release --config-only --build-number=${{ github.run_number }} --dart-define=MADAR_DIAG_SECRET=${{ env.MADAR_DIAG_SECRET }}
           cd ios && pod install
 
       # Archived UNSIGNED, then ad-hoc signed with the app's entitlements; the
