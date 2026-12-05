@@ -1,6 +1,7 @@
 /// The order flow on the till's screens (paid, preparing, ready, handed
-/// over): the strip on the Sell screen, the words a unit is shown with, and
-/// "hand over all" right after a bill is charged.
+/// over): the strip on the Sell screen, an order's detail (what it holds,
+/// with Hand over), the words a unit is shown with, and "hand over all"
+/// right after a bill is charged.
 ///
 /// Presentation only. Which orders wait, which are late and what a tap does
 /// are the core's answers (`orderFlowUnitsProvider`, madar-shared's
@@ -76,8 +77,9 @@ double flowStripHeight(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(_flowStripText);
 
 /// The orders not yet handed over, as a strip of chips: number or table,
-/// customer, step and waiting time; a tap hands one over. Nothing (zero
-/// height) while the branch's switch is off or nothing waits.
+/// customer, step and waiting time. A tap opens the order ([FlowUnitSheet]:
+/// its items and Hand over); a long press hands it over at once. Nothing
+/// (zero height) while the branch's switch is off or nothing waits.
 class FlowStrip extends ConsumerWidget {
   const FlowStrip({this.padding = EdgeInsetsDirectional.zero, super.key});
 
@@ -125,14 +127,20 @@ class _FlowChip extends ConsumerWidget {
     final step = flowStepLabel(bridge, unit);
     final wait = flowWaitLabel(bridge, unit);
     final late = unit.late_ ? ', ${bridge.tr(key: 'flow.late')}' : '';
+    void open() => unawaited(showFlowUnitSheet(context, unit));
+    // Held: handed over at once, with Undo on the toast. Never an online
+    // order (it has its own screen); its tap still shows what it holds.
+    final handOver = unit.canHandOver
+        ? () => unawaited(handOverFlowUnit(ref, unit))
+        : null;
     return Semantics(
-      button: unit.canHandOver,
-      label: [
-        title,
-        if (name.isNotEmpty) name,
-        '$step, $wait$late',
-        if (unit.canHandOver) bridge.tr(key: 'flow.hand_over'),
-      ].join('. '),
+      button: true,
+      label: [title, if (name.isNotEmpty) name, '$step, $wait$late'].join('. '),
+      onTap: open,
+      onLongPress: handOver,
+      onLongPressHint: handOver == null
+          ? null
+          : bridge.tr(key: 'flow.hand_over'),
       excludeSemantics: true,
       child: Material(
         color: unit.late_ ? colors.warningBg : colors.surfaceAlt,
@@ -141,54 +149,153 @@ class _FlowChip extends ConsumerWidget {
           side: BorderSide(color: unit.late_ ? colors.warning : colors.border),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          key: ValueKey('flow-chip:${unit.id}'),
-          onTap: unit.canHandOver
-              ? () => unawaited(handOverFlowUnit(ref, unit))
-              : null,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 120, maxWidth: 220),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: Space.md,
-                vertical: Space.xs,
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                spacing: Space.sm,
-                children: [
-                  MadarGlyphIcon(flowGlyph(unit), color: ink),
-                  Flexible(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MadarClippedText(
-                          name.isEmpty ? title : '$title · $name',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MadarType.title.copyWith(
-                            color: colors.textPrimary,
+        // The long press is the chip's own: cut text shows whole in the sheet.
+        child: MadarHoldHints.off(
+          child: InkWell(
+            key: ValueKey('flow-chip:${unit.id}'),
+            onTap: open,
+            onLongPress: handOver,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 120, maxWidth: 220),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: Space.md,
+                  vertical: Space.xs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: Space.sm,
+                  children: [
+                    MadarGlyphIcon(flowGlyph(unit), color: ink),
+                    Flexible(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          MadarClippedText(
+                            name.isEmpty ? title : '$title · $name',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MadarType.title.copyWith(
+                              color: colors.textPrimary,
+                            ),
                           ),
-                        ),
-                        MadarClippedText(
-                          '$step · $wait',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: MadarType.bodySm.copyWith(
-                            color: unit.late_
-                                ? colors.textPrimary
-                                : colors.textSecondary,
+                          MadarClippedText(
+                            '$step · $wait',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: MadarType.bodySm.copyWith(
+                              color: unit.late_
+                                  ? colors.textPrimary
+                                  : colors.textSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Open an order of the flow over whatever is on screen.
+Future<void> showFlowUnitSheet(BuildContext context, FlowUnitView unit) =>
+    showMadarSheet<void>(
+      context,
+      size: SheetSize.hug,
+      maxWidth: Responsive.sheetCompactMaxWidth,
+      builder: (_) => FlowUnitSheet(unit: unit),
+    );
+
+/// One order of the flow: its number (or table and round), who it is for,
+/// its step and wait, what it holds, and Hand over.
+///
+/// It follows the order while it is open (the Orders list's read of it,
+/// which carries the items); an order no longer listed shows as it was
+/// tapped.
+class FlowUnitSheet extends ConsumerWidget {
+  const FlowUnitSheet({required this.unit, super.key});
+
+  /// The order as it was when it was tapped.
+  final FlowUnitView unit;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    final colors = context.madarColors;
+    final u =
+        ref
+            .watch(orderFlowRecentUnitsProvider)
+            .where((x) => x.id == unit.id)
+            .firstOrNull ??
+        unit;
+    final name = (u.customerName ?? '').trim();
+    final items = (u.items ?? '').trim();
+    final step = flowStepLabel(bridge, u);
+    return SingleChildScrollView(
+      key: ValueKey('flow-unit-sheet:${u.id}'),
+      padding: const EdgeInsetsDirectional.all(Space.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              name.isEmpty
+                  ? flowUnitTitle(bridge, u)
+                  : '${flowUnitTitle(bridge, u)} · $name',
+              style: MadarType.h3.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+          ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: Space.sm,
+            runSpacing: Space.xs,
+            children: [
+              MadarStatusPill(
+                MadarStatus(
+                  u.late_ ? '$step · ${bridge.tr(key: 'flow.late')}' : step,
+                  tone: flowTone(u),
+                  glyph: flowGlyph(u),
+                ),
+              ),
+              Text(
+                flowWaitLabel(bridge, u),
+                style: MadarType.body.copyWith(color: colors.textSecondary),
+              ),
+            ],
+          ),
+          if (items.isNotEmpty) ...[
+            const MadarHairline(),
+            MadarSectionHeader(text: bridge.tr(key: 'queue.col_items')),
+            Text(
+              items,
+              key: const ValueKey('flow-unit-items'),
+              style: MadarType.body.copyWith(color: colors.textPrimary),
+            ),
+          ],
+          if (u.canHandOver)
+            MadarButton(
+              key: const ValueKey('flow-unit-hand-over'),
+              label: bridge.tr(key: 'flow.hand_over'),
+              glyph: MadarGlyph.check,
+              onTap: () {
+                unawaited(handOverFlowUnit(ref, u));
+                MadarSheet.close<void>(context);
+              },
+            ),
+        ],
       ),
     );
   }

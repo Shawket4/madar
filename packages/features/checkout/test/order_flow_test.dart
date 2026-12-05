@@ -27,6 +27,7 @@ FlowUnitView _unit(
   bool onTheWay = false,
   bool canHandOver = true,
   bool canReopen = false,
+  String? items,
 }) => FlowUnitView(
   id: id,
   kind: kind,
@@ -44,6 +45,7 @@ FlowUnitView _unit(
   canHandOver: canHandOver,
   canReopen: canReopen,
   queued: false,
+  items: items,
 );
 
 class _Fake implements MadarBridge {
@@ -140,8 +142,8 @@ void main() {
     }
   });
 
-  testWidgets('a chip names the order, its step and its wait; a tap hands '
-      'it over, with Undo', (tester) async {
+  testWidgets('a chip names the order, its step and its wait; a long press '
+      'hands it over, with Undo', (tester) async {
     final bridge = _Fake(
       units: [
         _unit('u1', number: '7', customer: 'Sara', waitedSeconds: 185),
@@ -162,7 +164,7 @@ void main() {
     expect(find.text('T5 · Round 2'), findsOneWidget);
     expect(find.text('Ready · 1 min'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('flow-chip:u1')));
+    await tester.longPress(find.byKey(const ValueKey('flow-chip:u1')));
     await tester.pump();
     expect(bridge.sent, ['hand_over:u1']);
     final toast = container.read(appToastProvider);
@@ -174,8 +176,44 @@ void main() {
     expect(bridge.sent, ['hand_over:u1', 'reopen:u1']);
   });
 
+  testWidgets('a tap opens the order: what it holds, and Hand over; '
+      'nothing is handed over until that is pressed', (tester) async {
+    final bridge = _Fake(
+      units: [
+        _unit(
+          'u1',
+          number: '7',
+          customer: 'Sara',
+          waitedSeconds: 185,
+          items: '2× Latte (Large), 1× Cake',
+        ),
+      ],
+    );
+    final container = await _pump(tester, bridge, const FlowStrip());
+    await tester.tap(find.byKey(const ValueKey('flow-chip:u1')));
+    await tester.pumpAndSettle();
+    expect(bridge.sent, isEmpty, reason: 'a tap only opens it');
+    final sheet = find.byKey(const ValueKey('flow-unit-sheet:u1'));
+    expect(sheet, findsOneWidget);
+    expect(
+      find.descendant(of: sheet, matching: find.text('#7 · Sara')),
+      findsOneWidget,
+    );
+    expect(find.text('2× Latte (Large), 1× Cake'), findsOneWidget);
+    expect(
+      find.descendant(of: sheet, matching: find.text('3 min')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('flow-unit-hand-over')));
+    await tester.pumpAndSettle();
+    expect(bridge.sent, ['hand_over:u1']);
+    expect(sheet, findsNothing, reason: 'the sheet closes behind it');
+    expect(container.read(appToastProvider)?.actionLabel, 'Undo');
+  });
+
   testWidgets('a late order turns to the warning colour and says so; an '
-      'online order is shown but not tappable', (tester) async {
+      'online order opens but is never handed over here', (tester) async {
     final bridge = _Fake(
       units: [
         _unit('late', number: '3', late: true, waitedSeconds: 780),
@@ -205,11 +243,15 @@ void main() {
       contains('Late'),
     );
     expect(find.text('On the way · 2 min'), findsOneWidget);
-    await tester.tap(
-      find.byKey(const ValueKey('flow-chip:online')),
-      warnIfMissed: false,
+    // It opens like any other, with no Hand over: online orders are handed
+    // over on their own screen.
+    await tester.tap(find.byKey(const ValueKey('flow-chip:online')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('flow-unit-sheet:online')),
+      findsOneWidget,
     );
-    await tester.pump();
+    expect(find.byKey(const ValueKey('flow-unit-hand-over')), findsNothing);
     expect(bridge.sent, isEmpty, reason: 'online orders have their own screen');
   });
 

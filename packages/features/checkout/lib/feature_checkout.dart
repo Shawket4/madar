@@ -65,12 +65,14 @@ export 'src/order_flow.dart'
     show
         FlowCloseAllButton,
         FlowStrip,
+        FlowUnitSheet,
         flowGlyph,
         flowStepLabel,
         flowTone,
         flowUnitTitle,
         flowWaitLabel,
-        kFlowStripHeight;
+        kFlowStripHeight,
+        showFlowUnitSheet;
 export 'src/receipt_paper.dart' show ReceiptPaper;
 export 'src/receipt_printing.dart'
     show

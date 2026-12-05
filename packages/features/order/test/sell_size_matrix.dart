@@ -2233,11 +2233,19 @@ class _SizeProbe {
       );
     }
     await _check();
-    // One tap hands the first one over (the core answers; the fake keeps it).
+    // A tap opens the first one; its sheet hands it over and closes (the
+    // core answers; the fake keeps it).
     final chip = find.byKey(const ValueKey('flow-chip:f1'));
     if (chip.evaluate().isNotEmpty) {
       await tester.tap(chip);
       await _settle(tester);
+      final handOver = find.byKey(const ValueKey('flow-unit-hand-over'));
+      if (handOver.evaluate().isEmpty) {
+        _fail('a tap on a waiting order does not open it');
+      } else {
+        await tester.tap(handOver);
+        await _settle(tester);
+      }
       await _check(picture: false);
     }
     bridge
