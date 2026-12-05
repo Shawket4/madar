@@ -26,12 +26,25 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-/// The sale pane beside the table (SPEC §3).
+/// The sale pane beside the table (SPEC §3): this wide where there is room,
+/// narrowing to [_detailMinWidth] (a phone's sale page) before the sale is
+/// pushed instead. A fixed 560 needed a 1016-wide page, so a 1024 x 768
+/// Windows till always pushed the sale (owner, 2026-12-05: "orders screen
+/// doesn't split when opening an order detail on windows").
 const double _detailWidth = 560;
+const double _detailMinWidth = 400;
 
-/// The table keeps at least this much beside the pane; below it the sale is
-/// pushed instead (an iPad in portrait).
+/// The table keeps at least this much beside the pane (the number, the total
+/// and the status); below it the sale is pushed instead (an iPad in portrait).
 const double _tableMinWidth = 440;
+
+/// The sale pane's width for a page [width] wide, or null when the table and
+/// the narrowest pane do not both fit (the sale is pushed then).
+double? salePaneWidth(double width) {
+  final room = width - _tableMinWidth - Space.lg;
+  if (room < _detailMinWidth) return null;
+  return room.clamp(_detailMinWidth, _detailWidth);
+}
 
 /// The segments beside the search on a tablet.
 const double _segmentsWidth = 280;
@@ -142,13 +155,12 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
             padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final roomBeside =
-                    layout.isTablet &&
-                    constraints.maxWidth - _detailWidth - Space.lg >=
-                        _tableMinWidth;
+                final pane = layout.isTablet
+                    ? salePaneWidth(constraints.maxWidth)
+                    : null;
                 return _Body(
-                  split: roomBeside,
-                  onOpen: roomBeside
+                  paneWidth: pane,
+                  onOpen: pane != null
                       ? notifier.select
                       : (o) => _push(context, o),
                 );
@@ -215,27 +227,29 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
   }
 }
 
-/// Chips, notice and table — and the sale pane beside them when [split] and
-/// a sale is selected. Nothing selected, the table takes the whole width: an
+/// Chips, notice and table — and the sale pane beside them when it has a
+/// [paneWidth] and a sale is selected. Nothing selected, the table takes the whole width: an
 /// empty pane saying "pick one" is a column of nothing.
 class _Body extends ConsumerWidget {
-  const _Body({required this.split, required this.onOpen});
+  const _Body({required this.paneWidth, required this.onOpen});
 
-  final bool split;
+  /// The sale pane's width beside the table; null pushes the sale instead.
+  final double? paneWidth;
   final ValueChanged<OrderSummaryView> onOpen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(historyProvider.select((s) => s.selected));
-    final master = _Master(onOpen: onOpen, split: split);
-    if (!split || selected == null) return master;
+    final pane = paneWidth;
+    final master = _Master(onOpen: onOpen, split: pane != null);
+    if (pane == null || selected == null) return master;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: Space.lg,
       children: [
         Expanded(child: master),
         SizedBox(
-          width: _detailWidth,
+          width: pane,
           child: MadarContentFrame(
             gutter: false,
             child: MadarCard(

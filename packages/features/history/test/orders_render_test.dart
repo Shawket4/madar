@@ -971,6 +971,43 @@ void main() {
     expect(find.widgetWithText(MadarButton, 'Refund'), findsOneWidget);
   });
 
+  // Owner, 2026-12-05: on a 1024 x 768 Windows till a tapped sale was
+  // pushed as a page: the pane was a fixed 560 and needed a 1016-wide page.
+  // It narrows to fit beside the table now; an iPad in portrait still pushes.
+  for (final (tag, size, splits) in [
+    ('windows-1024', const Size(1024, 768), true),
+    // The page a 1024-wide till really gives Orders: the window less the rail.
+    ('windows-1024-page', const Size(936, 768), true),
+    ('windows-1366', const Size(1366, 768), true),
+    ('ipad-portrait', const Size(834, 1194), false),
+  ]) {
+    testWidgets('a sale opens beside the table where both fit ($tag)', (
+      tester,
+    ) async {
+      await _shoot(
+        tester,
+        screen: const OrderHistoryScreen(),
+        bridge: _FakeBridge(),
+        size: size,
+        theme: MadarTheme.light(),
+        name: 'split-$tag',
+        then: (t) async {
+          await _open(t, 1042);
+          await t.pump(const Duration(milliseconds: 400));
+        },
+      );
+      expect(find.byType(SaleScreen), splits ? findsNothing : findsOneWidget);
+      expect(find.byType(SalePanel), findsOneWidget);
+      if (splits) {
+        // The table stays beside it, and the pane is never under a phone's.
+        expect(_ref('#1042'), findsWidgets);
+        final pane = tester.getSize(find.byType(SalePanel)).width;
+        expect(pane, greaterThanOrEqualTo(400));
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+
   testWidgets('a sale refunded in full is not offered another refund', (
     tester,
   ) async {

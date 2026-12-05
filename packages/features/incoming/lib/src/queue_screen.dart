@@ -15,6 +15,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
@@ -27,8 +28,11 @@ import 'package:feature_kds/feature_kds.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The segmented control's width beside the title on a tablet.
-const double _segmentMaxWidth = 420;
+/// Each segment's width on a tablet or a computer: its glyph, its word and
+/// its count, whole. The bar was one 420 for every segment, so with four
+/// (Bills, Online, Orders, Kitchen) each word was cut to "Bi…" on a Windows
+/// till with room to spare (owner, 2026-12-05).
+const double _segmentWidth = 160;
 
 class QueueScreen extends ConsumerStatefulWidget {
   const QueueScreen({
@@ -178,25 +182,33 @@ class _QueueScreenState extends ConsumerState<QueueScreen> {
     // the phone keeps accepting at the foot of Online.
     final below = layout.isPhone
         ? segmented
-        : Row(
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _segmentMaxWidth),
-                child: segmented,
-              ),
-              // The accepting chips get ALL the leftover width, wrapping at
-              // its end — a Spacer beside a Flexible split it in two, and on
-              // an 8" tablet the widest chip no longer fit its half.
-              if (segment == QueueSegment.online)
-                const Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: AcceptingRow(compact: true),
-                  ),
-                )
-              else
-                const Spacer(),
-            ],
+        : LayoutBuilder(
+            builder: (context, box) {
+              final online = segment == QueueSegment.online;
+              // Each segment whole where the row has the room; Online's
+              // accepting chips keep at least the last two fifths.
+              final width = math.min(
+                available.length * _segmentWidth,
+                online ? box.maxWidth * 0.6 : box.maxWidth,
+              );
+              return Row(
+                children: [
+                  SizedBox(width: width, child: segmented),
+                  // The accepting chips get ALL the leftover width, wrapping
+                  // at its end — a Spacer beside a Flexible split it in two,
+                  // and on an 8" tablet the widest chip no longer fit its half.
+                  if (online)
+                    const Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: AcceptingRow(compact: true),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                ],
+              );
+            },
           );
 
     // Scaffold: every screen root owns its own Scaffold in this app.
