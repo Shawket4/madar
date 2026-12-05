@@ -93,8 +93,12 @@ impl MadarCore {
         let sealed = tokio::task::spawn_blocking({
             let (store_dir, work, out) = (store_dir.clone(), work.clone(), out.clone());
             move || {
-                // The connection held: no write lands mid-copy, so one copy is whole.
-                let captured = store.while_quiet(|| madar_diag::capture(&store_dir, &work, true))?;
+                // The connection held only for the byte copy (no write lands
+                // mid-copy, so it is whole); the slow look inside runs after,
+                // on copies, while the till carries on.
+                let staged = work.join("staged");
+                store.while_quiet(|| madar_diag::copy_store(&store_dir, &staged))?;
+                let captured = madar_diag::capture(&staged, &work, true)?;
                 let preboot = madar_diag::boot::preboot_dir(&store_dir);
                 madar_diag::seal(&captured, preboot.as_deref(), None, &meta, &madar_diag::recipients(), &out)
             }
