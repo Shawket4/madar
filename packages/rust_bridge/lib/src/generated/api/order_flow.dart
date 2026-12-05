@@ -119,6 +119,10 @@ class FlowUnitView {
   /// A tap made on this device has not reached the server yet.
   final bool queued;
 
+  /// What it holds, in words ("2× Latte (Large), 1× Cake"); only the Orders
+  /// list (`include_recent`) is given it.
+  final String? items;
+
   const FlowUnitView({
     required this.id,
     required this.kind,
@@ -143,6 +147,7 @@ class FlowUnitView {
     required this.canHandOver,
     required this.canReopen,
     required this.queued,
+    this.items,
   });
 
   @override
@@ -169,7 +174,8 @@ class FlowUnitView {
       late_.hashCode ^
       canHandOver.hashCode ^
       canReopen.hashCode ^
-      queued.hashCode;
+      queued.hashCode ^
+      items.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -198,5 +204,6 @@ class FlowUnitView {
           late_ == other.late_ &&
           canHandOver == other.canHandOver &&
           canReopen == other.canReopen &&
-          queued == other.queued;
+          queued == other.queued &&
+          items == other.items;
 }

@@ -61,6 +61,9 @@ pub struct _FlowUnitView {
     pub can_reopen: bool,
     /// A tap made on this device has not reached the server yet.
     pub queued: bool,
+    /// What it holds, in words ("2× Latte (Large), 1× Cake"); only the Orders
+    /// list (`include_recent`) is given it.
+    pub items: Option<String>,
 }
 
 /// The tracking QR a receipt carries.

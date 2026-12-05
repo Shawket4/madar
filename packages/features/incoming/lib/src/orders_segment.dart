@@ -69,6 +69,15 @@ class OrdersSegment extends ConsumerWidget {
             flex: 2,
             phone: MadarPhoneRole.title,
           ),
+          // What the order holds: the number alone does not say which cups
+          // to hand over.
+          MadarColumn(
+            id: 'items',
+            label: t('queue.col_items'),
+            text: (u) => u.items ?? '',
+            flex: 4,
+            phone: MadarPhoneRole.detail,
+          ),
           MadarColumn(
             id: 'customer',
             label: t('order.customer'),
@@ -77,7 +86,7 @@ class OrdersSegment extends ConsumerWidget {
                 n.trim(),
               if (u.queued) t('flow.queued'),
             ].join(' · '),
-            flex: 3,
+            flex: 2,
           ),
           MadarColumn.status(
             id: 'step',

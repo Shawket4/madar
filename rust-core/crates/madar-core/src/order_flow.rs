@@ -96,6 +96,12 @@ pub struct FlowUnitView {
     pub can_reopen: bool,
     /// A tap made on this device has not reached the server yet.
     pub queued: bool,
+    /// What it holds, in words ("2× Latte (Large), 1× Cake"), from this
+    /// device's own rows. Only the Orders list asks for it
+    /// (`order_flow_units(true)`): the strip shows no items and skips the
+    /// lookups. `None` there, and for a unit whose lines this device does not
+    /// hold.
+    pub items: Option<String>,
 }
 
 /// The tracking QR a receipt carries: what the printer draws and the
@@ -396,6 +402,8 @@ impl MadarCore {
                         .map(|t| t.timestamp_millis())
                         .or_else(|| parse_ms(&item.event_at))?;
                     let mut u = local_unit(Kind::Counter, key, started);
+                    // The id this till knows the sale by until the server names it.
+                    u.order_id = Some(key.to_string());
                     u.track_token = Some(ids::track_token(key).to_string());
                     u.customer_name = c.request.customer_name.flatten();
                     // The till's own number: on the request, else on the
@@ -469,8 +477,62 @@ impl MadarCore {
         units
     }
 
-    fn flow_view(&self, u: Unit, now: i64, setting: Option<i32>) -> FlowUnitView {
+    /// What `u` holds, as the Orders list words it: a counter sale's lines (the
+    /// server's, or the receipt this device printed while the sale is still
+    /// queued), a round's lines on its bill, an online order's cart.
+    fn flow_items(&self, u: &Unit, bills: &[tickets::TicketView], deliveries: &[Value]) -> Option<String> {
+        let lines: Vec<(String, Option<String>, i64)> = match u.kind {
+            // ponytail: a round whose bill has left this device (settled and
+            // synced away) says nothing; read its lines from the sale's row if
+            // the server starts numbering rounds there.
+            Kind::Round => bills
+                .iter()
+                .find(|t| Some(t.id.as_str()) == u.open_ticket_id.as_deref())?
+                .lines
+                .iter()
+                .filter(|l| !l.voided && Some(l.round_number) == u.round_number)
+                .map(|l| (l.name.clone(), l.size_label.clone(), i64::from(l.qty)))
+                .collect(),
+            Kind::Online => deliveries
+                .iter()
+                .find(|r| str_of(r, "id") == u.delivery_order_id)
+                .and_then(|r| r.get("cart"))
+                .map(crate::serve_split::delivery_serve_lines)?
+                .into_iter()
+                .map(|l| (l.name, l.size_label, l.qty))
+                .collect(),
+            _ => {
+                let id = u.order_id.as_deref()?;
+                match crate::ledger::views::order_full(&self.store, id).ok().flatten() {
+                    Some(full) => full
+                        .items
+                        .into_iter()
+                        .map(|i| (i.item_name, i.size_label, i64::from(i.quantity)))
+                        .collect(),
+                    None => crate::ledger::local::queued_receipt(&self.store, id)
+                        .ok()
+                        .flatten()?
+                        .lines
+                        .into_iter()
+                        .map(|l| (l.name, l.size_label, l.qty))
+                        .collect(),
+                }
+            }
+        };
+        let words: Vec<String> = lines
+            .into_iter()
+            .filter(|(name, _, _)| !name.trim().is_empty())
+            .map(|(name, size, qty)| match crate::cart::real_size(size) {
+                Some(size) => format!("{qty}× {name} ({size})"),
+                None => format!("{qty}× {name}"),
+            })
+            .collect();
+        (!words.is_empty()).then(|| crate::serve_split::name_list(&self.current_locale(), &words))
+    }
+
+    fn flow_view(&self, u: Unit, now: i64, setting: Option<i32>, items: Option<String>) -> FlowUnitView {
         FlowUnitView {
+            items,
             waited_seconds: late::waited_ms(u.state.started_at, u.state.done_at, now) / 1000,
             late: late::is_late(&u.state, now, setting),
             can_hand_over: flow::tap(u.kind, u.state.step).is_some(),
@@ -510,7 +572,7 @@ impl MadarCore {
         }
         let now = self.corrected_now_ms();
         let setting = self.flow_late_setting();
-        let mut out: Vec<FlowUnitView> = self
+        let units: Vec<Unit> = self
             .flow_units()
             .into_iter()
             .filter(|u| {
@@ -520,7 +582,28 @@ impl MadarCore {
                     include_recent && flow::may_reopen(u.kind, &u.state, now)
                 }
             })
-            .map(|u| self.flow_view(u, now, setting))
+            .collect();
+        // The Orders list says what each order holds; the strip does not.
+        let (bills, deliveries) = if include_recent {
+            let bills = if units.iter().any(|u| u.kind == Kind::Round) {
+                self.overlay_bills(&self.bill_source()).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let deliveries = self
+                .flow_branch()
+                .map(|b| sync_pull::rows_of_type(&self.store, &b, "delivery"))
+                .unwrap_or_default();
+            (bills, deliveries)
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        let mut out: Vec<FlowUnitView> = units
+            .into_iter()
+            .map(|u| {
+                let items = if include_recent { self.flow_items(&u, &bills, &deliveries) } else { None };
+                self.flow_view(u, now, setting, items)
+            })
             .collect();
         out.sort_by(|a, b| (a.started_at_ms, a.id.as_str()).cmp(&(b.started_at_ms, b.id.as_str())));
         out
@@ -825,6 +908,10 @@ mod core_tests {
         assert_eq!((u.kind.as_str(), u.step.as_str()), ("counter", "preparing"));
         assert_eq!(u.customer_name.as_deref(), Some("Sara"));
         assert!(u.can_hand_over && !u.can_reopen && !u.late && !u.queued);
+        // The Orders list says what the sale holds, from the receipt this
+        // till printed; the strip does not ask.
+        assert_eq!(u.items, None);
+        assert_eq!(core.order_flow_units(true)[0].items.as_deref(), Some("1× Latte"));
 
         core.order_flow_hand_over(u.id.clone()).await.unwrap();
         assert!(core.order_flow_units(false).is_empty(), "it left the strip");
@@ -903,6 +990,10 @@ mod core_tests {
         let delivery = |id: &str, status: &str| {
             json!({
                 "id": id, "status": status, "customer_name": "Omar", "delivery_ref": "D-9",
+                "cart": { "lines": [
+                    { "item_name": "Latte", "size_label": "Large", "quantity": 2, "line_total": 10_000 },
+                    { "item_name": "Cake", "quantity": 1, "line_total": 4_000 },
+                ] },
                 "created_at": (now - chrono::Duration::minutes(9)).to_rfc3339(),
                 "accepted_at": (now - chrono::Duration::minutes(4)).to_rfc3339(),
             })
@@ -915,6 +1006,7 @@ mod core_tests {
         assert_eq!((u.kind.as_str(), u.step.as_str(), u.on_the_way), ("online", "ready", true));
         assert_eq!(u.delivery_order_id.as_deref(), Some("d-road"));
         assert!(!u.can_hand_over && !u.can_reopen);
+        assert_eq!(u.items.as_deref(), Some("2× Latte (Large), 1× Cake"), "its cart, with a real size named");
         assert!((240..=242).contains(&u.waited_seconds), "from acceptance: {}", u.waited_seconds);
     }
 

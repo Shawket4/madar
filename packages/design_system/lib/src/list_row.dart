@@ -67,6 +67,8 @@ class MadarListRow extends StatelessWidget {
        selected = false,
        ctaLabel = null,
        onCta = null,
+       detail = null,
+       detailLines = 1,
        value = null;
 
   /// A money movement. [minor] is signed: positive is in, negative out.
@@ -90,6 +92,8 @@ class MadarListRow extends StatelessWidget {
        selected = false,
        ctaLabel = null,
        onCta = null,
+       detail = null,
+       detailLines = 1,
        value = null;
 
   /// A record with a state.
@@ -111,6 +115,8 @@ class MadarListRow extends StatelessWidget {
     this.chevron = true,
     this.titleLines = 1,
     this.metaLines = 1,
+    this.detail,
+    this.detailLines = 2,
     super.key,
   }) : variant = MadarListRowVariant.bill,
        glyph = null;
@@ -136,6 +142,8 @@ class MadarListRow extends StatelessWidget {
        ctaLabel = null,
        onCta = null,
        trailing = null,
+       detail = null,
+       detailLines = 1,
        value = null;
 
   final MadarListRowVariant variant;
@@ -156,6 +164,12 @@ class MadarListRow extends StatelessWidget {
   /// line that must be read in full (why a request was declined, how much a
   /// month still owes). One elsewhere.
   final int metaLines;
+
+  /// Bill: a line of its own under the whole row, as wide as the row — what
+  /// does not fit beside the pill and the action (an order's items).
+  /// Ellipsised after [detailLines].
+  final String? detail;
+  final int detailLines;
 
   /// A leading glyph (nav, pick).
   final MadarGlyph? glyph;
@@ -356,6 +370,29 @@ class MadarListRow extends StatelessWidget {
       ),
     );
 
+    if (detail != null) {
+      row = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row,
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(
+              Space.card,
+              0,
+              Space.card,
+              Space.md,
+            ),
+            child: MadarClippedText(
+              detail!,
+              maxLines: detailLines,
+              overflow: TextOverflow.ellipsis,
+              style: MadarType.bodySm.copyWith(color: colors.textPrimary),
+            ),
+          ),
+        ],
+      );
+    }
     if (selected && variant == MadarListRowVariant.bill) {
       row = ColoredBox(color: colors.accentBg, child: row);
     }

@@ -20451,6 +20451,7 @@ const _: fn() = || {
         let _: bool = FlowUnitView.can_hand_over;
         let _: bool = FlowUnitView.can_reopen;
         let _: bool = FlowUnitView.queued;
+        let _: Option<String> = FlowUnitView.items;
     }
     {
         let FreshnessView = None::<crate::api::sync::FreshnessView>.unwrap();
@@ -23369,6 +23370,7 @@ impl SseDecode for crate::api::order_flow::FlowUnitView {
         let mut var_canHandOver = <bool>::sse_decode(deserializer);
         let mut var_canReopen = <bool>::sse_decode(deserializer);
         let mut var_queued = <bool>::sse_decode(deserializer);
+        let mut var_items = <Option<String>>::sse_decode(deserializer);
         return crate::api::order_flow::FlowUnitView {
             id: var_id,
             kind: var_kind,
@@ -23393,6 +23395,7 @@ impl SseDecode for crate::api::order_flow::FlowUnitView {
             can_hand_over: var_canHandOver,
             can_reopen: var_canReopen,
             queued: var_queued,
+            items: var_items,
         };
     }
 }
@@ -32164,6 +32167,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::order_flow::FlowUn
             self.0.can_hand_over.into_into_dart().into_dart(),
             self.0.can_reopen.into_into_dart().into_dart(),
             self.0.queued.into_into_dart().into_dart(),
+            self.0.items.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -36968,6 +36972,7 @@ impl SseEncode for crate::api::order_flow::FlowUnitView {
         <bool>::sse_encode(self.can_hand_over, serializer);
         <bool>::sse_encode(self.can_reopen, serializer);
         <bool>::sse_encode(self.queued, serializer);
+        <Option<String>>::sse_encode(self.items, serializer);
     }
 }
 

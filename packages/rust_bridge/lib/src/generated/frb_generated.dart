@@ -17865,8 +17865,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   FlowUnitView dco_decode_flow_unit_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 23)
-      throw Exception('unexpected arr length: expect 23 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return FlowUnitView(
       id: dco_decode_String(arr[0]),
       kind: dco_decode_String(arr[1]),
@@ -17891,6 +17891,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       canHandOver: dco_decode_bool(arr[20]),
       canReopen: dco_decode_bool(arr[21]),
       queued: dco_decode_bool(arr[22]),
+      items: dco_decode_opt_String(arr[23]),
     );
   }
 
@@ -23187,6 +23188,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_canHandOver = sse_decode_bool(deserializer);
     var var_canReopen = sse_decode_bool(deserializer);
     var var_queued = sse_decode_bool(deserializer);
+    var var_items = sse_decode_opt_String(deserializer);
     return FlowUnitView(
       id: var_id,
       kind: var_kind,
@@ -23211,6 +23213,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       canHandOver: var_canHandOver,
       canReopen: var_canReopen,
       queued: var_queued,
+      items: var_items,
     );
   }
 
@@ -29701,6 +29704,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_bool(self.canHandOver, serializer);
     sse_encode_bool(self.canReopen, serializer);
     sse_encode_bool(self.queued, serializer);
+    sse_encode_opt_String(self.items, serializer);
   }
 
   @protected
