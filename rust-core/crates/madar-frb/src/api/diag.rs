@@ -73,8 +73,8 @@ pub fn diag_available() -> bool {
     !madar_diag::recipients().is_empty()
 }
 
-/// A boot starts: how many boots in a row, this one included, have not
-/// finished (from `diag_crash_loop()` on, the diagnostic screen opens itself).
+/// A launch's boot starts: how many boots right before it did not finish
+/// (from `diag_crash_loop()` on, the diagnostic screen opens by itself).
 #[frb(sync)]
 pub fn diag_boot_begin(store_dir: String) -> u32 {
     madar_diag::boot::begin(Path::new(&store_dir))
@@ -93,11 +93,13 @@ pub fn diag_crash_loop() -> u32 {
 
 /// Copy the store in `store_dir` (cold: the core is not running) and seal it,
 /// with the pre-boot snapshot when one is kept, to `<work_dir>/madar-diagnostics.age`.
-/// `capture`: `cold` | `boot_failure` | `crash_loop` | `live`.
+/// `capture`: `shortcut` | `gesture` | `boot_failure` | `crash_loop`. Never a
+/// live copy: a core that may be running is not holding its connection for
+/// us, so a torn copy is taken again (`madar_diag::capture`).
 pub fn diag_seal(store_dir: String, work_dir: String, capture: String, meta: DiagMeta) -> Result<DiagDump, MadarError> {
     let (store, work) = (PathBuf::from(store_dir), PathBuf::from(work_dir));
     let internal = |e: madar_diag::DiagError| MadarError::Internal { detail: e.to_string() };
-    let captured = madar_diag::capture(&store, &work.join("copy"), capture == "live").map_err(internal)?;
+    let captured = madar_diag::capture(&store, &work.join("copy"), false).map_err(internal)?;
     let preboot = madar_diag::boot::preboot_dir(&store);
     let meta = meta.into_meta(capture);
     let out = work.join("madar-diagnostics.age");

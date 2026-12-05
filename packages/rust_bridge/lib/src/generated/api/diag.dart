@@ -16,8 +16,8 @@ String diagTr({required String locale, required String key}) =>
 /// This build can seal a dump (the owner's keys are in it).
 bool diagAvailable() => RustBridge.instance.api.crateApiDiagDiagAvailable();
 
-/// A boot starts: how many boots in a row, this one included, have not
-/// finished (from `diag_crash_loop()` on, the diagnostic screen opens itself).
+/// A launch's boot starts: how many boots right before it did not finish
+/// (from `diag_crash_loop()` on, the diagnostic screen opens by itself).
 int diagBootBegin({required String storeDir}) =>
     RustBridge.instance.api.crateApiDiagDiagBootBegin(storeDir: storeDir);
 
@@ -29,7 +29,9 @@ int diagCrashLoop() => RustBridge.instance.api.crateApiDiagDiagCrashLoop();
 
 /// Copy the store in `store_dir` (cold: the core is not running) and seal it,
 /// with the pre-boot snapshot when one is kept, to `<work_dir>/madar-diagnostics.age`.
-/// `capture`: `cold` | `boot_failure` | `crash_loop` | `live`.
+/// `capture`: `shortcut` | `gesture` | `boot_failure` | `crash_loop`. Never a
+/// live copy: a core that may be running is not holding its connection for
+/// us, so a torn copy is taken again (`madar_diag::capture`).
 Future<DiagDump> diagSeal({
   required String storeDir,
   required String workDir,

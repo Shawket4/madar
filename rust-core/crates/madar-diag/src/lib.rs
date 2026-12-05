@@ -109,7 +109,8 @@ pub struct Captured {
 /// Where and how the dump was made. Every field is plain text for the manifest.
 #[derive(Debug, Clone, Default)]
 pub struct Meta {
-    /// `cold` | `live` | `remote` | `boot_failure` | `crash_loop`.
+    /// `shortcut` | `gesture` | `boot_failure` | `crash_loop` (the screen, cold
+    /// copies) or `remote` (the core, a live copy).
     pub capture: String,
     pub app: String,
     pub app_version: String,

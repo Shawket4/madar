@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // `Override` moved to the misc library in Riverpod 3.
 import 'package:flutter_riverpod/misc.dart';
+import 'package:madar/app/diagnostics.dart';
 import 'package:madar/app/host_vault.dart';
 import 'package:madar/app/lan_bonjour.dart';
 import 'package:madar/app/lan_retry.dart';
@@ -19,7 +20,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Base URL override for dev builds:
 /// `flutter run --dart-define=MADAR_API=http://192.168.1.10:8080`.
-const _apiBase = String.fromEnvironment(
+const apiBase = String.fromEnvironment(
   'MADAR_API',
   defaultValue: 'https://api.madar-pos.cloud',
 );
@@ -95,7 +96,7 @@ Future<(MadarCore, HostVault)> startCore() async {
   final docs = await getApplicationSupportDirectory();
   final core = await MadarCore.start(
     config: MadarConfig(
-      baseUrl: _apiBase,
+      baseUrl: apiBase,
       environment: _environment,
       dbPath: '${docs.path}${Platform.pathSeparator}madar.db',
       locale: vault.locale.isEmpty ? 'en' : vault.locale,
@@ -115,6 +116,13 @@ class BootNotifier extends AsyncNotifier<BootData> {
       // Who this build is, for the updater; on Windows its start is also
       // the sign the update helper waits for (`boot-ok`).
       await configureUpdates(core.bridge);
+      // The launch's boot finished: nothing to count, no snapshot to keep.
+      // And the core may now answer a request the owner opens for this till.
+      diagBootFinished(storeDir: await diagStoreDir());
+      core.bridge.diagConfigure(
+        releaseSecret: diagReleaseSecret,
+        meta: await diagMeta(),
+      );
 
       // Session durability is core-owned now: one sync local read re-hydrates
       // the persisted session from the core's own store. No host vault, no

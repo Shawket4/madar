@@ -1,17 +1,18 @@
-//! Boots that never finished, counted in a file beside the store: the third in
-//! a row opens the diagnostic screen by itself, and from the second on the
-//! store is snapshotted (once) before the boot touches it again.
+//! Boots that never finished, counted in a file beside the store: after three
+//! in a row the diagnostic screen opens by itself, and after the first the
+//! store is snapshotted (once) before the next boot touches it again.
 use std::path::{Path, PathBuf};
 
 const COUNTER: &str = "diag-boot-attempts";
 const PREBOOT: &str = "diag-preboot";
-/// After this many unfinished boots in a row the diagnostic screen opens by itself.
+/// After this many unfinished boots in a row the next launch opens the
+/// diagnostic screen by itself.
 pub const CRASH_LOOP: u32 = 3;
 
-/// A boot starts: count it and return how many boots in a row, this one
-/// included, have not finished. A boot after an unfinished one first keeps a
-/// snapshot of the store, unless one is already kept: the first is the one
-/// from before the trouble.
+/// A boot starts: count it, and return how many boots right before it did
+/// not finish. A boot after an unfinished one first keeps a snapshot of the
+/// store, unless one is already kept: the first is the one from before the
+/// trouble.
 pub fn begin(store_dir: &Path) -> u32 {
     let counter = store_dir.join(COUNTER);
     let unfinished = std::fs::read_to_string(&counter)
@@ -22,9 +23,8 @@ pub fn begin(store_dir: &Path) -> u32 {
         // Best effort: a store that cannot be copied still boots.
         let _ = crate::snapshot(store_dir, &store_dir.join(PREBOOT));
     }
-    let now = unfinished.saturating_add(1);
-    let _ = std::fs::write(&counter, now.to_string());
-    now
+    let _ = std::fs::write(&counter, unfinished.saturating_add(1).to_string());
+    unfinished
 }
 
 /// The boot finished: the count and the snapshot go.
@@ -49,16 +49,17 @@ mod tests {
         let store = dir.path();
         std::fs::write(store.join("madar.db"), b"before").unwrap();
 
-        assert_eq!(begin(store), 1);
+        assert_eq!(begin(store), 0);
         assert!(preboot_dir(store).is_none(), "a first boot is not suspicious");
 
         // The first boot never finished and changed the store.
         std::fs::write(store.join("madar.db"), b"after one").unwrap();
-        assert_eq!(begin(store), 2);
+        assert_eq!(begin(store), 1);
         let kept = preboot_dir(store).expect("snapshot before the second boot");
         assert_eq!(std::fs::read(kept.join("madar.db")).unwrap(), b"after one");
 
         std::fs::write(store.join("madar.db"), b"after two").unwrap();
+        assert_eq!(begin(store), 2);
         assert_eq!(begin(store), CRASH_LOOP);
         assert_eq!(
             std::fs::read(kept.join("madar.db")).unwrap(),
@@ -68,13 +69,13 @@ mod tests {
 
         finished(store);
         assert!(preboot_dir(store).is_none());
-        assert_eq!(begin(store), 1);
+        assert_eq!(begin(store), 0);
     }
 
     #[test]
     fn a_garbled_counter_counts_from_zero() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(COUNTER), "x").unwrap();
-        assert_eq!(begin(dir.path()), 1);
+        assert_eq!(begin(dir.path()), 0);
     }
 }

@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:madar/app/boot.dart';
 import 'package:madar/app/connectivity.dart';
+import 'package:madar/app/diagnostics.dart';
 import 'package:madar/app/observability.dart';
 import 'package:madar/app/shell.dart';
 import 'package:madar/app/splash_mark.dart';
@@ -25,7 +26,7 @@ void main(List<String> args) {
   // core is starting are reported too. When no SENTRY_DSN was baked in,
   // this is a straight pass-through — an unreported build is a supported
   // configuration, and an unreachable Sentry never blocks the till.
-  unawaited(initObservability(_bootstrap));
+  unawaited(initObservability(() => _bootstrap(args)));
 }
 
 Future<void> _headless(List<String> args) async {
@@ -38,7 +39,7 @@ Future<void> _headless(List<String> args) async {
   exit(code);
 }
 
-void _bootstrap() {
+Future<void> _bootstrap(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // A POS shows a BOUNDED menu, not an endless feed — Flutter's default
   // 100 MB decoded-image cache is sized for the latter. 32 MB comfortably
@@ -55,7 +56,31 @@ void _bootstrap() {
       ? Size.zero
       : view.physicalSize / view.devicePixelRatio;
   OrientationController.instance.setDeviceClass(size: size);
-  runApp(const ProviderScope(child: MadarApp()));
+  // A launch shortcut or a run of failed boots opens diagnostics first.
+  await prepareDiagnostics(args);
+  runApp(const ProviderScope(child: _DiagnosticsGate(child: MadarApp())));
+}
+
+/// While [DiagnosticsLauncher] holds a request, the diagnostic screen stands
+/// in for the whole app (and the boot waits); closing it brings the app back.
+class _DiagnosticsGate extends StatelessWidget {
+  const _DiagnosticsGate({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<DiagRequest?>(
+      valueListenable: DiagnosticsLauncher.request,
+      builder: (context, request, app) => request == null
+          ? app!
+          : _BootApp(
+              key: const ValueKey('diagnostics'),
+              home: DiagnosticsScreen(request: request),
+            ),
+      child: child,
+    );
+  }
 }
 
 /// Root widget: splash while the core boots, an ErrorState on failure, the
@@ -81,6 +106,12 @@ class MadarApp extends ConsumerWidget {
                   ? error.retryLabel
                   : bootRetryFallback(),
               onRetry: () => ref.invalidate(bootProvider),
+              secondaryLabel: diagEntryLabel(),
+              onSecondary: diagEntryLabel() == null
+                  ? null
+                  : () => DiagnosticsLauncher.open(
+                      const DiagRequest('boot_failure'),
+                    ),
             ),
           ),
         ),
@@ -191,6 +222,15 @@ class _ReadyScopeState extends State<_ReadyScope> {
             .read(connectivityRefreshProvider.notifier)
             .register(connectivity.refresh);
         container.read(deviceResetProvider.notifier).register(_resetDevice);
+        // A diagnostics request the core answered in the background: say so.
+        container.listen(syncTickProvider, (_, _) {
+          final notice = widget.boot.core.bridge.diagTakeNotice();
+          if (notice != null) {
+            container
+                .read(appToastProvider.notifier)
+                .show(notice, sticky: true);
+          }
+        });
       }
     });
     return container;
