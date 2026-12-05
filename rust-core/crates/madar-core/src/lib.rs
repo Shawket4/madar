@@ -8134,6 +8134,7 @@ impl MadarCore {
                 s.snapshot.display_name.clone(),
             )
         };
+        self.refuse_sale_while_signed_out()?;
         let shift = till::current(&self.store)?
             .filter(|s| s.is_open)
             .ok_or_else(|| CoreError::Validation {
@@ -10763,6 +10764,7 @@ impl MadarCore {
                     detail: "unknown payment method".into(),
                 }
             })?;
+        self.refuse_sale_while_signed_out()?;
         let shift = till::current(&self.store)?
             .filter(|s| s.is_open)
             .ok_or_else(|| CoreError::Validation {

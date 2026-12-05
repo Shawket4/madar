@@ -1250,6 +1250,20 @@ impl MadarCore {
         match &res {
             Ok(_) => self.note_connectivity(true),
             Err(e) if crate::net::is_connectivity_failure(e) => self.note_connectivity(false),
+            // The server refused this till's session (a 401 of its own): it can
+            // hear nothing until someone signs in, a force close of its till
+            // included. Raise the sign-in prompt now, as a refused send does,
+            // not when the next sale fails to send (owner, 2026-12-05: a till
+            // back after a day rang a sale on a till force-closed meanwhile).
+            Err(CoreError::Unauthenticated { .. }) if self.sync_branch().is_some() && self.api.has_bearer() => {
+                use std::sync::atomic::Ordering::Relaxed;
+                if self.borrowed_token.load(Relaxed) {
+                    self.invalidate_borrowed_token();
+                } else {
+                    self.auth_paused.store(true, Relaxed);
+                }
+                self.push_diag("warn", "sync paused — session expired; sign in again to resume");
+            }
             Err(_) => {}
         }
         let mut st = self.sync_state.lock().unwrap_or_else(|e| e.into_inner());

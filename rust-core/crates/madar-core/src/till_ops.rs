@@ -229,6 +229,24 @@ impl MadarCore {
             .filter(|t| t.is_open && t.teller_id == session.user_id)
     }
 
+    /// No sale while the server can be reached and has refused this till's
+    /// session (the state the sign-in prompt is raised on). Such a till hears
+    /// nothing: its own till may already be force-closed, and a sale rung on
+    /// the stale open one is filed on a closed till (owner, 2026-12-05).
+    /// Signing in again brings the close before the next sale.
+    ///
+    /// Offline it sells as ever: there is nobody to ask. So does a till
+    /// unlocked offline that holds no token yet (it was never refused).
+    pub(crate) fn refuse_sale_while_signed_out(&self) -> Result<(), CoreError> {
+        let online = self.current_session().map(|s| s.online).unwrap_or(false);
+        let refused = self.auth_paused.load(std::sync::atomic::Ordering::Relaxed) && self.api.has_bearer();
+        if online && refused {
+            // The detail the app words as "Your session ended — sign in again."
+            return Err(CoreError::Unauthenticated { detail: "token expired".into() });
+        }
+        Ok(())
+    }
+
     pub fn suggested_opening_cash_minor(&self) -> Result<i64, CoreError> {
         till::suggested_opening_cash(&self.store)
     }
@@ -958,5 +976,110 @@ impl MadarCore {
             cmd.request.verification = Some(Some(till::verification_wire(&cmd.verification)));
         }
         Ok(cmd)
+    }
+}
+
+#[cfg(test)]
+mod signed_out_tests {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    use serde_json::json;
+
+    use crate::checkout::CheckoutInput;
+    use crate::error::CoreError;
+    use crate::testkit::{self, Stub, StubResponse};
+    use crate::MadarCore;
+
+    const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
+
+    async fn open_till(core: &MadarCore) {
+        core.store
+            .kv_put(
+                crate::menu::K_PAYMENT_METHODS,
+                &format!(r#"[{{"id":"{CASH}","name":"Cash","is_cash":true,"is_active":true,"created_at":"2026-01-01T00:00:00Z"}}]"#),
+            )
+            .unwrap();
+        core.open_till(0, None).await.unwrap();
+    }
+
+    async fn ring(core: &MadarCore) -> Result<(), CoreError> {
+        core.cart_add(None, uuid::Uuid::new_v4().to_string(), "Latte".into(), 5_000).unwrap();
+        core.checkout(
+            None,
+            CheckoutInput {
+                payment_method_id: CASH.into(),
+                amount_tendered_minor: 10_000,
+                tip_minor: 0,
+                tip_payment_method_id: None,
+                customer_name: None,
+                notes: None,
+                splits: vec![],
+                loyalty_customer_id: None,
+                dine_in: false,
+                customer_id: None,
+                loyalty_redemptions: vec![],
+                sold_by: None,
+                serve_split: None,
+            },
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Owner, 2026-12-05: a till back after a day, its session expired, rang a
+    /// sale on a till that had been force-closed meanwhile. A till the server
+    /// can be reached from and has refused signs in before it sells; offline
+    /// (nobody to ask) it sells as ever.
+    #[tokio::test]
+    async fn a_till_the_server_refused_signs_in_before_it_sells_and_still_sells_offline() {
+        let core = testkit::online_core("http://127.0.0.1:1", "").await;
+        open_till(&core).await;
+        core.auth_paused.store(true, Relaxed);
+
+        // Offline: the refusal cannot be mended from here, so the sale goes on.
+        core.set_online(false);
+        ring(&core).await.expect("offline, a till sells");
+
+        // The server is reachable and refuses this till: no sale, in the words
+        // the app shows as "Your session ended — sign in again."
+        core.set_online(true);
+        match ring(&core).await {
+            Err(CoreError::Unauthenticated { detail }) => assert_eq!(detail, "token expired"),
+            other => panic!("expected the sign-in refusal, got {other:?}"),
+        }
+        assert!(core.sync_status().auth_paused, "the state the sign-in prompt is raised on");
+
+        // Signed in again: it sells.
+        core.auth_paused.store(false, Relaxed);
+        ring(&core).await.expect("signed in again, it sells");
+
+        // A till unlocked offline that holds no token was never refused.
+        core.auth_paused.store(true, Relaxed);
+        core.api.set_bearer(None);
+        core.set_online(true);
+        ring(&core).await.expect("no token yet: not a refusal");
+    }
+
+    /// The till hears of its dead session from the first refused pull, not
+    /// from the first sale that fails to send: the prompt is up before a sale.
+    #[tokio::test]
+    async fn a_refused_pull_raises_the_sign_in_prompt() {
+        let stub = Stub::start(|req| {
+            req.path
+                .starts_with("/sync/pull")
+                .then(|| StubResponse::json(401, json!({ "error": "Session revoked", "code": "SESSION_REVOKED" })))
+        })
+        .await;
+        let core = testkit::online_core(&stub.base, "").await;
+        core.set_online(true);
+        assert!(!core.sync_status().auth_paused);
+        assert!(matches!(core.pull(false).await, Err(CoreError::Unauthenticated { .. })));
+        assert!(core.sync_status().auth_paused, "the refused pull parks the till for sign-in");
+
+        // A pull that only failed to connect decides nothing.
+        let away = testkit::online_core("http://127.0.0.1:1", "").await;
+        away.set_online(true);
+        let _ = away.pull(false).await;
+        assert!(!away.auth_paused.load(Relaxed), "no signal is not a signed-out till");
     }
 }
