@@ -1,0 +1,214 @@
+name: OTA on Windows
+
+# Windows over-the-air updates, proven on a real Windows machine: this runner
+# (nobody tests them on a till by hand first).
+#
+# * rust: madar-updater's swap tests (a running exe and an open DLL holding the
+#   folder, access denied like Controlled Folder Access, spaces, Arabic and
+#   260+ character paths, the real %USERPROFILE%\Desktop\Madar layout) and
+#   madar-core's update tests (signature good / bad / missing, wrong SHA and
+#   size, downgrade refused, resume after a cut-off download), on Windows.
+# * e2e: two builds of THIS commit per app (build numbers 1001 and 1002) and a
+#   broken third, signed with a throwaway key. tool/ota/e2e.ps1 unzips 1001
+#   into Desktop\Madar and lets its own shipped update code take it to 1002
+#   (at close and with Restart now), and to the broken one (rolled back).
+#
+# The release gate (deploy.yml / dashboard-release.yml, tool/ota/gate.ps1)
+# runs the same end-to-end update from the previous stable to every release.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/windows-ota]
+  pull_request:
+    paths:
+      - rust-core/crates/madar-updater/**
+      - rust-core/crates/madar-core/src/updates.rs
+      - rust-core/crates/madar-core/src/updates/**
+      - rust-core/crates/madar-core/src/net.rs
+      - packages/app_update/**
+      - apps/madar/lib/main.dart
+      - apps/madar/lib/app/updates.dart
+      - apps/dashboard/lib/main.dart
+      - apps/dashboard/lib/boot/**
+      - apps/*/windows/runner/**
+      - tool/ota/**
+      - .github/workflows/ota-windows.yml
+
+concurrency:
+  group: ota-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: "3.47.2"
+
+jobs:
+  rust:
+    name: Updater and core update tests (Windows)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      # madar-shared is private (same as deploy.yml).
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            {
+              echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+              echo GIT_CONFIG_COUNT=1
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
+              echo "GIT_CONFIG_VALUE_0=$base"
+            } >> "$GITHUB_ENV"
+          fi
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: rustup show active-toolchain; if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+          key: ota-windows
+      - name: The swap (madar-updater)
+        working-directory: rust-core
+        env:
+          MADAR_OTA_REAL_LAYOUT: "1"
+        run: cargo test --locked -p madar-updater -- --test-threads=1
+      - name: The update path (madar-core updates)
+        working-directory: rust-core
+        run: cargo test --locked -p madar-core --lib updates
+
+  e2e:
+    name: End-to-end update (${{ matrix.app }})
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: pos
+            dir: apps/madar
+            exe: madar.exe
+            base: Madar-POS
+          - app: dashboard
+            dir: apps/dashboard
+            exe: madar_dashboard.exe
+            base: Madar-Dashboard
+    steps:
+      - uses: actions/checkout@v7
+      - name: Authenticate to private madar-shared
+        shell: bash
+        env:
+          MADAR_SHARED_TOKEN: ${{ secrets.MADAR_SHARED_TOKEN }}
+        run: |
+          if [ -n "$MADAR_SHARED_TOKEN" ]; then
+            base=https://github.com/Shawket4/madar-shared
+            git config --global url."https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf "$base"
+            {
+              echo CARGO_NET_GIT_FETCH_WITH_CLI=true
+              echo GIT_CONFIG_COUNT=1
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf"
+              echo "GIT_CONFIG_VALUE_0=$base"
+            } >> "$GITHUB_ENV"
+          fi
+      - name: Setup Rust (from rust-toolchain.toml)
+        working-directory: rust-core
+        run: rustup show active-toolchain; if ($LASTEXITCODE -ne 0) { rustup toolchain install }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust-core
+          key: ota-e2e-${{ matrix.app }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Pub get
+        run: dart pub get
+
+      - name: Build the update helper
+        working-directory: rust-core
+        run: cargo build --release --locked -p madar-updater
+
+      # Two release builds of this commit; only the build number differs, so
+      # 1002 is "newer" exactly as a real next release is.
+      - name: Build 1001 and 1002, and a broken 1003
+        shell: pwsh
+        run: |
+          $rel = "${{ matrix.dir }}/build/windows/x64/runner/Release"
+          $out = Join-Path $env:RUNNER_TEMP 'ota'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          foreach ($n in 1001, 1002) {
+            Push-Location "${{ matrix.dir }}"
+            flutter build windows --release --build-number=$n
+            if ($LASTEXITCODE -ne 0) { throw "flutter build windows --build-number=$n failed" }
+            Pop-Location
+            Copy-Item rust-core/target/release/madar-updater.exe $rel/
+            Compress-Archive -Path "$rel/*" -DestinationPath (Join-Path $out "v$n.zip") -Force
+          }
+          # Broken: the Dart AOT snapshot cut short, so this build never starts.
+          $broken = Join-Path $env:RUNNER_TEMP 'broken'
+          Copy-Item -Recurse $rel $broken
+          $so = Join-Path $broken 'data/app.so'
+          [IO.File]::WriteAllBytes($so, [IO.File]::ReadAllBytes($so)[0..1023])
+          Compress-Archive -Path "$broken/*" -DestinationPath (Join-Path $out 'v1003.zip') -Force
+
+      # Never the real key: a key made here, trusted by the app only from a
+      # loopback server (MADAR_UPDATE_TEST_PUBKEY, updates.rs).
+      - name: Sign 1002 and 1003 with a throwaway key
+        shell: bash
+        run: |
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/test.pem"
+          openssl pkey -in "$RUNNER_TEMP/test.pem" -pubout -outform DER -out "$RUNNER_TEMP/test.der"
+          echo "TEST_PUBKEY=$(python -c "import sys; print(open(sys.argv[1],'rb').read()[-32:].hex())" "$RUNNER_TEMP/test.der")" >> "$GITHUB_ENV"
+          V=$(python -c "import re,sys; print(re.search(r'^version:\s*([0-9]+\.[0-9]+\.[0-9]+)', open(sys.argv[1]).read(), re.M).group(1))" "${{ matrix.dir }}/pubspec.yaml")
+          echo "OTA_V=$V" >> "$GITHUB_ENV"
+          for n in 1002 1003; do
+            python tool/ota/make_release.py --app ${{ matrix.app }} \
+              --zip "$RUNNER_TEMP/ota/v$n.zip" --name "${{ matrix.base }}-$V-windows.zip" \
+              --folder "$V" --tag "e2e-$n" --build $n --pubspec "${{ matrix.dir }}/pubspec.yaml" \
+              --notes-dir "$RUNNER_TEMP/no-notes" --key-file "$RUNNER_TEMP/test.pem" \
+              --out "$RUNNER_TEMP/ota/s$n"
+          done
+
+      - name: Update 1001 to 1002 at close
+        shell: pwsh
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'ota'; $n = "${{ matrix.base }}-$env:OTA_V-windows.zip"
+          tool/ota/e2e.ps1 -App ${{ matrix.app }} -Exe ${{ matrix.exe }} `
+            -OldZip "$o/v1001.zip" -NewZip "$o/v1002.zip" `
+            -Release "$o/s1002/$n.release.json" -Signature "$o/s1002/$n.release.json.sig" `
+            -Folder $env:OTA_V -Name $n -ExpectVersion "$env:OTA_V+1002" -TestKeyHex $env:TEST_PUBKEY
+
+      - name: Update 1001 to 1002 with Restart now
+        shell: pwsh
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'ota'; $n = "${{ matrix.base }}-$env:OTA_V-windows.zip"
+          tool/ota/e2e.ps1 -App ${{ matrix.app }} -Exe ${{ matrix.exe }} -Mode restart `
+            -OldZip "$o/v1001.zip" -NewZip "$o/v1002.zip" `
+            -Release "$o/s1002/$n.release.json" -Signature "$o/s1002/$n.release.json.sig" `
+            -Folder $env:OTA_V -Name $n -ExpectVersion "$env:OTA_V+1002" -TestKeyHex $env:TEST_PUBKEY
+
+      - name: Update 1001 to a build that never starts, rolled back
+        shell: pwsh
+        run: |
+          $o = Join-Path $env:RUNNER_TEMP 'ota'; $n = "${{ matrix.base }}-$env:OTA_V-windows.zip"
+          tool/ota/e2e.ps1 -App ${{ matrix.app }} -Exe ${{ matrix.exe }} -Expect reverted `
+            -OldZip "$o/v1001.zip" -NewZip "$o/v1003.zip" `
+            -Release "$o/s1003/$n.release.json" -Signature "$o/s1003/$n.release.json.sig" `
+            -Folder $env:OTA_V -Name $n -ExpectVersion "$env:OTA_V+1003" -TestKeyHex $env:TEST_PUBKEY
+
+      - name: Keep the update log
+        if: always()
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'logs'; New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Madar') -Recurse -Include 'update.log*','last-result.json' -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName (Join-Path $d ($_.Directory.Name + '-' + $_.Name)) }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ota-e2e-log-${{ matrix.app }}
+          path: ${{ runner.temp }}/logs
+          if-no-files-found: ignore

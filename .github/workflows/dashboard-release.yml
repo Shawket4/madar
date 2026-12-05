@@ -447,6 +447,15 @@ jobs:
         working-directory: apps/dashboard
         run: flutter build windows --release --build-number=${{ github.run_number }}
 
+      # The update helper beside the exe (Windows OTA, crates/madar-updater),
+      # before signing so Authenticode covers it too.
+      - name: Build the update helper
+        working-directory: rust-core
+        run: cargo build --release --locked -p madar-updater
+
+      - name: Put the update helper in the build
+        run: Copy-Item rust-core/target/release/madar-updater.exe apps/dashboard/build/windows/x64/runner/Release/
+
       # ponytail: PFX-file signing; a cert kept on an HSM / Azure Trusted Signing needs its own step.
       - name: Authenticode sign (optional)
         working-directory: apps/dashboard/build/windows/x64/runner/Release
@@ -478,10 +487,82 @@ jobs:
           name: dashboard-windows
           path: MadarDashboard-Windows.zip
 
+  # ── Windows over-the-air update: sign, then prove it on Windows ────────────
+  # Same as the POS (deploy.yml): release.json signed with UPDATE_SIGNING_KEY,
+  # notes from apps/dashboard/release_notes/<version>.json. RELEASING.md.
+  ota-sign:
+    name: Sign the Windows update
+    needs: [build-windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+      folder: ${{ steps.sign.outputs.folder }}
+      name: ${{ steps.sign.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dashboard-windows
+          path: artifacts/dashboard-windows
+      - name: Sign release.json
+        id: sign
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          V="${GITHUB_REF_NAME#dash-v}"; NAME="Madar-Dashboard-$V-windows.zip"
+          { echo "folder=$V"; echo "name=$NAME"; } >> "$GITHUB_OUTPUT"
+          if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            echo "::warning::UPDATE_SIGNING_KEY is not set: this build goes out without a Windows update."
+            echo "signed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          install -m 600 /dev/null "$RUNNER_TEMP/update.pem"
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$RUNNER_TEMP/update.pem"
+          trap 'shred -u "$RUNNER_TEMP/update.pem" 2>/dev/null || rm -f "$RUNNER_TEMP/update.pem"' EXIT
+          python3 tool/ota/make_release.py --app dashboard \
+            --zip artifacts/dashboard-windows/MadarDashboard-Windows.zip --name "$NAME" \
+            --folder "$V" --tag "$GITHUB_REF_NAME" --build "${{ github.run_number }}" \
+            --pubspec apps/dashboard/pubspec.yaml --notes-dir apps/dashboard/release_notes \
+            --key-file "$RUNNER_TEMP/update.pem" --out ota \
+            --check-pubkey rust-core/crates/madar-core/src/updates.rs
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.sign.outputs.signed == 'true'
+        with:
+          name: ota-release
+          path: ota/
+
+  ota-gate:
+    name: Gate - update the previous stable to this build on Windows
+    needs: [build-windows, ota-sign]
+    if: needs.ota-sign.outputs.signed == 'true'
+    runs-on: windows-2025
+    outputs:
+      verdict: ${{ steps.gate.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tool/ota
+      - uses: actions/download-artifact@v8
+        with:
+          name: dashboard-windows
+          path: artifacts/dashboard-windows
+      - uses: actions/download-artifact@v8
+        with:
+          name: ota-release
+          path: ota
+      - name: Update the previous stable build to this one
+        id: gate
+        shell: pwsh
+        run: >-
+          tool/ota/gate.ps1 -App dashboard -Exe madar_dashboard.exe -Base Madar-Dashboard
+          -NewZip artifacts/dashboard-windows/MadarDashboard-Windows.zip -OtaDir ota
+          -Folder "${{ needs.ota-sign.outputs.folder }}" -Name "${{ needs.ota-sign.outputs.name }}"
+
   release:
     name: Create GitHub Release
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [build-android, build-ios, build-macos, build-windows]
+    if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.build-android.result == 'success' && needs.build-ios.result == 'success' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' }}
+    needs: [build-android, build-ios, build-macos, build-windows, ota-sign, ota-gate]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -489,6 +570,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
+      # The signed update is not a release file: kept apart from artifacts/.
+      - name: Set the signed update aside
+        run: |
+          mkdir -p ota
+          if [ -d artifacts/ota-release ]; then mv artifacts/ota-release/* ota/ && rmdir artifacts/ota-release; fi
 
       # dash-v1.0.0-beta.1 is a pre-release; the "dash-" prefix is not a suffix.
       - name: Pre-release?
@@ -517,10 +603,15 @@ jobs:
           body_path: notes.md
           files: artifacts/**/*
 
-      # Mirror every build to https://downloads.madar-pos.cloud (rsync as the restricted
-      # madar-deploy user, then rebuild its manifest). After the release is published and
+      # Mirror every build to https://downloads.madar-pos.cloud, the Windows
+      # update's signature with it when the gate let it through
+      # (.github/scripts/publish-downloads.sh). After the release is published and
       # best effort: a missing secret or an unreachable box is a warning, never a failed
       # release. Not on pull requests (this workflow only runs for tags anyway).
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+          path: src
       - name: Publish to downloads.madar-pos.cloud
         if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
         continue-on-error: true
@@ -529,39 +620,13 @@ jobs:
           DOWNLOADS_SSH_KEY: ${{ secrets.DOWNLOADS_SSH_KEY }}
           DOWNLOADS_HOST: ${{ secrets.DOWNLOADS_HOST }}
           DOWNLOADS_KNOWN_HOSTS: ${{ secrets.DOWNLOADS_KNOWN_HOSTS }}
+          VERDICT: ${{ needs.ota-gate.outputs.verdict }}
         run: |
-          if [ -z "$DOWNLOADS_SSH_KEY" ] || [ -z "$DOWNLOADS_HOST" ] || [ -z "$DOWNLOADS_KNOWN_HOSTS" ]; then
-            echo "::warning::DOWNLOADS_SSH_KEY / DOWNLOADS_HOST / DOWNLOADS_KNOWN_HOSTS not all set: skipping the downloads.madar-pos.cloud upload."
-            exit 0
-          fi
-          P=dashboard; BASE=Madar-Dashboard; V="${GITHUB_REF_NAME#dash-v}"
-          out="$RUNNER_TEMP/dl/$P/$V"; mkdir -p "$out"
-          while IFS= read -r f; do
-            b=$(basename "$f")
-            case "$b" in
-              *arm64-v8a*.apk) s=android-arm64.apk ;;
-              *armeabi-v7a*.apk) s=android-armv7.apk ;;
-              *.apk) s=android.apk ;;
-              *.aab) s=android.aab ;;
-              *.ipa) s=ios-unsigned.ipa ;;
-              *macOS*.zip) s=macos.zip ;;
-              *Windows*.zip) s=windows.zip ;;
-              *) echo "::warning::not uploaded to downloads (no name rule): $b"; continue ;;
-            esac
-            n="$BASE-$V-$s"
-            cp "$f" "$out/$n"
-            (cd "$out" && sha256sum "$n" > "$n.sha256")
-          done < <(find artifacts -type f)
-          ls -l "$out"
-          install -m 600 /dev/null "$RUNNER_TEMP/dl_key"
-          printf '%s\n' "$DOWNLOADS_SSH_KEY" > "$RUNNER_TEMP/dl_key"
-          printf '%s\n' "$DOWNLOADS_KNOWN_HOSTS" > "$RUNNER_TEMP/dl_kh"
-          SSH="ssh -i $RUNNER_TEMP/dl_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$RUNNER_TEMP/dl_kh -o ConnectTimeout=20 -o ServerAliveInterval=30"
-          # The box's gate takes only this rsync (jailed to its files/ folder) and "rebuild".
-          if rsync -rt --partial -e "$SSH" "$RUNNER_TEMP/dl/" "madar-deploy@$DOWNLOADS_HOST:" \
-             && $SSH "madar-deploy@$DOWNLOADS_HOST" rebuild; then
-            echo "Published $P $V to https://downloads.madar-pos.cloud/"
-          else
-            echo "::warning::downloads.madar-pos.cloud upload failed (box unreachable?). The GitHub release is unaffected."
-          fi
-          rm -f "$RUNNER_TEMP/dl_key"
+          OTA=""
+          if [ "$VERDICT" = passed ] || [ "$VERDICT" = skipped-pre-ota ]; then OTA=ota; fi
+          src/.github/scripts/publish-downloads.sh dashboard Madar-Dashboard "${GITHUB_REF_NAME#dash-v}" artifacts $OTA
+      - name: The update gate refused this build
+        if: needs.ota-sign.outputs.signed == 'true' && needs.ota-gate.outputs.verdict != 'passed' && needs.ota-gate.outputs.verdict != 'skipped-pre-ota' && needs.ota-gate.outputs.verdict != 'skipped-same'
+        run: |
+          echo "::error::The Windows update was NOT published: the gate did not pass (${{ needs.ota-gate.outputs.verdict || needs.ota-gate.result }}). Every other file was."
+          exit 1
