@@ -263,20 +263,32 @@ fn spaces_and_arabic_in_every_path() {
     assert_eq!(version_of(&root.join("previous")), "core 0.21.9+30");
 }
 
+/// Paths past 260 characters INSIDE the build (deep `data\flutter_assets`
+/// files under a long Desktop or user name) unzip, move and come back: std
+/// takes the long-path route by itself. The exe's own path stays under 260,
+/// as it must for Windows to start it at all (the next test).
 #[test]
-fn a_path_longer_than_260_characters() {
+fn files_deeper_than_260_characters_move_with_the_build() {
     let base = temp("long");
     let mut install = base.clone();
-    while install.to_string_lossy().len() < 300 {
-        install = install.join("a-rather-long-folder-name-for-a-till");
+    while install.to_string_lossy().len() < 150 {
+        install = install.join("a-long-folder-name");
     }
     let install = install.join("Madar");
-    let root = base.join("root");
+    let root = base.join("Local App Data").join("Madar").join("pos");
     let c = case_at(&install, &root, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
-    assert!(install.to_string_lossy().len() > 260);
+    let mut deep = c.args.staged().join("data").join("flutter_assets");
+    while deep.to_string_lossy().len() < 320 {
+        deep = deep.join("packages-design_system-assets");
+    }
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(deep.join("IBMPlexSansArabic-Bold.ttf"), "font").unwrap();
     let st = run_binary(&c);
     assert!(st.success(), "{st:?}: {}", fs::read_to_string(root.join("update.log")).unwrap_or_default());
     assert_eq!(version_of(&install), "core 0.22.0+40");
+    let moved = install.join(deep.strip_prefix(c.args.staged()).unwrap()).join("IBMPlexSansArabic-Bold.ttf");
+    assert!(moved.to_string_lossy().len() > 260);
+    assert_eq!(fs::read_to_string(moved).unwrap(), "font");
 }
 
 #[test]
@@ -419,6 +431,26 @@ mod windows {
         assert!(matches!(o.result, "busy" | "blocked"), "{o:?}");
         assert_eq!(version_of(&c.args.install), "core 0.21.9+30");
         assert!(c.args.staged().join("madar.exe").is_file());
+    }
+
+    /// Windows cannot start an exe whose own path is past 260 characters
+    /// ("cannot find the path", found on the runner; Explorer cannot either,
+    /// so no till runs from such a folder). Should one try, the new build
+    /// never starts and the old one comes back whole: never a broken install.
+    #[test]
+    fn an_exe_path_past_260_characters_rolls_back_whole() {
+        let base = temp("toolong");
+        let mut install = base.clone();
+        while install.to_string_lossy().len() < 280 {
+            install = install.join("a-rather-long-folder-name-for-a-till");
+        }
+        let install = install.join("Madar");
+        let root = base.join("root");
+        let c = case_at(&install, &root, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
+        let o = run(&c.args, &fast());
+        assert_eq!(o.result, "reverted", "{o:?}");
+        assert_eq!(version_of(&install), "core 0.21.9+30");
+        assert!(c.args.bad_marker().is_file());
     }
 
     /// The real layout, `C:\Users\<runner>\Desktop\Madar`, with the root under
