@@ -108,7 +108,7 @@ jobs:
             {
               echo CARGO_NET_GIT_FETCH_WITH_CLI=true
               echo GIT_CONFIG_COUNT=1
-              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared".insteadOf"
+              echo "GIT_CONFIG_KEY_0=url.https://x-access-token:${MADAR_SHARED_TOKEN}@github.com/Shawket4/madar-shared.insteadOf"
               echo "GIT_CONFIG_VALUE_0=$base"
             } >> "$GITHUB_ENV"
           fi

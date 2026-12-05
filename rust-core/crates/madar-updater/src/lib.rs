@@ -356,11 +356,20 @@ fn spawn_app(cmd: &mut Command, verify: bool) -> std::io::Result<Child> {
     cmd.spawn()
 }
 
+/// Longer than this, CreateProcess refuses the folder as a working directory
+/// ("The directory name is invalid", os error 267: found on the Windows
+/// runner); the app reads `data\` beside its exe, not from the working
+/// directory, so it then starts in the helper's own folder.
+const MAX_WORKING_DIR: usize = 240;
+
 fn app_command(a: &Args) -> Command {
     let mut cmd = Command::new(a.install.join(&a.exe));
     // As a double-click starts it: in its own folder, with this environment
     // (the app's own, which started this helper).
-    cmd.current_dir(&a.install).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    if a.install.as_os_str().len() < MAX_WORKING_DIR {
+        cmd.current_dir(&a.install);
+    }
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     cmd
 }
 

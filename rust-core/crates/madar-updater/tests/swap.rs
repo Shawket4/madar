@@ -335,22 +335,26 @@ mod windows {
         assert!(!c.args.previous().exists(), "nothing half-swapped");
     }
 
+    /// Windows lets a folder move while an exe in it runs (the image is
+    /// mapped with share-delete; found on the runner), so a running app does
+    /// NOT stop the swap by itself. That is why the helper waits for the app's
+    /// pid first (`waits_for_the_running_app_to_exit`). Without that wait the
+    /// old app would keep running from `previous`, as here.
     #[test]
-    fn a_running_exe_in_the_folder_blocks_the_move_until_it_exits() {
+    fn a_running_exe_does_not_hold_its_folder_so_the_helper_waits_for_the_app() {
         let base = temp("running");
         let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
         let cfg = serde_json::json!({ "version": "0.21.9+30", "behavior": "stay", "stay_secs": 30 });
         fs::write(c.args.install.join("fake.json"), cfg.to_string()).unwrap();
         let mut app = Command::new(c.args.install.join("madar.exe")).spawn().unwrap();
         std::thread::sleep(Duration::from_millis(500));
-        // Not told to wait for it (pid 0): the running exe holds the folder.
-        let t = Timeouts { rename_tries: 3, ..fast() };
-        let o = run(&c.args, &t);
-        assert_eq!(o.result, "busy", "{o:?}");
-        assert_eq!(version_of(&c.args.install), "core 0.21.9+30");
+        let o = run(&c.args, &fast());
+        let still_running = app.try_wait().unwrap().is_none();
         let _ = app.kill();
         let _ = app.wait();
-        assert_eq!(run(&c.args, &fast()).result, "updated");
+        assert_eq!(o.result, "updated", "{o:?}");
+        assert!(still_running, "the old app ran on, from previous");
+        assert_eq!(version_of(&c.args.previous()), "core 0.21.9+30");
     }
 
     #[test]
@@ -396,18 +400,22 @@ mod windows {
         assert_eq!(run(&c.args, &fast()).result, "updated");
     }
 
-    /// The install folder itself read-only to us (only moving it is refused):
-    /// the probe passes, the move does not, nothing is half-done.
+    /// The install folder itself may not move (no delete on it, no
+    /// delete-child on the Desktop; either one allows a rename, found on the
+    /// runner) while new folders may still be made and moved beside it: the
+    /// probe passes, the move does not, nothing is half-done.
     #[test]
     fn an_install_folder_that_may_not_move_changes_nothing() {
         let base = temp("nomove");
         let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
         let install = c.args.install.to_string_lossy().into_owned();
-        let deny = format!("{}:(DE)", me());
-        icacls(&[&install, "/deny", &deny]);
+        let desktop = c.args.install.parent().unwrap().to_string_lossy().into_owned();
+        icacls(&[&install, "/deny", &format!("{}:(DE)", me())]);
+        icacls(&[&desktop, "/deny", &format!("{}:(DC)", me())]);
         let t = Timeouts { rename_tries: 3, ..fast() };
         let o = run(&c.args, &t);
         icacls(&[&install, "/remove:d", &me()]);
+        icacls(&[&desktop, "/remove:d", &me()]);
         assert!(matches!(o.result, "busy" | "blocked"), "{o:?}");
         assert_eq!(version_of(&c.args.install), "core 0.21.9+30");
         assert!(c.args.staged().join("madar.exe").is_file());
