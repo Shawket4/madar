@@ -4,8 +4,9 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             bool headless)
+    : project_(project), headless_(headless) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -26,6 +27,12 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+
+  // A headless start (the update helper's verify boot, the release gate's
+  // selftest) stays hidden: it starts the core and exits.
+  if (headless_) {
+    return true;
+  }
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();

@@ -13,6 +13,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:app_core/app_core.dart';
+import 'package:app_update/app_update.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_settings/src/labels.dart';
 import 'package:feature_settings/src/metrics_screen.dart';
@@ -99,7 +100,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Space.xl,
-            children: [const _Preferences(), sync],
+            // The version, Check for updates and the beta switch: on a
+            // Windows OTA build only (nothing elsewhere).
+            children: [
+              const _Preferences(),
+              sync,
+              const UpdateSettingsSection(),
+            ],
           ),
         ),
       ),
@@ -314,6 +321,29 @@ class MotionSegment extends ConsumerWidget {
   }
 }
 
+/// The keyboard keys on their controls: always shown (the default), or only
+/// while Alt is held (owner, 2026-12-05). A computer only; the app keeps the
+/// choice per device.
+class KeyLegendSegment extends ConsumerWidget {
+  const KeyLegendSegment({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    return ValueListenableBuilder<bool>(
+      valueListenable: MadarKeyLegend.always,
+      builder: (context, always, _) => MadarSegmented<bool>(
+        items: [
+          MadarSegmentItem(true, bridge.tr(key: 'settings.key_legend_always')),
+          MadarSegmentItem(false, bridge.tr(key: 'settings.key_legend_alt')),
+        ],
+        value: always,
+        onChanged: (on) => MadarKeyLegend.always.value = on,
+      ),
+    );
+  }
+}
+
 /// Theme, language and animations as one card of rows, the label at the
 /// start and its control at the end (stacked when the card is narrow) — the
 /// design's Preferences card. Shared with the Me tab.
@@ -328,6 +358,8 @@ class AppearanceCard extends ConsumerWidget {
       (t('settings.theme'), const ThemeSegment()),
       (t('settings.language'), const LanguageSegment()),
       (t('settings.motion'), const MotionSegment()),
+      // The keys on the buttons: a computer's keyboard only.
+      if (madarOnDesktop) (t('settings.key_legend'), const KeyLegendSegment()),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

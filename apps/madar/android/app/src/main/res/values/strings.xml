@@ -3,4 +3,6 @@
     <!-- The launcher label. Localized (values-ar) so the home screen reads
          right in Arabic; the Play listing title is set in the console. -->
     <string name="app_name">Madar Cashier</string>
+    <!-- The launcher shortcut that opens diagnostics instead of the till. -->
+    <string name="diagnostics_shortcut">Diagnostics</string>
 </resources>

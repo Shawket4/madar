@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -989009570;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -133909591;
 
 // Section: executor
 
@@ -1307,6 +1307,564 @@ fn wire__crate__api__bridge__MadarBridge_tr_impl(
                 let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::tr(
                     &*api_that_guard,
                     api_key,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_ack_result_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_ack_result",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::bridge::MadarBridge::update_ack_result(&*api_that_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_apply_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_apply",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_restart = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, crate::api::error::MadarError>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    crate::api::bridge::MadarBridge::update_apply(&*api_that_guard, api_restart)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_check_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_check",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::bridge::MadarBridge::update_check(&*api_that_guard).await,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_configure_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_configure",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_app = <String>::sse_decode(&mut deserializer);
+            let api_version = <String>::sse_decode(&mut deserializer);
+            let api_build = <i64>::sse_decode(&mut deserializer);
+            let api_enabled = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::update_configure(
+                    &*api_that_guard,
+                    api_app,
+                    api_version,
+                    api_build,
+                    api_enabled,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_download_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_download",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = Ok::<_, ()>(
+                            crate::api::bridge::MadarBridge::update_download(&*api_that_guard)
+                                .await,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_log_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_log",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_line = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::bridge::MadarBridge::update_log(&*api_that_guard, api_line);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_note_boot_ok_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_note_boot_ok",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>({
+                    crate::api::bridge::MadarBridge::update_note_boot_ok(&*api_that_guard);
+                })?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_order_in_progress_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_order_in_progress",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(
+                    crate::api::bridge::MadarBridge::update_order_in_progress(&*api_that_guard),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_safe_to_restart_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_safe_to_restart",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(
+                    crate::api::bridge::MadarBridge::update_safe_to_restart(&*api_that_guard),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_set_beta_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_set_beta",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_beta = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::update_set_beta(
+                    &*api_that_guard,
+                    api_beta,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__bridge__MadarBridge_update_status_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_update_status",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::update_status(
+                    &*api_that_guard,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
@@ -3885,6 +4443,24 @@ const _: fn() = || {
         let _: bool = SessionSnapshot.online;
         let _: bool = SessionSnapshot.permissions_loaded;
     }
+    {
+        let UpdateStatusView = None::<crate::api::updates::UpdateStatusView>.unwrap();
+        let _: String = UpdateStatusView.state;
+        let _: String = UpdateStatusView.current_version;
+        let _: i64 = UpdateStatusView.current_build;
+        let _: Option<String> = UpdateStatusView.version;
+        let _: Option<i64> = UpdateStatusView.build;
+        let _: String = UpdateStatusView.notes;
+        let _: bool = UpdateStatusView.mandatory;
+        let _: bool = UpdateStatusView.server_requires;
+        let _: i64 = UpdateStatusView.downloaded;
+        let _: i64 = UpdateStatusView.total;
+        let _: Option<String> = UpdateStatusView.detail;
+        let _: Option<String> = UpdateStatusView.last_result;
+        let _: Option<String> = UpdateStatusView.last_result_detail;
+        let _: Option<String> = UpdateStatusView.last_checked_at;
+        let _: bool = UpdateStatusView.beta;
+    }
 };
 
 // Section: related_funcs
@@ -5198,6 +5774,44 @@ impl SseDecode for crate::api::rules::UnitSpec {
     }
 }
 
+impl SseDecode for crate::api::updates::UpdateStatusView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_state = <String>::sse_decode(deserializer);
+        let mut var_currentVersion = <String>::sse_decode(deserializer);
+        let mut var_currentBuild = <i64>::sse_decode(deserializer);
+        let mut var_version = <Option<String>>::sse_decode(deserializer);
+        let mut var_build = <Option<i64>>::sse_decode(deserializer);
+        let mut var_notes = <String>::sse_decode(deserializer);
+        let mut var_mandatory = <bool>::sse_decode(deserializer);
+        let mut var_serverRequires = <bool>::sse_decode(deserializer);
+        let mut var_downloaded = <i64>::sse_decode(deserializer);
+        let mut var_total = <i64>::sse_decode(deserializer);
+        let mut var_detail = <Option<String>>::sse_decode(deserializer);
+        let mut var_lastResult = <Option<String>>::sse_decode(deserializer);
+        let mut var_lastResultDetail = <Option<String>>::sse_decode(deserializer);
+        let mut var_lastCheckedAt = <Option<String>>::sse_decode(deserializer);
+        let mut var_beta = <bool>::sse_decode(deserializer);
+        return crate::api::updates::UpdateStatusView {
+            state: var_state,
+            current_version: var_currentVersion,
+            current_build: var_currentBuild,
+            version: var_version,
+            build: var_build,
+            notes: var_notes,
+            mandatory: var_mandatory,
+            server_requires: var_serverRequires,
+            downloaded: var_downloaded,
+            total: var_total,
+            detail: var_detail,
+            last_result: var_lastResult,
+            last_result_detail: var_lastResultDetail,
+            last_checked_at: var_lastCheckedAt,
+            beta: var_beta,
+        };
+    }
+}
+
 impl SseDecode for usize {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -5271,9 +5885,21 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__rules__foodics_parse_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__xlsx__xlsx_read_impl(port, ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__xlsx__xlsx_write_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__bridge__MadarBridge_update_check_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        29 => wire__crate__api__bridge__MadarBridge_update_download_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        63 => wire__crate__api__rules__foodics_parse_impl(port, ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__xlsx__xlsx_read_impl(port, ptr, rust_vec_len, data_len),
+        105 => wire__crate__api__xlsx__xlsx_write_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5320,75 +5946,104 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         23 => wire__crate__api__bridge__MadarBridge_set_locale_impl(ptr, rust_vec_len, data_len),
         24 => wire__crate__api__bridge__MadarBridge_tr_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__offline__OfflineCache_claim_impl(ptr, rust_vec_len, data_len),
-        26 => {
+        25 => wire__crate__api__bridge__MadarBridge_update_ack_result_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        26 => wire__crate__api__bridge__MadarBridge_update_apply_impl(ptr, rust_vec_len, data_len),
+        28 => {
+            wire__crate__api__bridge__MadarBridge_update_configure_impl(ptr, rust_vec_len, data_len)
+        }
+        30 => wire__crate__api__bridge__MadarBridge_update_log_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__bridge__MadarBridge_update_note_boot_ok_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        32 => wire__crate__api__bridge__MadarBridge_update_order_in_progress_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        33 => wire__crate__api__bridge__MadarBridge_update_safe_to_restart_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        34 => {
+            wire__crate__api__bridge__MadarBridge_update_set_beta_impl(ptr, rust_vec_len, data_len)
+        }
+        35 => wire__crate__api__bridge__MadarBridge_update_status_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__offline__OfflineCache_claim_impl(ptr, rust_vec_len, data_len),
+        37 => {
             wire__crate__api__offline__OfflineCache_forget_recent_impl(ptr, rust_vec_len, data_len)
         }
-        27 => wire__crate__api__offline__OfflineCache_in_memory_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__offline__OfflineCache_recent_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__offline__OfflineCache_save_impl(ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__offline__OfflineCache_saved_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__offline__OfflineCache_wipe_impl(ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__offline__OfflineCache_zone_of_impl(ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__rules__absence_deduction_piastres_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__rules__average_ticket_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__rules__bulk_validate_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__rules__business_date_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__rules__charged_subtotal_impl(ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__rules__check_receive_line_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__rules__combined_listed_impl(ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__rules__combined_shown_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__rules__combo_quote_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__rules__combo_slots_for_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__rules__confirms_replace_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__rules__day_bounds_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__rules__delivery_cost_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__rules__estimate_line_total_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__rules__extras_per_unit_impl(ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__rules__first_pay_impl(ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__rules__food_cost_band_impl(ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__rules__is_large_export_impl(ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__rules__is_variance_flagged_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__rules__item_order_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__rules__large_export_rows_impl(ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__rules__late_deduction_piastres_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__rules__line_cost_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__rules__line_costs_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__rules__local_instant_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__rules__local_parts_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__rules__loyalty_card_impl(ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__rules__margin_impl(ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__rules__milli_impl(ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__rules__paging_default_size_impl(ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__rules__paging_go_to_impl(ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__rules__paging_normalize_size_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__rules__paging_resize_impl(ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__rules__paging_sizes_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__rules__paging_view_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__rules__pay_period_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__rules__percent_of_salary_impl(ptr, rust_vec_len, data_len),
-        73 => wire__crate__api__rules__phone_canonical_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__rules__price_options_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__rules__prorated_base_impl(ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__rules__quantity_milli_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__rules__recipe_base_qty_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__rules__recipe_cost_impl(ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__rules__reconcile_refusal_impl(ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__rules__replace_sentence_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__rules__replenish_suggest_impl(ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__rules__salary_rates_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__rules__scale_qty_impl(ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__rules__select_late_tier_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__rules__transfer_step_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__rules__unit_convert_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__rules__unit_cost_from_total_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__rules__unit_price_impl(ptr, rust_vec_len, data_len),
-        89 => wire__crate__api__rules__unit_spec_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__rules__units_of_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__rules__usable_qty_impl(ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__rules__week_start_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__offline__OfflineCache_in_memory_impl(ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__offline__OfflineCache_recent_impl(ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__offline__OfflineCache_save_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__offline__OfflineCache_saved_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__offline__OfflineCache_wipe_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__offline__OfflineCache_zone_of_impl(ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__rules__absence_deduction_piastres_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__rules__average_ticket_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__rules__bulk_validate_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__rules__business_date_impl(ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__rules__charged_subtotal_impl(ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__rules__check_receive_line_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__rules__combined_listed_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__rules__combined_shown_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__rules__combo_quote_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__rules__combo_slots_for_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__rules__confirms_replace_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__rules__day_bounds_impl(ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__rules__delivery_cost_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__rules__estimate_line_total_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__rules__extras_per_unit_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__rules__first_pay_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__rules__food_cost_band_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__rules__is_large_export_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__rules__is_variance_flagged_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__rules__item_order_impl(ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__rules__large_export_rows_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__rules__late_deduction_piastres_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__rules__line_cost_impl(ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__rules__line_costs_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__rules__local_instant_impl(ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__rules__local_parts_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__rules__loyalty_card_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__rules__margin_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__rules__milli_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__rules__paging_default_size_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__rules__paging_go_to_impl(ptr, rust_vec_len, data_len),
+        78 => wire__crate__api__rules__paging_normalize_size_impl(ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__rules__paging_resize_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__rules__paging_sizes_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__rules__paging_view_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__rules__pay_period_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__rules__percent_of_salary_impl(ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__rules__phone_canonical_impl(ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__rules__price_options_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__rules__prorated_base_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__rules__quantity_milli_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__rules__recipe_base_qty_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__rules__recipe_cost_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__rules__reconcile_refusal_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__rules__replace_sentence_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__rules__replenish_suggest_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__rules__salary_rates_impl(ptr, rust_vec_len, data_len),
+        94 => wire__crate__api__rules__scale_qty_impl(ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__rules__select_late_tier_impl(ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__rules__transfer_step_impl(ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__rules__unit_convert_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__rules__unit_cost_from_total_impl(ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__rules__unit_price_impl(ptr, rust_vec_len, data_len),
+        100 => wire__crate__api__rules__unit_spec_impl(ptr, rust_vec_len, data_len),
+        101 => wire__crate__api__rules__units_of_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__rules__usable_qty_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__rules__week_start_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -6389,6 +7044,40 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::rules::UnitSpec>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::updates::UpdateStatusView> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.state.into_into_dart().into_dart(),
+            self.0.current_version.into_into_dart().into_dart(),
+            self.0.current_build.into_into_dart().into_dart(),
+            self.0.version.into_into_dart().into_dart(),
+            self.0.build.into_into_dart().into_dart(),
+            self.0.notes.into_into_dart().into_dart(),
+            self.0.mandatory.into_into_dart().into_dart(),
+            self.0.server_requires.into_into_dart().into_dart(),
+            self.0.downloaded.into_into_dart().into_dart(),
+            self.0.total.into_into_dart().into_dart(),
+            self.0.detail.into_into_dart().into_dart(),
+            self.0.last_result.into_into_dart().into_dart(),
+            self.0.last_result_detail.into_into_dart().into_dart(),
+            self.0.last_checked_at.into_into_dart().into_dart(),
+            self.0.beta.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<crate::api::updates::UpdateStatusView>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::updates::UpdateStatusView>>
+    for crate::api::updates::UpdateStatusView
+{
+    fn into_into_dart(self) -> FrbWrapper<crate::api::updates::UpdateStatusView> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::offline::ZoneOf {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [self.branch_id.into_into_dart().into_dart()].into_dart()
@@ -7380,6 +8069,27 @@ impl SseEncode for crate::api::rules::UnitSpec {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.base, serializer);
         <f64>::sse_encode(self.factor, serializer);
+    }
+}
+
+impl SseEncode for crate::api::updates::UpdateStatusView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.state, serializer);
+        <String>::sse_encode(self.current_version, serializer);
+        <i64>::sse_encode(self.current_build, serializer);
+        <Option<String>>::sse_encode(self.version, serializer);
+        <Option<i64>>::sse_encode(self.build, serializer);
+        <String>::sse_encode(self.notes, serializer);
+        <bool>::sse_encode(self.mandatory, serializer);
+        <bool>::sse_encode(self.server_requires, serializer);
+        <i64>::sse_encode(self.downloaded, serializer);
+        <i64>::sse_encode(self.total, serializer);
+        <Option<String>>::sse_encode(self.detail, serializer);
+        <Option<String>>::sse_encode(self.last_result, serializer);
+        <Option<String>>::sse_encode(self.last_result_detail, serializer);
+        <Option<String>>::sse_encode(self.last_checked_at, serializer);
+        <bool>::sse_encode(self.beta, serializer);
     }
 }
 

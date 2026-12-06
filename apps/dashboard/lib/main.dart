@@ -1,4 +1,7 @@
+import 'dart:io' show exit;
 import 'dart:ui' show PlatformDispatcher;
+
+import 'package:app_update/app_update.dart';
 
 import 'package:dashboard_core/shell.dart';
 import 'package:design_system/design_system.dart';
@@ -13,26 +16,40 @@ import 'boot/real.dart';
 const String _mockFlag = String.fromEnvironment('MADAR_MOCK');
 bool get mockMode => _mockFlag == '1' || _mockFlag == 'true';
 
-Future<void> main() async {
+Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // The update helper (`--madar-verify-boot`) and the release gate
+  // (`--madar-update-selftest`) start the app with no window: the core only,
+  // then exit (windows/runner keeps the window hidden for these).
+  if (isHeadlessUpdateStart(args)) {
+    exit(await runHeadlessUpdate(args, startDashCoreForUpdates));
+  }
   // A page that fails to build shows the crash panel, never a red box.
   ErrorWidget.builder = dashErrorWidget;
   try {
     // Boot BEFORE runApp so the container (and the restored session) is in
     // place when the router first decides where to go.
-    final container = mockMode ? await bootMock() : await bootReal();
-    runApp(
-      UncontrolledProviderScope(
-        container: container,
-        child: const DashApp(
-          localizationsDelegates: [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-        ),
+    final (container, engine) = mockMode
+        ? (await bootMock(), null)
+        : await bootReal();
+    Widget app = UncontrolledProviderScope(
+      container: container,
+      child: const DashApp(
+        localizationsDelegates: [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
       ),
     );
+    if (engine != null) {
+      // Windows over-the-air updates (an `off` build arms nothing).
+      app = UpdateScope(
+        controller: UpdateController(engine: engine)..start(),
+        child: app,
+      );
+    }
+    runApp(app);
   } on Object catch (e) {
     runApp(_BootErrorApp(message: '$e'));
   }

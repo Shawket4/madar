@@ -77,6 +77,10 @@ pub struct ApiClient {
     /// `TimeUtils.updateFromHeaders`), so `corrected_now` stays aligned to the
     /// server clock between heartbeats — not just on the ping/login.
     clock_skew: Arc<std::sync::atomic::AtomicI64>,
+    /// This build understands the server's "update required" (`updates.rs`):
+    /// every call says so in `X-Madar-Capabilities`, so the server may answer
+    /// it 426 instead of only a header.
+    upgrade_capable: std::sync::atomic::AtomicBool,
 }
 
 impl ApiClient {
@@ -113,6 +117,7 @@ impl ApiClient {
             stream_http: RwLock::new(stream_http),
             bearer: Arc::new(RwLock::new(None)),
             clock_skew,
+            upgrade_capable: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -134,6 +139,14 @@ impl ApiClient {
     /// the raw client handles (login, `/sync/replay` drain, catalog) — keeping the
     /// recorded-time correction continuously fresh, like Flutter's interceptor.
     fn observe_clock(&self, resp: &reqwest::Response) {
+        if resp
+            .headers()
+            .get("x-madar-upgrade")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.eq_ignore_ascii_case("required"))
+        {
+            crate::updates::note_server_upgrade(None);
+        }
         if let Some(signed) = resp
             .headers()
             .get(DAWAM_TIME_HEADER)
@@ -193,6 +206,16 @@ impl ApiClient {
     /// the old client until it is re-subscribed — the wipe stops it first.
     pub(crate) fn set_device_id(&self, device_id: &str) -> CoreResult<()> {
         *self.device_id.write().unwrap_or_else(|e| e.into_inner()) = Some(device_id.to_string());
+        self.rebuild_clients()
+    }
+
+    /// Declare (once, after boot) that this build shows the mandatory-update
+    /// screen, so the server may refuse it with a 426 when it is too old.
+    pub(crate) fn set_upgrade_capable(&self, on: bool) -> CoreResult<()> {
+        let was = self.upgrade_capable.swap(on, std::sync::atomic::Ordering::Relaxed);
+        if was == on {
+            return Ok(());
+        }
         self.rebuild_clients()
     }
 
@@ -270,11 +293,12 @@ impl ApiClient {
     fn rebuild_clients(&self) -> CoreResult<()> {
         let device = self.device_id.read().unwrap_or_else(|e| e.into_inner()).clone();
         let staff = self.staff_device.read().unwrap_or_else(|e| e.into_inner()).clone();
-        let (http, stream) = build_clients(
+        let (http, stream) = build_clients_with(
             &self.user_agent,
             device.as_deref(),
             self.app_version.as_deref(),
             staff.as_deref(),
+            self.upgrade_capable.load(std::sync::atomic::Ordering::Relaxed),
         )?;
         *self.http.write().unwrap_or_else(|e| e.into_inner()) = http;
         *self.stream_http.write().unwrap_or_else(|e| e.into_inner()) = stream;
@@ -566,6 +590,12 @@ impl ApiClient {
 }
 
 
+/// The capability an OTA build declares: it maps a 426 / `X-Madar-Upgrade:
+/// required` to its mandatory-update screen (MadarRust `version_gate.rs`
+/// refuses only a build that sends it).
+pub(crate) const CAPABILITIES_HEADER: &str = "X-Madar-Capabilities";
+pub(crate) const UPGRADE_CAPABILITY: &str = "upgrade-required";
+
 /// The request + streaming clients, both carrying the install's identity headers.
 fn build_clients(
     user_agent: &str,
@@ -573,7 +603,20 @@ fn build_clients(
     app_version: Option<&str>,
     staff_device: Option<&str>,
 ) -> CoreResult<(reqwest::Client, reqwest::Client)> {
+    build_clients_with(user_agent, device_id, app_version, staff_device, false)
+}
+
+fn build_clients_with(
+    user_agent: &str,
+    device_id: Option<&str>,
+    app_version: Option<&str>,
+    staff_device: Option<&str>,
+    upgrade_capable: bool,
+) -> CoreResult<(reqwest::Client, reqwest::Client)> {
     let mut headers = reqwest::header::HeaderMap::new();
+    if upgrade_capable {
+        headers.insert(CAPABILITIES_HEADER, reqwest::header::HeaderValue::from_static(UPGRADE_CAPABILITY));
+    }
     if let Some(Ok(v)) = device_id.map(reqwest::header::HeaderValue::from_str) {
         headers.insert("X-Madar-Device", v);
     }
@@ -875,6 +918,20 @@ pub(crate) const DAWAM_CODES: &[&str] = &[
 
 /// Map an HTTP status + raw body to a `CoreError` variant.
 pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
+    // The server's minimum-client gate (MadarRust `version_gate.rs`): this
+    // build is too old. Only a build that declared the capability is refused;
+    // the update screen takes it from here (`updates.rs`).
+    if status == 426 {
+        let min = serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|v| v.get("min_supported").and_then(|x| x.as_str()).map(str::to_string));
+        crate::updates::note_server_upgrade(min.clone());
+        return CoreError::Server {
+            status,
+            code: "CLIENT_UPGRADE_REQUIRED".into(),
+            detail: min.unwrap_or_default(),
+        };
+    }
     if extract_error_code(body).as_deref() == Some("PAYMENT_METHOD_UNAVAILABLE") {
         return payment_method_unavailable();
     }

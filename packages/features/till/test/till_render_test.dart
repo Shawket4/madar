@@ -967,6 +967,43 @@ void main() {
     expect(field.controller?.text, '850');
   });
 
+  // Owner, 2026-12-05: "enter doesn't work for like the open till button".
+  testWidgets('no shift on a computer: Enter opens the till, from the count '
+      'and from anywhere on the card', (tester) async {
+    final bridge = _FakeBridge(till: null);
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: bridge,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-no-shift-enter',
+    );
+    // The count, typed in: its Return opens the till.
+    await tester.showKeyboard(find.byType(TextField).first);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(bridge.opens, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('no shift on a computer: Enter with no field focused opens '
+      'the till', (tester) async {
+    final bridge = _FakeBridge(till: null);
+    await _shoot(
+      tester,
+      screen: const TillScreen(),
+      bridge: bridge,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-no-shift-enter-key',
+    );
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(bridge.opens, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('no shift, a manager still sees the drawers', (tester) async {
     await _shoot(
       tester,

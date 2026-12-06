@@ -331,6 +331,13 @@ impl Store {
         self.changes.emit(tables);
     }
 
+    /// Run `f` with the store's only connection held, so nothing is written
+    /// while it runs (the diagnostics copy of the live files).
+    pub(crate) fn while_quiet<T>(&self, f: impl FnOnce() -> T) -> T {
+        let _held = self.lock();
+        f()
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Connection> {
         // Poisoning only happens if a holder panicked mid-write; recover the
         // guard rather than cascading the panic across the FFI.

@@ -673,6 +673,49 @@ void main() {
     expect(MotionChoice.parse('nonsense'), MotionChoice.full);
   });
 
+  // Owner, 2026-12-05: the keys on the buttons shown all the time, as a
+  // setting that is on by default.
+  Future<void> pumpAppearance(WidgetTester tester) async {
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.physicalSize = _ipad;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      MadarKeyLegend.always.value = true;
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [bridgeProvider.overrideWithValue(_FakeBridge())],
+        child: MaterialApp(
+          theme: MadarTheme.light(),
+          home: const Scaffold(
+            body: SingleChildScrollView(child: AppearanceCard()),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('Keyboard keys: Always shown by default on a computer; Hold Alt '
+      'switches it', (tester) async {
+    await pumpAppearance(tester);
+    expect(find.text('Keyboard keys'), findsOneWidget);
+    expect(MadarKeyLegend.always.value, isTrue);
+    await tester.tap(find.text('Hold Alt'));
+    await tester.pump();
+    expect(MadarKeyLegend.always.value, isFalse);
+    await tester.tap(find.text('Always shown'));
+    await tester.pump();
+    expect(MadarKeyLegend.always.value, isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Keyboard keys is not offered on a tablet', (tester) async {
+    await pumpAppearance(tester);
+    expect(find.text('Keyboard keys'), findsNothing);
+    expect(find.text('Animations'), findsOneWidget);
+  });
+
   group('the Sell layout setting', () {
     Future<(ProviderContainer, List<SellLayout>)> pump(
       WidgetTester tester,

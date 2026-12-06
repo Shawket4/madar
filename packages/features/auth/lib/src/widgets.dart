@@ -8,6 +8,7 @@ library;
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 
 // ── Native-verbatim metrics (Components.kt literals that fall between the
 // 4-pt Space steps — kept exact so the port measures identically) ────────────
@@ -33,17 +34,27 @@ const double _dotGlowBlur = 6;
 
 /// The natives' `PinPad`: 6 spring-animated dots over a 4×3 circular keypad.
 /// Forced LTR so the digit rows and dots keep phone/POS order in Arabic.
-class PinPad extends StatelessWidget {
+///
+/// A keyboard types it too: digits (number row, keypad with Num Lock on or
+/// off, Arabic digits), Backspace, and Enter for [onEnter]. It listens to the
+/// keyboard itself, not through the focus, so a click elsewhere on the screen
+/// never leaves it deaf (owner, 2026-12-05: "typing on the keypad sometimes
+/// works sometimes doesn't"); a text field that has the focus keeps its keys.
+class PinPad extends StatefulWidget {
   /// Creates a PIN pad reflecting [pin].
   const PinPad({
     required this.pin,
     required this.onDigit,
     required this.onBackspace,
+    this.onEnter,
     this.maxLength = 6,
     this.keySize = Metrics.pinKey,
     this.enabled = true,
     super.key,
   });
+
+  /// Enter on a keyboard: submit a PIN too short to submit itself.
+  final VoidCallback? onEnter;
 
   /// False while the server's wrong-PIN delay runs: keys dim and ignore taps.
   final bool enabled;
@@ -71,45 +82,102 @@ class PinPad extends StatelessWidget {
   ];
 
   @override
+  State<PinPad> createState() => _PinPadState();
+}
+
+class _PinPadState extends State<PinPad> {
+  /// Tells which surface the pad is on ([madarKeysReach]); never focused.
+  final FocusNode _own = FocusNode(
+    debugLabel: 'PinPad',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _own.dispose();
+    super.dispose();
+  }
+
+  bool _onKey(KeyEvent event) {
+    final pressed = HardwareKeyboard.instance;
+    if (!widget.enabled ||
+        event is KeyUpEvent ||
+        !mounted ||
+        // Any device: a tablet with a keyboard types its PIN too.
+        !madarKeysReach(context, _own) ||
+        madarTyping() ||
+        pressed.isControlPressed ||
+        pressed.isAltPressed ||
+        pressed.isMetaPressed) {
+      return false;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.backspace) {
+      widget.onBackspace();
+      return true;
+    }
+    if (madarIsEnter(event)) {
+      if (event is KeyDownEvent) widget.onEnter?.call();
+      return widget.onEnter != null;
+    }
+    final digit = madarDigitOf(event);
+    if (digit == null) return false;
+    widget.onDigit('$digit');
+    return true;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.md,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.sm),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: Space.lg,
-              children: [
-                for (var i = 0; i < maxLength; i++)
-                  _PinDot(filled: i < pin.length),
-              ],
-            ),
-          ),
-          for (final row in _rows)
-            Opacity(
-              opacity: enabled ? 1 : 0.4,
-              child: IgnorePointer(
-                ignoring: !enabled,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: _keyGap,
-                  children: [
-                    for (final key in row)
-                      _PinKey(
-                        glyph: key,
-                        size: keySize,
-                        onDigit: onDigit,
-                        onBackspace: onBackspace,
-                      ),
-                  ],
-                ),
+    final PinPad(:pin, :maxLength, :enabled, :keySize, :onDigit, :onBackspace) =
+        widget;
+    return Focus(
+      focusNode: _own,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.md,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.sm),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: Space.lg,
+                children: [
+                  for (var i = 0; i < maxLength; i++)
+                    _PinDot(filled: i < pin.length),
+                ],
               ),
             ),
-        ],
+            for (final row in PinPad._rows)
+              Opacity(
+                opacity: enabled ? 1 : 0.4,
+                child: IgnorePointer(
+                  ignoring: !enabled,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: _keyGap,
+                    children: [
+                      for (final key in row)
+                        _PinKey(
+                          glyph: key,
+                          size: keySize,
+                          onDigit: onDigit,
+                          onBackspace: onBackspace,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -34,6 +34,7 @@ import 'package:design_system/src/format.dart';
 import 'package:design_system/src/glyphs.dart';
 import 'package:design_system/src/icons.dart';
 import 'package:design_system/src/input.dart';
+import 'package:design_system/src/key_hints.dart';
 import 'package:design_system/src/money.dart';
 import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
@@ -925,6 +926,7 @@ class MadarField extends StatefulWidget {
     this.trailing,
     this.focusNode,
     this.nextFocus,
+    this.selectAllOnFocus,
     super.key,
   });
 
@@ -977,6 +979,12 @@ class MadarField extends StatefulWidget {
 
   /// A hard cap on the length (a PIN, a code). `null` for no cap.
   final int? maxLength;
+
+  /// Whether taking the focus selects the text (on a computer it does, by
+  /// default). False where the screen puts a first keystroke in the field
+  /// and then focuses it, or the next keystroke replaces it (owner,
+  /// 2026-12-05: typing "sa" searched for "a").
+  final bool? selectAllOnFocus;
 
   @override
   State<MadarField> createState() => _MadarFieldState();
@@ -1079,7 +1087,13 @@ class _MadarFieldState extends State<MadarField>
   void _submit(String value) {
     widget.onSubmitted?.call(value);
     final next = widget.nextFocus;
-    if (next != null && widget.onSubmitted == null) next.requestFocus();
+    if (widget.onSubmitted != null) return;
+    if (next != null) {
+      next.requestFocus();
+    } else {
+      // On a computer, the main action of the form around it ([MadarEnterKey]).
+      MadarEnterKey.of(context)?.call();
+    }
   }
 
   @override
@@ -1152,6 +1166,7 @@ class _MadarFieldState extends State<MadarField>
                     child: TextField(
                       controller: widget.controller,
                       focusNode: _focus,
+                      selectAllOnFocus: widget.selectAllOnFocus,
                       enabled: widget.enabled,
                       onChanged: widget.onChanged,
                       onSubmitted: _submit,
@@ -1201,8 +1216,13 @@ class MadarAmountField extends StatefulWidget {
     this.autofocus = false,
     this.onSubmitted,
     this.focusNode,
+    this.selectAllOnFocus,
     super.key,
   });
+
+  /// See [MadarField.selectAllOnFocus]: false where a key typed outside the
+  /// field starts the figure in it.
+  final bool? selectAllOnFocus;
 
   /// The field's focus, when its owner moves it (a key that starts typing an
   /// amount). The field makes its own otherwise.
@@ -1387,9 +1407,17 @@ class _MadarAmountFieldState extends State<MadarAmountField>
                     child: TextField(
                       controller: _controller,
                       focusNode: _focus,
+                      selectAllOnFocus: widget.selectAllOnFocus,
                       onChanged: _changed,
-                      onSubmitted: (v) =>
-                          widget.onSubmitted?.call(textToMinor(v)),
+                      onSubmitted: (v) {
+                        final submitted = widget.onSubmitted;
+                        if (submitted != null) {
+                          submitted(textToMinor(v));
+                        } else {
+                          // On a computer, the form's main action.
+                          MadarEnterKey.of(context)?.call();
+                        }
+                      },
                       cursorColor: colors.accent,
                       // Figures are LTR islands, whatever the script around them.
                       textDirection: TextDirection.ltr,

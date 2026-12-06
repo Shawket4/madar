@@ -12,6 +12,7 @@ import 'api/catalog.dart';
 import 'api/customers.dart';
 import 'api/delivery.dart';
 import 'api/device.dart';
+import 'api/diag.dart';
 import 'api/drawer.dart';
 import 'api/error.dart';
 import 'api/floor.dart';
@@ -31,6 +32,7 @@ import 'api/tickets.dart';
 import 'api/till.dart';
 import 'api/till_review.dart';
 import 'api/types.dart';
+import 'api/updates.dart';
 import 'api/waste.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -169,6 +171,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   CustomerView dco_decode_box_autoadd_customer_view(dynamic raw);
+
+  @protected
+  DiagDump dco_decode_box_autoadd_diag_dump(dynamic raw);
+
+  @protected
+  DiagMeta dco_decode_box_autoadd_diag_meta(dynamic raw);
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
@@ -415,7 +423,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DeviceConfigView dco_decode_device_config_view(dynamic raw);
 
   @protected
+  DiagDump dco_decode_diag_dump(dynamic raw);
+
+  @protected
   DiagLogView dco_decode_diag_log_view(dynamic raw);
+
+  @protected
+  DiagMeta dco_decode_diag_meta(dynamic raw);
+
+  @protected
+  DiagSendResult dco_decode_diag_send_result(dynamic raw);
 
   @protected
   DiscountView dco_decode_discount_view(dynamic raw);
@@ -1373,6 +1390,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UpdateStatusView dco_decode_update_status_view(dynamic raw);
+
+  @protected
   BigInt dco_decode_usize(dynamic raw);
 
   @protected
@@ -1537,6 +1557,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CustomerView sse_decode_box_autoadd_customer_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  DiagDump sse_decode_box_autoadd_diag_dump(SseDeserializer deserializer);
+
+  @protected
+  DiagMeta sse_decode_box_autoadd_diag_meta(SseDeserializer deserializer);
 
   @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
@@ -1851,7 +1877,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DeviceConfigView sse_decode_device_config_view(SseDeserializer deserializer);
 
   @protected
+  DiagDump sse_decode_diag_dump(SseDeserializer deserializer);
+
+  @protected
   DiagLogView sse_decode_diag_log_view(SseDeserializer deserializer);
+
+  @protected
+  DiagMeta sse_decode_diag_meta(SseDeserializer deserializer);
+
+  @protected
+  DiagSendResult sse_decode_diag_send_result(SseDeserializer deserializer);
 
   @protected
   DiscountView sse_decode_discount_view(SseDeserializer deserializer);
@@ -3115,6 +3150,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
+  UpdateStatusView sse_decode_update_status_view(SseDeserializer deserializer);
+
+  @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
@@ -3322,6 +3360,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_customer_view(
     CustomerView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_diag_dump(
+    DiagDump self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_diag_meta(
+    DiagMeta self,
     SseSerializer serializer,
   );
 
@@ -3737,7 +3787,19 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_diag_dump(DiagDump self, SseSerializer serializer);
+
+  @protected
   void sse_encode_diag_log_view(DiagLogView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_diag_meta(DiagMeta self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_diag_send_result(
+    DiagSendResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_discount_view(DiscountView self, SseSerializer serializer);
@@ -5376,6 +5438,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_status_view(
+    UpdateStatusView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);

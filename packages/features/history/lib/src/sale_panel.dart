@@ -1092,168 +1092,174 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
     String money(int minor) =>
         bridge.formatMoney(minor: minor, currency: currency, signed: false);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsetsDirectional.all(Space.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.lg,
-              children: [
-                MadarHeader(
-                  title: t('history.refund_sale'),
-                  subtitle: [
-                    saleTitle(bridge, o),
-                    money(o.totalMinor),
-                    // What is left, whenever it differs from the sale — the
-                    // figure this sheet is bounded by.
-                    if (_remainingMinor case final left?
-                        when left != o.totalMinor && left <= 0)
-                      t('history.refund_all'),
-                    if (_remainingMinor case final left?
-                        when left != o.totalMinor && left > 0)
-                      t(
-                        'history.refund_left',
-                      ).replaceAll('{amount}', money(left)),
-                  ].join(' · '),
-                  actions: [
-                    MadarHeaderAction(
-                      glyph: MadarGlyph.close,
-                      tooltip: t('common.close'),
-                      onTap: () => Navigator.of(context).maybePop(false),
-                    ),
-                  ],
-                ),
-                Text(
-                  t('history.refund_teach'),
-                  style: MadarType.bodySm.copyWith(color: colors.textSecondary),
-                ),
-                if (_lines case final lines? when lines.isNotEmpty) ...[
-                  MadarSectionHeader(text: t('history.refund_items')),
+    // On a computer Enter confirms the refund, from the amount too.
+    return MadarEnterKey(
+      onEnter: _busy ? null : () => unawaited(_confirm()),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsetsDirectional.all(Space.xl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.lg,
+                children: [
+                  MadarHeader(
+                    title: t('history.refund_sale'),
+                    subtitle: [
+                      saleTitle(bridge, o),
+                      money(o.totalMinor),
+                      // What is left, whenever it differs from the sale — the
+                      // figure this sheet is bounded by.
+                      if (_remainingMinor case final left?
+                          when left != o.totalMinor && left <= 0)
+                        t('history.refund_all'),
+                      if (_remainingMinor case final left?
+                          when left != o.totalMinor && left > 0)
+                        t(
+                          'history.refund_left',
+                        ).replaceAll('{amount}', money(left)),
+                    ].join(' · '),
+                    actions: [
+                      MadarHeaderAction(
+                        glyph: MadarGlyph.close,
+                        tooltip: t('common.close'),
+                        onTap: () => Navigator.of(context).maybePop(false),
+                      ),
+                    ],
+                  ),
                   Text(
-                    t('history.refund_items_hint'),
+                    t('history.refund_teach'),
                     style: MadarType.bodySm.copyWith(
                       color: colors.textSecondary,
                     ),
                   ),
-                  for (final line in lines)
-                    Row(
-                      spacing: Space.sm,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            [
-                              line.name,
-                              ?line.sizeLabel,
-                              MadarFormat.ltr('×${line.soldQty}'),
-                            ].join(' · '),
-                            style: MadarType.body.copyWith(
-                              color: line.refundableQty > 0
-                                  ? colors.textPrimary
-                                  : colors.textMuted,
+                  if (_lines case final lines? when lines.isNotEmpty) ...[
+                    MadarSectionHeader(text: t('history.refund_items')),
+                    Text(
+                      t('history.refund_items_hint'),
+                      style: MadarType.bodySm.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    for (final line in lines)
+                      Row(
+                        spacing: Space.sm,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              [
+                                line.name,
+                                ?line.sizeLabel,
+                                MadarFormat.ltr('×${line.soldQty}'),
+                              ].join(' · '),
+                              style: MadarType.body.copyWith(
+                                color: line.refundableQty > 0
+                                    ? colors.textPrimary
+                                    : colors.textMuted,
+                              ),
                             ),
                           ),
-                        ),
-                        MadarStepper(
-                          value: _picked[line.orderItemId] ?? 0,
-                          max: line.refundableQty,
-                          onChanged: _busy ? (_) {} : (v) => _pick(line, v),
-                        ),
-                      ],
+                          MadarStepper(
+                            value: _picked[line.orderItemId] ?? 0,
+                            max: line.refundableQty,
+                            onChanged: _busy ? (_) {} : (v) => _pick(line, v),
+                          ),
+                        ],
+                      ),
+                  ],
+                  MadarSectionHeader(text: t('history.refund_amount')),
+                  MadarAmountField(
+                    amountMinor: _amountMinor,
+                    onAmountMinor: (v) => setState(() {
+                      _amountMinor = v;
+                      _error = null;
+                    }),
+                    currencyCode: currency,
+                  ),
+                  // An old sale's refund still leaves TODAY's drawer; say so
+                  // before the money moves.
+                  if (_plan?.crossesTill ?? false)
+                    NoticeBanner(
+                      text: t('history.refund_other_shift'),
+                      icon: 'exclamationmark.triangle',
                     ),
+                  MadarSectionHeader(text: t('history.refund_method')),
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: Space.sm,
+                    children: [
+                      for (final option
+                          in _plan?.options ?? const <PaymentMethodChoice>[])
+                        MadarChip(
+                          label: option.label,
+                          selected: _method == option.code,
+                          enabled: !_busy,
+                          onTap: () => setState(() {
+                            _method = option.code;
+                            _error = null;
+                          }),
+                        ),
+                    ],
+                  ),
+                  MadarSectionHeader(text: t('history.refund_reason')),
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: Space.sm,
+                    children: [
+                      for (final (key, label) in _reasons)
+                        MadarChip(
+                          label: t(label),
+                          selected: _reason == key,
+                          enabled: !_busy,
+                          onTap: () => setState(() {
+                            _reason = key;
+                            _error = null;
+                          }),
+                        ),
+                    ],
+                  ),
+                  MadarField(
+                    controller: _note,
+                    placeholder: t('void.note'),
+                    kind: MadarFieldKind.note,
+                    glyph: MadarGlyph.note,
+                    enabled: !_busy,
+                  ),
+                  if (_error case final error?)
+                    NoticeBanner(
+                      text: error.of(ref.bridge),
+                      tone: ChipTone.danger,
+                      icon: 'exclamationmark.triangle',
+                    ),
+                  Row(
+                    spacing: Space.md,
+                    children: [
+                      Expanded(
+                        child: MadarButton(
+                          label: t('void.cancel'),
+                          variant: MadarButtonVariant.secondary,
+                          enabled: !_busy,
+                          onTap: () => Navigator.of(context).maybePop(false),
+                        ),
+                      ),
+                      Expanded(
+                        child: MadarButton(
+                          label: t('history.refund_confirm'),
+                          glyph: MadarGlyph.receipt,
+                          loading: _busy,
+                          onTap: () => unawaited(_confirm()),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
-                MadarSectionHeader(text: t('history.refund_amount')),
-                MadarAmountField(
-                  amountMinor: _amountMinor,
-                  onAmountMinor: (v) => setState(() {
-                    _amountMinor = v;
-                    _error = null;
-                  }),
-                  currencyCode: currency,
-                ),
-                // An old sale's refund still leaves TODAY's drawer; say so
-                // before the money moves.
-                if (_plan?.crossesTill ?? false)
-                  NoticeBanner(
-                    text: t('history.refund_other_shift'),
-                    icon: 'exclamationmark.triangle',
-                  ),
-                MadarSectionHeader(text: t('history.refund_method')),
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  children: [
-                    for (final option
-                        in _plan?.options ?? const <PaymentMethodChoice>[])
-                      MadarChip(
-                        label: option.label,
-                        selected: _method == option.code,
-                        enabled: !_busy,
-                        onTap: () => setState(() {
-                          _method = option.code;
-                          _error = null;
-                        }),
-                      ),
-                  ],
-                ),
-                MadarSectionHeader(text: t('history.refund_reason')),
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  children: [
-                    for (final (key, label) in _reasons)
-                      MadarChip(
-                        label: t(label),
-                        selected: _reason == key,
-                        enabled: !_busy,
-                        onTap: () => setState(() {
-                          _reason = key;
-                          _error = null;
-                        }),
-                      ),
-                  ],
-                ),
-                MadarField(
-                  controller: _note,
-                  placeholder: t('void.note'),
-                  kind: MadarFieldKind.note,
-                  glyph: MadarGlyph.note,
-                  enabled: !_busy,
-                ),
-                if (_error case final error?)
-                  NoticeBanner(
-                    text: error.of(ref.bridge),
-                    tone: ChipTone.danger,
-                    icon: 'exclamationmark.triangle',
-                  ),
-                Row(
-                  spacing: Space.md,
-                  children: [
-                    Expanded(
-                      child: MadarButton(
-                        label: t('void.cancel'),
-                        variant: MadarButtonVariant.secondary,
-                        enabled: !_busy,
-                        onTap: () => Navigator.of(context).maybePop(false),
-                      ),
-                    ),
-                    Expanded(
-                      child: MadarButton(
-                        label: t('history.refund_confirm'),
-                        glyph: MadarGlyph.receipt,
-                        loading: _busy,
-                        onTap: () => unawaited(_confirm()),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -1314,91 +1320,100 @@ class _VoidSheetState extends ConsumerState<_VoidSheet> {
     String t(String key) => historyTr(bridge, key);
     String money(int minor) =>
         bridge.formatMoney(minor: minor, currency: currency, signed: false);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            padding: const EdgeInsetsDirectional.all(Space.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: Space.lg,
-              children: [
-                MadarHeader(
-                  title: t('void.title'),
-                  subtitle: '${saleTitle(bridge, o)} · ${money(o.totalMinor)}',
-                  actions: [
-                    MadarHeaderAction(
-                      glyph: MadarGlyph.close,
-                      tooltip: t('common.close'),
-                      onTap: () => Navigator.of(context).maybePop(false),
-                    ),
-                  ],
-                ),
-                Text(
-                  t('history.void_teach'),
-                  style: MadarType.bodySm.copyWith(color: colors.textSecondary),
-                ),
-                MadarSectionHeader(text: t('void.reason')),
-                Wrap(
-                  spacing: Space.sm,
-                  runSpacing: Space.sm,
-                  children: [
-                    for (final (key, label) in _reasons)
-                      MadarChip(
-                        label: t(label),
-                        selected: form.reason == key,
-                        enabled: !form.busy,
-                        onTap: () => ref
-                            .read(_voidFormProvider.notifier)
-                            .selectReason(key),
-                      ),
-                  ],
-                ),
-                MadarField(
-                  controller: _note,
-                  placeholder: t('void.note'),
-                  kind: MadarFieldKind.note,
-                  glyph: MadarGlyph.note,
-                  enabled: !form.busy,
-                ),
-                Text(
-                  t('history.void_stock'),
-                  style: MadarType.bodySm.copyWith(color: colors.textSecondary),
-                ),
-                if (form.error case final error?)
-                  NoticeBanner(
-                    text: error.of(ref.bridge),
-                    tone: ChipTone.danger,
-                    icon: 'exclamationmark.triangle',
-                  ),
-                Row(
-                  spacing: Space.md,
-                  children: [
-                    Expanded(
-                      child: MadarButton(
-                        label: t('void.cancel'),
-                        variant: MadarButtonVariant.secondary,
-                        enabled: !form.busy,
+    // On a computer Enter confirms the void (it still needs its reason).
+    return MadarEnterKey(
+      onEnter: form.busy ? null : () => unawaited(_confirm()),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsetsDirectional.all(Space.xl),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.lg,
+                children: [
+                  MadarHeader(
+                    title: t('void.title'),
+                    subtitle:
+                        '${saleTitle(bridge, o)} · ${money(o.totalMinor)}',
+                    actions: [
+                      MadarHeaderAction(
+                        glyph: MadarGlyph.close,
+                        tooltip: t('common.close'),
                         onTap: () => Navigator.of(context).maybePop(false),
                       ),
+                    ],
+                  ),
+                  Text(
+                    t('history.void_teach'),
+                    style: MadarType.bodySm.copyWith(
+                      color: colors.textSecondary,
                     ),
-                    Expanded(
-                      child: MadarButton(
-                        label: t('void.confirm'),
-                        variant: MadarButtonVariant.danger,
-                        glyph: MadarGlyph.trash,
-                        loading: form.busy,
-                        onTap: () => unawaited(_confirm()),
+                  ),
+                  MadarSectionHeader(text: t('void.reason')),
+                  Wrap(
+                    spacing: Space.sm,
+                    runSpacing: Space.sm,
+                    children: [
+                      for (final (key, label) in _reasons)
+                        MadarChip(
+                          label: t(label),
+                          selected: form.reason == key,
+                          enabled: !form.busy,
+                          onTap: () => ref
+                              .read(_voidFormProvider.notifier)
+                              .selectReason(key),
+                        ),
+                    ],
+                  ),
+                  MadarField(
+                    controller: _note,
+                    placeholder: t('void.note'),
+                    kind: MadarFieldKind.note,
+                    glyph: MadarGlyph.note,
+                    enabled: !form.busy,
+                  ),
+                  Text(
+                    t('history.void_stock'),
+                    style: MadarType.bodySm.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  if (form.error case final error?)
+                    NoticeBanner(
+                      text: error.of(ref.bridge),
+                      tone: ChipTone.danger,
+                      icon: 'exclamationmark.triangle',
+                    ),
+                  Row(
+                    spacing: Space.md,
+                    children: [
+                      Expanded(
+                        child: MadarButton(
+                          label: t('void.cancel'),
+                          variant: MadarButtonVariant.secondary,
+                          enabled: !form.busy,
+                          onTap: () => Navigator.of(context).maybePop(false),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                      Expanded(
+                        child: MadarButton(
+                          label: t('void.confirm'),
+                          variant: MadarButtonVariant.danger,
+                          glyph: MadarGlyph.trash,
+                          loading: form.busy,
+                          onTap: () => unawaited(_confirm()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

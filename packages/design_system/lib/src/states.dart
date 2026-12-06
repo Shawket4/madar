@@ -1,3 +1,4 @@
+import 'package:design_system/src/controls.dart';
 import 'package:design_system/src/icons.dart';
 import 'package:design_system/src/responsive.dart';
 import 'package:design_system/src/tokens/colors.dart';
@@ -137,6 +138,8 @@ class ErrorState extends StatelessWidget {
     required this.message,
     required this.onRetry,
     required this.retryLabel,
+    this.secondaryLabel,
+    this.onSecondary,
     super.key,
   });
 
@@ -148,6 +151,11 @@ class ErrorState extends StatelessWidget {
 
   /// Localized label for the retry button.
   final String retryLabel;
+
+  /// A quiet second way out under the retry (the boot failure's
+  /// Diagnostics); shown only with [onSecondary].
+  final String? secondaryLabel;
+  final VoidCallback? onSecondary;
 
   @override
   Widget build(BuildContext context) {
@@ -194,6 +202,14 @@ class ErrorState extends StatelessWidget {
             ),
           ),
         ),
+        if (onSecondary case final onSecondary?) ...[
+          const SizedBox(height: Space.md),
+          MadarButton(
+            label: secondaryLabel ?? '',
+            onTap: onSecondary,
+            variant: MadarButtonVariant.ghost,
+          ),
+        ],
       ],
     );
   }

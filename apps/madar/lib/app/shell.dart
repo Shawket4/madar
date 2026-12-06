@@ -1,4 +1,5 @@
 import 'package:app_core/app_core.dart';
+import 'package:app_update/app_update.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_auth/feature_auth.dart';
 import 'package:feature_order/feature_order.dart';
@@ -60,7 +61,14 @@ class MadarShell extends ConsumerWidget {
             motion,
             orientationProbe(
               context,
-              AppToastLayer(child: child ?? const SizedBox.shrink()),
+              AppToastLayer(
+                // The update prompt, and the mandatory screen once no order
+                // is in progress (Windows OTA builds only).
+                child: UpdateOverlay.fromScope(
+                  context,
+                  child ?? const SizedBox.shrink(),
+                ),
+              ),
             ),
           ),
         ),

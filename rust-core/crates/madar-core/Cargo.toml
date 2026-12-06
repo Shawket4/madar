@@ -49,6 +49,8 @@ madar-dawam = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.20.2
 madar-catalog = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.20.2" }
 # Which rewards a sale may take: the server's rules, trimming here, same tag.
 madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.20.2" }
+# Diagnostics dumps: copy, seal and upload the store (no core dependency).
+madar-diag = { path = "../madar-diag" }
 madar-plan = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.20.2" }
 # The order flow (paid, preparing, ready, handed over): the fold over a unit's
 # events, the late rule, the online mapping and the ids a till derives offline.
@@ -124,6 +126,9 @@ socket2 = { version = "0.6", features = ["all"] }
 # are trusted, so the relay can't be an injection vector.
 hmac = "0.13"
 sha2 = "0.11"
+# Unzips a Windows update (updates.rs). Already linked by the dashboard bridge
+# (calamine / rust_xlsxwriter); deflate only, pure Rust.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # Content-addressed assets (assets.rs): pure-Rust zstd DECODER for `.lottie.zst`.
 ruzstd = "0.9"
 

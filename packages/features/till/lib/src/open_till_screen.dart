@@ -243,135 +243,146 @@ class _FormColumn extends ConsumerWidget {
     final currency = session?.currencyCode ?? '';
     final branchName = bridge.deviceConfig().branchName ?? '';
 
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: Responsive.formWidth(width)),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(
-          horizontal: Space.xxl,
-          vertical: _formVPad,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showLogo) ...[
-              const Center(child: MadarSymbol(size: _logoSize)),
-              const SizedBox(height: Space.xl),
-            ],
-            // ── Greeting (the teller's name IS the hero) ──────────────────
-            Text(
-              t('till.welcome'),
-              textAlign: TextAlign.center,
-              style: MadarType.title.copyWith(
-                fontWeight: FontWeight.w500,
-                color: colors.textSecondary,
-              ),
+    // On a computer Enter opens the till, from the cash field too (owner,
+    // 2026-12-05: "enter doesn't work for like the open till button").
+    return MadarEnterKey(
+      onEnter: busy || blocked
+          ? null
+          : () => unawaited(
+              ref.read(openTillProvider.notifier).submit(reason: reason.text),
             ),
-            const SizedBox(height: Space.xs),
-            Text(
-              session?.displayName ?? t('till.open_title'),
-              textAlign: TextAlign.center,
-              style: MadarType.h1.copyWith(
-                fontSize: _greetingSize,
-                letterSpacing: _greetingTracking,
-                color: colors.textPrimary,
-              ),
-            ),
-            if (branchName.isNotEmpty) ...[
-              const SizedBox(height: Space.sm),
-              Center(
-                child: StatusChip(
-                  label: branchName,
-                  tone: ChipTone.info,
-                  icon: 'building.2',
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: Responsive.formWidth(width)),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: Space.xxl,
+            vertical: _formVPad,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showLogo) ...[
+                const Center(child: MadarSymbol(size: _logoSize)),
+                const SizedBox(height: Space.xl),
+              ],
+              // ── Greeting (the teller's name IS the hero) ──────────────────
+              Text(
+                t('till.welcome'),
+                textAlign: TextAlign.center,
+                style: MadarType.title.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: colors.textSecondary,
                 ),
               ),
-            ],
-            const SizedBox(height: Space.xxl),
-            if (ref.watch(shellProvider.select((s) => s.lock)) case final lock
-                when lock.locked) ...[
-              TillLockNotice(lock: lock),
-              const SizedBox(height: Space.lg),
-            ],
-            const _OpenNotices(),
-            // ── Hero count field (the one thing the teller must do) ───────
-            MadarCard.column(
-              children: [
-                MadarSectionHeader(
-                  text: t('till.opening_cash'),
-                  icon: 'banknote',
+              const SizedBox(height: Space.xs),
+              Text(
+                session?.displayName ?? t('till.open_title'),
+                textAlign: TextAlign.center,
+                style: MadarType.h1.copyWith(
+                  fontSize: _greetingSize,
+                  letterSpacing: _greetingTracking,
+                  color: colors.textPrimary,
                 ),
-                // Keyed on the suggestion: the carry-over lands a beat after
-                // the field mounts, and the kit's field only syncs a value
-                // it has already seen once (its `late _lastEmitted` is first
-                // read inside didUpdateWidget, against the NEW widget). A
-                // fresh mount takes the prefill as its initial text.
-                MadarAmountField(
-                  key: ValueKey(suggestedMinor),
-                  amountMinor: openingMinor,
-                  onAmountMinor: (v) =>
-                      ref.read(openTillProvider.notifier).setAmount(v),
-                  currencyCode: currency,
-                  autofocus: true,
-                ),
-                // Carried-over suggestion (previous declared closing).
-                if (suggestedMinor > 0)
-                  MadarSummaryLine(
-                    label: t('till.suggested_from_close'),
-                    minor: suggestedMinor,
-                    currency: currency,
-                    tone: MadarTone.accent,
-                  ),
-                // Discrepancy reason — only when the count deviates.
-                if (needsReason)
-                  MadarField(
-                    controller: reason,
-                    placeholder: t('till.opening_reason_label'),
-                    kind: MadarFieldKind.note,
-                    icon: 'exclamationmark.bubble',
-                  ),
-                Text(
-                  needsReason
-                      ? t('till.opening_reason_hint')
-                      : t('till.opening_hint'),
-                  textAlign: TextAlign.center,
-                  style: MadarType.label.copyWith(
-                    fontWeight: FontWeight.w400,
-                    color: colors.textMuted,
+              ),
+              if (branchName.isNotEmpty) ...[
+                const SizedBox(height: Space.sm),
+                Center(
+                  child: StatusChip(
+                    label: branchName,
+                    tone: ChipTone.info,
+                    icon: 'building.2',
                   ),
                 ),
               ],
-            ),
-            // ── Error (next to the action that triggers it) ────────────────
-            if (error != null) ...[
-              const SizedBox(height: Space.xl),
-              NoticeBanner(
-                text: error.of(ref.bridge),
-                tone: ChipTone.danger,
-                icon: 'exclamationmark.circle',
+              const SizedBox(height: Space.xxl),
+              if (ref.watch(shellProvider.select((s) => s.lock)) case final lock
+                  when lock.locked) ...[
+                TillLockNotice(lock: lock),
+                const SizedBox(height: Space.lg),
+              ],
+              const _OpenNotices(),
+              // ── Hero count field (the one thing the teller must do) ───────
+              MadarCard.column(
+                children: [
+                  MadarSectionHeader(
+                    text: t('till.opening_cash'),
+                    icon: 'banknote',
+                  ),
+                  // Keyed on the suggestion: the carry-over lands a beat after
+                  // the field mounts, and the kit's field only syncs a value
+                  // it has already seen once (its `late _lastEmitted` is first
+                  // read inside didUpdateWidget, against the NEW widget). A
+                  // fresh mount takes the prefill as its initial text.
+                  MadarAmountField(
+                    key: ValueKey(suggestedMinor),
+                    amountMinor: openingMinor,
+                    onAmountMinor: (v) =>
+                        ref.read(openTillProvider.notifier).setAmount(v),
+                    currencyCode: currency,
+                    autofocus: true,
+                  ),
+                  // Carried-over suggestion (previous declared closing).
+                  if (suggestedMinor > 0)
+                    MadarSummaryLine(
+                      label: t('till.suggested_from_close'),
+                      minor: suggestedMinor,
+                      currency: currency,
+                      tone: MadarTone.accent,
+                    ),
+                  // Discrepancy reason — only when the count deviates.
+                  if (needsReason)
+                    MadarField(
+                      controller: reason,
+                      placeholder: t('till.opening_reason_label'),
+                      kind: MadarFieldKind.note,
+                      icon: 'exclamationmark.bubble',
+                    ),
+                  Text(
+                    needsReason
+                        ? t('till.opening_reason_hint')
+                        : t('till.opening_hint'),
+                    textAlign: TextAlign.center,
+                    style: MadarType.label.copyWith(
+                      fontWeight: FontWeight.w400,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: Space.md),
-            ] else
-              const SizedBox(height: Space.xl),
-            // ── Primary action ────────────────────────────────────────────
-            MadarButton(
-              label: t('till.open_button'),
-              icon: 'lock.open',
-              loading: busy,
-              enabled: !blocked,
-              onTap: () => unawaited(
-                ref.read(openTillProvider.notifier).submit(reason: reason.text),
+              // ── Error (next to the action that triggers it) ────────────────
+              if (error != null) ...[
+                const SizedBox(height: Space.xl),
+                NoticeBanner(
+                  text: error.of(ref.bridge),
+                  tone: ChipTone.danger,
+                  icon: 'exclamationmark.circle',
+                ),
+                const SizedBox(height: Space.md),
+              ] else
+                const SizedBox(height: Space.xl),
+              // ── Primary action ────────────────────────────────────────────
+              MadarButton(
+                label: t('till.open_button'),
+                icon: 'lock.open',
+                loading: busy,
+                enabled: !blocked,
+                onTap: () => unawaited(
+                  ref
+                      .read(openTillProvider.notifier)
+                      .submit(reason: reason.text),
+                ),
               ),
-            ),
-            const SizedBox(height: Space.sm),
-            // ── Recessive exit ────────────────────────────────────────────
-            MadarButton(
-              label: t('till.switch_teller'),
-              variant: MadarButtonVariant.ghost,
-              onTap: () =>
-                  unawaited(ref.read(openTillProvider.notifier).signOut()),
-            ),
-          ],
+              const SizedBox(height: Space.sm),
+              // ── Recessive exit ────────────────────────────────────────────
+              MadarButton(
+                label: t('till.switch_teller'),
+                variant: MadarButtonVariant.ghost,
+                onTap: () =>
+                    unawaited(ref.read(openTillProvider.notifier).signOut()),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -407,63 +418,69 @@ class _OpeningForm extends ConsumerWidget {
     );
     final currency = bridge.currentSession()?.currencyCode ?? '';
     final notifier = ref.read(openTillProvider.notifier);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.md,
-      children: [
-        MadarSectionHeader(text: t('till.opening_cash')),
-        MadarCard.column(
-          children: [
-            // Keyed on the suggestion: the carry-over lands a beat after the
-            // field mounts, and a fresh mount takes it as its initial text.
-            MadarAmountField(
-              key: ValueKey(suggestedMinor),
-              amountMinor: openingMinor,
-              onAmountMinor: notifier.setAmount,
-              currencyCode: currency,
-              autofocus: true,
-            ),
-            if (suggestedMinor > 0)
-              MadarSummaryLine(
-                label: t('till.suggested_from_close'),
-                minor: suggestedMinor,
-                currency: currency,
-                tone: MadarTone.accent,
+    // Enter opens the till, from the cash field too (see [_FormColumn]).
+    return MadarEnterKey(
+      onEnter: busy || blocked
+          ? null
+          : () => unawaited(notifier.submit(reason: reason.text)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          MadarSectionHeader(text: t('till.opening_cash')),
+          MadarCard.column(
+            children: [
+              // Keyed on the suggestion: the carry-over lands a beat after the
+              // field mounts, and a fresh mount takes it as its initial text.
+              MadarAmountField(
+                key: ValueKey(suggestedMinor),
+                amountMinor: openingMinor,
+                onAmountMinor: notifier.setAmount,
+                currencyCode: currency,
+                autofocus: true,
               ),
-            if (needsReason)
-              MadarField(
-                controller: reason,
-                placeholder: t('till.opening_reason_label'),
-                kind: MadarFieldKind.note,
-                glyph: MadarGlyph.alertCircle,
+              if (suggestedMinor > 0)
+                MadarSummaryLine(
+                  label: t('till.suggested_from_close'),
+                  minor: suggestedMinor,
+                  currency: currency,
+                  tone: MadarTone.accent,
+                ),
+              if (needsReason)
+                MadarField(
+                  controller: reason,
+                  placeholder: t('till.opening_reason_label'),
+                  kind: MadarFieldKind.note,
+                  glyph: MadarGlyph.alertCircle,
+                ),
+              Text(
+                needsReason
+                    ? t('till.opening_reason_hint')
+                    : t('till.opening_hint'),
+                style: MadarType.bodySm.copyWith(color: colors.textSecondary),
               ),
-            Text(
-              needsReason
-                  ? t('till.opening_reason_hint')
-                  : t('till.opening_hint'),
-              style: MadarType.bodySm.copyWith(color: colors.textSecondary),
-            ),
-            if (error != null)
-              NoticeBanner(
-                text: error.of(bridge),
-                tone: ChipTone.danger,
-                icon: 'exclamationmark.circle',
+              if (error != null)
+                NoticeBanner(
+                  text: error.of(bridge),
+                  tone: ChipTone.danger,
+                  icon: 'exclamationmark.circle',
+                ),
+              MadarButton(
+                label: t('till.open_button'),
+                glyph: MadarGlyph.lock,
+                loading: busy,
+                enabled: !blocked,
+                onTap: () => unawaited(notifier.submit(reason: reason.text)),
               ),
-            MadarButton(
-              label: t('till.open_button'),
-              glyph: MadarGlyph.lock,
-              loading: busy,
-              enabled: !blocked,
-              onTap: () => unawaited(notifier.submit(reason: reason.text)),
-            ),
-            MadarButton(
-              label: t('till.switch_teller'),
-              variant: MadarButtonVariant.ghost,
-              onTap: () => unawaited(notifier.signOut()),
-            ),
-          ],
-        ),
-      ],
+              MadarButton(
+                label: t('till.switch_teller'),
+                variant: MadarButtonVariant.ghost,
+                onTap: () => unawaited(notifier.signOut()),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

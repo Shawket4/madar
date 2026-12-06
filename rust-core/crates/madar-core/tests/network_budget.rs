@@ -11,7 +11,10 @@
 //! (`common::take_requests`, by route). The rule (madar/CLAUDE.md "The network
 //! rule"): the network is used only for the changefeed pull, the outbox replay,
 //! the realtime stream, `/health`, asset downloads and sign-in. Everything a
-//! screen shows comes from the local rows.
+//! screen shows comes from the local rows. The one timed exception, the
+//! Windows update check (`updates.rs`), goes to the DOWNLOADS host, never this
+//! backend, so it never shows up here; the update reads a screen makes
+//! (`update_status`, the restart guard) are local and walked below.
 //!
 //! * `an_idle_online_till_only_syncs` — a signed-in till with an open till, the
 //!   realtime stream up, idle for `MADAR_NB_IDLE_SECS` (default 120) while every
@@ -166,6 +169,10 @@ async fn walk_screens(core: &MadarCore) {
     let _ = core.kds_list_synced(None).await;
     // Settings / sync chrome.
     let _ = core.sync_status();
+    // The update row and the prompt's guards: local reads.
+    let _ = core.update_status();
+    let _ = core.update_order_in_progress();
+    let _ = core.update_safe_to_restart();
 }
 
 async fn day_start(fx: &Fixture, proxy: &Proxy, tag: &str) -> (std::sync::Arc<MadarCore>, String) {

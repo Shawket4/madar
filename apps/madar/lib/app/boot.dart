@@ -3,13 +3,16 @@ import 'dart:io';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:app_core/app_core.dart';
+import 'package:design_system/design_system.dart' show MadarKeyLegend;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // `Override` moved to the misc library in Riverpod 3.
 import 'package:flutter_riverpod/misc.dart';
+import 'package:madar/app/diagnostics.dart';
 import 'package:madar/app/host_vault.dart';
 import 'package:madar/app/lan_bonjour.dart';
 import 'package:madar/app/lan_retry.dart';
+import 'package:madar/app/updates.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -17,7 +20,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Base URL override for dev builds:
 /// `flutter run --dart-define=MADAR_API=http://192.168.1.10:8080`.
-const _apiBase = String.fromEnvironment(
+const apiBase = String.fromEnvironment(
   'MADAR_API',
   defaultValue: 'https://api.madar-pos.cloud',
 );
@@ -73,21 +76,52 @@ String _trOr(MadarBridge? bridge, String key, String fallback) {
 /// Boot: open the store, start the core, attach the vault command stream,
 /// restore the persisted session. NO business logic lives here — the core
 /// decides online/offline, token custody, validation, and the route.
+/// Saves the legend choice as it changes; one listener however many boots.
+VoidCallback? _keyLegendPersister;
+
+void _restoreKeyLegend(HostVault vault) {
+  final always = MadarKeyLegend.always;
+  if (_keyLegendPersister case final old?) always.removeListener(old);
+  always.value = vault.keyLegendAlways;
+  always.addListener(
+    _keyLegendPersister = () => vault.keyLegendAlways = always.value,
+  );
+}
+
+/// Open the vault and start the core: the first half of a boot, shared with
+/// the headless update starts (`--madar-verify-boot`, the update selftest),
+/// which run the same core against the same store with no window.
+Future<(MadarCore, HostVault)> startCore() async {
+  final vault = await HostVault.open();
+  final docs = await getApplicationSupportDirectory();
+  final core = await MadarCore.start(
+    config: MadarConfig(
+      baseUrl: apiBase,
+      environment: _environment,
+      dbPath: '${docs.path}${Platform.pathSeparator}madar.db',
+      locale: vault.locale.isEmpty ? 'en' : vault.locale,
+      appVersion: await appVersion(),
+    ),
+  );
+  return (core, vault);
+}
+
 class BootNotifier extends AsyncNotifier<BootData> {
   @override
   Future<BootData> build() async {
     MadarCore? core;
     try {
-      final vault = await HostVault.open();
-      final docs = await getApplicationSupportDirectory();
-      core = await MadarCore.start(
-        config: MadarConfig(
-          baseUrl: _apiBase,
-          environment: _environment,
-          dbPath: '${docs.path}${Platform.pathSeparator}madar.db',
-          locale: vault.locale.isEmpty ? 'en' : vault.locale,
-          appVersion: await appVersion(),
-        ),
+      final (started, vault) = await startCore();
+      core = started;
+      // Who this build is, for the updater; on Windows its start is also
+      // the sign the update helper waits for (`boot-ok`).
+      await configureUpdates(core.bridge);
+      // The launch's boot finished: nothing to count, no snapshot to keep.
+      // And the core may now answer a request the owner opens for this till.
+      diagBootFinished(storeDir: await diagStoreDir());
+      core.bridge.diagConfigure(
+        releaseSecret: diagReleaseSecret,
+        meta: await diagMeta(),
       );
 
       // Session durability is core-owned now: one sync local read re-hydrates
@@ -122,6 +156,9 @@ class BootNotifier extends AsyncNotifier<BootData> {
       OrientationController.instance.restoreMode(
         OrientationMode.parse(vault.orientationMode),
       );
+      // The keyboard keys always shown, or only while Alt is held: an
+      // app-global switch like the flip, seeded and persisted the same way.
+      _restoreKeyLegend(vault);
       return BootData(core: core, vault: vault);
     } on Object catch (e) {
       final bridge = core?.bridge;

@@ -129,6 +129,7 @@ fn is_ours(key: &str) -> bool {
 const POS_DART_ROOTS: &[&str] = &["packages", "apps/madar"];
 
 const KNOWN_FAMILIES: &[&str] = &[
+    "update",
     "order",
     "cart",
     "charge",

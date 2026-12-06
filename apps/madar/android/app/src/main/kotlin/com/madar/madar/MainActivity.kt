@@ -1,7 +1,12 @@
 package com.madar.madar
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.content.res.Configuration
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -32,6 +37,41 @@ class MainActivity : FlutterActivity() {
         requestedOrientation = resolveLaunchOrientation()
         super.onCreate(savedInstanceState)
         highRefresh.start()
+        addDiagnosticsShortcut()
+    }
+
+    // Diagnostics from the launcher (hold the icon → Diagnostics), for a till
+    // that will not get past its start. A dynamic shortcut, so it follows the
+    // install's own id (.dev too); it is there from the first healthy launch
+    // on, and survives updates. Dart takes the ask at launch (`take`) or is
+    // told while running (`open`), on `madar/diagnostics_launch`.
+    private var diagnostics: MethodChannel? = null
+
+    private fun addDiagnosticsShortcut() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return
+        val manager = getSystemService(ShortcutManager::class.java) ?: return
+        val intent = Intent(this, MainActivity::class.java)
+            .setAction(Intent.ACTION_MAIN)
+            .putExtra(EXTRA_DIAGNOSTICS, true)
+        val shortcut = ShortcutInfo.Builder(this, "diagnostics")
+            .setShortLabel(getString(R.string.diagnostics_shortcut))
+            .setIcon(Icon.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(intent)
+            .build()
+        runCatching { manager.dynamicShortcuts = listOf(shortcut) }
+    }
+
+    private fun takeDiagnosticsAsk(): Boolean {
+        val asked = intent?.getBooleanExtra(EXTRA_DIAGNOSTICS, false) == true
+        intent?.removeExtra(EXTRA_DIAGNOSTICS)
+        return asked
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_DIAGNOSTICS, false)) {
+            diagnostics?.invokeMethod("open", null)
+        }
     }
 
     private val highRefresh = HighRefreshRate(this)
@@ -117,10 +157,18 @@ class MainActivity : FlutterActivity() {
         // paired-device listing (see BtPrinter for why the plugin wasn't enough).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BtPrinter.CHANNEL)
             .setMethodCallHandler { call, result -> btPrinter.handle(call, result) }
+        diagnostics = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DIAGNOSTICS_CHANNEL)
+            .apply {
+                setMethodCallHandler { call, result ->
+                    if (call.method == "take") result.success(takeDiagnosticsAsk()) else result.notImplemented()
+                }
+            }
     }
 
     private companion object {
         const val DEFAULT_TABLET_THRESHOLD_INCHES = 7f
+        const val DIAGNOSTICS_CHANNEL = "madar/diagnostics_launch"
+        const val EXTRA_DIAGNOSTICS = "com.madar.diagnostics"
         // The `shared_preferences_android` plugin's own marker for a
         // Dart double stored via the legacy (file-backed) API — see
         // `readThresholdInches`. Copied verbatim from the plugin's

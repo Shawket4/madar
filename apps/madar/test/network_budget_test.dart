@@ -51,6 +51,11 @@ const _networkCapable = <Symbol>{
   #branchSales,
   #branchSalesTimeseries,
   #posMetrics,
+  // The Windows update check and its download: the DOWNLOADS host only, on
+  // the update package's own timer (launch, then every 6 h) or a person's
+  // "Check for updates", never a provider tick (packages/app_update).
+  #updateCheck,
+  #updateDownload,
 };
 
 const _till = TillView(

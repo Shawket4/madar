@@ -172,6 +172,10 @@ pub mod assets;
 pub mod reconfigure;
 /// Branch-timezone-aware timestamp formatting for display (mirrors Flutter AppTz).
 pub mod timefmt;
+/// Windows over-the-air updates (check, verify, download, stage, hand-off).
+pub mod updates;
+/// A diagnostics request the owner opened for this device (`madar-diag`).
+pub mod diag;
 
 /// Pure internal functions exposed ONLY to the cargo-fuzz harness. Gated on
 /// `cfg(fuzzing)` (set automatically by `cargo +nightly fuzz`), so it never
@@ -464,6 +468,8 @@ pub struct MadarCore {
     me: std::sync::Weak<MadarCore>,
     /// The last reconfigure "Push now" outcome (`reconfigure.rs`).
     reconfigure_check: Mutex<Option<reconfigure::PushCheck>>,
+    /// Windows over-the-air updates (`updates.rs`).
+    updates: updates::Updater,
 }
 
 /// One diagnostic log line.
@@ -584,6 +590,7 @@ impl MadarCore {
             sync_state: std::sync::Mutex::new(sync_pull::SyncState::default()),
             scheduler: scheduler::SchedulerState::default(),
             branch_fills: branch_reads::FillState::default(),
+            updates: updates::Updater::default(),
         });
         core.schedule_integrity_check();
         // The held queue is this device's own: drop the copies of other tills'
