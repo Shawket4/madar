@@ -160,6 +160,16 @@ pub(crate) fn compute_recipe_dosed(
         as_dialled: false,
     };
     let priced = madar_catalog::price_options(&view, &selection).unwrap_or_default();
+    // An option that takes an ingredient out ("Without cashews") drops the
+    // drink's own lines of it, before any swap: the server deducts the same.
+    let removed: Vec<&str> = priced
+        .options
+        .iter()
+        .filter_map(|p| p.removes.as_ref().map(|r| r.id.as_str()))
+        .collect();
+    rows.retain(|r| {
+        !(r.is_base && r.ingredient_id.as_deref().is_some_and(|i| removed.contains(&i)))
+    });
     for p in &priced.options {
         let Some(addon) = addon_catalog.iter().find(|a| a.id == p.id) else {
             continue;
@@ -1211,6 +1221,47 @@ mod tests {
         );
         let syrup = out.iter().find(|r| r.source_label == "addon").unwrap();
         assert_eq!(syrup.ingredient_name, "Vanilla syrup");
+    }
+
+    #[test]
+    fn an_option_that_takes_an_ingredient_out_drops_only_the_drinks_own_line() {
+        // The server ships `removes` on the option's `pricing`.
+        let store = crate::store::Store::open("").unwrap();
+        let pricing = serde_json::json!({"id": "a-without", "name": "Without cashews", "kind": "extra",
+            "price": 0, "removes": {"id": "o-cashews", "name": "Cashews", "unit": "g"}});
+        store
+            .kv_put(
+                crate::menu::K_ADDONS,
+                &serde_json::json!([{"id": "a-without", "pricing": pricing}]).to_string(),
+            )
+            .unwrap();
+        let it = item(
+            vec![
+                recipe("House Beans", "g", 18.0, Some("M"), "coffee_bean", Some("o-house")),
+                recipe("Cashews", "g", 3.0, Some("M"), "nuts", Some("o-cashews")),
+            ],
+            vec![],
+        );
+        let without = addon("a-without", "Without cashews", "extra", vec![]);
+        let extra = addon("a-extra", "Extra cashews", "extra", vec![ing("Cashews", "g", 2.0, Some("o-cashews"))]);
+        let out = compute_recipe(
+            &it,
+            &[without, extra],
+            &Default::default(),
+            &crate::catalog_pricing::PricingMirror::load(&store),
+            Some("M"),
+            &[sel("a-without", 1), sel("a-extra", 1)],
+            &[],
+        );
+        let lines: Vec<(&str, f64, &str)> = out
+            .iter()
+            .map(|r| (r.ingredient_name.as_str(), r.quantity, r.source_label.as_str()))
+            .collect();
+        assert_eq!(
+            lines,
+            [("House Beans", 18.0, "base"), ("Cashews", 2.0, "addon")],
+            "the recipe's 3 g are out; the extra's 2 g stay"
+        );
     }
 
     #[test]
