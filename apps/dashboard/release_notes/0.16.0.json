@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "The dashboard app on Windows now updates itself: it checks for a new version and installs it when you close it, or right away with Restart now.",
+    "ar": "تطبيق لوحة التحكم على ويندوز بقى يتحدّث لوحده: بيدوّر على نسخة جديدة ويثبّتها لما تقفله، أو فورًا بزرار إعادة التشغيل."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
