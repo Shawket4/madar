@@ -37,9 +37,10 @@ const List<String> mockTimezones = [
 String realtimeChannel(String? branchId) => 'realtime:${branchId ?? 'org'}';
 
 /// `PATCH /orgs/{id}`'s guard (`update_org`, B3): `org.settings.edit`, then
-/// a body with nothing but the org's own brand fields (`social_links`,
-/// `logo_url`) needs the caller's own org, and any other field is super-admin
-/// only (`UpdateOrgRequest::brand_only`). A null counts as absent, except
+/// a body with nothing but the fields the owner may set (the brand's
+/// `social_links` and `logo_url`, and `serve_pick`) needs the caller's own
+/// org, and any other field is super-admin only
+/// (`UpdateOrgRequest::brand_only`). A null counts as absent, except
 /// `max_warehouses`, whose null means "unlimited".
 void requireOrgPatch(MockRequest req, String orgId) {
   req.requireCap('org.settings.edit');
@@ -69,6 +70,24 @@ const List<String> _superAdminOrgFields = [
   'timezone',
   'custom_branding',
 ];
+
+/// The branch [row] as the backend reads it (`COALESCE(b.serve_pick,
+/// o.serve_pick)`, owner 2026-12-09): its own "Who's serving?" rule
+/// (`serve_pick`, null follows the business), the rule that applies
+/// (`serve_pick_effective`) and the legacy `pick_teller_at_checkout` (true
+/// when a till asks at all). Resolved on every read, so a change to the
+/// org's rule shows on its branches at once.
+Map<String, Object?> withServePick(MockDb db, Map<String, Object?> row) {
+  final own = row['serve_pick'] as String?;
+  final org = db['orgs'].find(row['org_id'] as String? ?? '');
+  final effective = own ?? org?['serve_pick'] as String? ?? 'off';
+  return {
+    ...row,
+    'serve_pick': own,
+    'serve_pick_effective': effective,
+    'pick_teller_at_checkout': effective != 'off',
+  };
+}
 
 /// Registers the shell's routes on [server] over [db] (a [MockDb.seeded]).
 void registerCoreMocks(MockServer server, MockDb db) {
@@ -200,13 +219,14 @@ void registerCoreMocks(MockServer server, MockDb db) {
     final kind =
         req.q('kind') ??
         (req.qBool('include_warehouses') ?? false ? null : 'branch');
-    return MockResponse.ok(
-      db['branches'].query(
+    return MockResponse.ok([
+      for (final b in db['branches'].query(
         filters: {'org_id': orgId, 'kind': ?kind},
         where: (b) => req.persona.seesBranch(b['id']! as String),
         sort: 'name',
-      ),
-    );
+      ))
+        withServePick(db, b),
+    ]);
   });
 
   server.on('GET', '/branches/{id}', (req) {
@@ -214,7 +234,7 @@ void registerCoreMocks(MockServer server, MockDb db) {
     final b = db['branches'].get(req.param('id'), what: 'Branch not found');
     req.requireSameOrg(b['org_id'] as String?);
     req.requireBranch(b['id']! as String);
-    return MockResponse.ok(b);
+    return MockResponse.ok(withServePick(db, b));
   });
 
   server.on('GET', '/timezones', (req) => MockResponse.ok(mockTimezones));

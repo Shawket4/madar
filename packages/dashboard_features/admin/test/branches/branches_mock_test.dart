@@ -2,6 +2,7 @@
 // backend rules they mirror): kinds, the warehouse limit, the still-selling
 // refusal, and every row carrying `kind`.
 import 'package:dashboard_admin/src/area_seed.dart';
+import 'package:dashboard_admin/src/mock/orgs_mock.dart';
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -195,28 +196,108 @@ void main() {
     },
   );
 
-  test('teller pick: a PATCH stores pick_teller_at_checkout; absent or null '
-      'keeps it; a new branch starts off', () async {
-    final on = await api.branches.patchBranch(
+  test("serve pick: a branch follows the business's rule until it keeps its "
+      'own; a PATCH stores it, absent keeps it, an explicit null clears it; '
+      'every answer resolves the rule that applies', () async {
+    Future<Branch> zamalek() async => (await api.branches.listBranches(
+      orgId: SeedIds.sabahOrg,
+    )).firstWhere((b) => b.id == SeedIds.zamalek);
+
+    final before = await zamalek();
+    expect(before.servePick, isNull);
+    expect(before.servePickEffective, ServePick.off);
+    expect(before.pickTellerAtCheckout, isFalse);
+
+    final own = await api.branches.patchBranch(
+      id: SeedIds.zamalek,
+      body: const UpdateBranchRequest(servePick: ServePick.atHandover),
+    );
+    expect(own.servePick, ServePick.atHandover);
+    expect(own.servePickEffective, ServePick.atHandover);
+    expect(own.pickTellerAtCheckout, isTrue, reason: 'it asks, at all');
+
+    final kept = await api.branches.patchBranch(
+      id: SeedIds.zamalek,
+      body: const UpdateBranchRequest(name: 'Zamalek Nile'),
+    );
+    expect(kept.servePick, ServePick.atHandover);
+
+    final cleared = await api.branches.patchBranch(
+      id: SeedIds.zamalek,
+      body: const UpdateBranchRequest(explicitNulls: {'serve_pick'}),
+    );
+    expect(cleared.servePick, isNull);
+    expect(cleared.servePickEffective, ServePick.off);
+    expect(db['branches'].get(SeedIds.zamalek)['serve_pick'], isNull);
+
+    final made = await api.branches.createBranch(body: _new('Sheikh Zayed'));
+    expect(made.servePick, isNull);
+    expect(made.servePickEffective, ServePick.off);
+  });
+
+  test("serve pick: a change to the business's rule shows at once on every "
+      'branch that follows it, never on one with its own', () async {
+    final s = branchesServer();
+    registerOrgsMocks(s.server, s.db);
+    final api = DashboardApi(s.server);
+    await api.branches.patchBranch(
+      id: SeedIds.maadi,
+      body: const UpdateBranchRequest(servePick: ServePick.off),
+    );
+    final org = await api.orgs.updateOrg(
+      id: SeedIds.sabahOrg,
+      body: const UpdateOrgRequest(servePick: ServePick.atCharge),
+    );
+    expect(org.servePick, ServePick.atCharge);
+    final list = await api.branches.listBranches(orgId: SeedIds.sabahOrg);
+    for (final b in list) {
+      if (b.id == SeedIds.maadi) {
+        expect(b.servePickEffective, ServePick.off, reason: b.name);
+      } else {
+        expect(b.servePick, isNull, reason: b.name);
+        expect(b.servePickEffective, ServePick.atCharge, reason: b.name);
+        expect(b.pickTellerAtCheckout, isTrue, reason: b.name);
+      }
+    }
+    final one = await api.branches.getBranch(id: SeedIds.zamalek);
+    expect(one.servePickEffective, ServePick.atCharge);
+  });
+
+  test('serve pick: an older dashboard\'s switch counts only without '
+      'serve_pick, and only when it changes whether the branch asks', () async {
+    final asks = await api.branches.patchBranch(
       id: SeedIds.zamalek,
       body: const UpdateBranchRequest(pickTellerAtCheckout: true),
     );
-    expect(on.pickTellerAtCheckout, isTrue);
-    final kept = await api.branches.patchBranch(
+    expect(asks.servePick, ServePick.atCharge);
+    final same = await api.branches.patchBranch(
+      id: SeedIds.zamalek,
+      body: const UpdateBranchRequest(pickTellerAtCheckout: true),
+    );
+    expect(same.servePick, ServePick.atCharge, reason: 'nothing changes');
+    final ignored = await api.branches.patchBranch(
       id: SeedIds.zamalek,
       body: const UpdateBranchRequest(
-        name: 'Zamalek Nile',
-        explicitNulls: {'pick_teller_at_checkout'},
+        servePick: ServePick.atHandover,
+        pickTellerAtCheckout: false,
       ),
     );
-    expect(kept.pickTellerAtCheckout, isTrue);
-    final off = await api.branches.patchBranch(
+    expect(ignored.servePick, ServePick.atHandover);
+    final stops = await api.branches.patchBranch(
       id: SeedIds.zamalek,
       body: const UpdateBranchRequest(pickTellerAtCheckout: false),
     );
-    expect(off.pickTellerAtCheckout, isFalse);
-    final made = await api.branches.createBranch(body: _new('Sheikh Zayed'));
-    expect(made.pickTellerAtCheckout, isFalse);
+    expect(stops.servePick, ServePick.off);
+  });
+
+  test('serve pick: an unknown rule is the backend\'s 400', () async {
+    final e = await _refused(
+      api.branches.patchBranch(
+        id: SeedIds.zamalek,
+        body: UpdateBranchRequest(servePick: ServePick.fromJson('sometimes')),
+      ),
+    );
+    expect(e.status, 400);
   });
 
   test(

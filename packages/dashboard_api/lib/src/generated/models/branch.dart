@@ -28,6 +28,8 @@ class Branch {
     this.printerIp,
     this.printerPort,
     this.requireTableForOrders,
+    this.servePick,
+    this.servePickEffective,
     this.serviceChargeRate,
     this.serviceChargeTaxable,
     this.standardFloat,
@@ -86,6 +88,16 @@ class Branch {
     requireTableForOrders: decBoolN(
       json['require_table_for_orders'],
       'Branch.require_table_for_orders',
+    ),
+    servePick: decEnumN(
+      json['serve_pick'],
+      'Branch.serve_pick',
+      ServePick.fromJson,
+    ),
+    servePickEffective: decEnumN(
+      json['serve_pick_effective'],
+      'Branch.serve_pick_effective',
+      ServePick.fromJson,
     ),
     serviceChargeRate: decDoubleN(
       json['service_charge_rate'],
@@ -157,9 +169,9 @@ class Branch {
 
   final String? phone;
 
-  /// Ask who is serving at checkout: a till on this branch (POS builds that
-  /// know it) requires picking a person before taking payment and sends
-  /// them as `sold_by` on the sale. Off by default; not plan-gated. Additive.
+  /// Superseded by `serve_pick_effective`: true when a till here asks who is
+  /// serving at all (at Charge or at the handover). Kept for clients older
+  /// than `serve_pick`; a till that knows only this key asks at Charge.
   final bool? pickTellerAtCheckout;
 
   final PrinterBrand? printerBrand;
@@ -175,6 +187,12 @@ class Branch {
   /// everyone; an explicit `true` does the reverse. This is the OVERRIDE —
   /// the resolved answer is `branches::policy::require_table_for_orders`.
   final bool? requireTableForOrders;
+
+  final ServePick? servePick;
+
+  /// The rule that applies here: the branch's own, else the
+  /// organisation's. Additive.
+  final ServePick? servePickEffective;
 
   final double? serviceChargeRate;
 
@@ -247,6 +265,11 @@ class Branch {
     if (requireTableForOrders != null ||
         explicitNulls.contains('require_table_for_orders'))
       'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
+    if (servePickEffective != null ||
+        explicitNulls.contains('serve_pick_effective'))
+      'serve_pick_effective': servePickEffective?.toJson(),
     if (serviceChargeRate != null ||
         explicitNulls.contains('service_charge_rate'))
       'service_charge_rate': serviceChargeRate,
