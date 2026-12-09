@@ -2559,7 +2559,14 @@ class _SizeProbe {
         return false;
       }
       if (chip == '__current__') {
-        _whole('the parked strip', strip);
+        // A short cart scrolls as one (kCartScrollsBelow), so an earlier
+        // step can leave the strip scrolled above the lines; the pencil is
+        // tapped on the chip, so bring it into view as a person would, and
+        // hold it to being SHOWN (inside the cart's scroll, not only the
+        // window: behind the old search band it was clipped and passed).
+        await tester.ensureVisible(strip);
+        await _settle(tester);
+        _shown('the parked strip', strip, within: _cart);
         await _check();
       }
       // Invoked: the strip draws the pencil on the chip in hand only.

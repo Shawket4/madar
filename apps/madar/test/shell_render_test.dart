@@ -1378,9 +1378,10 @@ void main() {
         )
         .title;
     // Takeaway: no table's title over the Sell tab (beside the cart column
-    // the page title is empty; the cart's own toggle says Pickup).
+    // the page has no header at all, search sits on the menu column; the
+    // cart's own toggle says Pickup).
     void expectTakeaway({String? reason}) {
-      expect(sellTitle(), '', reason: reason);
+      expect(sellTitle(), isNull, reason: reason);
       expect(
         find.descendant(
           of: find.byType(TakeawaySellScreen, skipOffstage: false),
@@ -2201,6 +2202,20 @@ void pageShellMain() {
           <String, ({double left, double top, double headerLeft, bool back})>{};
       for (final MapEntry(key: name, value: page) in _pages.entries) {
         await _openPage(tester, page, size);
+        // Beside its cart column the Sell tab has no page header: its header
+        // held only the search button, a band that pushed the cart down
+        // (owner, 2026-12-09). Search sits at the top of the menu column.
+        if (name == 'sell' &&
+            find.byKey(MadarPageScaffold.headerKey).evaluate().isEmpty) {
+          expect(
+            find.byKey(const ValueKey('sell-menu-top')),
+            findsOneWidget,
+            reason: 'sell on the $label: search on the menu column',
+          );
+          _expectChromeStands(tester, name, size);
+          await tester.pumpWidget(const SizedBox());
+          continue;
+        }
         seen[name] = _headerGeometry(tester, name);
         if (_specWidths[name] case final want?) {
           final page = tester.widget<MadarPageScaffold>(

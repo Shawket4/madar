@@ -864,21 +864,30 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
     required int drafts,
     required double cartWidth,
   }) {
-    final headerActions = <Widget>[
-      MadarKeyHint(
-        keys: 'A–Z',
-        child: MadarGlyphTile(
-          glyph: _searching ? MadarGlyph.close : MadarGlyph.search,
-          semanticLabel: bridge.tr(key: 'order.search'),
-          onTap: () {
-            if (_searching) {
-              _closeSearch();
-            } else {
-              setState(() => _searching = true);
-            }
-          },
-        ),
+    final searchTile = MadarKeyHint(
+      keys: 'A–Z',
+      child: MadarGlyphTile(
+        glyph: _searching ? MadarGlyph.close : MadarGlyph.search,
+        semanticLabel: bridge.tr(key: 'order.search'),
+        onTap: () {
+          if (_searching) {
+            _closeSearch();
+          } else {
+            setState(() => _searching = true);
+          }
+        },
       ),
+    );
+    // The Sell tab beside its cart column has no page title (the cart
+    // carries Pickup / Dine in), so its header held only the search button:
+    // a ~72-point band across the whole width, the cart column pushed down
+    // under it, and while searching the field under that, until a 1366 x 768
+    // laptop's window at 125% cut Charge off at the foot (owner, 2026-12-09).
+    // There, search sits at the top of the menu column instead, beside the
+    // orders waiting to be handed over, and the cart starts at the top.
+    final compact = panel && header.title.isEmpty && !widget.pushed;
+    final headerActions = <Widget>[
+      searchTile,
       // Behind its bar the cart (and its parked strip) is a sheet, so this
       // is that sheet's door — only with something parked.
       if (counter && !split && drafts > 0)
@@ -891,33 +900,43 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           onTap: () => unawaited(_openCartSheet()),
         ),
     ];
+    final searchField = MadarField(
+      controller: _search,
+      placeholder: bridge.tr(key: 'order.search'),
+      kind: MadarFieldKind.search,
+      glyph: MadarGlyph.search,
+      autofocus: true,
+      focusNode: _searchFocus,
+      // The first letter was typed before the field had the focus:
+      // selecting it would let the second one replace it.
+      selectAllOnFocus: false,
+      onChanged: (_) => setState(() {}),
+      // A computer's Enter. On a tablet the on-screen keyboard's own
+      // search key must not put an item in the cart.
+      onSubmitted: madarOnDesktop ? (_) => _addFirstMatch() : null,
+    );
     final headerBelow = _searching
-        ? MadarField(
-            controller: _search,
-            placeholder: bridge.tr(key: 'order.search'),
-            kind: MadarFieldKind.search,
-            glyph: MadarGlyph.search,
-            autofocus: true,
-            focusNode: _searchFocus,
-            // The first letter was typed before the field had the focus:
-            // selecting it would let the second one replace it.
-            selectAllOnFocus: false,
-            onChanged: (_) => setState(() {}),
-            // A computer's Enter. On a tablet the on-screen keyboard's own
-            // search key must not put an item in the cart.
-            onSubmitted: madarOnDesktop ? (_) => _addFirstMatch() : null,
-          )
+        ? searchField
         // The sync opening a till started, for its first minute: one line,
         // never in the way of selling.
         : const TillSyncStrip(headerOnly: true);
 
-    final catalog = MenuGrid(
+    final grid = MenuGrid(
       tableId: _tableId,
       query: _searching ? _search.text : null,
       onItemTap: (item, origin) => unawaited(_onTileTap(item, origin)),
       onItemLongPress: (item) => unawaited(_onTileLongPress(item)),
       categoryBoxes: fast,
+      flowStrip: !compact,
     );
+    final catalog = compact
+        ? _SellMenuTop(
+            searching: _searching,
+            searchTile: searchTile,
+            searchField: searchField,
+            grid: grid,
+          )
+        : grid;
 
     // As a tab body the shell's top bar above it already paid the top inset;
     // pushed it is the topmost thing and pays the inset itself.
@@ -931,7 +950,7 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           safeTop: widget.pushed,
           width: MadarContentWidth.full,
           bodyInset: false,
-          title: header.title,
+          title: compact ? null : header.title,
           subtitle: header.subtitle,
           actions: headerActions,
           below: headerBelow,
@@ -965,6 +984,51 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The menu column's top in the side-by-side layout, where the page has no
+/// header (see `compact` in `_page`): the orders waiting to be handed over
+/// (or, while searching, the search field) and the search button on one row,
+/// then the sync line of a till just opened, then the menu.
+class _SellMenuTop extends StatelessWidget {
+  const _SellMenuTop({
+    required this.searching,
+    required this.searchTile,
+    required this.searchField,
+    required this.grid,
+  });
+
+  final bool searching;
+  final Widget searchTile;
+  final Widget searchField;
+  final Widget grid;
+
+  @override
+  Widget build(BuildContext context) {
+    final gutter = context.madarLayout.gutter;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          key: const ValueKey('sell-menu-top'),
+          padding: EdgeInsetsDirectional.fromSTEB(gutter, Space.md, gutter, 0),
+          child: Row(
+            spacing: Space.sm,
+            children: [
+              Expanded(child: searching ? searchField : const FlowStrip()),
+              searchTile,
+            ],
+          ),
+        ),
+        if (!searching)
+          Padding(
+            padding: EdgeInsetsDirectional.symmetric(horizontal: gutter),
+            child: const TillSyncStrip(headerOnly: true),
+          ),
+        Expanded(child: grid),
+      ],
     );
   }
 }
@@ -1218,10 +1282,15 @@ class MenuGrid extends ConsumerStatefulWidget {
     required this.onItemLongPress,
     this.query,
     this.categoryBoxes = false,
+    this.flowStrip = true,
     super.key,
   });
 
   final String? tableId;
+
+  /// The orders waiting to be handed over, over the menu. Off where the
+  /// screen puts the strip beside its search instead ([_SellMenuTop]).
+  final bool flowStrip;
 
   /// Fast mode: the categories as whole boxes that open into their items,
   /// with a back bar over the items, instead of the chip strip over every
@@ -1245,7 +1314,7 @@ class _MenuGridState extends ConsumerState<MenuGrid> {
     final layout = MadarLayout.of(context);
     final searching = widget.query != null;
     final grid = _grid(context, layout, searching: searching);
-    if (searching) return grid;
+    if (searching || !widget.flowStrip) return grid;
     // The order flow: orders not handed over yet, over the catalogue in both
     // layouts. No room at all while the branch's switch is off or nothing
     // waits (`FlowStrip`).
