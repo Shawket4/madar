@@ -105,6 +105,8 @@ const _sara = PickPerson(userId: 'u-sara', name: 'Sara');
 /// Karim and Mona clocked in; Aya and Sara behind More.
 const _focused = TellerPick(
   required_: true,
+  requiredOnline: true,
+  atHandover: false,
   mode: PickMode.focused,
   primary: [_karim, _mona],
   more: [_aya, _sara],
@@ -113,6 +115,8 @@ const _focused = TellerPick(
 /// No good Dawam data: everyone at once.
 const _all = TellerPick(
   required_: true,
+  requiredOnline: true,
+  atHandover: false,
   mode: PickMode.all,
   primary: [_aya, _karim, _mona, _sara],
   more: [],
@@ -463,6 +467,50 @@ void main() {
       expect(bridge.charged, isEmpty);
       expect(container.read(checkoutProvider).selectedMethodId, isNull);
 
+      await _tap(tester, _tile(_mona));
+      await _tap(tester, find.text('Card'));
+      await _tap(tester, _bar);
+      expect(bridge.charged, [(#deliveryFinalize, 'u-mona')]);
+    });
+  });
+
+  group('a branch that asks at the handover', () {
+    final atHandover = TellerPick(
+      required_: false,
+      requiredOnline: true,
+      atHandover: true,
+      mode: _all.mode,
+      primary: _all.primary,
+      more: _all.more,
+    );
+
+    testWidgets('a counter sale and a bill are not asked at Charge', (
+      tester,
+    ) async {
+      for (final target in const [
+        ChargeTarget.cart(),
+        ChargeTarget.bill(_ticket, tableLabel: 'T1'),
+      ]) {
+        final bridge = _Fake(atHandover);
+        await _mount(tester, bridge);
+        await _open(tester, target);
+        expect(_title, findsNothing);
+        expect(_hint, findsNothing);
+        await _tap(tester, find.text('Cash'));
+        await _tap(tester, find.text(coreWord('order.exact')));
+        expect(bridge.charged, hasLength(1), reason: '$target');
+        expect(bridge.charged.single.$2, isNull, reason: 'nobody named');
+      }
+    });
+
+    testWidgets('an online order is still asked at Charge', (tester) async {
+      final bridge = _Fake(atHandover);
+      await _mount(tester, bridge);
+      await _open(tester, const ChargeTarget.online(_online));
+      expect(_title, findsOneWidget);
+      await _tap(tester, find.text('Card'));
+      await _tap(tester, _bar);
+      expect(bridge.charged, isEmpty);
       await _tap(tester, _tile(_mona));
       await _tap(tester, find.text('Card'));
       await _tap(tester, _bar);

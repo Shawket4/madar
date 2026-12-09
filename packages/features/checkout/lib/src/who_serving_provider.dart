@@ -27,6 +27,7 @@ class WhoServingState {
     this.view,
     this.divided = const {},
     this.tipMinor = 0,
+    this.charger = false,
   });
 
   /// The person tapped in the strip. Not split: the person the whole order is
@@ -55,9 +56,24 @@ class WhoServingState {
   /// The sale's tip, as the tender holds it.
   final int tipMinor;
 
-  /// The question is answered: one person picked, or a split the core calls
-  /// ready (every unit has a person and a shown tip row adds up).
-  bool get answered => split ? (view?.ready ?? false) : picked != null;
+  /// The handover sheet's "Who charged": the sale is the person who took the
+  /// money. Never set on the Charge sheet.
+  final bool charger;
+
+  /// The question is answered: "who charged", one person picked, or a split
+  /// the core calls ready (every unit has a person and a shown tip row adds
+  /// up).
+  bool get answered =>
+      charger || (split ? (view?.ready ?? false) : picked != null);
+
+  /// The handover sheet's answer, as a tap carries it; null until
+  /// [answered].
+  ServePickInput? get servePick {
+    if (!answered) return null;
+    if (charger) return const ServePickInput(charger: true);
+    if (split) return ServePickInput(charger: false, split: draft);
+    return ServePickInput(charger: false, person: picked);
+  }
 
   /// Who the sale names as `sold_by`: the picked person, or a split's lead.
   String? get soldBy => split ? view?.lead : picked;
@@ -74,6 +90,7 @@ class WhoServingState {
     ServeSplitView? Function()? view,
     Set<String>? divided,
     int? tipMinor,
+    bool? charger,
   }) => WhoServingState(
     picked: picked == null ? this.picked : picked(),
     showMore: showMore ?? this.showMore,
@@ -83,6 +100,7 @@ class WhoServingState {
     view: view == null ? this.view : view(),
     divided: divided ?? this.divided,
     tipMinor: tipMinor ?? this.tipMinor,
+    charger: charger ?? this.charger,
   );
 }
 
@@ -94,7 +112,13 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
 
   /// Tap a person: the pick for the whole order, or the active person of a
   /// split.
-  void pick(String userId) => state = state._copy(picked: () => userId);
+  void pick(String userId) =>
+      state = state._copy(picked: () => userId, charger: false);
+
+  /// The handover sheet's "Who charged": the whole order to the person who
+  /// took the money (any split is closed).
+  void pickCharger() =>
+      state = WhoServingState(showMore: state.showMore, charger: true);
 
   void toggleMore() => state = state._copy(showMore: !state.showMore);
 
@@ -129,6 +153,20 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
       draft: _noDraft,
       divided: const {},
       tipMinor: tipMinor,
+    );
+    _refresh(_noDraft);
+  }
+
+  /// Open "Split by item" over [lines] (the handover sheet's: one order's,
+  /// or every waiting round of a bill). No tip: it was settled at Charge.
+  void openSplitOver(List<ServeLine> lines) {
+    state = state._copy(
+      split: true,
+      lines: lines,
+      draft: _noDraft,
+      divided: const {},
+      tipMinor: 0,
+      charger: false,
     );
     _refresh(_noDraft);
   }
@@ -228,3 +266,9 @@ class WhoServingNotifier extends Notifier<WhoServingState> {
 /// sheet that watches it.
 final NotifierProvider<WhoServingNotifier, WhoServingState> whoServingProvider =
     NotifierProvider.autoDispose(WhoServingNotifier.new);
+
+/// The handover sheet's answer (a branch that asks at the handover). Its own
+/// instance, so a Charge sheet and a handover never share a person. Lives and
+/// dies with the sheet that watches it.
+final NotifierProvider<WhoServingNotifier, WhoServingState>
+handoverServingProvider = NotifierProvider.autoDispose(WhoServingNotifier.new);

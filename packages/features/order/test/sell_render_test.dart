@@ -777,6 +777,8 @@ void main() {
         'focused',
         const TellerPick(
           required_: true,
+          requiredOnline: true,
+          atHandover: false,
           mode: PickMode.focused,
           primary: [
             PickPerson(
@@ -800,6 +802,8 @@ void main() {
         'all',
         const TellerPick(
           required_: true,
+          requiredOnline: true,
+          atHandover: false,
           mode: PickMode.all,
           primary: [
             PickPerson(userId: 'u-aya', name: 'Aya'),

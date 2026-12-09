@@ -13,6 +13,8 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/src/serve_pick.dart';
+import 'package:feature_checkout/src/who_serving_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -299,7 +301,9 @@ class _FlowAllRow extends ConsumerWidget {
                 label: bridge.tr(key: 'flow.hand_over'),
                 glyph: MadarGlyph.check,
                 size: MadarButtonSize.compact,
-                onTap: () => unawaited(handOverFlowUnit(ref, unit)),
+                onTap: () => unawaited(
+                  handOverOrAsk(context, ref, unit, showFlowUnitSheet),
+                ),
               ),
           ],
         ),
@@ -325,10 +329,12 @@ class _FlowChip extends ConsumerWidget {
     final wait = flowWaitLabel(bridge, unit);
     final late = unit.late_ ? ', ${bridge.tr(key: 'flow.late')}' : '';
     void open() => unawaited(showFlowUnitSheet(context, unit));
-    // Held: handed over at once, with Undo on the toast. Never an online
-    // order (it has its own screen); its tap still shows what it holds.
+    // Held: handed over at once, with Undo on the toast — or, where the
+    // branch asks who served it at the handover, the sheet that asks. Never
+    // an online order (it has its own screen); its tap still shows what it
+    // holds.
     final handOver = unit.canHandOver
-        ? () => unawaited(handOverFlowUnit(ref, unit))
+        ? () => unawaited(handOverOrAsk(context, ref, unit, showFlowUnitSheet))
         : null;
     return Semantics(
       button: true,
@@ -435,6 +441,12 @@ class FlowUnitSheet extends ConsumerWidget {
     final name = (u.customerName ?? '').trim();
     final items = (u.items ?? '').trim();
     final step = flowStepLabel(bridge, u);
+    // A branch that asks who served it at the handover: the answer gates
+    // Hand over.
+    final asks = u.canHandOver && u.needsServePick;
+    final pick = asks
+        ? ref.watch(handoverServingProvider.select((s) => s.servePick))
+        : null;
     return SingleChildScrollView(
       key: ValueKey('flow-unit-sheet:${u.id}'),
       padding: const EdgeInsetsDirectional.all(Space.xl),
@@ -482,13 +494,32 @@ class FlowUnitSheet extends ConsumerWidget {
               style: MadarType.body.copyWith(color: colors.textPrimary),
             ),
           ],
+          if (asks) ...[
+            const MadarHairline(),
+            ServePickSection(
+              lines: () => bridge.serveLinesFlowUnit(unitId: u.id),
+              chargerLabel: serveChargerLabel(bridge, u),
+            ),
+            if (pick == null)
+              Text(
+                bridge.tr(key: 'flow.pick_first'),
+                key: const ValueKey('serve-pick-hint'),
+                style: MadarType.label.copyWith(color: colors.textMuted),
+              ),
+          ],
           if (u.canHandOver)
             MadarButton(
               key: const ValueKey('flow-unit-hand-over'),
               label: bridge.tr(key: 'flow.hand_over'),
               glyph: MadarGlyph.check,
+              enabled: !asks || pick != null,
               onTap: () {
-                unawaited(handOverFlowUnit(ref, u));
+                if (asks && pick == null) return;
+                unawaited(
+                  asks
+                      ? sendHandOverPick(ref, u, pick!)
+                      : handOverFlowUnit(ref, u),
+                );
                 MadarSheet.close<void>(context);
               },
             ),
@@ -525,6 +556,8 @@ class FlowCloseAllButton extends ConsumerWidget {
     final hint = bridge
         .tr(key: 'flow.close_all_hint')
         .replaceAll('{count}', '${waiting.length}');
+    // Rounds named at the handover: one answer for all of them first.
+    final asks = waiting.any((u) => u.needsServePick);
     return MadarButton(
       key: const ValueKey('flow-close-all'),
       label: '${bridge.tr(key: 'flow.close_all')} · ${waiting.length}',
@@ -532,7 +565,15 @@ class FlowCloseAllButton extends ConsumerWidget {
       glyph: MadarGlyph.checkCircle,
       size: MadarButtonSize.compact,
       variant: MadarButtonVariant.secondary,
-      onTap: () => unawaited(bridge.orderFlowCloseAll(trackToken: token)),
+      onTap: () => unawaited(
+        asks
+            ? showServePickCloseAllSheet(
+                context,
+                trackToken: token,
+                count: waiting.length,
+              )
+            : bridge.orderFlowCloseAll(trackToken: token),
+      ),
     );
   }
 }

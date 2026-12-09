@@ -165,6 +165,7 @@ pub mod till_ops;
 pub mod till_dawam;
 pub mod teller_pick;
 pub mod serve_split;
+pub mod serve_pick;
 pub mod plan;
 pub mod sync_pull;
 pub mod assets;
@@ -8148,9 +8149,16 @@ impl MadarCore {
                 field: "shift".into(),
                 detail: "no open shift".into(),
             })?;
-        // "Who's serving?": on a branch that asks, no sale without someone who
-        // can ring sales here. Before anything is checked online or queued.
-        let picked = self.resolve_sold_by(input.sold_by.as_deref())?;
+        // "Who's serving?": on a branch that asks at Charge, no sale without
+        // someone who can ring sales here. Before anything is checked online
+        // or queued. A branch that asks at the handover names nobody here: the
+        // sale's handover does (`serve_pick`).
+        let at_handover = self.serve_ask() == teller_pick::ServeAsk::AtHandover;
+        let picked = if at_handover {
+            None
+        } else {
+            self.resolve_sold_by(input.sold_by.as_deref(), false)?
+        };
 
         // One person per sale: the member spending a balance and the customer
         // it is for are never two people (see `one_person`).
@@ -8200,11 +8208,15 @@ impl MadarCore {
         // anything is queued, unless every unit has a person and the tip adds
         // up. One person for everything is that person's sale; a split names
         // its lead as `sold_by`.
-        let serve = self.resolve_serve_split(
-            &prepared.serve_lines,
-            input.serve_split.as_ref(),
-            input.tip_minor,
-        )?;
+        let serve = if at_handover {
+            None
+        } else {
+            self.resolve_serve_split(
+                &prepared.serve_lines,
+                input.serve_split.as_ref(),
+                input.tip_minor,
+            )?
+        };
         let picked = self.picked_for_split(picked, serve.as_ref());
         // Each staff line against the pool, in order; their ledger rows ride
         // the sale's transaction below.
@@ -8247,6 +8259,11 @@ impl MadarCore {
         // `request` body), attribution only; `teller_id` stays the signed-in
         // person. Nobody picked: the key is left out, as before.
         prepared.command.request.sold_by = picked.as_ref().map(|p| Some(p.id));
+        // Named at the handover: the server keeps the sale's basis and credits
+        // it from the handover's pick.
+        if at_handover {
+            prepared.command.request.serve_at_handover = Some(Some(true));
+        }
         // The split rides beside it: each cart line by its position in
         // `items`, and the tip by person exactly as the sheet showed it.
         if let Some(serve_split::Resolved::Split(split)) = &serve {
@@ -8351,6 +8368,18 @@ impl MadarCore {
                     },
                 ),
             );
+        }
+        // A sale named at the handover keeps its basis on its row, as the
+        // server's will: each line by its position, under the sale's own unit
+        // (derived from its key, so it is known offline).
+        if at_handover {
+            if let (Some(obj), Ok(key)) = (row.as_object_mut(), uuid::Uuid::parse_str(&okey)) {
+                let unit = madar_flow::ids::unit_id(key).to_string();
+                obj.insert(
+                    "serve_basis".into(),
+                    serve_pick::basis_of(&prepared.serve_lines, |i, _| i.to_string(), |_, _| Some(unit.clone())),
+                );
+            }
         }
         // The receipt this sale printed travels with its row, so it can be
         // previewed before it syncs — offline, from the device's own ledger,
@@ -10123,15 +10152,26 @@ impl MadarCore {
         // split with nothing given: the bill is `sold_by`'s.
         serve_split: Option<serve_split::ServeDraft>,
     ) -> Result<Option<String>, CoreError> {
-        let picked = self.resolve_sold_by(sold_by.as_deref())?;
+        // A branch that asks at the handover names each round when it is
+        // handed over (`serve_pick`); the settle names nobody.
+        let at_handover = self.serve_ask() == teller_pick::ServeAsk::AtHandover;
+        let picked = if at_handover {
+            None
+        } else {
+            self.resolve_sold_by(sold_by.as_deref(), false)?
+        };
         // The bill split across the people who served it, over its live
         // lines: whole, and its tip adding up, or refused before the settle
         // is queued.
-        let serve = self.resolve_serve_split(
-            &self.serve_lines_ticket(ticket_id.clone()),
-            serve_split.as_ref(),
-            tip_minor.unwrap_or(0),
-        )?;
+        let serve = if at_handover {
+            None
+        } else {
+            self.resolve_serve_split(
+                &self.serve_lines_ticket(ticket_id.clone()),
+                serve_split.as_ref(),
+                tip_minor.unwrap_or(0),
+            )?
+        };
         let picked = self.picked_for_split(picked, serve.as_ref());
         if waive_service && !self.can_waive_service_charge() {
             return Err(CoreError::Validation {
@@ -10174,6 +10214,9 @@ impl MadarCore {
         let mut request =
             madar_api::models::SettleOpenTicketRequest::new(payment_method, shift_uuid);
         request.sold_by = picked.as_ref().map(|p| Some(p.id));
+        if at_handover {
+            request.serve_at_handover = Some(Some(true));
+        }
         // The split names each line by its id (`open_ticket_items.id`): the
         // till cannot see the order the server flattens the rounds into.
         if let Some(serve_split::Resolved::Split(split)) = &serve {
@@ -10419,6 +10462,21 @@ impl MadarCore {
                 ),
             );
         }
+        // Named at the handover: the bill's basis, each live line by its id
+        // under its round's unit, as the server keeps it.
+        if at_handover {
+            if let (Some((_, view)), Some(obj)) = (self.cached_ticket(&ticket_id), settle_row.as_object_mut()) {
+                let lines = serve_split::ticket_serve_lines(&view.lines);
+                let rounds: Vec<i32> = view.lines.iter().filter(|l| !l.voided).map(|l| l.round_number).collect();
+                let units = self.round_units_of_ticket(&ticket_id);
+                obj.insert(
+                    "serve_basis".into(),
+                    serve_pick::basis_of(&lines, |_, l| l.key.clone(), |i, _| {
+                        rounds.get(i).and_then(|r| units.get(r)).cloned()
+                    }),
+                );
+            }
+        }
         let cmd = tickets::SettleTicketCommand {
             ticket_id: ticket_id.clone(),
             request,
@@ -10468,6 +10526,10 @@ impl MadarCore {
             touched.extend(changes::tables_for_op("settle_open_ticket"));
             Ok(())
         })?;
+        // Rounds already handed over here are credited at once.
+        if at_handover {
+            self.reattribute_order(&ticket_id, &self.local_picks());
+        }
         // Taking the customer OFF a bill that had one cannot ride the settle
         // (no customer there means "the bill's own"), so it follows it.
         if bill_customer == customers::BillCustomer::Removed {
@@ -10755,7 +10817,9 @@ impl MadarCore {
         serve_split: Option<serve_split::ServeDraft>,
     ) -> Result<delivery::DeliveryFinalizeView, CoreError> {
         use madar_api::apis::delivery_api as d;
-        let picked = self.resolve_sold_by(sold_by.as_deref())?;
+        // An online order has no handover on the till: asked at Charge
+        // whenever the branch asks at all.
+        let picked = self.resolve_sold_by(sold_by.as_deref(), true)?;
         // The order split across the people who served it, over its frozen
         // lines (a finalize books no tip).
         let serve = self.resolve_serve_split(

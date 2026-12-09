@@ -2217,6 +2217,7 @@ class _SizeProbe {
       canHandOver: kind != 'online',
       canReopen: false,
       queued: false,
+      needsServePick: false,
     );
     void reread() {
       container.read(catalogTickProvider.notifier).bump();

@@ -201,6 +201,11 @@ pub(crate) fn commit_order(tx: &Connection, op: &NewOutboxOp, row: &Value) -> Co
     Ok(seq)
 }
 
+/// A row's JSON as this device holds it (local state wins), by key.
+pub(crate) fn stored_raw(conn: &Connection, ty: &str, key: &str) -> CoreResult<Option<Value>> {
+    Ok(stored(conn, ty, key)?.map(|s| s.raw))
+}
+
 /// Change a row in place for a local op, keeping its origin, seq and ack, and
 /// remembering the server version it had (the first local change of a server
 /// row copies it to `srv_raw`, so a discarded op can put it back).

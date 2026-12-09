@@ -11,6 +11,20 @@ use crate::api::error::MadarError;
 use flutter_rust_bridge::frb;
 
 pub use madar_core::order_flow::{FlowReceiptQr, FlowSettings, FlowUnitView};
+pub use madar_core::serve_pick::ServePickInput;
+use crate::api::orders::{ServeDraft, ServeLine};
+
+/// What the handover sheet answered, on a branch that asks "Who's serving?"
+/// at the handover: exactly one of the three.
+#[frb(mirror(ServePickInput))]
+pub struct _ServePickInput {
+    /// "Who charged": the person who took the money.
+    pub charger: bool,
+    /// One person served everything this handover hands over.
+    pub person: Option<String>,
+    /// Split by item over the unit's lines.
+    pub split: Option<ServeDraft>,
+}
 
 /// The branch's order-flow settings.
 #[frb(mirror(FlowSettings))]
@@ -61,6 +75,13 @@ pub struct _FlowUnitView {
     pub can_reopen: bool,
     /// A tap made on this device has not reached the server yet.
     pub queued: bool,
+    /// The branch asks "Who's serving?" at the handover and this unit's sale
+    /// is named there: hand it over through the pick sheet
+    /// (`order_flow_hand_over_pick`).
+    pub needs_serve_pick: bool,
+    /// Who took the money for a counter sale ("Who charged"). `None` for a
+    /// round: its bill is whoever charges it.
+    pub charger_name: Option<String>,
     /// What it holds, in words ("2× Latte (Large), 1× Cake"); only the Orders
     /// list (`include_recent`) is given it.
     pub items: Option<String>,
@@ -125,5 +146,46 @@ impl MadarBridge {
     /// Hand over every round of one bill in one tap. Queued and shown at once.
     pub async fn order_flow_close_all(&self, track_token: String) -> Result<(), MadarError> {
         self.inner.order_flow_close_all(track_token).await.map_err(MadarError::from)
+    }
+
+    /// Hand a unit over naming who served it (a unit with
+    /// `needs_serve_pick`). Refused before anything is queued when nobody is
+    /// named or a split leaves an item without a person. Queued and shown at
+    /// once.
+    pub async fn order_flow_hand_over_pick(
+        &self,
+        unit_id: String,
+        pick: ServePickInput,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .order_flow_hand_over_pick(unit_id, pick)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// "Close all" naming who served, over `serve_lines_flow_bill`.
+    pub async fn order_flow_close_all_pick(
+        &self,
+        track_token: String,
+        pick: ServePickInput,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .order_flow_close_all_pick(track_token, pick)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// The lines the handover sheet lists for one unit (a counter sale's, or
+    /// one round's), for its "Split by item". Local; no network.
+    #[frb(sync)]
+    pub fn serve_lines_flow_unit(&self, unit_id: String) -> Vec<ServeLine> {
+        self.inner.serve_lines_flow_unit(unit_id)
+    }
+
+    /// The lines a bill's "close all" names people over: every round still
+    /// open. Local; no network.
+    #[frb(sync)]
+    pub fn serve_lines_flow_bill(&self, track_token: String) -> Vec<ServeLine> {
+        self.inner.serve_lines_flow_bill(track_token)
     }
 }

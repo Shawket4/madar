@@ -422,11 +422,17 @@ pub struct _PickPerson {
     pub on_shift_since: Option<String>,
 }
 
-/// What the Charge sheet shows above the tender.
+/// What the Charge sheet (and the handover sheet) shows.
 #[frb(mirror(TellerPick))]
 pub struct _TellerPick {
-    /// The branch asks: no tender until someone is picked.
+    /// A counter sale or a bill is asked at Charge: no tender until someone
+    /// is picked.
     pub required: bool,
+    /// An online order charged here is asked at Charge.
+    pub required_online: bool,
+    /// Counter sales and dine-in rounds are named when they are handed over
+    /// (the order flow's handover sheet), not at Charge.
+    pub at_handover: bool,
     pub mode: PickMode,
     /// Focused: the people on shift; All: everyone.
     pub primary: Vec<PickPerson>,

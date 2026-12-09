@@ -30,6 +30,7 @@ FlowUnitView _unit(String id, String number, {String? items}) => FlowUnitView(
   canHandOver: true,
   canReopen: false,
   queued: false,
+  needsServePick: false,
   items: items,
 );
 

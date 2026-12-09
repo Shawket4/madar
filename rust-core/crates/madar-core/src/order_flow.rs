@@ -96,6 +96,13 @@ pub struct FlowUnitView {
     pub can_reopen: bool,
     /// A tap made on this device has not reached the server yet.
     pub queued: bool,
+    /// The branch asks "Who's serving?" at the handover and this unit's sale
+    /// is named there: handing it over goes through the pick sheet
+    /// ([`MadarCore::order_flow_hand_over_pick`]).
+    pub needs_serve_pick: bool,
+    /// Who took the money for a counter sale (the sheet's "Who charged"
+    /// button). `None` for a round: its bill is whoever charges it.
+    pub charger_name: Option<String>,
     /// What it holds, in words ("2× Latte (Large), 1× Cake"), from this
     /// device's own rows. Only the Orders list asks for it
     /// (`order_flow_units(true)`): the strip shows no items and skips the
@@ -127,22 +134,26 @@ pub(crate) struct TapCommand {
     pub track_token: Option<String>,
     /// When it happened on this till (RFC 3339).
     pub at: String,
+    /// Who served what it hands over, on a branch that asks at the handover
+    /// (madar-money `serve::PickWire`). Absent everywhere else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serve: Option<Value>,
 }
 
 /// A unit while it is being put together.
-struct Unit {
-    id: String,
-    kind: Kind,
-    state: State,
-    order_id: Option<String>,
-    open_ticket_id: Option<String>,
-    delivery_order_id: Option<String>,
-    track_token: Option<String>,
+pub(crate) struct Unit {
+    pub(crate) id: String,
+    pub(crate) kind: Kind,
+    pub(crate) state: State,
+    pub(crate) order_id: Option<String>,
+    pub(crate) open_ticket_id: Option<String>,
+    pub(crate) delivery_order_id: Option<String>,
+    pub(crate) track_token: Option<String>,
     order_ref: Option<String>,
     order_number: Option<i32>,
     customer_name: Option<String>,
     table_label: Option<String>,
-    round_number: Option<i32>,
+    pub(crate) round_number: Option<i32>,
     done_by_name: Option<String>,
     on_the_way: bool,
     queued: bool,
@@ -154,6 +165,8 @@ struct PendingTap {
     unit_id: Option<String>,
     track_token: Option<String>,
     own: bool,
+    /// Who it named, on a branch that asks at the handover (`serve::PickWire`).
+    serve: Option<Value>,
 }
 
 fn str_of(v: &Value, key: &str) -> Option<String> {
@@ -280,6 +293,7 @@ fn pending_tap(item: &store::OutboxItem) -> Option<PendingTap> {
         unit_id: str_of(&request, "unit_id"),
         track_token: str_of(&request, "track_token"),
         own,
+        serve: request.get("serve").cloned().filter(|v| !v.is_null()),
     })
 }
 
@@ -381,7 +395,7 @@ impl MadarCore {
     }
 
     /// Every unit this device knows, with queued work applied. Not filtered.
-    fn flow_units(&self) -> Vec<Unit> {
+    pub(crate) fn flow_units(&self) -> Vec<Unit> {
         let Some(branch) = self.flow_branch() else { return Vec::new() };
         let mut units: Vec<Unit> = sync_pull::rows_of_type(&self.store, &branch, WIRE_TYPE)
             .iter()
@@ -530,8 +544,48 @@ impl MadarCore {
         (!words.is_empty()).then(|| crate::serve_split::name_list(&self.current_locale(), &words))
     }
 
-    fn flow_view(&self, u: Unit, now: i64, setting: Option<i32>, items: Option<String>) -> FlowUnitView {
+    /// Whether a unit's hand over names who served it, and who charged it.
+    fn serve_pick_of(&self, u: &Unit, at_handover: bool) -> (bool, Option<String>) {
+        if !at_handover || flow::tap(u.kind, u.state.step).is_none() {
+            return (false, None);
+        }
+        match u.kind {
+            Kind::Round => (true, None),
+            Kind::Counter => {
+                let row = u.order_id.as_deref().and_then(|id| {
+                    self.store
+                        .with_conn(|c| {
+                            let Some(key) = crate::ledger::order_key_for(c, id)? else {
+                                return Ok(None);
+                            };
+                            crate::ledger::local::stored_raw(c, crate::ledger::T_ORDER, &key)
+                        })
+                        .ok()
+                        .flatten()
+                });
+                match row {
+                    Some(v) if v.get("serve_basis").is_some_and(Value::is_array) => {
+                        (true, str_of(&v, "teller_name").filter(|n| !n.trim().is_empty()))
+                    }
+                    _ => (false, None),
+                }
+            }
+            Kind::Online => (false, None),
+        }
+    }
+
+    fn flow_view(
+        &self,
+        u: Unit,
+        now: i64,
+        setting: Option<i32>,
+        items: Option<String>,
+        at_handover: bool,
+    ) -> FlowUnitView {
+        let (needs_serve_pick, charger_name) = self.serve_pick_of(&u, at_handover);
         FlowUnitView {
+            needs_serve_pick,
+            charger_name,
             items,
             waited_seconds: late::waited_ms(u.state.started_at, u.state.done_at, now) / 1000,
             late: late::is_late(&u.state, now, setting),
@@ -598,11 +652,12 @@ impl MadarCore {
         } else {
             (Vec::new(), Vec::new())
         };
+        let at_handover = self.serve_ask() == crate::teller_pick::ServeAsk::AtHandover;
         let mut out: Vec<FlowUnitView> = units
             .into_iter()
             .map(|u| {
                 let items = if include_recent { self.flow_items(&u, &bills, &deliveries) } else { None };
-                self.flow_view(u, now, setting, items)
+                self.flow_view(u, now, setting, items, at_handover)
             })
             .collect();
         out.sort_by(|a, b| (a.started_at_ms, a.id.as_str()).cmp(&(b.started_at_ms, b.id.as_str())));
@@ -627,17 +682,74 @@ impl MadarCore {
     /// Hand a unit over (one tap). Queued, shown at once, never waits on the
     /// network.
     pub async fn order_flow_hand_over(&self, unit_id: String) -> Result<(), CoreError> {
-        self.enqueue_flow_tap(Action::HandOver, Some(unit_id), None).await
+        self.enqueue_flow_tap(Action::HandOver, Some(unit_id), None, None).await
+    }
+
+    /// Hand a unit over naming who served it, on a branch that asks at the
+    /// handover: one person, a split by item over
+    /// [`Self::serve_lines_flow_unit`], or "who charged". Refused before
+    /// anything is queued when nobody is named or a split is not whole.
+    pub async fn order_flow_hand_over_pick(
+        &self,
+        unit_id: String,
+        pick: crate::serve_pick::ServePickInput,
+    ) -> Result<(), CoreError> {
+        let lines = self.serve_lines_flow_unit(unit_id.clone());
+        let wire = crate::serve_pick::pick_wire(&pick, &lines)?;
+        let serve = serde_json::to_value(wire)?;
+        self.enqueue_flow_tap(Action::HandOver, Some(unit_id), None, Some(serve)).await
     }
 
     /// Undo a hand over.
     pub async fn order_flow_reopen(&self, unit_id: String) -> Result<(), CoreError> {
-        self.enqueue_flow_tap(Action::Reopen, Some(unit_id), None).await
+        self.enqueue_flow_tap(Action::Reopen, Some(unit_id), None, None).await
     }
 
     /// Hand over every round of one bill (its tracking token) in one tap.
     pub async fn order_flow_close_all(&self, track_token: String) -> Result<(), CoreError> {
-        self.enqueue_flow_tap(Action::CloseAll, None, Some(track_token)).await
+        self.enqueue_flow_tap(Action::CloseAll, None, Some(track_token), None).await
+    }
+
+    /// "Close all" naming who served, over [`Self::serve_lines_flow_bill`].
+    pub async fn order_flow_close_all_pick(
+        &self,
+        track_token: String,
+        pick: crate::serve_pick::ServePickInput,
+    ) -> Result<(), CoreError> {
+        let lines = self.serve_lines_flow_bill(track_token.clone());
+        let wire = crate::serve_pick::pick_wire(&pick, &lines)?;
+        let serve = serde_json::to_value(wire)?;
+        self.enqueue_flow_tap(Action::CloseAll, None, Some(track_token), Some(serve)).await
+    }
+
+    /// One unit as this device sees it (feed row, queued sale or round, and
+    /// the queued taps over it).
+    pub(crate) fn flow_unit(&self, unit_id: &str) -> Option<Unit> {
+        self.flow_units().into_iter().find(|u| u.id == unit_id)
+    }
+
+    /// The picks this device (and its LAN peers) queued and the server has
+    /// not folded yet, for the local credit (`serve_pick`).
+    pub(crate) fn local_picks(&self) -> Vec<crate::serve_pick::LocalPick> {
+        self.store
+            .pending()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(pending_tap)
+            .filter(|t| matches!(t.event.action, Action::HandOver | Action::CloseAll | Action::Reopen))
+            .map(|t| crate::serve_pick::LocalPick {
+                at: t.event.at,
+                id: t.event.id.clone(),
+                pick: t
+                    .serve
+                    .as_ref()
+                    .filter(|_| t.event.action != Action::Reopen)
+                    .and_then(|v| serde_json::from_value::<madar_money::serve::PickWire>(v.clone()).ok())
+                    .and_then(|w| madar_money::serve::Pick::read(&w)),
+                unit_id: t.unit_id,
+                track_token: t.track_token,
+            })
+            .collect()
     }
 
     async fn enqueue_flow_tap(
@@ -645,6 +757,7 @@ impl MadarCore {
         action: Action,
         unit_id: Option<String>,
         track_token: Option<String>,
+        serve: Option<Value>,
     ) -> Result<(), CoreError> {
         let branch_id = self.session_branch_id()?;
         let (user_id, clock_offset_ms) = self.outbox_meta();
@@ -657,6 +770,7 @@ impl MadarCore {
             unit_id,
             track_token,
             at: at.clone(),
+            serve,
         };
         // No `entity_type`: the unit's feed row must keep taking the server's
         // answers while this tap waits (the kitchen may set it ready meanwhile);
@@ -679,6 +793,18 @@ impl MadarCore {
             let envelope = replay_envelope(&cmd, &teller, 0).to_string();
             self.lan_publish("orders", EVENT, "{}".into(), Some(envelope)).await;
         }
+        // A sale named at the handover is re-credited on this till at once
+        // (its own row; the server does the same when the tap lands).
+        let covered: Vec<Unit> = self
+            .flow_units()
+            .into_iter()
+            .filter(|u| match (&cmd.unit_id, &cmd.track_token) {
+                (Some(id), _) => *id == u.id,
+                (None, Some(token)) => u.track_token.as_deref() == Some(token.as_str()),
+                _ => false,
+            })
+            .collect();
+        self.reattribute_local(&covered);
         self.send_in_background(Vec::new());
         Ok(())
     }
@@ -705,7 +831,7 @@ pub(crate) fn replay_envelope(cmd: &TapCommand, teller_id: &str, delta_ms: i64) 
     let at = chrono::DateTime::parse_from_rfc3339(&cmd.at)
         .map(|t| (t + chrono::Duration::milliseconds(delta_ms)).to_rfc3339())
         .unwrap_or_else(|_| cmd.at.clone());
-    serde_json::json!({
+    let mut envelope = serde_json::json!({
         "op": OP,
         "teller_id": teller_id,
         "branch_id": cmd.branch_id,
@@ -717,7 +843,13 @@ pub(crate) fn replay_envelope(cmd: &TapCommand, teller_id: &str, delta_ms: i64) 
             "track_token": cmd.track_token,
             "at": at,
         },
-    })
+    });
+    // Who served it, only on a tap that names someone: every other tap keeps
+    // the shape older servers and the shared replay fixture know.
+    if let (Some(serve), Some(request)) = (&cmd.serve, envelope.get_mut("request").and_then(Value::as_object_mut)) {
+        request.insert("serve".into(), serve.clone());
+    }
+    envelope
 }
 
 /// The server's answer to a tap (`{ units: [...] }`) folded into the rows the
@@ -781,6 +913,7 @@ mod tests {
             unit_id: Some("u".into()),
             track_token: None,
             at: "2026-01-01T10:00:00+00:00".into(),
+            serve: None,
         };
         let env = replay_envelope(&cmd, "t", 60_000);
         assert_eq!(env["op"], "order_flow_event");
