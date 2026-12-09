@@ -218,8 +218,13 @@ impl MadarCore {
             madar_flow::flow::Kind::Counter => u
                 .order_id
                 .as_deref()
-                .and_then(|id| self.basis_of_order(id))
-                .map(|b| basis_serve_lines(&b))
+                .and_then(|id| self.order_raw(id))
+                .map(|raw| {
+                    basis_serve_lines(
+                        raw.get("serve_basis").unwrap_or(&Value::Null),
+                        raw.get("items").unwrap_or(&Value::Null),
+                    )
+                })
                 .unwrap_or_default(),
             madar_flow::flow::Kind::Round => self.round_serve_lines(&u),
             madar_flow::flow::Kind::Online => Vec::new(),
@@ -265,16 +270,14 @@ impl MadarCore {
         crate::serve_split::ticket_serve_lines(&lines)
     }
 
-    /// The basis on a sale's local row (by its local key or server id).
-    pub(crate) fn basis_of_order(&self, id: &str) -> Option<Value> {
+    /// A sale's local row (by its local key or server id).
+    pub(crate) fn order_raw(&self, id: &str) -> Option<Value> {
         self.store
             .with_conn(|c| {
                 let Some(key) = crate::ledger::order_key_for(c, id)? else {
                     return Ok(None);
                 };
-                Ok(crate::ledger::local::stored_raw(c, crate::ledger::T_ORDER, &key)?
-                    .and_then(|v| v.get("serve_basis").cloned())
-                    .filter(Value::is_array))
+                crate::ledger::local::stored_raw(c, crate::ledger::T_ORDER, &key)
             })
             .ok()
             .flatten()
@@ -388,22 +391,37 @@ impl MadarCore {
     }
 }
 
-/// A basis as the handover sheet lists it (the till's own names; a server
-/// row's basis carries none, so its lines are named by their item).
-fn basis_serve_lines(basis: &Value) -> Vec<ServeLine> {
+/// A basis as the handover sheet lists it. The till's own basis carries each
+/// line's name; a server row's names its line's `item`, so the name and size
+/// come from the row's `items` then. PURE.
+fn basis_serve_lines(basis: &Value, items: &Value) -> Vec<ServeLine> {
+    let item = |id: Option<&str>| {
+        id.and_then(|id| {
+            items
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|i| i.get("id").and_then(Value::as_str) == Some(id))
+        })
+    };
+    let text = |v: Option<&Value>, k: &str| {
+        v.and_then(|v| v.get(k))
+            .and_then(Value::as_str)
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+    };
     basis
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|b| {
+            let row = item(b.get("item").and_then(Value::as_str));
             Some(ServeLine {
                 key: b.get("key")?.as_str()?.to_string(),
-                name: b
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-                size_label: b.get("size_label").and_then(Value::as_str).map(str::to_string),
+                name: text(Some(b), "name")
+                    .or_else(|| text(row, "item_name"))
+                    .unwrap_or_default(),
+                size_label: text(Some(b), "size_label").or_else(|| text(row, "size_label")),
                 qty: b.get("quantity").and_then(Value::as_i64).unwrap_or(0),
                 value_minor: b.get("value").and_then(Value::as_i64).unwrap_or(0),
             })
@@ -521,6 +539,23 @@ mod tests {
         let taps = [tap(1, "c", None, Some("t"), p())];
         assert_eq!(standing(&taps, "u", Some("t")), Some(p()), "the bill's close all");
         assert_eq!(standing(&taps, "u", Some("x")), None, "another bill's");
+    }
+
+    #[test]
+    fn a_server_rows_basis_is_named_by_its_items() {
+        let basis = json!([
+            {"key": "0", "unit": "u", "item": "i1", "quantity": 2, "value": 1000},
+            {"key": "1", "unit": "u", "item": "i2", "quantity": 1, "value": 300, "name": "Own"}
+        ]);
+        let items = json!([
+            {"id": "i1", "item_name": "Latte", "size_label": "Large"},
+            {"id": "i2", "item_name": "Tea"}
+        ]);
+        let lines = basis_serve_lines(&basis, &items);
+        assert_eq!(
+            lines.iter().map(|l| (l.key.as_str(), l.name.as_str(), l.size_label.as_deref())).collect::<Vec<_>>(),
+            vec![("0", "Latte", Some("Large")), ("1", "Own", None)]
+        );
     }
 
     #[test]
