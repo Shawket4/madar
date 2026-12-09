@@ -1,6 +1,7 @@
 // The Users page (ADM-USR-001..019): tabs, nav, header, stats, columns,
 // search, table states, row actions, delete, export, New and deep links,
 // driven through the real shell on the mock server.
+import 'package:dashboard_admin/src/area_seed.dart' show AdminSeed, AdminTables;
 import 'package:dashboard_api/dashboard_api.dart' show MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/shell.dart' show DashSidebar;
@@ -478,14 +479,73 @@ void main() {
       expect(find.bySemanticsLabel('Delete'), findsNothing);
     });
 
-    testWidgets('ADM-USR-016/054 deleting yourself is refused: the toast '
-        'says so, the row stays', (tester) async {
+    testWidgets('ADM-USR-016/054 your own row: Edit, never Delete (the server '
+        'refuses it)', (tester) async {
       final h = await pumpUsers(tester);
-      await h.tap(rowAction('Nour El-Sayed', 'Delete'));
-      await h.tap(inConfirm('Delete'));
-      await h.expectToast(h.t('errors.unauthorized'));
-      expect(onPage('Nour El-Sayed'), findsOneWidget);
+      expect(rowAction('Nour El-Sayed', 'Delete'), findsNothing);
+      expect(rowAction('Nour El-Sayed', 'Edit'), findsOneWidget);
+      expect(rowAction('Karim Adel', 'Delete'), findsOneWidget);
+      await h.tap(rowAction('Nour El-Sayed', 'Edit'));
+      expect(h.location.queryParameters['edit'], SeedIds.owner);
+      expect(inSurface('Edit User'), findsOneWidget);
     });
+
+    testWidgets('ADM-USR-015/016 a branch manager: Edit on their own row and '
+        'the till roles, nothing on another manager, whose row and link open '
+        'nothing', (tester) async {
+      final s = usersServer(persona: Persona.manager);
+      // Dina works Zamalek shifts too, so Karim's list shows her.
+      s.db[AdminTables.userBranches].insert({
+        'id': AdminSeed.assignmentId(uid('dina'), SeedIds.zamalek),
+        'user_id': uid('dina'),
+        'branch_id': SeedIds.zamalek,
+      }, timestamps: false);
+      final h = await pumpUsers(
+        tester,
+        persona: Persona.manager,
+        server: s.server,
+        db: s.db,
+      );
+      expect(onPage('Dina Fouad'), findsOneWidget);
+      expect(rowOf('Dina Fouad'), findsNothing, reason: 'not a button');
+      expect(find.bySemanticsLabel('Edit'), findsNWidgets(6));
+      for (final n in ['Karim Adel', 'Mariam Fathy', 'Hassan Ibrahim']) {
+        expect(rowAction(n, 'Edit'), findsOneWidget, reason: n);
+      }
+      await h.tap(find.descendant(of: page, matching: find.text('Dina Fouad')));
+      expect(h.location.queryParameters.containsKey('edit'), isFalse);
+      expect(surface, findsNothing);
+      await h.go('$usersPath?edit=${uid('dina')}');
+      expect(surface, findsNothing);
+      // Their own row opens their editor.
+      await h.go(usersPath);
+      await h.tap(find.descendant(of: page, matching: find.text('Karim Adel')));
+      expect(h.location.queryParameters['edit'], uid('karim'));
+      expect(inSurface('Edit User'), findsOneWidget);
+    });
+
+    testWidgets(
+      'ADM-USR-011/015 without staff.users.edit: no Edit, a row opens '
+      'nothing, nor does ?edit=<id>',
+      (tester) async {
+        final s = usersServer();
+        _ownerWithout(s.server, {'staff.users.edit'});
+        final h = await pumpUsers(tester, server: s.server, db: s.db);
+        expect(onPage('Mariam Fathy'), findsOneWidget);
+        expect(find.bySemanticsLabel('Edit'), findsNothing);
+        expect(rowOf('Mariam Fathy'), findsNothing);
+        await h.tap(
+          find.descendant(of: page, matching: find.text('Mariam Fathy')),
+        );
+        expect(surface, findsNothing);
+        expect(h.location.queryParameters.containsKey('edit'), isFalse);
+        await h.go('$usersPath?edit=${uid('mariam')}');
+        expect(surface, findsNothing);
+        // New is not gated (the server decides).
+        await h.go('$usersPath?edit=new');
+        expect(inSurface('New User'), findsOneWidget);
+      },
+    );
 
     testWidgets('ADM-USR-016 Cancel deletes nothing', (tester) async {
       final h = await pumpUsers(tester);
@@ -596,3 +656,26 @@ void main() {
     });
   });
 }
+
+/// The owner's permissions minus [without] (`/authz/me`).
+void _ownerWithout(MockServer server, Set<String> without) =>
+    server.on('GET', '/authz/me', (req) {
+      final caps = [
+        for (final c in Persona.owner.capabilities)
+          if (!without.contains(c)) c,
+      ]..sort();
+      return MockResponse.ok(
+        MyAuthz(
+          userId: SeedIds.owner,
+          capabilities: caps,
+          everywhere: caps,
+          askManager: const [],
+          limits: const {},
+          owner: true,
+          platform: false,
+          roleKinds: const ['org_admin'],
+          epoch: 1,
+          specVersion: 2,
+        ),
+      );
+    });

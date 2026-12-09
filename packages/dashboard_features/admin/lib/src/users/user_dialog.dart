@@ -5,6 +5,12 @@
 /// offered to every role, the role only decides which one is required, and
 /// both reach the API when filled in. On edit a blank credential means
 /// "keep the current one".
+///
+/// Editing your own account: the Role is shown but locked and Active Account
+/// is not offered (the server refuses both), and neither is sent. A new
+/// password ends the person's dashboard sessions (yours too, except the one
+/// you are on); their till sessions only when "Also sign … out of the till"
+/// is ticked.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -59,8 +65,17 @@ class _UserDialogState extends ConsumerState<UserDialog> {
   String _password = '';
   late bool _active;
 
+  /// With a new password while editing: end their till (PIN) sessions too.
+  bool _endTill = false;
+
   UserPublic? get _user => widget.user;
   bool get _editing => _user != null;
+
+  /// Editing your own account.
+  bool get _self {
+    final u = _user;
+    return u != null && u.id == ref.read(currentSessionProvider)?.user.id;
+  }
 
   @override
   void initState() {
@@ -104,9 +119,16 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     return null;
   }
 
-  String? _passwordError(String v) => !_till && !_editing && v.isEmpty
-      ? ref.read(tProvider)('users.passwordRequired')
-      : null;
+  String? _passwordError(String v) {
+    final t = ref.read(tProvider);
+    // Characters, as the server counts them (not UTF-16 units).
+    if (v.isNotEmpty && v.runes.length < passwordMinLength) {
+      return t('users.passwordMin8');
+    }
+    return !_till && !_editing && v.isEmpty
+        ? t('users.passwordRequired')
+        : null;
+  }
 
   // ── actions ────────────────────────────────────────────────────────────
 
@@ -138,6 +160,11 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     final phone = _phone.isEmpty ? null : _phone;
     final pin = _pin.isEmpty ? null : _pin;
     final password = _password.isEmpty ? null : _password;
+    final self = _self;
+    // A new password ends their dashboard sessions; their till sessions only
+    // when the box is ticked.
+    final endTill = password != null && _endTill;
+    final name = _name;
     setState(() => _busy = true);
     try {
       final u = _user;
@@ -148,10 +175,12 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             name: _name,
             email: email,
             phone: phone,
-            role: _role,
-            isActive: _active,
+            // Your own role and Active are not yours to change.
+            role: self ? null : _role,
+            isActive: self ? null : _active,
             pin: pin,
             password: password,
+            endTillSessions: endTill ? true : null,
             explicitNulls: const {'email', 'phone'},
           ),
         );
@@ -176,7 +205,14 @@ class _UserDialogState extends ConsumerState<UserDialog> {
       if (!mounted) return;
       DashToast.success(
         context,
-        t(_editing ? 'users.updatedToast' : 'users.createdToast'),
+        savedWords(
+          t,
+          editing: _editing,
+          passwordChanged: password != null,
+          self: self,
+          endTill: endTill,
+          name: name,
+        ),
       );
       Navigator.of(context).pop(true);
     } on Object catch (e) {
@@ -198,7 +234,11 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     final orgs = pickOrg
         ? ref.watch(orgsListProvider).value ?? const <Org>[]
         : const <Org>[];
-    final roles = roleOptionsFor(platform ? 'super_admin' : session?.user.role);
+    final self = _self;
+    final roles = roleChoices(
+      roleOptionsFor(platform ? 'super_admin' : session?.user.role),
+      _user?.role,
+    );
     final wide =
         DashSurfaceScope.maybeOf(context) != DashSurfaceMode.fullScreen &&
         MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
@@ -229,12 +269,14 @@ class _UserDialogState extends ConsumerState<UserDialog> {
     final role = DashSelectField<UserRole>(
       key: const ValueKey('user-role'),
       label: t('users.role'),
-      // A role outside the viewer's options shows an empty select and is
-      // sent back unchanged (ADM-USR-053).
+      // The person's own role is always among the options, so the field shows
+      // what they are even when the viewer may not give it (ADM-USR-053).
       value: roles.contains(_role) ? _role : null,
       options: [
         for (final r in roles) DashOption(value: r, label: roleLabel(r, t)),
       ],
+      // Your own role is not yours to change.
+      enabled: !self,
       onChanged: (v) => setState(() => _role = v),
     );
     final phone = DashTextField(
@@ -312,7 +354,27 @@ class _UserDialogState extends ConsumerState<UserDialog> {
       t(_till ? 'users.posCredHint2' : 'users.dashCredHint2'),
       style: DashType.small.copyWith(color: c.textSecondary),
     );
-    final active = _editing
+    // A new password on edit: ask whether their till sessions end too.
+    final endTill = _editing && _password.isNotEmpty
+        ? Container(
+            padding: const EdgeInsets.all(Space.md),
+            decoration: BoxDecoration(
+              color: c.muted,
+              borderRadius: BorderRadius.circular(Radii.control),
+            ),
+            child: DashCheckboxField(
+              key: const ValueKey('user-end-till'),
+              label: self
+                  ? t('users.endTillSelf')
+                  : t('users.endTillOther', args: {'name': _user?.name}),
+              description: t('users.endTillHint'),
+              value: _endTill,
+              onChanged: (v) => setState(() => _endTill = v),
+            ),
+          )
+        : null;
+    // Switching yourself off is not offered (the server refuses it).
+    final active = _editing && !self
         ? Container(
             padding: const EdgeInsets.all(Space.md),
             decoration: BoxDecoration(
@@ -343,6 +405,7 @@ class _UserDialogState extends ConsumerState<UserDialog> {
             if (pickOrg) ...[pair(role, org), phone] else pair(role, phone),
             pin,
             pair(email, password),
+            ?endTill,
             hint,
             ?active,
           ],
@@ -364,4 +427,27 @@ class _UserDialogState extends ConsumerState<UserDialog> {
       ],
     );
   }
+}
+
+/// The toast after a save: "User created" / "User updated", or, when the
+/// save set a new password, who was signed out of what.
+String savedWords(
+  Translator t, {
+  required bool editing,
+  required bool passwordChanged,
+  required bool self,
+  required bool endTill,
+  required String name,
+}) {
+  if (!editing) return t('users.createdToast');
+  if (!passwordChanged) return t('users.updatedToast');
+  if (self) {
+    return t(
+      endTill ? 'users.passwordChangedSelfTill' : 'users.passwordChangedSelf',
+    );
+  }
+  return t(
+    endTill ? 'users.passwordChangedOtherTill' : 'users.passwordChangedOther',
+    args: {'name': name},
+  );
 }

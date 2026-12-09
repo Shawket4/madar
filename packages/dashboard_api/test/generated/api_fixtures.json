@@ -1398,6 +1398,23 @@
     "verification": "server"
    }
   },
+  "close_request": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "close_reason": "text",
+   "closed_at": "2026-10-08T07:00:00.000Z",
+   "device_code": "text",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "dump_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "expires_at": "2026-10-08T07:00:00.000Z",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "mode": "text",
+   "note": "text",
+   "opened_at": "2026-10-08T07:00:00.000Z",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "org_name": "text",
+   "state": "text"
+  },
   "close_shift": {
    "shift": {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -1583,6 +1600,9 @@
      "required": true
     }
    ]
+  },
+  "complete_upload": {
+   "dump_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "correct_record": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -2264,6 +2284,7 @@
      "name_translations": "any",
      "price": 7,
      "recipe": [],
+     "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "sort": 7
     }
@@ -2650,6 +2671,7 @@
      "usable_quantity": 1.5
     }
    ],
+   "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "sort": 7
   },
@@ -8077,6 +8099,27 @@
     "retired_at": "2026-10-08T07:00:00.000Z"
    }
   ],
+  "list_diag_requests": {
+   "requests": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "close_reason": "text",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "device_code": "text",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "dump_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "expires_at": "2026-10-08T07:00:00.000Z",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "mode": "text",
+     "note": "text",
+     "opened_at": "2026-10-08T07:00:00.000Z",
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_name": "text",
+     "state": "text"
+    }
+   ]
+  },
   "list_discounts": [
    {
     "created_at": "2026-10-08T07:00:00.000Z",
@@ -8117,6 +8160,37 @@
     "unit": "text"
    }
   ],
+  "list_dumps": {
+   "dumps": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "claims": {
+      "a": 1
+     },
+     "client_ip": "text",
+     "completed_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "file_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_name": "text",
+     "received": 7,
+     "release": {
+      "app": "text",
+      "build": 7,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "platform": "text",
+      "version": "text"
+     },
+     "request_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "sha256": "text",
+     "size": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "state": "text"
+    }
+   ]
+  },
   "list_employees": [
    {
     "advance_cap_piastres": 7,
@@ -8916,6 +8990,20 @@
     "preset_slug": "text"
    }
   ],
+  "list_releases": {
+   "releases": [
+    {
+     "app": "text",
+     "build": 7,
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "dumps": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "platform": "text",
+     "revoked_at": "2026-10-08T07:00:00.000Z",
+     "version": "text"
+    }
+   ]
+  },
   "list_requests": [
    {
     "attendance_record_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -9253,6 +9341,24 @@
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
+  "list_targets": {
+   "branches": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text"
+    }
+   ],
+   "devices": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "code": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "label": "text",
+     "last_seen_at": "2026-10-08T07:00:00.000Z"
+    }
+   ]
+  },
   "list_templates": [
    {
     "key": "text",
@@ -11253,6 +11359,23 @@
    "work_shift_name": "text",
    "worked_minutes": 7
   },
+  "open_request": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "close_reason": "text",
+   "closed_at": "2026-10-08T07:00:00.000Z",
+   "device_code": "text",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "dump_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "expires_at": "2026-10-08T07:00:00.000Z",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "mode": "text",
+   "note": "text",
+   "opened_at": "2026-10-08T07:00:00.000Z",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "org_name": "text",
+   "state": "text"
+  },
   "open_shift": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "branch_name": "text",
@@ -11802,6 +11925,7 @@
      "name_translations": "any",
      "price": 7,
      "recipe": [],
+     "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "sort": 7
     }
@@ -11829,6 +11953,7 @@
      "usable_quantity": 1.5
     }
    ],
+   "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "sort": 7
   },
@@ -12985,6 +13110,9 @@
    "umbrella_fee": 7,
    "umbrella_open_time": "text",
    "umbrella_override": "text"
+  },
+  "put_chunk": {
+   "a": 1
   },
   "put_day": {
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -14284,6 +14412,10 @@
    "platform": "text",
    "retired_at": "2026-10-08T07:00:00.000Z"
   },
+  "register_release": {
+   "created": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "rename_role": {
    "editable": true,
    "grants": [
@@ -14532,6 +14664,16 @@
   },
   "revoke_org_sessions": {
    "revoked": 7
+  },
+  "revoke_release": {
+   "app": "text",
+   "build": 7,
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "dumps": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "platform": "text",
+   "revoked_at": "2026-10-08T07:00:00.000Z",
+   "version": "text"
   },
   "revoke_session": {
    "revoked": 7
@@ -15394,6 +15536,12 @@
    "expires_at": "2026-10-08T07:00:00.000Z",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "token": "text"
+  },
+  "start_upload": {
+   "chunk_size": 7,
+   "max_size": 7,
+   "received": 7,
+   "upload_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "stop_adjustment": {
    "amount_piastres": 7,
@@ -16596,6 +16744,11 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text"
+  },
+  "upload_status": {
+   "received": 7,
+   "size": 7,
+   "state": "text"
   },
   "upsert_items": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -20793,6 +20946,7 @@
    "name": "text",
    "name_translations": "any",
    "price": 7,
+   "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CreateOptionalFieldRequest": {
@@ -22129,6 +22283,176 @@
    ]
   },
   "DeviceKind": "pos",
+  "DiagBranch": {
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "name": "text"
+  },
+  "DiagClaims": {
+   "app": "text",
+   "app_version": "text",
+   "branch_id": "text",
+   "capture": "text",
+   "device_code": "text",
+   "device_id": "text",
+   "device_model": "text",
+   "install_id": "text",
+   "org_id": "text",
+   "os_version": "text",
+   "platform": "text"
+  },
+  "DiagDevice": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "code": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "kind": "text",
+   "label": "text",
+   "last_seen_at": "2026-10-08T07:00:00.000Z"
+  },
+  "DiagDump": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "claims": {
+    "a": 1
+   },
+   "client_ip": "text",
+   "completed_at": "2026-10-08T07:00:00.000Z",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "file_name": "text",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "org_name": "text",
+   "received": 7,
+   "release": {
+    "app": "text",
+    "build": 7,
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "platform": "text",
+    "version": "text"
+   },
+   "request_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "sha256": "text",
+   "size": 7,
+   "started_at": "2026-10-08T07:00:00.000Z",
+   "state": "text"
+  },
+  "DiagDumpList": {
+   "dumps": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "claims": {
+      "a": 1
+     },
+     "client_ip": "text",
+     "completed_at": "2026-10-08T07:00:00.000Z",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "file_name": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_name": "text",
+     "received": 7,
+     "release": {
+      "app": "text",
+      "build": 7,
+      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+      "platform": "text",
+      "version": "text"
+     },
+     "request_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "sha256": "text",
+     "size": 7,
+     "started_at": "2026-10-08T07:00:00.000Z",
+     "state": "text"
+    }
+   ]
+  },
+  "DiagRelease": {
+   "app": "text",
+   "build": 7,
+   "created_at": "2026-10-08T07:00:00.000Z",
+   "dumps": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "platform": "text",
+   "revoked_at": "2026-10-08T07:00:00.000Z",
+   "version": "text"
+  },
+  "DiagReleaseList": {
+   "releases": [
+    {
+     "app": "text",
+     "build": 7,
+     "created_at": "2026-10-08T07:00:00.000Z",
+     "dumps": 7,
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "platform": "text",
+     "revoked_at": "2026-10-08T07:00:00.000Z",
+     "version": "text"
+    }
+   ]
+  },
+  "DiagReleaseRef": {
+   "app": "text",
+   "build": 7,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "platform": "text",
+   "version": "text"
+  },
+  "DiagRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "branch_name": "text",
+   "close_reason": "text",
+   "closed_at": "2026-10-08T07:00:00.000Z",
+   "device_code": "text",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "dump_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "expires_at": "2026-10-08T07:00:00.000Z",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "mode": "text",
+   "note": "text",
+   "opened_at": "2026-10-08T07:00:00.000Z",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "org_name": "text",
+   "state": "text"
+  },
+  "DiagRequestList": {
+   "requests": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "branch_name": "text",
+     "close_reason": "text",
+     "closed_at": "2026-10-08T07:00:00.000Z",
+     "device_code": "text",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "dump_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "expires_at": "2026-10-08T07:00:00.000Z",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "mode": "text",
+     "note": "text",
+     "opened_at": "2026-10-08T07:00:00.000Z",
+     "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "org_name": "text",
+     "state": "text"
+    }
+   ]
+  },
+  "DiagTargets": {
+   "branches": [
+    {
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "name": "text"
+    }
+   ],
+   "devices": [
+    {
+     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "code": "text",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "kind": "text",
+     "label": "text",
+     "last_seen_at": "2026-10-08T07:00:00.000Z"
+    }
+   ]
+  },
   "Dir": "asc",
   "DisciplineReport": {
    "from": "2026-10-08",
@@ -23098,6 +23422,7 @@
      "usable_quantity": 1.5
     }
    ],
+   "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "sort": 7
   },
@@ -23137,6 +23462,7 @@
      "name_translations": "any",
      "price": 7,
      "recipe": [],
+     "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "sort": 7
     }
@@ -24975,6 +25301,7 @@
      "name": "text",
      "price": 7,
      "recipe": [],
+     "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
@@ -25003,6 +25330,7 @@
      "usable_quantity": "text"
     }
    ],
+   "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "MoveShiftRequest": {
@@ -25432,6 +25760,14 @@
     "server_time": "2026-10-08T07:00:00.000Z"
    },
    "work_shift_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
+  "OpenRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "minutes": 7,
+   "mode": "text",
+   "note": "text",
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "OpenShift": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -26945,6 +27281,7 @@
     "a": 1
    },
    "price": 7,
+   "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "sort": 7
   },
@@ -29316,6 +29653,17 @@
    "platform": "text",
    "token": "text"
   },
+  "RegisterRelease": {
+   "app": "text",
+   "build": 7,
+   "platform": "text",
+   "secret_sha256": "text",
+   "version": "text"
+  },
+  "RegisteredRelease": {
+   "created": true,
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+  },
   "RegistryInfo": {
    "boards": [
     {
@@ -31070,6 +31418,23 @@
    "empty": "outline",
    "shape": "circle"
   },
+  "StartUpload": {
+   "claims": {
+    "app": "text",
+    "app_version": "text",
+    "branch_id": "text",
+    "capture": "text",
+    "device_code": "text",
+    "device_id": "text",
+    "device_model": "text",
+    "install_id": "text",
+    "org_id": "text",
+    "os_version": "text",
+    "platform": "text"
+   },
+   "sha256": "text",
+   "size": 7
+  },
   "StationRoutes": {
    "categories": [
     {
@@ -31527,6 +31892,7 @@
      },
      "price": 7,
      "recipe": [],
+     "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
@@ -31550,6 +31916,7 @@
      "unit": "text"
     }
    ],
+   "removes_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "replaces_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "SyncRecipeLine": {
@@ -32667,6 +33034,7 @@
   },
   "UpdateUserRequest": {
    "email": "nour@sabah.test",
+   "end_till_sessions": true,
    "is_active": true,
    "name": "text",
    "password": "text",
@@ -32684,6 +33052,9 @@
     ],
     "filename": "image.png"
    }
+  },
+  "UploadDone": {
+   "dump_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "UploadImageMultipart": {
    "image": {
@@ -32707,10 +33078,21 @@
     "filename": "image.png"
    }
   },
+  "UploadProgress": {
+   "received": 7,
+   "size": 7,
+   "state": "text"
+  },
   "UploadResponse": {
    "asset_job_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "image_url": "text",
    "status": "text"
+  },
+  "UploadStarted": {
+   "chunk_size": 7,
+   "max_size": 7,
+   "received": 7,
+   "upload_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "UpsertAddonIngredientRequest": {
    "ingredient_name": "text",

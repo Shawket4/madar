@@ -48,7 +48,8 @@ class CreateUserRequest {
   final String orgId;
 
   /// Required when `role` is anything other than `teller`. Plain text;
-  /// hashed server-side with bcrypt before storage.
+  /// hashed server-side with bcrypt before storage. At least 8 characters
+  /// (`PASSWORD_TOO_SHORT`).
   final String? password;
 
   final String? phone;

@@ -166,6 +166,20 @@ void registerUsersMocks(MockServer server, MockDb db) {
     }
   }
 
+  /// `check_new_password`: a password being SET is at least 8 characters.
+  void checkNewPassword(MockRequest req, String? password) {
+    if (password != null && password.runes.length < 8) {
+      req.badRequest(
+        'A password must be at least 8 characters',
+        code: 'PASSWORD_TOO_SHORT',
+      );
+    }
+  }
+
+  /// `email_in_use`: coded, so a client words it in its own language.
+  Never emailInUse(MockRequest req) =>
+      req.conflict('Email already in use', code: 'EMAIL_IN_USE');
+
   bool emailTaken(String email, {String? except}) => users.rows.any(
     (u) =>
         live(u) &&
@@ -243,10 +257,9 @@ void registerUsersMocks(MockServer server, MockDb db) {
         req.badRequest('Admins and managers require an email');
       }
     }
+    checkNewPassword(req, body.password);
     final email = body.email;
-    if (email != null && emailTaken(email)) {
-      req.conflict('Email already in use');
-    }
+    if (email != null && emailTaken(email)) emailInUse(req);
     if (_tillRoles.contains(role) &&
         users.rows.any(
           (u) =>
@@ -355,10 +368,9 @@ void registerUsersMocks(MockServer server, MockDb db) {
         req.conflict('Someone in this organization already uses that PIN');
       }
     }
+    checkNewPassword(req, body.password);
     final email = body.email;
-    if (email != null && emailTaken(email, except: id)) {
-      req.conflict('Email already in use');
-    }
+    if (email != null && emailTaken(email, except: id)) emailInUse(req);
     // `COALESCE($n, column)`: a null keeps what is stored.
     users.update(id, {
       'name': ?body.name,

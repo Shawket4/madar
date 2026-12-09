@@ -39,6 +39,7 @@ List<DashColumn<_Order>> _cols() => [
 Widget _table({
   List<_Order>? rows,
   ValueChanged<_Order>? onTap,
+  bool Function(_Order)? tappable,
   bool selectable = false,
   bool loading = false,
   String? error,
@@ -56,6 +57,7 @@ Widget _table({
         rows: rows ?? _rows,
         rowKey: (o) => o.id,
         onRowTap: onTap,
+        rowTappable: tappable,
         selectable: selectable,
         loading: loading,
         errorMessage: error,
@@ -380,6 +382,33 @@ void main() {
     expect(find.text('Total'), findsNWidgets(3));
     await tester.tap(find.text(_rows[2].name));
     expect(opened, _rows[2]);
+  });
+
+  testWidgets('rowTappable: a row that opens nothing is plain, on a desktop '
+      'and on a phone (the web\'s isRowClickable)', (tester) async {
+    for (final size in [DashSize.desktop, DashSize.phone]) {
+      final opened = <_Order>[];
+      await pumpDashApp(
+        tester,
+        _table(
+          rows: _rows.take(3).toList(),
+          onTap: opened.add,
+          tappable: (o) => o != _rows[1],
+        ),
+        size: size,
+      );
+      final pressables = find.byWidgetPredicate(
+        (w) => w.runtimeType.toString().startsWith('DashPressable'),
+      );
+      Finder pressable(_Order o) =>
+          find.ancestor(of: find.text(o.name), matching: pressables);
+      expect(pressable(_rows[1]), findsNothing, reason: '$size');
+      expect(pressable(_rows[0]), findsWidgets, reason: '$size');
+      await tester.tap(find.text(_rows[1].name));
+      await tester.tap(find.text(_rows[2].name));
+      expect(opened, [_rows[2]], reason: '$size');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets('Arabic: the pager reads in Arabic and next still goes forward', (

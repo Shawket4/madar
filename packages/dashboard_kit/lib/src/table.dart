@@ -149,6 +149,7 @@ class DashDataTable<T> extends StatefulWidget {
     this.retrying = false,
     this.empty,
     this.onRowTap,
+    this.rowTappable,
     this.onRowIntent,
     this.rowTo,
     this.selectedRowKey,
@@ -200,6 +201,11 @@ class DashDataTable<T> extends StatefulWidget {
   /// Shown for an empty list; defaults to "No results found".
   final Widget? empty;
   final ValueChanged<T>? onRowTap;
+
+  /// Whether [row] opens on a tap ([onRowTap]); null: every row does. A row
+  /// that does not is drawn and read as plain text: no hover, no button (the
+  /// web's `isRowClickable`).
+  final bool Function(T row)? rowTappable;
 
   /// A row is about to be pressed ([DashIntent]): warm the read its
   /// [onRowTap] opens (the detail sheet's, with the same key).
@@ -866,6 +872,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
         expandedContent != null;
     final checked = _selection.contains(key);
     final t = context.dashStrings;
+    final tap = _tapOf(row);
 
     Widget rowFace(DashPressState s) => Container(
       constraints: const BoxConstraints(minHeight: DashMetrics.tableRow),
@@ -881,7 +888,7 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
       decoration: BoxDecoration(
         color: selected
             ? c.hover
-            : (s.highlighted || s.focused) && widget.onRowTap != null
+            : (s.highlighted || s.focused) && tap != null
             ? c.hover.withValues(alpha: 0.5)
             : null,
       ),
@@ -937,10 +944,10 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
       ),
     );
 
-    Widget face = widget.onRowTap == null
+    Widget face = tap == null
         ? rowFace(const DashPressState())
         : DashPressable(
-            onTap: () => widget.onRowTap!(row),
+            onTap: () => tap(row),
             onIntent: _rowIntent(row),
             to: widget.rowTo?.call(row),
             selected: selected,
@@ -969,6 +976,13 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
         if (!last) Divider(height: 1, thickness: 1, color: c.hairline),
       ],
     );
+  }
+
+  /// [DashDataTable.onRowTap] for [row], null when the row opens nothing.
+  ValueChanged<T>? _tapOf(T row) {
+    final f = widget.onRowTap;
+    if (f == null || !(widget.rowTappable?.call(row) ?? true)) return null;
+    return f;
   }
 
   VoidCallback? _rowIntent(T row) {
@@ -1015,11 +1029,12 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
     final key = widget.rowKey(row);
     final selected =
         widget.selectedRowKey != null && widget.selectedRowKey == key;
+    final tap = _tapOf(row);
     if (widget.rowCardBuilder != null) {
       final card = widget.rowCardBuilder!(context, row);
-      if (widget.onRowTap == null) return card;
+      if (tap == null) return card;
       return DashPressable(
-        onTap: () => widget.onRowTap!(row),
+        onTap: () => tap(row),
         onIntent: _rowIntent(row),
         to: widget.rowTo?.call(row),
         selected: selected,
@@ -1043,9 +1058,9 @@ class _DashDataTableState<T> extends State<DashDataTable<T>> {
 
     final card = DashCard(
       selected: selected,
-      onTap: widget.onRowTap == null ? null : () => widget.onRowTap!(row),
-      onIntent: _rowIntent(row),
-      to: widget.rowTo?.call(row),
+      onTap: tap == null ? null : () => tap(row),
+      onIntent: tap == null ? null : _rowIntent(row),
+      to: tap == null ? null : widget.rowTo?.call(row),
       semanticLabel: widget.rowSemanticLabel?.call(row) ?? _firstText(row),
       padding: const EdgeInsets.all(Space.lg),
       child: Column(

@@ -6,9 +6,11 @@
 /// `features/access/{person-access-sheet,capability-groups,limits-button}.tsx`.
 ///
 /// Nothing on the page is wrapped in `<Restricted>`: the list asks the
-/// server (which refuses without `staff.users.read`), New is not gated, a
-/// row opens the editor for everyone, and only the row actions check
-/// capabilities (ADM-USR-011..016).
+/// server (which refuses without `staff.users.read`) and New is not gated.
+/// Edit and Delete show only where the server would allow them
+/// ([accountReach] plus `staff.users.edit` / `staff.users.delete`): no Delete
+/// on your own row, nothing on people above you; a row (and an `?edit=<id>`
+/// link) opens the editor only when its Edit shows (ADM-USR-011..016).
 library;
 
 import 'package:collection/collection.dart';
@@ -47,18 +49,20 @@ class _UsersPageState extends ConsumerState<UsersPage> {
   bool _exporting = false;
 
   /// Opens what `?<param>=<id>` names once the list has the person (`?edit`
-  /// also takes `new`); closing it removes the param (ADM-USR-019).
+  /// also takes `new`); closing it removes the param (ADM-USR-019). A person
+  /// [allowed] refuses opens nothing.
   void _sync(
     String param,
     List<UserPublic>? users,
-    Future<void> Function(UserPublic? user) show,
-  ) {
+    Future<void> Function(UserPublic? user) show, {
+    bool Function(UserPublic user)? allowed,
+  }) {
     final id = context.queryParam(param);
     if (id == null || _open.contains(param)) return;
     UserPublic? user;
     if (!(param == 'edit' && id == 'new')) {
       user = users?.firstWhereOrNull((u) => u.id == id);
-      if (user == null) return;
+      if (user == null || !(allowed?.call(user) ?? true)) return;
     }
     _open.add(param);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -171,6 +175,14 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     // The export's logo (the shop's own on the branding tier).
     ref.watch(publicBrandProvider);
     final authz = ref.watch(authzProvider);
+    // Edit and Delete only where the server would allow them.
+    final me = ref.watch(currentSessionProvider)?.user;
+    ({bool edit, bool delete}) reach(UserPublic u) =>
+        accountReach(viewerId: me?.id, viewerRole: me?.role, target: u);
+    bool canEdit(UserPublic u) =>
+        authz.can(Cap.staffUsersEdit) && reach(u).edit;
+    bool canDelete(UserPublic u) =>
+        authz.can(Cap.staffUsersDelete) && reach(u).delete;
     final dawam = ref.watch(
       orgModulesProvider.select((m) => m.has(OrgModule.dawam)),
     );
@@ -191,7 +203,13 @@ class _UsersPageState extends ConsumerState<UsersPage> {
     // The web's table shows `list.error` over stale rows too.
     final error = list.hasError && !list.retrying ? list.error : null;
 
-    _sync('edit', list.value, (u) => showUserDialog(context, user: u));
+    // A link to someone the viewer may not edit opens nothing.
+    _sync(
+      'edit',
+      list.value,
+      (u) => showUserDialog(context, user: u),
+      allowed: canEdit,
+    );
     _sync(
       'branches',
       list.value,
@@ -261,8 +279,8 @@ class _UsersPageState extends ConsumerState<UsersPage> {
             retrying: list.isLoading,
             onRetry: () => ref.invalidate(usersListProvider(orgId)),
             canAccess: authz.can(Cap.staffPermissionsRead),
-            canEdit: authz.can(Cap.staffUsersEdit),
-            canDelete: authz.can(Cap.staffUsersDelete),
+            canEdit: canEdit,
+            canDelete: canDelete,
             canMakeEmployee: (u) =>
                 canMakeEmployee && linkableIds.contains(u.id),
             onOpen: (u) => context.setQueryParams({'edit': u.id}),
@@ -357,8 +375,8 @@ class _UsersTable extends ConsumerWidget {
   final bool retrying;
   final VoidCallback onRetry;
   final bool canAccess;
-  final bool canEdit;
-  final bool canDelete;
+  final bool Function(UserPublic u) canEdit;
+  final bool Function(UserPublic u) canDelete;
   final bool Function(UserPublic u) canMakeEmployee;
   final ValueChanged<UserPublic> onOpen;
   final ValueChanged<UserPublic> onAccess;
@@ -397,13 +415,13 @@ class _UsersTable extends ConsumerWidget {
           onPressed: () => onMakeEmployee(u),
         ),
       ),
-    if (canEdit)
+    if (canEdit(u))
       AdminRowAction(
         icon: 'pencil',
         label: t('common.edit'),
         onPressed: () => onOpen(u),
       ),
-    if (canDelete)
+    if (canDelete(u))
       AdminRowAction(
         icon: 'trash-2',
         label: t('common.delete'),
@@ -431,6 +449,8 @@ class _UsersTable extends ConsumerWidget {
       retrying: retrying,
       onRetry: onRetry,
       onRowTap: onOpen,
+      // A row opens the editor only when its Edit shows.
+      rowTappable: canEdit,
       rowSemanticLabel: (u) => u.name,
       searchPlaceholder: t('common.search'),
       empty: DashEmptyState(icon: 'users', title: t('users.empty')),

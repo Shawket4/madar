@@ -40,12 +40,13 @@ class PreviewDeduction {
 
   final String name;
 
-  /// `swapped from X` | `follows the chosen X` | `skipped on dine-in`.
+  /// `swapped from X` | `follows the chosen X` | `skipped on dine-in` |
+  /// `removed by X` (an option took the recipe line out).
   final String? note;
 
   final double quantity;
 
-  /// Shown but not deducted (dine-in packaging).
+  /// Shown but not deducted (dine-in packaging, or taken out by an option).
   final bool skipped;
 
   /// `recipe` | `swap` | `option` | `packaging`.

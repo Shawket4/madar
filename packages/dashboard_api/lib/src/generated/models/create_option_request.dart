@@ -10,6 +10,7 @@ class CreateOptionRequest {
     required this.name,
     this.nameTranslations,
     required this.price,
+    this.removesIngredientId,
     this.replacesIngredientId,
     this.explicitNulls = const {},
   });
@@ -24,6 +25,10 @@ class CreateOptionRequest {
         name: decString(json['name'], 'CreateOptionRequest.name'),
         nameTranslations: json['name_translations'],
         price: decInt(json['price'], 'CreateOptionRequest.price'),
+        removesIngredientId: decStringN(
+          json['removes_ingredient_id'],
+          'CreateOptionRequest.removes_ingredient_id',
+        ),
         replacesIngredientId: decStringN(
           json['replaces_ingredient_id'],
           'CreateOptionRequest.replaces_ingredient_id',
@@ -40,6 +45,9 @@ class CreateOptionRequest {
 
   final int price;
 
+  /// The ingredient this option takes out of the drink (same org).
+  final String? removesIngredientId;
+
   final String? replacesIngredientId;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -55,6 +63,9 @@ class CreateOptionRequest {
     if (nameTranslations != null || explicitNulls.contains('name_translations'))
       'name_translations': nameTranslations,
     'price': price,
+    if (removesIngredientId != null ||
+        explicitNulls.contains('removes_ingredient_id'))
+      'removes_ingredient_id': removesIngredientId,
     if (replacesIngredientId != null ||
         explicitNulls.contains('replaces_ingredient_id'))
       'replaces_ingredient_id': replacesIngredientId,
