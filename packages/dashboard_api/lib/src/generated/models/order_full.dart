@@ -43,6 +43,7 @@ class OrderFull {
     required this.paymentMethod,
     this.priceExpectedTotal,
     this.priceFlagged,
+    this.serveBasis,
     this.serveShares,
     this.serviceChargeAmount,
     this.serviceChargeRateApplied,
@@ -175,6 +176,11 @@ class OrderFull {
       'OrderFull.price_expected_total',
     ),
     priceFlagged: decBoolN(json['price_flagged'], 'OrderFull.price_flagged'),
+    serveBasis: decListN<ServeBasisLine>(
+      json['serve_basis'],
+      'OrderFull.serve_basis',
+      (e) => decObject(e, 'OrderFull.serve_basis[]', ServeBasisLine.fromJson),
+    ),
     serveShares: decListN<ServeShare>(
       json['serve_shares'],
       'OrderFull.serve_shares',
@@ -409,6 +415,12 @@ class OrderFull {
   /// flagging something.
   final bool? priceFlagged;
 
+  /// A sale taken on a branch that asks "Who's serving?" at the handover:
+  /// the lines it is credited over, each with the handover that names it
+  /// (`orders::serve_pick`). A till lists these to ask who served them.
+  /// Absent on every other sale. Additive.
+  final List<ServeBasisLine>? serveBasis;
+
   /// A sale split across the people who served it: each person's part of
   /// every figure, which add up to the order's own (`orders::serve_split`).
   /// `sold_by` is then the person with the largest share. Absent on every
@@ -450,7 +462,7 @@ class OrderFull {
   final String shiftId;
 
   /// Who was picked as serving at checkout, on a branch that asks
-  /// (`branches.pick_teller_at_checkout`). Attribution only: `teller_id`
+  /// (`branches.serve_pick`: at Charge). Attribution only: `teller_id`
   /// stays the signed-in person (the drawer, the money permissions).
   /// `null` when nobody was picked. Additive.
   final String? soldBy;
@@ -611,6 +623,8 @@ class OrderFull {
       'price_expected_total': priceExpectedTotal,
     if (priceFlagged != null || explicitNulls.contains('price_flagged'))
       'price_flagged': priceFlagged,
+    if (serveBasis != null || explicitNulls.contains('serve_basis'))
+      'serve_basis': serveBasis?.map((e) => e.toJson()).toList(),
     if (serveShares != null || explicitNulls.contains('serve_shares'))
       'serve_shares': serveShares?.map((e) => e.toJson()).toList(),
     if (serviceChargeAmount != null ||

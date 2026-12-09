@@ -21,6 +21,7 @@ class Org {
     required this.plan,
     this.receiptFooter,
     required this.requireTableForOrders,
+    this.servePick,
     required this.serviceChargeRate,
     required this.serviceChargeTaxable,
     required this.signupSource,
@@ -67,6 +68,11 @@ class Org {
     requireTableForOrders: decBool(
       json['require_table_for_orders'],
       'Org.require_table_for_orders',
+    ),
+    servePick: decEnumN(
+      json['serve_pick'],
+      'Org.serve_pick',
+      ServePick.fromJson,
     ),
     serviceChargeRate: decDouble(
       json['service_charge_rate'],
@@ -134,6 +140,11 @@ class Org {
   /// with no seats.
   final bool requireTableForOrders;
 
+  /// When a till asks "Who's serving?": the organisation's rule, which every
+  /// branch without its own (`Branch::serve_pick`) follows. The owner sets
+  /// it. Additive.
+  final ServePick? servePick;
+
   /// Fraction of the bill added as a service charge; `0` disables it.
   final double serviceChargeRate;
 
@@ -191,6 +202,8 @@ class Org {
     if (receiptFooter != null || explicitNulls.contains('receipt_footer'))
       'receipt_footer': receiptFooter,
     'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
     'service_charge_rate': serviceChargeRate,
     'service_charge_taxable': serviceChargeTaxable,
     'signup_source': signupSource,

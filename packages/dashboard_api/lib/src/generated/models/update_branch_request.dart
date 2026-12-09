@@ -31,6 +31,7 @@ class UpdateBranchRequest {
     this.printerIp,
     this.printerPort,
     this.requireTableForOrders,
+    this.servePick,
     this.serviceChargeRate,
     this.serviceChargeTaxable,
     this.standardFloat,
@@ -92,6 +93,11 @@ class UpdateBranchRequest {
       json['require_table_for_orders'],
       'UpdateBranchRequest.require_table_for_orders',
     ),
+    servePick: decEnumN(
+      json['serve_pick'],
+      'UpdateBranchRequest.serve_pick',
+      ServePick.fromJson,
+    ),
     serviceChargeRate: decDoubleN(
       json['service_charge_rate'],
       'UpdateBranchRequest.service_charge_rate',
@@ -142,8 +148,10 @@ class UpdateBranchRequest {
 
   final String? phone;
 
-  /// Ask who is serving at checkout (see [`Branch`]). Absent (or `null`)
-  /// leaves it as it is.
+  /// Superseded by `serve_pick`, kept for older dashboards. Read only when
+  /// `serve_pick` is absent, and only when it changes whether this branch
+  /// asks: `true` then asks at Charge here, `false` asks nobody here. The
+  /// same answer re-sent with every save changes nothing.
   final bool? pickTellerAtCheckout;
 
   final PrinterBrand? printerBrand;
@@ -153,6 +161,8 @@ class UpdateBranchRequest {
   final int? printerPort;
 
   final bool? requireTableForOrders;
+
+  final ServePick? servePick;
 
   final double? serviceChargeRate;
 
@@ -208,6 +218,8 @@ class UpdateBranchRequest {
     if (requireTableForOrders != null ||
         explicitNulls.contains('require_table_for_orders'))
       'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
     if (serviceChargeRate != null ||
         explicitNulls.contains('service_charge_rate'))
       'service_charge_rate': serviceChargeRate,

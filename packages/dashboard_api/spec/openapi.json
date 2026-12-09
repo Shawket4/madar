@@ -78215,7 +78215,7 @@
           },
           "pick_teller_at_checkout": {
             "type": "boolean",
-            "description": "Ask who is serving at checkout: a till on this branch (POS builds that\nknow it) requires picking a person before taking payment and sends\nthem as `sold_by` on the sale. Off by default; not plan-gated. Additive."
+            "description": "Superseded by `serve_pick_effective`: true when a till here asks who is\nserving at all (at Charge or at the handover). Kept for clients older\nthan `serve_pick`; a till that knows only this key asks at Charge."
           },
           "printer_brand": {
             "oneOf": [
@@ -78248,6 +78248,21 @@
               "null"
             ],
             "description": "Whether every dine-in sale here must belong to a table. Same shape as\nthe tax overrides: `null` inherits the organisation, which is not the\nsame as `false`. An explicit `false` lets a counter with two stools by\nthe window keep ringing walk-ups while the org's dining rooms seat\neveryone; an explicit `true` does the reverse. This is the OVERRIDE —\nthe resolved answer is `branches::policy::require_table_for_orders`."
+          },
+          "serve_pick": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServePick",
+                "description": "This branch's own rule for when to ask \"Who's serving?\". `null`\ninherits the organisation's (`Org::serve_pick`), which is not the\nsame as `off`. Additive."
+              }
+            ]
+          },
+          "serve_pick_effective": {
+            "$ref": "#/components/schemas/ServePick",
+            "description": "The rule that applies here: the branch's own, else the\norganisation's. Additive."
           },
           "service_charge_rate": {
             "type": [
@@ -85222,6 +85237,13 @@
               "$ref": "#/components/schemas/PaymentSplitInput"
             }
           },
+          "serve_at_handover": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The branch asks \"Who's serving?\" when the order is handed over, not at\nCharge (`branches.serve_pick` = `at_handover`, with the order flow on):\nthe till took the money with nobody named. The server stores the\nsale's basis and credits it from the handover's pick when it comes\n(`orders::serve_pick`); `sold_by` and `serve_split` are then ignored.\nCounter sales only (a bill says it on its settle). Additive."
+          },
           "serve_split": {
             "oneOf": [
               {
@@ -85246,7 +85268,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.pick_teller_at_checkout`). Attribution only: `teller_id`\nstays the signed-in person. Recorded when it names someone who can\nring sales at the branch (on replay: someone of the org); anything else\nis recorded as nobody with a warning, never refused. Additive; older\ntills omit it."
+            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.serve_pick`: at Charge). Attribution only: `teller_id`\nstays the signed-in person. Recorded when it names someone who can\nring sales at the branch (on replay: someone of the org); anything else\nis recorded as nobody with a warning, never refused. Additive; older\ntills omit it."
           },
           "started_by": {
             "type": [
@@ -90623,7 +90645,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an\norder: attribution only; someone who cannot ring sales at the branch is\nrecorded as nobody, never refused. Additive."
+            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.serve_pick`: at Charge). Same rule as `sold_by` on an\norder: attribution only; someone who cannot ring sales at the branch is\nrecorded as nobody, never refused. Additive."
           },
           "till_id": {
             "type": "string",
@@ -91128,6 +91150,13 @@
           "event_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "serve": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Who served what this tap hands over, on a branch that asks \"Who's\nserving?\" at the handover: `{\"charger\": true}` (whoever charged),\n`{\"person\": id}`, or `{\"lines\": [{\"key\", \"served_by\": [{\"person\",\n\"units\"}]}]}` (split by item; a counter sale's line key is its\nposition, a bill's its line id). Read on `hand_over` and `close_all`\nonly, leniently: one that cannot be read names nobody. Additive."
           },
           "track_token": {
             "type": [
@@ -98644,6 +98673,16 @@
             "type": "boolean",
             "description": "This sale was rung against a catalogue that has since moved: a line was\ncharged at a price the menu no longer says, or the item was disabled at\nthis branch. Both mean a till that was OFFLINE when something changed —\na live sale is priced by the server and cannot deviate.\n\nRecorded, never rejected: the money already changed hands. It is here so\nthe POS and the dashboard can SHOW it, which is the whole point of\nflagging something."
           },
+          "serve_basis": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ServeBasisLine"
+            },
+            "description": "A sale taken on a branch that asks \"Who's serving?\" at the handover:\nthe lines it is credited over, each with the handover that names it\n(`orders::serve_pick`). A till lists these to ask who served them.\nAbsent on every other sale. Additive."
+          },
           "serve_shares": {
             "type": [
               "array",
@@ -98720,7 +98759,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.pick_teller_at_checkout`). Attribution only: `teller_id`\nstays the signed-in person (the drawer, the money permissions).\n`null` when nobody was picked. Additive."
+            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.serve_pick`: at Charge). Attribution only: `teller_id`\nstays the signed-in person (the drawer, the money permissions).\n`null` when nobody was picked. Additive."
           },
           "sold_by_name": {
             "type": [
@@ -100073,6 +100112,10 @@
           "require_table_for_orders": {
             "type": "boolean",
             "description": "Every dine-in sale must belong to a table. No effect where a branch has\nno floor authored — a shop cannot be made to seat somebody in a room\nwith no seats."
+          },
+          "serve_pick": {
+            "$ref": "#/components/schemas/ServePick",
+            "description": "When a till asks \"Who's serving?\": the organisation's rule, which every\nbranch without its own (`Branch::serve_pick`) follows. The owner sets\nit. Additive."
           },
           "service_charge_rate": {
             "type": "number",
@@ -110591,6 +110634,55 @@
           }
         }
       },
+      "ServeBasisLine": {
+        "type": "object",
+        "description": "One line of `orders.serve_basis`.",
+        "required": [
+          "key",
+          "quantity",
+          "value"
+        ],
+        "properties": {
+          "item": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The line's stored row (a combo: its header)."
+          },
+          "key": {
+            "type": "string",
+            "description": "What names the line in a pick: a counter sale's position in its lines\n(`\"0\"`, `\"1\"`, …), a dine-in bill's line id (`open_ticket_items.id`)."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The order-flow unit whose handover names this line's people."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the line adds to the subtotal (comps, rewards and deals out)."
+          }
+        }
+      },
+      "ServePick": {
+        "type": "string",
+        "description": "When a till asks \"Who's serving?\" (owner, 2026-12-09). The organisation\nsets it (`organizations.serve_pick`); a branch may override it\n(`branches.serve_pick`, NULL inherits). Resolved in SQL as\n`COALESCE(b.serve_pick, o.serve_pick)` wherever a branch is read.",
+        "enum": [
+          "off",
+          "at_charge",
+          "at_handover"
+        ]
+      },
       "ServeShare": {
         "type": "object",
         "description": "One person's part of a sale split across the people who served it. Each\nfigure, added over the people, is the order's own, to the minor unit.",
@@ -111298,6 +111390,13 @@
             },
             "description": "Split tenders, when the party paid with more than one. Carried to the\norder's payment legs like a counter sale's; they must sum to the total."
           },
+          "serve_at_handover": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The branch asks \"Who's serving?\" when each round is handed over, not\nat Charge: the till took the money with nobody named. The bill is\ncredited round by round from the handovers' picks, now and as later\nrounds are handed over (`orders::serve_pick`); `sold_by` and\n`serve_split` are then ignored. Additive."
+          },
           "serve_split": {
             "oneOf": [
               {
@@ -111323,7 +111422,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an\norder: attribution only, never a reason to refuse the settle. Additive."
+            "description": "Who was picked as serving at checkout, on a branch that asks\n(`branches.serve_pick`: at Charge). Same rule as `sold_by` on an\norder: attribution only, never a reason to refuse the settle. Additive."
           },
           "till_id": {
             "type": "string",
@@ -117494,7 +117593,7 @@
               "boolean",
               "null"
             ],
-            "description": "Ask who is serving at checkout (see [`Branch`]). Absent (or `null`)\nleaves it as it is."
+            "description": "Superseded by `serve_pick`, kept for older dashboards. Read only when\n`serve_pick` is absent, and only when it changes whether this branch\nasks: `true` then asks at Charge here, `false` asks nobody here. The\nsame answer re-sent with every save changes nothing."
           },
           "printer_brand": {
             "oneOf": [
@@ -117523,6 +117622,17 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "serve_pick": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServePick",
+                "description": "When to ask \"Who's serving?\" here. Absent leaves it as it is; an\nexplicit `null` returns the branch to the organisation's rule; a value\noverrides it."
+              }
             ]
           },
           "service_charge_rate": {
@@ -118123,6 +118233,17 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "serve_pick": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServePick",
+                "description": "When a till asks \"Who's serving?\" (see [`Org`]). The shop's own owner\nmay set it (`org.settings.edit`)."
+              }
             ]
           },
           "service_charge_rate": {
