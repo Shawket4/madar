@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **plan** | Option<**String**> | `free` | `paid`. Super admin only. Paid -> Free keeps every branch and all data, switches the paid features off (the capability ceiling), and leaves ONE till per branch active (the most recently used); Free -> Paid switches every till back on. A repeat of the current plan changes nothing. | [optional]
 **receipt_footer** | Option<**String**> |  | [optional]
 **require_table_for_orders** | Option<**bool**> |  | [optional]
+**serve_pick** | Option<[**models::ServePick**](ServePick.md)> | When a till asks \"Who's serving?\" (see [`Org`]). The shop's own owner may set it (`org.settings.edit`). | [optional]
 **service_charge_rate** | Option<**f64**> |  | [optional]
 **service_charge_taxable** | Option<**bool**> |  | [optional]
 **slug** | Option<**String**> |  | [optional]

@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **email** | Option<**String**> | Required for admins and managers; ignored for tellers. | [optional]
 **name** | **String** |  | 
 **org_id** | **uuid::Uuid** |  | 
-**password** | Option<**String**> | Required when `role` is anything other than `teller`. Plain text; hashed server-side with bcrypt before storage. | [optional]
+**password** | Option<**String**> | Required when `role` is anything other than `teller`. Plain text; hashed server-side with bcrypt before storage. At least 8 characters (`PASSWORD_TOO_SHORT`). | [optional]
 **phone** | Option<**String**> |  | [optional]
 **pin** | Option<**String**> | Required when `role = teller`. A NEW PIN is exactly 6 ASCII digits (owner decision, 2026-09-16); PINs already in use keep working at their old length. Ask `GET /users/pin-suggestion` for a free one. | [optional]
 **role** | [**models::UserRole**](UserRole.md) |  | 

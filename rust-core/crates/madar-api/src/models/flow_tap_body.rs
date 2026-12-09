@@ -27,6 +27,14 @@ pub struct FlowTapBody {
     pub branch_id: uuid::Uuid,
     #[serde(rename = "event_id")]
     pub event_id: uuid::Uuid,
+    /// Who served what this tap hands over, on a branch that asks \"Who's serving?\" at the handover: `{\"charger\": true}` (whoever charged), `{\"person\": id}`, or `{\"lines\": [{\"key\", \"served_by\": [{\"person\", \"units\"}]}]}` (split by item; a counter sale's line key is its position, a bill's its line id). Read on `hand_over` and `close_all` only, leniently: one that cannot be read names nobody. Additive.
+    #[serde(
+        rename = "serve",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve: Option<Option<serde_json::Value>>,
     #[serde(
         rename = "track_token",
         default,
@@ -51,6 +59,7 @@ impl FlowTapBody {
             at: None,
             branch_id,
             event_id,
+            serve: None,
             track_token: None,
             unit_id: None,
         }

@@ -93,6 +93,9 @@ pub struct Org {
     /// Every dine-in sale must belong to a table. No effect where a branch has no floor authored — a shop cannot be made to seat somebody in a room with no seats.
     #[serde(rename = "require_table_for_orders")]
     pub require_table_for_orders: bool,
+    /// When a till asks \"Who's serving?\": the organisation's rule, which every branch without its own (`Branch::serve_pick`) follows. The owner sets it. Additive.
+    #[serde(rename = "serve_pick", skip_serializing_if = "Option::is_none")]
+    pub serve_pick: Option<models::ServePick>,
     /// Fraction of the bill added as a service charge; `0` disables it.
     #[serde(rename = "service_charge_rate")]
     pub service_charge_rate: f64,
@@ -159,6 +162,7 @@ impl Org {
             plan,
             receipt_footer: None,
             require_table_for_orders,
+            serve_pick: None,
             service_charge_rate,
             service_charge_taxable,
             signup_source,

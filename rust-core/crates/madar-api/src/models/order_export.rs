@@ -138,6 +138,9 @@ pub struct OrderExport {
     /// This sale was rung against a catalogue that has since moved: a line was charged at a price the menu no longer says, or the item was disabled at this branch. Both mean a till that was OFFLINE when something changed — a live sale is priced by the server and cannot deviate.  Recorded, never rejected: the money already changed hands. It is here so the POS and the dashboard can SHOW it, which is the whole point of flagging something.
     #[serde(rename = "price_flagged", skip_serializing_if = "Option::is_none")]
     pub price_flagged: Option<bool>,
+    /// A sale taken on a branch that asks \"Who's serving?\" at the handover: the lines it is credited over, each with the handover that names it (`orders::serve_pick`). A till lists these to ask who served them. Absent on every other sale. Additive.
+    #[serde(rename = "serve_basis", skip_serializing_if = "Option::is_none")]
+    pub serve_basis: Option<Vec<models::ServeBasisLine>>,
     /// A sale split across the people who served it: each person's part of every figure, which add up to the order's own (`orders::serve_split`). `sold_by` is then the person with the largest share. Absent on every sale that is not split. Additive.
     #[serde(rename = "serve_shares", skip_serializing_if = "Option::is_none")]
     pub serve_shares: Option<Vec<models::ServeShare>>,
@@ -188,7 +191,7 @@ pub struct OrderExport {
     /// DEPRECATED: same value as `till_id` (required by POS v0.5.1/v0.6.0).
     #[serde(rename = "shift_id")]
     pub shift_id: uuid::Uuid,
-    /// Who was picked as serving at checkout, on a branch that asks (`branches.pick_teller_at_checkout`). Attribution only: `teller_id` stays the signed-in person (the drawer, the money permissions). `null` when nobody was picked. Additive.
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Attribution only: `teller_id` stays the signed-in person (the drawer, the money permissions). `null` when nobody was picked. Additive.
     #[serde(rename = "sold_by", skip_serializing_if = "Option::is_none")]
     pub sold_by: Option<uuid::Uuid>,
     /// That person's name. Additive.
@@ -310,6 +313,7 @@ impl OrderExport {
             payment_method,
             price_expected_total: None,
             price_flagged: None,
+            serve_basis: None,
             serve_shares: None,
             service_charge_amount: None,
             service_charge_rate_applied: None,

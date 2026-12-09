@@ -143,6 +143,18 @@ Class | Method | HTTP request | Description
 *DevicesApi* | [**register_device**](docs/DevicesApi.md#register_device) | **POST** /devices/register | 
 *DevicesApi* | [**revoke_code**](docs/DevicesApi.md#revoke_code) | **POST** /devices/activation-codes/{id}/revoke | 
 *DevicesApi* | [**update_device**](docs/DevicesApi.md#update_device) | **PATCH** /devices/{id} | 
+*DiagnosticsApi* | [**close_request**](docs/DiagnosticsApi.md#close_request) | **POST** /admin/diag/requests/{id}/close | 
+*DiagnosticsApi* | [**complete_upload**](docs/DiagnosticsApi.md#complete_upload) | **POST** /diag/uploads/{id}/complete | 
+*DiagnosticsApi* | [**list_diag_requests**](docs/DiagnosticsApi.md#list_diag_requests) | **GET** /admin/diag/requests | 
+*DiagnosticsApi* | [**list_dumps**](docs/DiagnosticsApi.md#list_dumps) | **GET** /admin/diag/dumps | 
+*DiagnosticsApi* | [**list_releases**](docs/DiagnosticsApi.md#list_releases) | **GET** /admin/diag/releases | 
+*DiagnosticsApi* | [**list_targets**](docs/DiagnosticsApi.md#list_targets) | **GET** /admin/diag/targets | 
+*DiagnosticsApi* | [**open_request**](docs/DiagnosticsApi.md#open_request) | **POST** /admin/diag/requests | 
+*DiagnosticsApi* | [**put_chunk**](docs/DiagnosticsApi.md#put_chunk) | **PUT** /diag/uploads/{id} | 
+*DiagnosticsApi* | [**register_release**](docs/DiagnosticsApi.md#register_release) | **POST** /internal/diag/releases | 
+*DiagnosticsApi* | [**revoke_release**](docs/DiagnosticsApi.md#revoke_release) | **POST** /admin/diag/releases/{id}/revoke | 
+*DiagnosticsApi* | [**start_upload**](docs/DiagnosticsApi.md#start_upload) | **POST** /diag/uploads | 
+*DiagnosticsApi* | [**upload_status**](docs/DiagnosticsApi.md#upload_status) | **GET** /diag/uploads/{id} | 
 *DiscountsApi* | [**create_discount**](docs/DiscountsApi.md#create_discount) | **POST** /discounts | 
 *DiscountsApi* | [**delete_discount**](docs/DiscountsApi.md#delete_discount) | **DELETE** /discounts/{id} | 
 *DiscountsApi* | [**list_discounts**](docs/DiscountsApi.md#list_discounts) | **GET** /discounts | 
@@ -1049,6 +1061,17 @@ Class | Method | HTTP request | Description
  - [Device](docs/Device.md)
  - [DeviceAllowList](docs/DeviceAllowList.md)
  - [DeviceKind](docs/DeviceKind.md)
+ - [DiagBranch](docs/DiagBranch.md)
+ - [DiagClaims](docs/DiagClaims.md)
+ - [DiagDevice](docs/DiagDevice.md)
+ - [DiagDump](docs/DiagDump.md)
+ - [DiagDumpList](docs/DiagDumpList.md)
+ - [DiagRelease](docs/DiagRelease.md)
+ - [DiagReleaseList](docs/DiagReleaseList.md)
+ - [DiagReleaseRef](docs/DiagReleaseRef.md)
+ - [DiagRequest](docs/DiagRequest.md)
+ - [DiagRequestList](docs/DiagRequestList.md)
+ - [DiagTargets](docs/DiagTargets.md)
  - [Dir](docs/Dir.md)
  - [DisciplineReport](docs/DisciplineReport.md)
  - [DisciplineRow](docs/DisciplineRow.md)
@@ -1247,6 +1270,7 @@ Class | Method | HTTP request | Description
  - [OnlineTaxPolicy](docs/OnlineTaxPolicy.md)
  - [OpenBillsNotice](docs/OpenBillsNotice.md)
  - [OpenCover](docs/OpenCover.md)
+ - [OpenRequest](docs/OpenRequest.md)
  - [OpenShift](docs/OpenShift.md)
  - [OpenShiftRequest](docs/OpenShiftRequest.md)
  - [OpenTicketItemView](docs/OpenTicketItemView.md)
@@ -1484,6 +1508,8 @@ Class | Method | HTTP request | Description
  - [RefundTotals](docs/RefundTotals.md)
  - [RegisterDeviceRequest](docs/RegisterDeviceRequest.md)
  - [RegisterPushDevice](docs/RegisterPushDevice.md)
+ - [RegisterRelease](docs/RegisterRelease.md)
+ - [RegisteredRelease](docs/RegisteredRelease.md)
  - [RegistryInfo](docs/RegistryInfo.md)
  - [ReleaseTableRequest](docs/ReleaseTableRequest.md)
  - [RenameConversationRequest](docs/RenameConversationRequest.md)
@@ -1547,6 +1573,8 @@ Class | Method | HTTP request | Description
  - [ScopeInfo](docs/ScopeInfo.md)
  - [SeatBookingRequest](docs/SeatBookingRequest.md)
  - [SectionCount](docs/SectionCount.md)
+ - [ServeBasisLine](docs/ServeBasisLine.md)
+ - [ServePick](docs/ServePick.md)
  - [ServeShare](docs/ServeShare.md)
  - [ServeSplitInput](docs/ServeSplitInput.md)
  - [ServeSplitLineInput](docs/ServeSplitLineInput.md)
@@ -1609,6 +1637,7 @@ Class | Method | HTTP request | Description
  - [StaffTokenRefresh](docs/StaffTokenRefresh.md)
  - [StampShape](docs/StampShape.md)
  - [StampStyle](docs/StampStyle.md)
+ - [StartUpload](docs/StartUpload.md)
  - [StationRoutes](docs/StationRoutes.md)
  - [StatsDay](docs/StatsDay.md)
  - [StatsTrack](docs/StatsTrack.md)
@@ -1712,7 +1741,10 @@ Class | Method | HTTP request | Description
  - [UpdateSupplierRequest](docs/UpdateSupplierRequest.md)
  - [UpdateTransferRequest](docs/UpdateTransferRequest.md)
  - [UpdateUserRequest](docs/UpdateUserRequest.md)
+ - [UploadDone](docs/UploadDone.md)
+ - [UploadProgress](docs/UploadProgress.md)
  - [UploadResponse](docs/UploadResponse.md)
+ - [UploadStarted](docs/UploadStarted.md)
  - [UpsertAddonIngredientRequest](docs/UpsertAddonIngredientRequest.md)
  - [UpsertAddonOverrideRequest](docs/UpsertAddonOverrideRequest.md)
  - [UpsertDepartmentRequest](docs/UpsertDepartmentRequest.md)

@@ -103,7 +103,7 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub phone: Option<Option<String>>,
-    /// Ask who is serving at checkout (see [`Branch`]). Absent (or `null`) leaves it as it is.
+    /// Superseded by `serve_pick`, kept for older dashboards. Read only when `serve_pick` is absent, and only when it changes whether this branch asks: `true` then asks at Charge here, `false` asks nobody here. The same answer re-sent with every save changes nothing.
     #[serde(
         rename = "pick_teller_at_checkout",
         default,
@@ -139,6 +139,14 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub require_table_for_orders: Option<Option<bool>>,
+    /// When to ask \"Who's serving?\" here. Absent leaves it as it is; an explicit `null` returns the branch to the organisation's rule; a value overrides it.
+    #[serde(
+        rename = "serve_pick",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_pick: Option<Option<models::ServePick>>,
     #[serde(
         rename = "service_charge_rate",
         default,
@@ -205,6 +213,7 @@ impl UpdateBranchRequest {
             printer_ip: None,
             printer_port: None,
             require_table_for_orders: None,
+            serve_pick: None,
             service_charge_rate: None,
             service_charge_taxable: None,
             standard_float: None,

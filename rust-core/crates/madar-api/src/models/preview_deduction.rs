@@ -24,7 +24,7 @@ pub struct PreviewDeduction {
     pub ingredient_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "name")]
     pub name: String,
-    /// `swapped from X` | `follows the chosen X` | `skipped on dine-in`.
+    /// `swapped from X` | `follows the chosen X` | `skipped on dine-in` | `removed by X` (an option took the recipe line out).
     #[serde(
         rename = "note",
         default,
@@ -34,7 +34,7 @@ pub struct PreviewDeduction {
     pub note: Option<Option<String>>,
     #[serde(rename = "quantity")]
     pub quantity: f64,
-    /// Shown but not deducted (dine-in packaging).
+    /// Shown but not deducted (dine-in packaging, or taken out by an option).
     #[serde(rename = "skipped")]
     pub skipped: bool,
     /// `recipe` | `swap` | `option` | `packaging`.

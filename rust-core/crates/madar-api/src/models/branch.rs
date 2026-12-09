@@ -108,7 +108,7 @@ pub struct Branch {
         skip_serializing_if = "Option::is_none"
     )]
     pub phone: Option<Option<String>>,
-    /// Ask who is serving at checkout: a till on this branch (POS builds that know it) requires picking a person before taking payment and sends them as `sold_by` on the sale. Off by default; not plan-gated. Additive.
+    /// Superseded by `serve_pick_effective`: true when a till here asks who is serving at all (at Charge or at the handover). Kept for clients older than `serve_pick`; a till that knows only this key asks at Charge.
     #[serde(
         rename = "pick_teller_at_checkout",
         skip_serializing_if = "Option::is_none"
@@ -143,6 +143,20 @@ pub struct Branch {
         skip_serializing_if = "Option::is_none"
     )]
     pub require_table_for_orders: Option<Option<bool>>,
+    /// This branch's own rule for when to ask \"Who's serving?\". `null` inherits the organisation's (`Org::serve_pick`), which is not the same as `off`. Additive.
+    #[serde(
+        rename = "serve_pick",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_pick: Option<Option<models::ServePick>>,
+    /// The rule that applies here: the branch's own, else the organisation's. Additive.
+    #[serde(
+        rename = "serve_pick_effective",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_pick_effective: Option<models::ServePick>,
     #[serde(
         rename = "service_charge_rate",
         default,
@@ -223,6 +237,8 @@ impl Branch {
             printer_ip: None,
             printer_port: None,
             require_table_for_orders: None,
+            serve_pick: None,
+            serve_pick_effective: None,
             service_charge_rate: None,
             service_charge_taxable: None,
             standard_float: None,

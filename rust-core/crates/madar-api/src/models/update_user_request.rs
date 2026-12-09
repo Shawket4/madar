@@ -20,6 +20,14 @@ pub struct UpdateUserRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub email: Option<Option<String>>,
+    /// With `password`: also end the person's till sessions (PIN sign-ins and kitchen screens), so every till asks them to sign in again. The person changing the password chooses. Ignored without `password`.
+    #[serde(
+        rename = "end_till_sessions",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub end_till_sessions: Option<Option<bool>>,
     #[serde(
         rename = "is_active",
         default,
@@ -34,7 +42,7 @@ pub struct UpdateUserRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub name: Option<Option<String>>,
-    /// Plain-text new password. Server-side bcrypt-hashed.
+    /// Plain-text new password, at least 8 characters (`PASSWORD_TOO_SHORT`). Server-side bcrypt-hashed. A new password ends the person's dashboard sessions; when they changed their own, the session they did it from is kept. Their till (PIN) sessions are kept unless `end_till_sessions`.
     #[serde(
         rename = "password",
         default,
@@ -71,6 +79,7 @@ impl UpdateUserRequest {
     pub fn new() -> UpdateUserRequest {
         UpdateUserRequest {
             email: None,
+            end_till_sessions: None,
             is_active: None,
             name: None,
             password: None,
