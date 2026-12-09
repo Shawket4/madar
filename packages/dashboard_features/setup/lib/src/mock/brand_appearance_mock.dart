@@ -4,8 +4,9 @@
 /// Routes this unit answers (`orgs::handlers`), each only when no other area
 /// does (`onIfAbsent`: admin's org dialog answers the same routes in the app):
 /// - `PATCH /orgs/{id}` (`update_org`): [requireOrgPatch] (B3: a body of
-///   only `social_links` and/or `logo_url` is the caller's own org's to save
-///   with `org.settings.edit`; anything else is super admin only);
+///   only `social_links`, `logo_url` and/or `serve_pick` is the caller's own
+///   org's to save with `org.settings.edit`; anything else is super admin
+///   only);
 ///   `social_links` checked (closed list, https only) and stored cleaned,
 ///   replacing the map; `logo_url: null` clears the logo.
 /// - `PUT /orgs/{id}/logo` (field `logo`) and `PUT /orgs/{id}/card-image`
@@ -117,7 +118,13 @@ void registerBrandAppearanceMocks(MockServer server, MockDb db) {
       }
       patch['social_links'] = cleaned;
     }
-    for (final f in const ['name', 'receipt_footer', 'custom_branding']) {
+    // `serve_pick`: the "Who's serving?" rule (owner-editable, null keeps).
+    for (final f in const [
+      'name',
+      'receipt_footer',
+      'custom_branding',
+      'serve_pick',
+    ]) {
       if (body[f] != null) patch[f] = body[f];
     }
     if (body.containsKey('logo_url')) patch['logo_url'] = body['logo_url'];

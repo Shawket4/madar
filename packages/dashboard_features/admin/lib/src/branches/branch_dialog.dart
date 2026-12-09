@@ -7,17 +7,21 @@
 /// - edit: one `PATCH /branches/{id}` with every field — name, address,
 ///   phone, timezone, the printer (explicit nulls with no model), the
 ///   location, the tax overrides (explicit nulls with the override off), the
-///   till settings (`old_bill_hours`, `standard_float`,
-///   `pick_teller_at_checkout`) and `is_active`;
+///   till settings (`old_bill_hours`, `standard_float`, the order flow, and
+///   `serve_pick`: the branch's own "Who's serving?" rule, an explicit null
+///   for "Same as the business") and `is_active`;
 /// - create: `POST /branches` (which takes no till settings), then
-///   `PATCH /branches/{newId}` with the till settings — and,
+///   `PATCH /branches/{newId}` with the till settings (`serve_pick` only when
+///   the branch has its own rule: a new branch already follows the
+///   business) — and,
 ///   for a platform admin who switched the override on, the four tax
 ///   overrides (the create call drops them; see the divergence log). A
 ///   warehouse is the POST alone, with `kind`; an edit sends `kind` only
 ///   when the Type changed.
 /// A branch the POST made is remembered, so pressing Create again after a
 /// failed follow-up PATCH retries the PATCH instead of making a second
-/// branch (ADM-BRA-036).
+/// branch (ADM-BRA-036). The old `pick_teller_at_checkout` is never sent:
+/// the server reads it only from older dashboards.
 library;
 
 import 'package:collection/collection.dart';
@@ -27,6 +31,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         BranchKind,
         CreateBranchRequest,
         PrinterBrand,
+        ServePick,
         UpdateBranchRequest;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -37,6 +42,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/tax_rate.dart';
 import 'branches_data.dart';
+import 'serve_pick.dart';
 
 /// Opens the branch dialog: [branch] null = "New Branch" (create, Type
 /// [kind]), else "Edit Branch". Resolves true when a branch was created or
@@ -112,9 +118,9 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
   late double? _oldBillHours;
   late double? _standardFloat;
 
-  /// "Ask who's serving at checkout": a till here asks who is serving before
-  /// taking payment and records them as the sale's `sold_by`.
-  late bool _pickTeller;
+  /// "Who's serving?": the branch's own rule (a [ServePick] value), or
+  /// [kServePickInherit] to follow the business's.
+  late String _servePick;
 
   /// The order flow (paid, preparing, ready, handed over): the branch's
   /// switch, the receipt's tracking QR under it, and the minutes before a
@@ -164,7 +170,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
     _oldBillHours = (b?.oldBillHours ?? 3).toDouble();
     final float = b?.standardFloat;
     _standardFloat = float == null ? null : float / 100;
-    _pickTeller = b?.pickTellerAtCheckout ?? false;
+    _servePick = b?.servePick?.value ?? kServePickInherit;
     _orderFlow = b?.orderFlowEnabled ?? false;
     _orderFlowQr = b?.orderFlowReceiptQr ?? false;
     _orderFlowLate = b?.orderFlowLateMinutes?.toDouble();
@@ -258,6 +264,10 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
     );
   }
 
+  /// The branch's own rule as sent; null follows the business.
+  ServePick? get _ownServePick =>
+      _servePick == kServePickInherit ? null : ServePick.fromJson(_servePick);
+
   int? get _floatPiastres {
     final v = _num(_standardFloat);
     return v == null ? null : (v * 100).round();
@@ -284,7 +294,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       serviceChargeTaxable: tax.serviceTaxable,
       oldBillHours: _int(_oldBillHours),
       standardFloat: _floatPiastres,
-      pickTellerAtCheckout: _pickTeller,
+      servePick: _ownServePick,
       orderFlowEnabled: _orderFlow,
       orderFlowReceiptQr: _orderFlowQr,
       orderFlowLateMinutes: _int(_orderFlowLate),
@@ -306,6 +316,8 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       'service_charge_taxable',
       'standard_float',
       'order_flow_late_minutes',
+      // An explicit null puts the branch back on the business's rule.
+      'serve_pick',
     });
   }
 
@@ -316,7 +328,8 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
     final body = UpdateBranchRequest(
       oldBillHours: _int(_oldBillHours),
       standardFloat: _floatPiastres,
-      pickTellerAtCheckout: _pickTeller,
+      // Absent while it follows the business, which a new branch does.
+      servePick: _ownServePick,
       orderFlowEnabled: _orderFlow,
       orderFlowReceiptQr: _orderFlowQr,
       orderFlowLateMinutes: _int(_orderFlowLate),
@@ -351,10 +364,10 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       orderFlowLateMinutes: r.orderFlowLateMinutes,
       orderFlowReceiptQr: r.orderFlowReceiptQr,
       phone: r.phone,
-      pickTellerAtCheckout: r.pickTellerAtCheckout,
       printerBrand: r.printerBrand,
       printerIp: r.printerIp,
       printerPort: r.printerPort,
+      servePick: r.servePick,
       serviceChargeRate: r.serviceChargeRate,
       serviceChargeTaxable: r.serviceChargeTaxable,
       standardFloat: r.standardFloat,
@@ -633,16 +646,59 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
     final dawamOn =
         planHasFeature(ref.watch(planFeaturesProvider), 'dawam') &&
         ref.watch(orgModulesProvider).has(OrgModule.dawam);
-    final pickTeller = muted(
-      DashSwitchField(
-        key: const ValueKey('branch-pick-teller'),
-        label: t('branches.pickTeller'),
-        description: dawamOn
-            ? '${t('branches.pickTellerHint')} '
-                  '${t('branches.pickTellerHintDawam')}'
-            : t('branches.pickTellerHint'),
-        value: _pickTeller,
-        onChanged: (v) => _set(() => _pickTeller = v),
+    // "Who's serving?": the branch's own rule or the business's, named when
+    // it is known (the org when this person may read it, else what a branch
+    // that follows it resolves to). The hint is what the rule that applies
+    // does; At handover with the order flow off asks at Charge, said in
+    // amber; Dawam's sentence whenever anyone is asked.
+    final businessRule = businessServePick(
+      ref.watch(currentOrgProvider).value,
+      _branch,
+    );
+    final ownRule = _ownServePick;
+    final effectiveRule = ownRule ?? businessRule;
+    final servePickHint = [
+      if (effectiveRule != null)
+        servePickHintText(t, effectiveRule)
+      else
+        t('servePick.inheritUnknownHint'),
+      if (dawamOn && effectiveRule != null && effectiveRule != ServePick.off)
+        t('servePick.dawam'),
+    ].join(' ');
+    final servePick = muted(
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.sm,
+        children: [
+          DashSelectField<String>(
+            key: const ValueKey('branch-serve-pick'),
+            label: t('servePick.title'),
+            value: _servePick,
+            description: servePickHint,
+            options: [
+              DashOption(
+                value: kServePickInherit,
+                label: businessRule == null
+                    ? t('servePick.inheritPlain')
+                    : t(
+                        'servePick.inherit',
+                        args: {'rule': servePickLabel(t, businessRule)},
+                      ),
+              ),
+              for (final v in ServePick.values)
+                DashOption(value: v.value, label: servePickLabel(t, v)),
+            ],
+            onChanged: (v) => _set(() => _servePick = v),
+          ),
+          if (effectiveRule == ServePick.atHandover && !_orderFlow)
+            Text(
+              t('servePick.flowOff'),
+              key: const ValueKey('branch-serve-pick-flow-off'),
+              style: DashType.small.copyWith(
+                color: DashTone.warning.foreground(c),
+              ),
+            ),
+        ],
       ),
     );
     // The order flow: its switch, then (only while it is on) the receipt's
@@ -888,7 +944,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
             name,
             pair(phone, timezone),
             if (!_warehouse) pair(hours, float),
-            if (!_warehouse) pickTeller,
+            if (!_warehouse) servePick,
             if (!_warehouse) orderFlow,
             address,
             if (!_warehouse) printer,

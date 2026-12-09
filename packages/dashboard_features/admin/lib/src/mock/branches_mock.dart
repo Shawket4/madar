@@ -11,9 +11,14 @@
 ///   trigger does, and the till settings and tax overrides are NOT taken
 ///   (the client PATCHes them on afterwards);
 /// - update: `name`, `address`, `phone`, `timezone`, `is_active`,
-///   `geo_radius_meters`, `old_bill_hours` and `pick_teller_at_checkout`
-///   are `COALESCE`d (null or absent keeps the stored value); the printer, location, tax and float
-///   fields take an explicit null (absent keeps, null clears); rates are
+///   `geo_radius_meters` and `old_bill_hours` are `COALESCE`d (null or
+///   absent keeps the stored value); the printer, location, tax and float
+///   fields, and `serve_pick` (the branch's own "Who's serving?" rule; null
+///   follows the business) take an explicit null (absent keeps, null
+///   clears). The legacy `pick_teller_at_checkout` is read only without
+///   `serve_pick`, and only when it changes whether the branch asks: true
+///   makes it ask at Charge, false asks nobody. Every answer resolves
+///   `serve_pick_effective` against the org's rule ([withServePick]); rates are
 ///   fractions 0..1, `old_bill_hours` 1..168, `standard_float` >= 0 (400 with
 ///   the backend's sentence); a changed `old_bill_hours` / `standard_float`
 ///   publishes `branch.settings_changed` on the branch's stream;
@@ -47,7 +52,6 @@ const List<String> _coalesced = [
   'is_active',
   'geo_radius_meters',
   'old_bill_hours',
-  'pick_teller_at_checkout',
   'order_flow_enabled',
   'order_flow_receipt_qr',
 ];
@@ -66,7 +70,11 @@ const List<String> _clearable = [
   'require_table_for_orders',
   'standard_float',
   'order_flow_late_minutes',
+  'serve_pick',
 ];
+
+/// The rules a branch may keep of its own (`ServePick`).
+const Set<String> _servePicks = {'off', 'at_charge', 'at_handover'};
 
 void registerBranchesMocks(MockServer server, MockDb db) {
   server.on('POST', '/branches', (req) {
@@ -101,7 +109,7 @@ void registerBranchesMocks(MockServer server, MockDb db) {
       'longitude': body.longitude,
       'geo_radius_meters': body.geoRadiusMeters,
       'old_bill_hours': 3,
-      'pick_teller_at_checkout': false,
+      'serve_pick': null,
       'order_flow_enabled': false,
       'order_flow_receipt_qr': false,
       'order_flow_late_minutes': null,
@@ -141,6 +149,13 @@ void registerBranchesMocks(MockServer server, MockDb db) {
     }
     final ip = body['printer_ip'];
     if (ip is String) _checkInet(req, ip);
+    final pick = body['serve_pick'];
+    if (pick != null && !_servePicks.contains(pick)) {
+      req.badRequest(
+        'Json deserialize error: unknown variant `$pick`, expected one of '
+        '`off`, `at_charge`, `at_handover`',
+      );
+    }
     final name = body['name'];
     if (name is String && name != row['name']) {
       _checkUniqueName(req, db, row['org_id']! as String, name, except: row);
@@ -169,6 +184,12 @@ void registerBranchesMocks(MockServer server, MockDb db) {
     }
     for (final key in _clearable) {
       if (body.containsKey(key)) row[key] = body[key];
+    }
+    // An older dashboard's switch: only when it changes whether this asks.
+    final legacy = body['pick_teller_at_checkout'];
+    if (!body.containsKey('serve_pick') && legacy is bool) {
+      final asks = withServePick(db, row)['serve_pick_effective'] != 'off';
+      if (legacy != asks) row['serve_pick'] = legacy ? 'at_charge' : 'off';
     }
     row['updated_at'] = db.nowIso;
     if ((row['old_bill_hours'], row['standard_float']) != before) {
@@ -206,11 +227,12 @@ void registerBranchesMocks(MockServer server, MockDb db) {
 }
 
 /// The branch as the backend answers it: the org's logo and receipt footer
-/// alongside, the zone resolved branch → org.
+/// alongside, the zone resolved branch → org, the "Who's serving?" rule
+/// resolved against the org's.
 Map<String, Object?> _answer(MockDb db, Map<String, Object?> row) {
   final org = db['orgs'].find(row['org_id']! as String);
   return {
-    ...row,
+    ...withServePick(db, row),
     'timezone': row['timezone'] ?? org?['timezone'] ?? MockClock.timezone,
     'org_logo_url': org?['logo_url'],
     'org_receipt_footer': org?['receipt_footer'],

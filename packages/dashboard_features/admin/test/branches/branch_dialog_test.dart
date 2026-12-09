@@ -15,10 +15,14 @@ Finder _inDialog(Finder f) =>
 
 Finder _dialogText(String s) => _inDialog(find.text(s));
 
-const _pickTeller = "Ask who's serving at checkout";
-const _pickTellerHint =
-    'Tills on POS 0.18 or newer ask who is serving before taking payment.';
-const _pickTellerHintDawam = 'People clocked in on Dawam come first.';
+const _offHint = 'Each sale is credited to whoever is signed in on the till.';
+const _chargeHint = "The till asks who's serving before it takes the payment.";
+const _handoverHint =
+    'The till takes the payment first and asks who served each order when it '
+    'is handed over. Online orders are still asked at Charge, and branches '
+    'with the order flow off ask at Charge.';
+const _flowOff = 'The order flow is off here, so tills ask at Charge.';
+const _dawam = 'People clocked in on Dawam come first.';
 
 /// What a paid plan has (`madar_plan::Feature`), and a Free one.
 const _paid = {
@@ -34,9 +38,38 @@ const _paid = {
 };
 const _free = {'floor'};
 
-/// The switch's hint, as the field gives it.
-String? _hint(WidgetTester tester) =>
-    tester.widget<DashSwitchField>(field('branch-pick-teller')).description;
+/// The "Who's serving?" select.
+DashSelectField<String> _servePick(WidgetTester tester) =>
+    tester.widget<DashSelectField<String>>(field('branch-serve-pick'));
+
+/// Its hint, as the field gives it.
+String? _hint(WidgetTester tester) => _servePick(tester).description;
+
+/// What the select shows: the label of its chosen option.
+String _shown(WidgetTester tester) {
+  final f = _servePick(tester);
+  return f.options.firstWhere((o) => o.value == f.value).label;
+}
+
+/// Picks [label] in the "Who's serving?" select (its box, not the field's
+/// centre: a long hint under it would take the tap).
+Future<void> _choose(DashHarness h, String label) async {
+  await h.tap(
+    find.descendant(
+      of: field('branch-serve-pick'),
+      matching: find.byType(DashSelect<String>),
+    ),
+  );
+  await pick(h, label);
+}
+
+/// The amber line under it (At handover with the order flow off).
+Finder get _flowOffLine =>
+    find.byKey(const ValueKey('branch-serve-pick-flow-off'));
+
+/// Sets the business's rule ([v] a `ServePick` value).
+void _orgRule(MockDb db, String v) =>
+    db['orgs'].get(SeedIds.sabahOrg)['serve_pick'] = v;
 
 /// Puts the organisation on [features] (what the core's entitlements say).
 Future<void> _plan(DashHarness h, Set<String> features) async {
@@ -615,27 +648,78 @@ void main() {
     expect(_patch(h)['kind'], 'branch');
   });
 
-  testWidgets('teller pick: the switch and its hint; it loads the stored '
-      'value (off, on) and Save sends pick_teller_at_checkout', (tester) async {
+  testWidgets('serve pick: a branch that follows the business reads "Same '
+      'as the business (Off)" with that rule\'s line; a rule chosen is sent '
+      'and stored; "Same as the business" again sends an explicit null; '
+      'pick_teller_at_checkout is never sent', (tester) async {
     final s = branchesServer();
-    branchRow(s.db, SeedIds.maadi)['pick_teller_at_checkout'] = true;
     final h = await _edit(tester, SeedIds.zamalek, s: s);
-    expect(_dialogText(_pickTeller), findsOneWidget);
-    expect(_hint(tester), '$_pickTellerHint $_pickTellerHintDawam');
-    expect(tester.widget<DashSwitch>(_switch(_pickTeller)).value, isFalse);
-    await h.tap(_switch(_pickTeller));
+    expect(_dialogText("Who's serving?"), findsOneWidget);
+    expect(_servePick(tester).value, 'inherit');
+    expect(_shown(tester), 'Same as the business (Off)');
+    expect(_hint(tester), _offHint);
+    await _choose(h, 'At Charge');
     await _submit(h);
     await h.expectToast('Branch updated');
-    expect(_patch(h)['pick_teller_at_checkout'], isTrue);
-    expect(branchRow(s.db, SeedIds.zamalek)['pick_teller_at_checkout'], isTrue);
+    expect(_patch(h)['serve_pick'], 'at_charge');
+    expect(_patch(h).containsKey('pick_teller_at_checkout'), isFalse);
+    expect(branchRow(s.db, SeedIds.zamalek)['serve_pick'], 'at_charge');
 
-    await h.go('$branchesPath?edit=${SeedIds.maadi}');
-    expect(tester.widget<DashSwitch>(_switch(_pickTeller)).value, isTrue);
-    await h.tap(_switch(_pickTeller));
+    await h.go('$branchesPath?edit=${SeedIds.zamalek}');
+    expect(_shown(tester), 'At Charge');
+    await _choose(h, 'Same as the business (Off)');
     await _submit(h);
     await h.expectToast('Branch updated');
-    expect(_patch(h)['pick_teller_at_checkout'], isFalse);
-    expect(branchRow(s.db, SeedIds.maadi)['pick_teller_at_checkout'], isFalse);
+    expect(_patch(h).containsKey('serve_pick'), isTrue);
+    expect(_patch(h)['serve_pick'], isNull, reason: 'back to the business');
+    expect(branchRow(s.db, SeedIds.zamalek)['serve_pick'], isNull);
+  });
+
+  testWidgets(
+    'serve pick: each rule of the branch\'s own loads with its line',
+    (tester) async {
+      final s = branchesServer();
+      branchRow(s.db, SeedIds.maadi)
+        ..['serve_pick'] = 'at_handover'
+        ..['order_flow_enabled'] = true;
+      branchRow(s.db, SeedIds.zamalek)['serve_pick'] = 'off';
+      final h = await _edit(tester, SeedIds.maadi, s: s);
+      await _plan(h, _free);
+      expect(_shown(tester), 'At handover');
+      expect(_hint(tester), _handoverHint);
+      expect(_flowOffLine, findsNothing, reason: 'the order flow is on');
+      await h.tap(_inDialog(find.text('Cancel')));
+      await h.go('$branchesPath?edit=${SeedIds.zamalek}');
+      expect(_shown(tester), 'Off');
+      expect(_hint(tester), _offHint);
+    },
+  );
+
+  testWidgets('serve pick: At handover with the order flow off says tills ask '
+      'at Charge, until the flow is switched on', (tester) async {
+    const flow = 'Track orders until they are handed over';
+    final h = await _edit(tester, SeedIds.zamalek);
+    expect(_flowOffLine, findsNothing);
+    await _choose(h, 'At handover');
+    expect(_flowOffLine, findsOneWidget);
+    expect(_dialogText(_flowOff), findsOneWidget);
+    await _choose(h, 'At Charge');
+    expect(_flowOffLine, findsNothing);
+    await _choose(h, 'At handover');
+    expect(_flowOffLine, findsOneWidget);
+    await h.tap(_switch(flow));
+    expect(_flowOffLine, findsNothing);
+  });
+
+  testWidgets('serve pick: a business at At handover names it, and warns on a '
+      'branch that follows it with the order flow off', (tester) async {
+    final s = branchesServer();
+    _orgRule(s.db, 'at_handover');
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    await _plan(h, _free);
+    expect(_shown(tester), 'Same as the business (At handover)');
+    expect(_hint(tester), _handoverHint);
+    expect(_flowOffLine, findsOneWidget);
   });
 
   testWidgets('order flow: off by default with its QR and threshold hidden; '
@@ -678,81 +762,97 @@ void main() {
     expect(_patch(h)['order_flow_late_minutes'], 12);
   });
 
-  testWidgets('teller pick: the switch in Arabic', (tester) async {
+  testWidgets('serve pick: in Arabic, with the till\'s words', (tester) async {
+    final s = branchesServer();
+    _orgRule(s.db, 'at_charge');
     await pumpBranches(
       tester,
       path: '$branchesPath?edit=${SeedIds.zamalek}',
       locale: 'ar',
+      server: s.server,
+      db: s.db,
     );
-    expect(_dialogText('السؤال عمّن يخدم العميل عند الدفع'), findsOneWidget);
+    expect(_dialogText('من يخدم هذا الطلب؟'), findsOneWidget);
+    expect(_shown(tester), 'مثل النشاط (عند التحصيل)');
     expect(
       _hint(tester),
-      'أجهزة الكاشير التي تعمل بالإصدار 0.18 أو أحدث من نقطة البيع تسأل عمّن '
-      'يخدم العميل قبل تحصيل الدفع. يظهر من سجّلوا حضورهم على دوام أولًا.',
+      'يسأل الكاشير عمّن يخدم الطلب قبل تحصيل المبلغ. '
+      'يظهر من سجّلوا حضورهم على دوام أولًا.',
     );
   });
 
-  testWidgets('teller pick: a Free org (no Dawam on its plan) reads the POS '
-      'sentence only, even with the module still listed', (tester) async {
-    final h = await _edit(tester, SeedIds.zamalek);
+  testWidgets('serve pick: a Free org (no Dawam on its plan) reads the rule\'s '
+      'line only, even with the module still listed', (tester) async {
+    final s = branchesServer();
+    _orgRule(s.db, 'at_charge');
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
     await _plan(h, _free);
-    expect(_hint(tester), _pickTellerHint);
-    expect(_inDialog(find.textContaining(_pickTellerHintDawam)), findsNothing);
+    expect(_hint(tester), _chargeHint);
+    expect(_inDialog(find.textContaining(_dawam)), findsNothing);
   });
 
-  testWidgets('teller pick: a paid org with the Dawam module off reads the '
-      'POS sentence only', (tester) async {
+  testWidgets('serve pick: a paid org with the Dawam module off reads the '
+      'rule\'s line only', (tester) async {
     final s = branchesServer();
+    _orgRule(s.db, 'at_charge');
     s.db['orgs'].get(SeedIds.sabahOrg)['modules'] = ['pos'];
     final h = await _edit(tester, SeedIds.zamalek, s: s);
     await _plan(h, _paid);
-    expect(_hint(tester), _pickTellerHint);
-    expect(_inDialog(find.textContaining(_pickTellerHintDawam)), findsNothing);
+    expect(_hint(tester), _chargeHint);
+    expect(_inDialog(find.textContaining(_dawam)), findsNothing);
   });
 
-  testWidgets('teller pick: a paid org with Dawam on reads both sentences', (
-    tester,
-  ) async {
-    final h = await _edit(tester, SeedIds.zamalek);
+  testWidgets('serve pick: a paid org with Dawam on reads both sentences; Off '
+      'never mentions Dawam', (tester) async {
+    final s = branchesServer();
+    _orgRule(s.db, 'at_charge');
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
     await _plan(h, _paid);
-    expect(_hint(tester), '$_pickTellerHint $_pickTellerHintDawam');
-    expect(
-      _inDialog(find.text('$_pickTellerHint $_pickTellerHintDawam')),
-      findsOneWidget,
-    );
+    expect(_hint(tester), '$_chargeHint $_dawam');
+    expect(_inDialog(find.text('$_chargeHint $_dawam')), findsOneWidget);
+    await _choose(h, 'Off');
+    expect(_hint(tester), _offHint);
   });
 
-  testWidgets('teller pick: an untouched edit sends the stored value back', (
+  testWidgets('serve pick: an untouched edit sends the stored rule back', (
     tester,
   ) async {
     final s = branchesServer();
-    branchRow(s.db, SeedIds.maadi)['pick_teller_at_checkout'] = true;
+    branchRow(s.db, SeedIds.maadi)['serve_pick'] = 'at_charge';
     final h = await _edit(tester, SeedIds.maadi, s: s);
     await _type(h, 'branch-name', 'Maadi Degla');
     await _submit(h);
     await h.expectToast('Branch updated');
-    expect(_patch(h)['pick_teller_at_checkout'], isTrue);
-    expect(branchRow(s.db, SeedIds.maadi)['pick_teller_at_checkout'], isTrue);
+    expect(_patch(h)['serve_pick'], 'at_charge');
+    expect(branchRow(s.db, SeedIds.maadi)['serve_pick'], 'at_charge');
   });
 
-  testWidgets('teller pick: a new branch sends it on the follow-up PATCH '
-      '(the POST takes none); a warehouse never shows it', (tester) async {
+  testWidgets('serve pick: a new branch follows the business, so its '
+      'follow-up PATCH carries no serve_pick (the POST never does); one with '
+      'its own rule gets it there; a warehouse never shows it', (tester) async {
     final h = await pumpBranches(tester, path: '$branchesPath?edit=new');
-    expect(tester.widget<DashSwitch>(_switch(_pickTeller)).value, isFalse);
+    expect(_servePick(tester).value, 'inherit');
+    expect(_shown(tester), 'Same as the business (Off)');
     await _type(h, 'branch-name', 'Sheikh Zayed');
-    await h.tap(_switch(_pickTeller));
     await _submit(h);
     await h.expectToast('Branch created');
-    expect(_post(h).containsKey('pick_teller_at_checkout'), isFalse);
-    expect(_patch(h)['pick_teller_at_checkout'], isTrue);
-    expect(
-      branchNamed(h.db!, 'Sheikh Zayed')['pick_teller_at_checkout'],
-      isTrue,
-    );
+    expect(_post(h).containsKey('serve_pick'), isFalse);
+    expect(_patch(h).containsKey('serve_pick'), isFalse);
+    expect(_patch(h).containsKey('pick_teller_at_checkout'), isFalse);
+    expect(branchNamed(h.db!, 'Sheikh Zayed')['serve_pick'], isNull);
+
+    await h.go('$branchesPath?edit=new');
+    await _type(h, 'branch-name', 'Obour');
+    await _choose(h, 'At handover');
+    await _submit(h);
+    await h.expectToast('Branch created');
+    expect(_post(h).containsKey('serve_pick'), isFalse);
+    expect(_patch(h)['serve_pick'], 'at_handover');
+    expect(branchNamed(h.db!, 'Obour')['serve_pick'], 'at_handover');
 
     await h.go('$branchesPath?edit=new-warehouse');
-    expect(_switch(_pickTeller), findsNothing);
-    expect(_inDialog(find.textContaining(_pickTellerHint)), findsNothing);
+    expect(field('branch-serve-pick'), findsNothing);
+    expect(_inDialog(find.text("Who's serving?")), findsNothing);
   });
 
   testWidgets('an edit re-seeds from a refresh until it is changed', (

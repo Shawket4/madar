@@ -158,6 +158,15 @@ void registerOrgsMocks(MockServer server, MockDb db) {
       req.badRequest("Unknown timezone '$tz'");
     }
 
+    final pick = body['serve_pick'];
+    if (pick != null &&
+        !const {'off', 'at_charge', 'at_handover'}.contains(pick)) {
+      req.badRequest(
+        'Json deserialize error: unknown variant `$pick`, expected one of '
+        '`off`, `at_charge`, `at_handover`',
+      );
+    }
+
     Map<String, Object?>? social;
     final links = body['social_links'];
     if (links != null) {
@@ -193,6 +202,9 @@ void registerOrgsMocks(MockServer server, MockDb db) {
         'service_charge_taxable',
         'require_table_for_orders',
         'modules',
+        // "Who's serving?" (owner-editable): every branch without its own
+        // follows it, as each branch read resolves.
+        'serve_pick',
       ])
         if (body[f] != null) f: body[f],
       if (tz is String && tz.isNotEmpty) 'timezone': tz,
