@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "On Windows the dashboard fits the screen and opens full size, and the mouse wheel scrolls lists that run sideways.",
+    "ar": "على ويندوز لوحة التحكم بتفتح بحجم الشاشة كلها، وعجلة الماوس بتحرّك القوايم اللي بالعرض."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
