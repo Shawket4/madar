@@ -296,4 +296,84 @@ void main() {
     );
     expect(find.byKey(const ValueKey('flow-close-all')), findsNothing);
   });
+
+  group('more orders than the strip shows', () {
+    List<FlowUnitView> many(int n) => [
+      for (var i = 1; i <= n; i++)
+        _unit('u$i', number: '${40 + i}', customer: 'Guest $i'),
+    ];
+
+    testWidgets('one waiting: its chip is the whole story, no All', (
+      tester,
+    ) async {
+      await _pump(tester, _Fake(units: many(1)), const FlowStrip());
+      expect(find.byKey(const ValueKey('flow-all')), findsNothing);
+    });
+
+    testWidgets('twelve waiting in a window that shows four: All 12 stands '
+        'inside the window, and its list holds every one, each with Hand '
+        'over', (tester) async {
+      tester.view
+        ..physicalSize = const Size(900, 700)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bridge = _Fake(units: many(12));
+      await _pump(tester, bridge, const FlowStrip());
+      final all = find.byKey(const ValueKey('flow-all'));
+      expect(all, findsOneWidget);
+      expect(find.text('All 12'), findsOneWidget);
+      final rect = tester.getRect(all);
+      expect(rect.right, lessThanOrEqualTo(900), reason: 'never past the edge');
+      expect(rect.left, greaterThanOrEqualTo(0));
+      // The strip itself cannot show them all.
+      expect(find.byKey(const ValueKey('flow-chip:u12')), findsNothing);
+
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('flow-all-sheet')), findsOneWidget);
+      expect(find.text('Waiting to be handed over · 12'), findsOneWidget);
+      final list = find.byKey(const ValueKey('flow-all-list'));
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('flow-all-row:u12')),
+        200,
+        scrollable: find.descendant(
+          of: list,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('flow-all-hand-over:u12')));
+      await tester.pump();
+      expect(bridge.sent, ['hand_over:u12']);
+    });
+
+    testWidgets('a row of the list opens that order', (tester) async {
+      await _pump(tester, _Fake(units: many(3)), const FlowStrip());
+      await tester.tap(find.byKey(const ValueKey('flow-all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('flow-all-row:u2')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('flow-unit-sheet:u2')), findsOneWidget);
+    });
+
+    testWidgets('Arabic: the count and the list in Arabic, right to left', (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        _Fake(units: many(5), arabic: true),
+        const FlowStrip(),
+      );
+      expect(find.text('الكل 5'), findsOneWidget);
+      final all = tester.getRect(find.byKey(const ValueKey('flow-all')));
+      final strip = tester.getRect(find.byKey(const ValueKey('flow-strip')));
+      expect(
+        all.right,
+        lessThanOrEqualTo(strip.left),
+        reason: 'at the end side',
+      );
+      await tester.tap(find.byKey(const ValueKey('flow-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('في انتظار التسليم · 5'), findsOneWidget);
+    });
+  });
 }

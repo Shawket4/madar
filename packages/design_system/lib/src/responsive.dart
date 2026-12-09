@@ -38,15 +38,47 @@ enum MadarLayout {
   /// Shortest window side at or above which the device is a tablet.
   static const double tabletMinShortSide = 600;
 
+  /// On a computer, the width at or above which a window is a tablet...
+  static const double desktopMinWidth = 900;
+
+  /// ...when it is also at least this tall.
+  static const double desktopMinHeight = 440;
+
   /// The layout for the window this [context] is in.
   static MadarLayout of(BuildContext context) =>
       fromSize(MediaQuery.sizeOf(context));
 
-  /// The layout for a window of [size] (tests, previews).
-  static MadarLayout fromSize(Size size) =>
-      size.shortestSide >= tabletMinShortSide
-      ? MadarLayout.tablet
-      : MadarLayout.phone;
+  /// The layout for a window of [size] (tests, previews), on [platform]
+  /// (the running one when left out).
+  ///
+  /// A phone or a tablet is told apart by its shortest side (see above). A
+  /// computer's window is not: it is wide and short. A 1366 × 768 laptop at
+  /// 125% scaling gives a maximised window of about 1093 × 560, and 125% is
+  /// Windows' own default on such a screen; by the shortest side that is a
+  /// phone, and the till drew its bottom tab bar and hid the cart behind a
+  /// bar across a landscape screen. On macOS, Windows and Linux a window
+  /// wide enough for the rail, the cart column and the menu
+  /// ([desktopMinWidth]) is a tablet unless it is shorter than
+  /// [desktopMinHeight].
+  static MadarLayout fromSize(Size size, {TargetPlatform? platform}) {
+    if (_desktop(platform ?? defaultTargetPlatform)) {
+      return size.width >= desktopMinWidth && size.height >= desktopMinHeight
+          ? MadarLayout.tablet
+          : MadarLayout.phone;
+    }
+    return size.shortestSide >= tabletMinShortSide
+        ? MadarLayout.tablet
+        : MadarLayout.phone;
+  }
+
+  static bool _desktop(TargetPlatform platform) => switch (platform) {
+    TargetPlatform.macOS ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.fuchsia => false,
+  };
 
   bool get isPhone => this == MadarLayout.phone;
   bool get isTablet => this == MadarLayout.tablet;
@@ -209,7 +241,9 @@ enum MadarSizeClass {
     Size size, {
     TargetPlatform platform = TargetPlatform.iOS,
   }) {
-    if (MadarLayout.fromSize(size).isPhone) return MadarSizeClass.phone;
+    if (MadarLayout.fromSize(size, platform: platform).isPhone) {
+      return MadarSizeClass.phone;
+    }
     switch (platform) {
       case TargetPlatform.macOS:
       case TargetPlatform.windows:

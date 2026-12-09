@@ -1308,10 +1308,10 @@ void _cartContextTests() {
       .title;
 
   /// The Sell tab is takeaway: no table's title over it (beside the cart
-  /// column the page title is left empty — the cart's own toggle says
-  /// Pickup), and that toggle is there.
+  /// column the page has no header at all, its search on the menu column;
+  /// the cart's own toggle says Pickup), and that toggle is there.
   void expectTakeaway(WidgetTester tester, Finder screen) {
-    expect(titleOf(tester, screen), '');
+    expect(titleOf(tester, screen), isNull);
     expect(
       find.descendant(
         of: screen,

@@ -39,6 +39,8 @@ class DashApp extends ConsumerWidget {
       // The signed-in tab's title (use-signed-in-title.ts).
       onGenerateTitle: (_) => t('app.documentTitle', defaultValue: 'Madar POS'),
       debugShowCheckedModeBanner: false,
+      // A mouse wheel scrolls a sideways strip too (Windows, macOS).
+      scrollBehavior: const MadarScrollBehavior(),
       theme: MadarTheme.light(),
       darkTheme: MadarTheme.dark(),
       themeMode: pref.mode,

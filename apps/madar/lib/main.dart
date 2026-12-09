@@ -134,6 +134,8 @@ class _BootApp extends StatelessWidget {
     return MaterialApp(
       title: 'Madar Cashier',
       debugShowCheckedModeBanner: false,
+      // A mouse wheel scrolls a sideways strip too (Windows tills).
+      scrollBehavior: const MadarScrollBehavior(),
       theme: MadarTheme.light(),
       darkTheme: MadarTheme.dark(),
       themeMode: ThemeMode.light,

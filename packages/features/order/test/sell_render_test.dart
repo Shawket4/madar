@@ -31,6 +31,8 @@ import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/tables_screen.dart' show FloorCanvas;
 import 'package:feature_order/src/widgets.dart' show monogram;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';

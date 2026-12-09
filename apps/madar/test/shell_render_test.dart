@@ -22,6 +22,8 @@ import 'package:feature_history/feature_history.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:feature_till/feature_till.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
@@ -1376,9 +1378,10 @@ void main() {
         )
         .title;
     // Takeaway: no table's title over the Sell tab (beside the cart column
-    // the page title is empty; the cart's own toggle says Pickup).
+    // the page has no header at all, search sits on the menu column; the
+    // cart's own toggle says Pickup).
     void expectTakeaway({String? reason}) {
-      expect(sellTitle(), '', reason: reason);
+      expect(sellTitle(), isNull, reason: reason);
       expect(
         find.descendant(
           of: find.byType(TakeawaySellScreen, skipOffstage: false),
@@ -2199,6 +2202,20 @@ void pageShellMain() {
           <String, ({double left, double top, double headerLeft, bool back})>{};
       for (final MapEntry(key: name, value: page) in _pages.entries) {
         await _openPage(tester, page, size);
+        // Beside its cart column the Sell tab has no page header: its header
+        // held only the search button, a band that pushed the cart down
+        // (owner, 2026-12-09). Search sits at the top of the menu column.
+        if (name == 'sell' &&
+            find.byKey(MadarPageScaffold.headerKey).evaluate().isEmpty) {
+          expect(
+            find.byKey(const ValueKey('sell-menu-top')),
+            findsOneWidget,
+            reason: 'sell on the $label: search on the menu column',
+          );
+          _expectChromeStands(tester, name, size);
+          await tester.pumpWidget(const SizedBox());
+          continue;
+        }
         seen[name] = _headerGeometry(tester, name);
         if (_specWidths[name] case final want?) {
           final page = tester.widget<MadarPageScaffold>(
@@ -2276,6 +2293,11 @@ const Size _tab8 = Size(800, 1280);
 /// A Lenovo Tab (M8 rotated, M10/M11 natural) in landscape.
 const Size _lenovo = Size(1280, 800);
 
+/// Windows: a 1366 x 768 laptop at 125% (Windows' default for it),
+/// maximised. The shortest window a Windows till really gets: by the
+/// desktop rule it keeps the rail (MadarLayout).
+const Size _win125 = Size(1093, 557);
+
 const _boardSizes = <String, Size>{
   'ipad': _ipad,
   'ipad-portrait': _ipadPortrait,
@@ -2284,8 +2306,12 @@ const _boardSizes = <String, Size>{
   'tab8': _tab8,
   'lenovo': _lenovo,
   'desktop': _desktop,
+  'win125': _win125,
   'phone': _phone,
 };
+
+/// The sizes that are a computer's window, laid out as Windows.
+const _boardDesktop = {'win125'};
 
 /// One screen on the board: who is signed in, whether a drawer is open, the
 /// tab it lives in, what is pushed or opened over it, and what is done to it
@@ -2414,8 +2440,17 @@ void specBoardMain() {
         if (!_render && !cheap) continue;
         for (final MapEntry(key: name, value: screen) in _board.entries) {
           testWidgets('board: $name · $device · $tag', (tester) async {
-            await _openBoard(tester, screen, size: size, ar: ar, dark: dark);
-            await _shot(tester, 'board/$name-$device-$tag');
+            // A computer's window lays out by the desktop rule; reset in the
+            // body, which the binding checks before any tear-down runs.
+            if (_boardDesktop.contains(device)) {
+              debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+            }
+            try {
+              await _openBoard(tester, screen, size: size, ar: ar, dark: dark);
+              await _shot(tester, 'board/$name-$device-$tag');
+            } finally {
+              debugDefaultTargetPlatformOverride = null;
+            }
           });
         }
       }
