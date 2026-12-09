@@ -57,6 +57,7 @@ const List<String> _ownerPanes = [
   'Combos and deals',
   'Payment methods',
   'Staff drinks',
+  "Who's serving",
   'Stations',
   'Order routing',
   'Integrations',

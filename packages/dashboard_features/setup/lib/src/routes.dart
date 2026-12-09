@@ -2,7 +2,7 @@
 /// `/settings/links-qr`, `/settings/delivery`, `/settings/delivery-zones`,
 /// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
-/// `/settings/kitchen-stations`, `/settings/kitchen-routing`,
+/// `/settings/who-serving`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
 /// `/settings/integrations`, `/settings/whatsapp`), each inside the settings
 /// shell (the web's `routes/_app/settings/route.tsx` layout).
 ///
@@ -10,8 +10,8 @@
 /// settings rail hides what a person may not use (the generated
 /// `settingsNav`, in the shell), but a typed URL always renders the pane
 /// (SET-SHL-009): most panes let their reads 403 into their own error
-/// state; Combos, Staff drinks, Integrations and WhatsApp refuse in the pane
-/// with their own words. A route-level `caps` would show the generic
+/// state; Combos, Staff drinks, Who's serving, Integrations and WhatsApp
+/// refuse in the pane with their own words. A route-level `caps` would show the generic
 /// `Restricted` instead, so none is set. Modules: every pane but
 /// Appearance and WhatsApp belongs to `pos` (the shell's `ModuleGate` reads
 /// it from the path). The old `/settings/links`, `/settings/qr` and `/qr`
@@ -48,6 +48,7 @@ import 'payment_methods/pm_data.dart' show paymentMethodsProvider;
 import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
+import 'serve_pick/who_serving_page.dart';
 import 'staff_pool/staff_pool_settings_page.dart';
 import 'whatsapp/whatsapp_page.dart';
 
@@ -131,6 +132,14 @@ const List<DashRoute> setupRoutes = [
     prefetch: prefetchStaffPool,
   ),
   DashRoute(
+    path: WhoServingPage.path,
+    builder: _whoServing,
+    titleKey: 'settings.whoServing',
+    titleFallback: "Who's serving",
+    module: OrgModule.pos,
+    prefetch: prefetchWhoServing,
+  ),
+  DashRoute(
     path: '/settings/kitchen-stations',
     builder: _kitchenStations,
     titleKey: 'nav.kitchenStations',
@@ -202,6 +211,9 @@ void _prefetchPaymentMethods(DashPrefetcher warm, Scope s) {
 
 Widget _staffPool(BuildContext c, GoRouterState s) =>
     _shell(s, const StaffPoolSettingsPage());
+
+Widget _whoServing(BuildContext c, GoRouterState s) =>
+    _shell(s, const WhoServingPage());
 
 Widget _kitchenStations(BuildContext c, GoRouterState s) =>
     _shell(s, const KitchenStationsPage());
