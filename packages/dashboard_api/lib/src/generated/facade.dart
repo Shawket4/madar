@@ -28,6 +28,7 @@ class DashboardApi {
   late final DeliveryApi delivery = DeliveryApi(transport);
   late final DeliveryPublicApi deliveryPublic = DeliveryPublicApi(transport);
   late final DevicesApi devices = DevicesApi(transport);
+  late final DiagnosticsApi diagnostics = DiagnosticsApi(transport);
   late final DiscountsApi discounts = DiscountsApi(transport);
   late final ExportsApi exports = ExportsApi(transport);
   late final FloorApi floor = FloorApi(transport);

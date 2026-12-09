@@ -657,6 +657,696 @@
         ]
       }
     },
+    "/admin/diag/dumps": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "list_dumps",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "`receiving` | `complete` | `abandoned` | `expired`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dumps, newest first (metadata only; the bytes are never served)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagDumpList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/diag/releases": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "list_releases",
+        "responses": {
+          "200": {
+            "description": "Registered build secrets (hashes are never shown)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagReleaseList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/diag/releases/{id}/revoke": {
+      "post": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "revoke_release",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The release",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked: that build can no longer upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagRelease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/diag/requests": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "list_diag_requests",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "`open` | `all` (default).",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requests, open ones first, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagRequestList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "open_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/diag/requests/{id}/close": {
+      "post": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "close_request",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The request",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Closed (or already closed)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/admin/diag/targets": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "list_targets",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An org's branches and live devices, to aim a request at",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagTargets"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/admin/orgs/{id}/revoke-sessions": {
       "post": {
         "tags": [
@@ -15491,6 +16181,478 @@
         ]
       }
     },
+    "/diag/uploads": {
+      "post": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "start_upload",
+        "parameters": [
+          {
+            "name": "X-Madar-Diag-Release",
+            "in": "header",
+            "description": "The build's diagnostics secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id, with its credential or a session",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The credential issued at activation",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "An earlier upload of the same file resumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStarted"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Upload started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "DIAG_TOO_LARGE"
+          },
+          "429": {
+            "description": "DIAG_QUOTA"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DIAG_DISK_FULL"
+          }
+        }
+      }
+    },
+    "/diag/uploads/{id}": {
+      "get": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "upload_status",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The upload",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Madar-Diag-Release",
+            "in": "header",
+            "description": "The build's diagnostics secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the upload stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadProgress"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "put_chunk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The upload",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Where this chunk starts; must equal the bytes already stored.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "X-Madar-Diag-Release",
+            "in": "header",
+            "description": "The build's diagnostics secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw bytes of the encrypted file, at most chunk_size",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                },
+                "example": {
+                  "received": 4194304
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "DIAG_CHUNK_TOO_LARGE"
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/diag/uploads/{id}/complete": {
+      "post": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "complete_upload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The upload",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Madar-Diag-Release",
+            "in": "header",
+            "description": "The build's diagnostics secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Stored; the request is closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadDone"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/discounts": {
       "get": {
         "tags": [
@@ -18547,6 +19709,106 @@
             "bearer_jwt": []
           }
         ]
+      }
+    },
+    "/internal/diag/releases": {
+      "post": {
+        "tags": [
+          "diagnostics"
+        ],
+        "operationId": "register_release",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRelease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Already registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredRelease"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredRelease"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/inventory/branches/{branch_id}/movements": {
@@ -83676,6 +84938,14 @@
             "type": "integer",
             "format": "int32"
           },
+          "removes_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ingredient this option takes out of the drink (same org)."
+          },
           "replaces_ingredient_id": {
             "type": [
               "string",
@@ -84820,7 +86090,8 @@
               "string",
               "null"
             ],
-            "description": "Required when `role` is anything other than `teller`. Plain text;\nhashed server-side with bcrypt before storage."
+            "description": "Required when `role` is anything other than `teller`. Plain text;\nhashed server-side with bcrypt before storage. At least 8 characters\n(`PASSWORD_TOO_SHORT`).",
+            "minLength": 8
           },
           "phone": {
             "type": [
@@ -87540,6 +88811,466 @@
           "waiter"
         ]
       },
+      "DiagBranch": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DiagClaims": {
+        "type": "object",
+        "description": "What a device says about itself. Claims only: stored for the owner to read,\nnever used to decide where a dump is filed. Unknown keys are dropped and\nevery value is cut to 200 characters.",
+        "properties": {
+          "app": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "app_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capture": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`cold` | `live` | `remote` | `boot_failure` | `crash_loop`."
+          },
+          "device_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "install_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "org_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "os_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "DiagDevice": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "kind"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DiagDump": {
+        "type": "object",
+        "required": [
+          "id",
+          "request_id",
+          "org_id",
+          "org_name",
+          "state",
+          "size",
+          "received",
+          "sha256",
+          "file_name",
+          "claims",
+          "release",
+          "started_at"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claims": {
+            "type": "object",
+            "description": "What the device said about itself."
+          },
+          "client_ip": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "completed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "device_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "file_name": {
+            "type": "string",
+            "description": "The file on the API host: `<DIAG_DIR>/dumps/<file_name>` (complete dumps)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "release": {
+            "$ref": "#/components/schemas/DiagReleaseRef"
+          },
+          "request_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "description": "`receiving` | `complete` | `abandoned` | `expired`."
+          }
+        }
+      },
+      "DiagDumpList": {
+        "type": "object",
+        "required": [
+          "dumps"
+        ],
+        "properties": {
+          "dumps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagDump"
+            }
+          }
+        }
+      },
+      "DiagRelease": {
+        "type": "object",
+        "required": [
+          "id",
+          "app",
+          "platform",
+          "version",
+          "build",
+          "created_at",
+          "dumps"
+        ],
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "build": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dumps": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Dumps uploaded with this build's secret."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DiagReleaseList": {
+        "type": "object",
+        "required": [
+          "releases"
+        ],
+        "properties": {
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagRelease"
+            }
+          }
+        }
+      },
+      "DiagReleaseRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "app",
+          "platform",
+          "version",
+          "build"
+        ],
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "build": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "DiagRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "org_id",
+          "org_name",
+          "mode",
+          "opened_at",
+          "expires_at",
+          "state"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "branch_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "close_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dump` | `closed` | `expired`."
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "device_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "device_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "dump_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The live (receiving or complete) upload into it."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "description": "`device` | `branch` | `anyone`."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "description": "`open` | `filled` | `expired` | `closed`."
+          }
+        }
+      },
+      "DiagRequestList": {
+        "type": "object",
+        "required": [
+          "requests"
+        ],
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagRequest"
+            }
+          }
+        }
+      },
+      "DiagTargets": {
+        "type": "object",
+        "required": [
+          "branches",
+          "devices"
+        ],
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagBranch"
+            }
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiagDevice"
+            }
+          }
+        }
+      },
       "Dir": {
         "type": "string",
         "description": "Sort direction. `Asc` is what unlocks \"worst\", \"slowest\", \"least\" questions.",
@@ -90181,6 +91912,14 @@
             },
             "description": "The option's recipe lines (base unit), ordered by ingredient name."
           },
+          "removes_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ingredient picking this option takes out of the drink (\"Without\ncashews\"): the item's own recipe lines of it are not deducted."
+          },
           "replaces_ingredient_id": {
             "type": [
               "string",
@@ -90775,7 +92514,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`recipe` (a menu item size's recipe) | `modifier_option` (an add-on's\nor option's recipe line) | `swap` (an option that replaces it, e.g. a\nmilk swap) | `recipe_base` | `packaging_rule` | `purchase_order` (open:\ndraft, ordered, partially received) | `stocktake` (open count) |\n`transfer` (requested, draft or dispatched)."
+            "description": "`recipe` (a menu item size's recipe) | `modifier_option` (an add-on's\nor option's recipe line, or an option that takes it out) | `swap` (an option that replaces it, e.g. a\nmilk swap) | `recipe_base` | `packaging_rule` | `purchase_order` (open:\ndraft, ordered, partially received) | `stocktake` (open count) |\n`transfer` (requested, draft or dispatched)."
           },
           "name": {
             "type": "string",
@@ -95323,6 +97062,14 @@
               "$ref": "#/components/schemas/RecipeLineOut"
             }
           },
+          "removes_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ingredient picking this option takes out of the drink."
+          },
           "replaces_ingredient_id": {
             "type": [
               "string",
@@ -96068,6 +97815,54 @@
           "work_shift_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "OpenRequest": {
+        "type": "object",
+        "required": [
+          "org_id",
+          "mode"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Required for `branch`; for `device`, taken from the device."
+          },
+          "device_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Required for `device`."
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "5 to 120; default 30."
+          },
+          "mode": {
+            "type": "string",
+            "description": "`device` (only this device, which must prove itself) | `branch` (a device\nof this branch) | `anyone` (any genuine build)."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Where a dump that fills it is filed."
           }
         }
       },
@@ -99313,6 +101108,14 @@
             ],
             "format": "int32"
           },
+          "removes_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Absent = keep; `null` = take nothing out; an ingredient id = take it out."
+          },
           "replaces_ingredient_id": {
             "type": [
               "string",
@@ -101466,7 +103269,7 @@
               "string",
               "null"
             ],
-            "description": "`swapped from X` | `follows the chosen X` | `skipped on dine-in`."
+            "description": "`swapped from X` | `follows the chosen X` | `skipped on dine-in` |\n`removed by X` (an option took the recipe line out)."
           },
           "quantity": {
             "type": "number",
@@ -101474,7 +103277,7 @@
           },
           "skipped": {
             "type": "boolean",
-            "description": "Shown but not deducted (dine-in packaging)."
+            "description": "Shown but not deducted (dine-in packaging, or taken out by an option)."
           },
           "source": {
             "type": "string",
@@ -106386,6 +108189,54 @@
           "token": {
             "type": "string",
             "description": "The FCM registration token."
+          }
+        }
+      },
+      "RegisterRelease": {
+        "type": "object",
+        "required": [
+          "app",
+          "platform",
+          "version",
+          "build",
+          "secret_sha256"
+        ],
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "`pos`, `staff`, ..."
+          },
+          "build": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "platform": {
+            "type": "string",
+            "description": "`android` | `ios` | `macos` | `windows` | ..."
+          },
+          "secret_sha256": {
+            "type": "string",
+            "description": "Lowercase hex SHA-256 of the build's secret (the 64-hex string as the app sends it)."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "RegisteredRelease": {
+        "type": "object",
+        "required": [
+          "id",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean",
+            "description": "`false` when this hash was already registered (the call is idempotent)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -111428,6 +113279,27 @@
           }
         }
       },
+      "StartUpload": {
+        "type": "object",
+        "required": [
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "claims": {
+            "$ref": "#/components/schemas/DiagClaims"
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Lowercase hex SHA-256 of the encrypted file."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes of the encrypted file."
+          }
+        }
+      },
       "StationRoutes": {
         "type": "object",
         "required": [
@@ -112834,6 +114706,14 @@
             "items": {
               "$ref": "#/components/schemas/SyncRecipeLine"
             }
+          },
+          "removes_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The org_ingredient picking this option takes out of the drink. Additive."
           },
           "replaces_ingredient_id": {
             "type": [
@@ -116501,6 +118381,13 @@
             ],
             "format": "email"
           },
+          "end_till_sessions": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "With `password`: also end the person's till sessions (PIN sign-ins and\nkitchen screens), so every till asks them to sign in again. The person\nchanging the password chooses. Ignored without `password`."
+          },
           "is_active": {
             "type": [
               "boolean",
@@ -116518,7 +118405,8 @@
               "string",
               "null"
             ],
-            "description": "Plain-text new password. Server-side bcrypt-hashed."
+            "description": "Plain-text new password, at least 8 characters (`PASSWORD_TOO_SHORT`).\nServer-side bcrypt-hashed. A new password ends the person's dashboard\nsessions; when they changed their own, the session they did it from is\nkept. Their till (PIN) sessions are kept unless `end_till_sessions`.",
+            "minLength": 8
           },
           "phone": {
             "type": [
@@ -116563,6 +118451,18 @@
           }
         }
       },
+      "UploadDone": {
+        "type": "object",
+        "required": [
+          "dump_id"
+        ],
+        "properties": {
+          "dump_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "UploadImageMultipart": {
         "type": "object",
         "required": [
@@ -116591,6 +118491,28 @@
           }
         }
       },
+      "UploadProgress": {
+        "type": "object",
+        "required": [
+          "received",
+          "size",
+          "state"
+        ],
+        "properties": {
+          "received": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "description": "`receiving`."
+          }
+        }
+      },
       "UploadResponse": {
         "type": "object",
         "description": "Upload accepted: the picture is converted by the background asset worker.\n`image_url` is the row's current legacy URL (unchanged until the job is\ndone); poll `GET /assets/jobs/{asset_job_id}`.",
@@ -116612,6 +118534,37 @@
           "status": {
             "type": "string",
             "description": "`processing`"
+          }
+        }
+      },
+      "UploadStarted": {
+        "type": "object",
+        "required": [
+          "upload_id",
+          "chunk_size",
+          "received",
+          "max_size"
+        ],
+        "properties": {
+          "chunk_size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Send chunks of at most this many bytes.",
+            "minimum": 0
+          },
+          "max_size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes already stored (non-zero when this resumed an earlier upload)."
+          },
+          "upload_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -118271,6 +120224,10 @@
     {
       "name": "devices",
       "description": "POS/KDS installations: code (order-number prefix), label, last seen."
+    },
+    {
+      "name": "diagnostics",
+      "description": "Encrypted till database dumps: uploaded by a genuine build into a request a super admin opened; listed (never served) for madar-admin."
     },
     {
       "name": "refunds",

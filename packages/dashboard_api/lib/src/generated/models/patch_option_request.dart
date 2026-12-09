@@ -10,6 +10,7 @@ class PatchOptionRequest {
     this.name,
     this.nameTranslations,
     this.price,
+    this.removesIngredientId,
     this.replacesIngredientId,
     this.sort,
     this.explicitNulls = const {},
@@ -28,6 +29,10 @@ class PatchOptionRequest {
           'PatchOptionRequest.name_translations',
         ),
         price: decIntN(json['price'], 'PatchOptionRequest.price'),
+        removesIngredientId: decStringN(
+          json['removes_ingredient_id'],
+          'PatchOptionRequest.removes_ingredient_id',
+        ),
         replacesIngredientId: decStringN(
           json['replaces_ingredient_id'],
           'PatchOptionRequest.replaces_ingredient_id',
@@ -44,6 +49,9 @@ class PatchOptionRequest {
   final Map<String, Object?>? nameTranslations;
 
   final int? price;
+
+  /// Absent = keep; `null` = take nothing out; an ingredient id = take it out.
+  final String? removesIngredientId;
 
   /// Absent = keep; `null` = clear the swap link; an ingredient id = set.
   final String? replacesIngredientId;
@@ -64,6 +72,9 @@ class PatchOptionRequest {
     if (nameTranslations != null || explicitNulls.contains('name_translations'))
       'name_translations': nameTranslations,
     if (price != null || explicitNulls.contains('price')) 'price': price,
+    if (removesIngredientId != null ||
+        explicitNulls.contains('removes_ingredient_id'))
+      'removes_ingredient_id': removesIngredientId,
     if (replacesIngredientId != null ||
         explicitNulls.contains('replaces_ingredient_id'))
       'replaces_ingredient_id': replacesIngredientId,
