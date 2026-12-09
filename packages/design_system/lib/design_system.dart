@@ -36,6 +36,7 @@ export 'src/preferences.dart';
 export 'src/refresh.dart';
 export 'src/responsive.dart';
 export 'src/scrim.dart';
+export 'src/scroll_behavior.dart';
 export 'src/sheet.dart';
 export 'src/skeleton.dart';
 export 'src/states.dart';

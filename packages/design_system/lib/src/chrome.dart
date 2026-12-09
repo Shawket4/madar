@@ -386,6 +386,23 @@ class MadarRail extends StatelessWidget {
     final colors = context.madarColors;
     final topInset = MediaQuery.viewPaddingOf(context).top;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final column = Column(
+      children: [
+        _Mark(onTap: onMarkTap),
+        const SizedBox(height: 14),
+        for (var i = 0; i < tabs.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          MadarRailTab(
+            tab: tabs[i],
+            selected: i == selectedIndex,
+            onTap: () => onSelect(i),
+          ),
+        ],
+        const Spacer(),
+        if (person != null)
+          _Who(person: person!, onTap: onPersonTap, vertical: true),
+      ],
+    );
     return Container(
       width: Metrics.railWidth,
       color: colors.chrome,
@@ -393,22 +410,18 @@ class MadarRail extends StatelessWidget {
         top: topInset + Space.lg,
         bottom: bottomInset + 18,
       ),
-      child: Column(
-        children: [
-          _Mark(onTap: onMarkTap),
-          const SizedBox(height: 14),
-          for (var i = 0; i < tabs.length; i++) ...[
-            if (i > 0) const SizedBox(height: 6),
-            MadarRailTab(
-              tab: tabs[i],
-              selected: i == selectedIndex,
-              onTap: () => onSelect(i),
-            ),
-          ],
-          const Spacer(),
-          if (person != null)
-            _Who(person: person!, onTap: onPersonTap, vertical: true),
-        ],
+      // A window shorter than the tabs and the person (a laptop's maximised
+      // window at 125% scaling, a till turned on its side) scrolls the rail
+      // instead of cutting its last tabs and the person off: every tab stays
+      // in reach. Tall enough, it is the same column, the person at the foot.
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          key: const ValueKey('madar-rail-scroll'),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: box.maxHeight),
+            child: IntrinsicHeight(child: column),
+          ),
+        ),
       ),
     );
   }

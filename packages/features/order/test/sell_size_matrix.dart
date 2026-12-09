@@ -32,10 +32,20 @@ const _sizesFull = String.fromEnvironment('MADAR_SIZES') == 'full';
 /// One window the matrix mounts.
 @immutable
 class _SizeDevice {
-  const _SizeDevice(this.name, this.size, {this.safe, this.wide = false});
+  const _SizeDevice(
+    this.name,
+    this.size, {
+    this.safe,
+    this.wide = false,
+    this.platform,
+  });
 
   final String name;
   final Size size;
+
+  /// The platform the case runs as (a computer's window gets the desktop
+  /// layout rule); the test default (Android) when null.
+  final TargetPlatform? platform;
 
   /// A notch and a home indicator.
   final FakeViewPadding? safe;
@@ -98,6 +108,24 @@ const _sizeDevices = <_SizeDevice>[
   _SizeDevice('ipad11-notch', Size(1194, 834), safe: _notch),
   _SizeDevice('ipad11p-notch', Size(834, 1194), safe: _notch),
   _SizeDevice('phone390-notch', Size(390, 844), safe: _phoneNotch),
+  // Windows, maximised: the logical work area under the title bar and above
+  // the taskbar. A 1366 x 768 laptop at 100% and at 125% (Windows' default
+  // for it), a window opened at 1280 x 720, a 4:3 1024 x 768 till, a
+  // 1920 x 1080 screen at 150% (owner, 2026-12-09: on Windows, things were
+  // out of reach and could not be scrolled to).
+  _SizeDevice('win1366', Size(1366, 697), platform: TargetPlatform.windows),
+  _SizeDevice(
+    'win1366at125',
+    Size(1093, 557),
+    platform: TargetPlatform.windows,
+  ),
+  _SizeDevice('win1280', Size(1264, 681), platform: TargetPlatform.windows),
+  _SizeDevice('win1024', Size(1024, 697), platform: TargetPlatform.windows),
+  _SizeDevice(
+    'win1080at150',
+    Size(1280, 658),
+    platform: TargetPlatform.windows,
+  ),
 ];
 
 /// One case of the matrix.
@@ -1804,6 +1832,8 @@ class _SizeProbe {
     // prints the rest.
     final reporter = FlutterError.onError;
     FlutterError.onError = _errors.add;
+    // A computer's window lays out by the desktop rule (MadarLayout).
+    debugDefaultTargetPlatformOverride = c.device.platform;
     try {
       await _walk();
     } finally {
@@ -1827,6 +1857,7 @@ class _SizeProbe {
         }),
       );
     }
+    debugDefaultTargetPlatformOverride = null;
     expect(findings, isEmpty, reason: '${c.name}:\n  ${findings.join('\n  ')}');
   }
 
@@ -2248,6 +2279,46 @@ class _SizeProbe {
       }
       await _check(picture: false);
     }
+    // A rush: fourteen waiting, more than any window's strip shows. Every
+    // one stays one tap away: All 14 stands whole in the window, and its
+    // list reaches the last order.
+    _step = 'flow-many';
+    bridge.flowUnits = [
+      for (var i = 1; i <= 14; i++)
+        unit('m$i', number: 'B-${10 + i}', waited: 60 * i, late: i == 1),
+    ];
+    reread();
+    await _settle(tester);
+    final all = find.byKey(const ValueKey('flow-all'));
+    _whole('All, with fourteen waiting', all);
+    await _check();
+    if (all.evaluate().isNotEmpty) {
+      await tester.tap(all);
+      await _settle(tester);
+      final last = find.byKey(const ValueKey('flow-all-row:m14'));
+      final list = find.byKey(const ValueKey('flow-all-list'));
+      if (list.evaluate().isEmpty) {
+        _fail('All does not open the list of every waiting order');
+      } else {
+        await tester.scrollUntilVisible(
+          last,
+          120,
+          scrollable: find.descendant(
+            of: list,
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await _settle(tester);
+        _whole('the last waiting order in the list', last);
+        _whole(
+          "the last order's Hand over",
+          find.byKey(const ValueKey('flow-all-hand-over:m14')),
+        );
+      }
+      await _check();
+      await _home();
+    }
+    _step = 'flow';
     bridge
       ..flowUnits = const []
       ..flowOn = false;

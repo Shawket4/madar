@@ -1,11 +1,19 @@
 #include "win32_window.h"
 
 #include <dwmapi.h>
+
+#include <algorithm>
 #include <flutter_windows.h>
 
 #include "resource.h"
 
 namespace {
+
+// The smallest the window may be dragged to, in logical pixels. Below it the
+// till has no room for even its phone layout's bars; above it every screen
+// lays out (the Sell screen is checked down to 1000 x 480 and phone sizes).
+constexpr int kMinWindowWidth = 720;
+constexpr int kMinWindowHeight = 460;
 
 /// Window attribute that enables dark mode window decorations.
 ///
@@ -134,11 +142,31 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
-  HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+  // The requested size is logical pixels, so it grows with the display's
+  // scaling: 1280 x 720 at 125% is 1600 x 900, taller and wider than a
+  // 1366 x 768 laptop, and wider than a 1024 x 768 till. The window then
+  // opened with its bottom (the Charge button) under the taskbar or off the
+  // screen, where nothing could reach it. Fit it to the work area of the
+  // monitor it opens on, and keep it inside that area.
+  int x = Scale(origin.x, scale_factor);
+  int y = Scale(origin.y, scale_factor);
+  int width = Scale(size.width, scale_factor);
+  int height = Scale(size.height, scale_factor);
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(monitor_info);
+  if (GetMonitorInfo(monitor, &monitor_info)) {
+    const RECT& work = monitor_info.rcWork;
+    const int work_width = work.right - work.left;
+    const int work_height = work.bottom - work.top;
+    width = (std::min)(width, work_width);
+    height = (std::min)(height, work_height);
+    x = work.left + (std::max)(0, (std::min)(x, work_width - width));
+    y = work.top + (std::max)(0, (std::min)(y, work_height - height));
+  }
+
+  HWND window = CreateWindow(window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
+                             x, y, width, height, nullptr, nullptr,
+                             GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -150,7 +178,10 @@ bool Win32Window::Create(const std::wstring& title,
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  // Opens filling the screen (the work area, so the taskbar stays visible):
+  // a till is the only thing on its screen, and every screen of the app is
+  // laid out for the whole of it. Restoring gives the fitted size above.
+  return ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
 }
 
 // static
@@ -186,6 +217,18 @@ Win32Window::MessageHandler(HWND hwnd,
         PostQuitMessage(0);
       }
       return 0;
+
+    case WM_GETMINMAXINFO: {
+      // Never dragged smaller than the app can lay out (see kMinWindowWidth).
+      auto info = reinterpret_cast<MINMAXINFO*>(lparam);
+      const double scale =
+          FlutterDesktopGetDpiForMonitor(
+              MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) /
+          96.0;
+      info->ptMinTrackSize.x = Scale(kMinWindowWidth, scale);
+      info->ptMinTrackSize.y = Scale(kMinWindowHeight, scale);
+      return 0;
+    }
 
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
