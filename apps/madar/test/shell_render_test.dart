@@ -22,6 +22,8 @@ import 'package:feature_history/feature_history.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:feature_till/feature_till.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
@@ -2276,6 +2278,11 @@ const Size _tab8 = Size(800, 1280);
 /// A Lenovo Tab (M8 rotated, M10/M11 natural) in landscape.
 const Size _lenovo = Size(1280, 800);
 
+/// Windows: a 1366 x 768 laptop at 125% (Windows' default for it),
+/// maximised. The shortest window a Windows till really gets: by the
+/// desktop rule it keeps the rail (MadarLayout).
+const Size _win125 = Size(1093, 557);
+
 const _boardSizes = <String, Size>{
   'ipad': _ipad,
   'ipad-portrait': _ipadPortrait,
@@ -2284,8 +2291,12 @@ const _boardSizes = <String, Size>{
   'tab8': _tab8,
   'lenovo': _lenovo,
   'desktop': _desktop,
+  'win125': _win125,
   'phone': _phone,
 };
+
+/// The sizes that are a computer's window, laid out as Windows.
+const _boardDesktop = {'win125'};
 
 /// One screen on the board: who is signed in, whether a drawer is open, the
 /// tab it lives in, what is pushed or opened over it, and what is done to it
@@ -2414,8 +2425,17 @@ void specBoardMain() {
         if (!_render && !cheap) continue;
         for (final MapEntry(key: name, value: screen) in _board.entries) {
           testWidgets('board: $name · $device · $tag', (tester) async {
-            await _openBoard(tester, screen, size: size, ar: ar, dark: dark);
-            await _shot(tester, 'board/$name-$device-$tag');
+            // A computer's window lays out by the desktop rule; reset in the
+            // body, which the binding checks before any tear-down runs.
+            if (_boardDesktop.contains(device)) {
+              debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+            }
+            try {
+              await _openBoard(tester, screen, size: size, ar: ar, dark: dark);
+              await _shot(tester, 'board/$name-$device-$tag');
+            } finally {
+              debugDefaultTargetPlatformOverride = null;
+            }
           });
         }
       }
