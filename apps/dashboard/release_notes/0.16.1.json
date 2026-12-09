@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Changing your password keeps you signed in on this screen and signs you out everywhere else; you choose whether the till signs you out too. Passwords are now at least 8 characters.",
+    "ar": "لما تغيّر كلمة السر بتفضل داخل على الشاشة دي وبيتسجّل خروجك من أي مكان تاني، وإنت اللي بتختار لو عايز تخرج من الكاشير كمان. كلمة السر بقت 8 حروف على الأقل."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
