@@ -3,5 +3,15 @@
   "access.lockedReasons.owner": "لا يغيّر صلاحيات المالك إلا مالك.",
   "access.lockedReasons.not_dominant": "يستطيع هذا الشخص القيام بأشياء لا تستطيعها، لذا لا يمكنك تغيير صلاحياته.",
   "access.lockedReasons.not_above": "يمكنك تغيير صلاحيات من هم أدنى منك في الدور فقط.",
-  "access.lockedReasons.missing_authority": "ليست لديك صلاحية تغيير الصلاحيات."
+  "access.lockedReasons.missing_authority": "ليست لديك صلاحية تغيير الصلاحيات.",
+  "users.passwordMin8": "يجب ألا تقل كلمة المرور عن 8 أحرف",
+  "users.endTillSelf": "سجّل خروجي من الكاشير أيضًا",
+  "users.endTillOther": "سجّل خروج {{name}} من الكاشير أيضًا",
+  "users.endTillHint": "تنتهي جلسات لوحة التحكم على الأجهزة الأخرى في كل الأحوال.",
+  "users.passwordChangedSelf": "تم تغيير كلمة المرور. سُجّل خروجك من أجهزتك الأخرى.",
+  "users.passwordChangedSelfTill": "تم تغيير كلمة المرور. سُجّل خروجك من أجهزتك الأخرى ومن الكاشير.",
+  "users.passwordChangedOther": "تم تغيير كلمة المرور. سُجّل خروج {{name}} من لوحة التحكم.",
+  "users.passwordChangedOtherTill": "تم تغيير كلمة المرور. سُجّل خروج {{name}} من لوحة التحكم ومن الكاشير.",
+  "errors.codes.PASSWORD_TOO_SHORT": "يجب ألا تقل كلمة المرور عن 8 أحرف.",
+  "errors.codes.EMAIL_IN_USE": "هذا البريد الإلكتروني مستخدم بالفعل لحساب آخر."
 }

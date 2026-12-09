@@ -1,6 +1,7 @@
 // The user dialog (ADM-USR-020..032, 053, 054): fields, role rules, both
 // credentials, the PIN generator, create / edit payloads and the server's
 // refusals.
+import 'package:dashboard_api/dashboard_api.dart' show UserRole;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show selectedOrgProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -31,6 +32,12 @@ Future<void> _role(DashHarness h, String label) async {
   await h.tap(field('user-role'));
   await pick(h, label);
 }
+
+DashSelectField<Object?> _roleSelect(WidgetTester tester) => tester.widget(
+  find.byWidgetPredicate(
+    (w) => w is DashSelectField && w.key == const ValueKey('user-role'),
+  ),
+);
 
 List<String> _roleOptions(WidgetTester tester) => [
   for (final o
@@ -292,10 +299,13 @@ void main() {
     await _type(h, 'user-pin', '246802');
     await _type(h, 'user-password', 'NewPass2026!');
     await h.tapKey(const ValueKey('user-submit'));
-    await h.expectToast('User updated');
+    await h.expectToast(
+      'Password changed. Karim Adel was signed out of the dashboard.',
+    );
     final body = lastBody(h.server, itemRoute, method: 'PATCH');
     expect(body['pin'], '246802');
     expect(body['password'], 'NewPass2026!');
+    expect(body.containsKey('end_till_sessions'), isFalse);
   });
 
   testWidgets('ADM-USR-032 a refusal toasts, the dialog stays, Create spins '
@@ -322,20 +332,25 @@ void main() {
     expect(tester.widget<DashButton>(field('user-submit')).loading, isFalse);
   });
 
-  testWidgets('ADM-USR-053 a role outside the viewer\'s options: an empty '
-      'select, the stored role sent back', (tester) async {
+  testWidgets('ADM-USR-053 a branch manager\'s own row: the Role shows their '
+      'role (not one they may give), locked; no Active Account; neither is '
+      'sent', (tester) async {
     final h = await pumpUsers(
       tester,
       persona: Persona.manager,
       path: '$usersPath?edit=${uid('karim')}',
     );
-    expect(inSurface('Branch Manager'), findsNothing);
+    expect(inSurface('Branch Manager'), findsOneWidget);
+    expect(_roleSelect(tester).value, UserRole.branchManager);
+    expect(_roleSelect(tester).enabled, isFalse);
+    expect(field('user-active'), findsNothing);
+    expect(inSurface('Active Account'), findsNothing);
     await h.tapKey(const ValueKey('user-submit'));
     await h.expectToast('User updated');
-    expect(
-      lastBody(h.server, itemRoute, method: 'PATCH')['role'],
-      'branch_manager',
-    );
+    final body = lastBody(h.server, itemRoute, method: 'PATCH');
+    expect(body.containsKey('role'), isFalse);
+    expect(body.containsKey('is_active'), isFalse);
+    expect(body['name'], 'Karim Adel');
   });
 
   testWidgets('ADM-USR-054 the server\'s refusals, in its words', (
@@ -347,9 +362,7 @@ void main() {
     await _type(h, 'user-email', 'nour@sabah.test');
     await _type(h, 'user-password', 'Latte2026!');
     await h.tapKey(const ValueKey('user-submit'));
-    await h.expectToast(
-      shown(h, MockResponse.conflict('Email already in use')),
-    );
+    await h.expectToast('This email is already used by another account.');
     await _role(h, 'Teller');
     await _type(h, 'user-name', 'Mariam Fathy');
     await _type(h, 'user-email', '');
@@ -367,18 +380,21 @@ void main() {
     );
   });
 
-  testWidgets('ADM-USR-054 deactivating yourself is refused: '
-      '"You don\'t have permission…"', (tester) async {
+  testWidgets('ADM-USR-054 editing yourself: Role locked on your role, no '
+      'Active Account (the server refuses both), neither sent', (tester) async {
     final h = await pumpUsers(tester, path: '$usersPath?edit=${SeedIds.owner}');
-    await h.tap(
-      find.descendant(
-        of: field('user-active'),
-        matching: find.byType(DashSwitch),
-      ),
-    );
+    expect(inSurface('Organization Admin'), findsOneWidget);
+    expect(_roleSelect(tester).enabled, isFalse);
+    expect(field('user-active'), findsNothing);
     await h.tapKey(const ValueKey('user-submit'));
-    await h.expectToast(h.t('errors.unauthorized'));
-    expect(inSurface('Edit User'), findsOneWidget);
+    await h.expectToast('User updated');
+    final body = lastBody(h.server, itemRoute, method: 'PATCH');
+    expect(body.containsKey('role'), isFalse);
+    expect(body.containsKey('is_active'), isFalse);
+    // Someone else's dialog keeps both.
+    await h.go('$usersPath?edit=${uid('karim')}');
+    expect(_roleSelect(tester).enabled, isTrue);
+    expect(field('user-active'), findsOneWidget);
   });
 
   testWidgets('ADM-USR-021..027 (divergence) every check shows on the first '
@@ -447,5 +463,233 @@ void main() {
     );
     expect(phone.textDirection, TextDirection.ltr);
     expect(phone.controller.text, '+201002223344');
+  });
+
+  group('account changes (2026-12-09)', () {
+    Future<DashHarness> edit(
+      WidgetTester tester,
+      String id, {
+      Persona persona = Persona.owner,
+      String locale = 'en',
+      MockServer? server,
+      MockDb? db,
+    }) => pumpUsers(
+      tester,
+      path: '$usersPath?edit=$id',
+      persona: persona,
+      locale: locale,
+      server: server,
+      db: db,
+    );
+
+    // The words toggle it (the box itself takes no pointer).
+    Future<void> tick(DashHarness h) => h.tap(
+      find
+          .descendant(of: field('user-end-till'), matching: find.byType(Text))
+          .first,
+    );
+
+    testWidgets('a password is at least 8 characters, on create and on edit; '
+        'nothing is sent until it is', (tester) async {
+      final h = await _new(tester);
+      await _role(h, 'Branch Manager');
+      await _type(h, 'user-name', 'Sara Lotfy');
+      await _type(h, 'user-email', 'sara@sabah.test');
+      await _type(h, 'user-password', 'Short7!');
+      await h.tapKey(const ValueKey('user-submit'));
+      expect(
+        inSurface('Password must be at least 8 characters'),
+        findsOneWidget,
+      );
+      expect(h.server.callsTo(listRoute, method: 'POST'), isEmpty);
+      await _type(h, 'user-password', 'Latte2026');
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast('User created');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final e = await edit(tester, uid('mariam'));
+      await _type(e, 'user-password', '1234567');
+      await e.tapKey(const ValueKey('user-submit'));
+      expect(
+        inSurface('Password must be at least 8 characters'),
+        findsOneWidget,
+      );
+      expect(e.server.callsTo(itemRoute, method: 'PATCH'), isEmpty);
+      // A blank password on edit keeps the current one: no check.
+      await _type(e, 'user-password', '');
+      await e.tapKey(const ValueKey('user-submit'));
+      await e.expectToast('User updated');
+    });
+
+    testWidgets('Arabic: the length check in Arabic', (tester) async {
+      final h = await edit(tester, uid('mariam'), locale: 'ar');
+      await _type(h, 'user-password', 'abc');
+      await h.tapKey(const ValueKey('user-submit'));
+      expect(inSurface('يجب ألا تقل كلمة المرور عن 8 أحرف'), findsOneWidget);
+    });
+
+    testWidgets('the till question: only while editing with a new password, '
+        'unticked, worded for someone else, with the hint', (tester) async {
+      final h = await _new(tester);
+      await _type(h, 'user-password', 'Latte2026!');
+      expect(field('user-end-till'), findsNothing, reason: 'not on create');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      final e = await edit(tester, uid('karim'));
+      expect(field('user-end-till'), findsNothing);
+      await _type(e, 'user-password', 'NewPass2026!');
+      expect(inSurface('Also sign Karim Adel out of the till'), findsOneWidget);
+      expect(
+        inSurface('Dashboard sessions on other devices end either way.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<DashCheckboxField>(field('user-end-till')).value,
+        isFalse,
+      );
+      await _type(e, 'user-password', '');
+      expect(field('user-end-till'), findsNothing);
+    });
+
+    testWidgets('someone else, unticked: no end_till_sessions; "… was signed '
+        'out of the dashboard"', (tester) async {
+      final h = await edit(tester, uid('karim'));
+      await _type(h, 'user-password', 'NewPass2026!');
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast(
+        'Password changed. Karim Adel was signed out of the dashboard.',
+      );
+      final body = lastBody(h.server, itemRoute, method: 'PATCH');
+      expect(body['password'], 'NewPass2026!');
+      expect(body.containsKey('end_till_sessions'), isFalse);
+    });
+
+    testWidgets('someone else, ticked: end_till_sessions true; "… of the '
+        'dashboard and the till"', (tester) async {
+      final h = await edit(tester, uid('karim'));
+      await _type(h, 'user-password', 'NewPass2026!');
+      await tick(h);
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast(
+        'Password changed. Karim Adel was signed out of the dashboard and '
+        'the till.',
+      );
+      final body = lastBody(h.server, itemRoute, method: 'PATCH');
+      expect(body['end_till_sessions'], isTrue);
+    });
+
+    testWidgets('ticked, then the password cleared: nothing about the till is '
+        'sent, "User updated"', (tester) async {
+      final h = await edit(tester, uid('karim'));
+      await _type(h, 'user-password', 'NewPass2026!');
+      await tick(h);
+      await _type(h, 'user-password', '');
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast('User updated');
+      final body = lastBody(h.server, itemRoute, method: 'PATCH');
+      expect(body.containsKey('password'), isFalse);
+      expect(body.containsKey('end_till_sessions'), isFalse);
+    });
+
+    testWidgets('yourself: "Also sign me out of the till"; the toasts say '
+        'your other devices (and the till) were signed out', (tester) async {
+      final h = await edit(tester, SeedIds.owner);
+      await _type(h, 'user-password', 'MyNewPass2026');
+      expect(inSurface('Also sign me out of the till'), findsOneWidget);
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast(
+        'Password changed. Your other devices were signed out.',
+      );
+      var body = lastBody(h.server, itemRoute, method: 'PATCH');
+      expect(body['password'], 'MyNewPass2026');
+      expect(body.containsKey('end_till_sessions'), isFalse);
+      expect(body.containsKey('role'), isFalse);
+
+      await h.go('$usersPath?edit=${SeedIds.owner}');
+      await _type(h, 'user-password', 'MyNewPass2027');
+      await tick(h);
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast(
+        'Password changed. Your other devices and the till were signed out.',
+      );
+      body = lastBody(h.server, itemRoute, method: 'PATCH');
+      expect(body['end_till_sessions'], isTrue);
+    });
+
+    testWidgets('a branch manager changes their own password: the dialog '
+        'saves, Role untouched', (tester) async {
+      final h = await edit(tester, uid('karim'), persona: Persona.manager);
+      await _type(h, 'user-password', 'ZamalekPass1');
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast(
+        'Password changed. Your other devices were signed out.',
+      );
+      final body = lastBody(h.server, itemRoute, method: 'PATCH');
+      expect(body['password'], 'ZamalekPass1');
+      expect(body.containsKey('role'), isFalse);
+    });
+
+    testWidgets('Arabic: the till question and the toast', (tester) async {
+      final h = await edit(tester, uid('karim'), locale: 'ar');
+      await _type(h, 'user-password', 'NewPass2026!');
+      expect(
+        inSurface('سجّل خروج Karim Adel من الكاشير أيضًا'),
+        findsOneWidget,
+      );
+      expect(
+        inSurface('تنتهي جلسات لوحة التحكم على الأجهزة الأخرى في كل الأحوال.'),
+        findsOneWidget,
+      );
+      await tick(h);
+      await h.tapKey(const ValueKey('user-submit'));
+      await h.expectToast(
+        'تم تغيير كلمة المرور. سُجّل خروج Karim Adel من لوحة التحكم ومن '
+        'الكاشير.',
+      );
+    });
+
+    testWidgets('the server\'s codes in words: PASSWORD_TOO_SHORT and '
+        'EMAIL_IN_USE, English and Arabic', (tester) async {
+      for (final (lang, short, inUse) in [
+        (
+          'en',
+          'Password must be at least 8 characters.',
+          'This email is already used by another account.',
+        ),
+        (
+          'ar',
+          'يجب ألا تقل كلمة المرور عن 8 أحرف.',
+          'هذا البريد الإلكتروني مستخدم بالفعل لحساب آخر.',
+        ),
+      ]) {
+        final s = usersServer();
+        final h = await edit(
+          tester,
+          uid('karim'),
+          locale: lang,
+          server: s.server,
+          db: s.db,
+        );
+        // Nour's email: the mock answers 409 EMAIL_IN_USE as the backend.
+        await _type(h, 'user-email', 'nour@sabah.test');
+        await h.tapKey(const ValueKey('user-submit'));
+        await h.expectToast(inUse);
+        expect(inSurface(h.t('users.editTitle')), findsOneWidget);
+        // A server that holds a longer rule than the dialog checks.
+        s.server.fail(
+          'PATCH',
+          itemRoute,
+          MockResponse.badRequest(
+            'A password must be at least 8 characters',
+            code: 'PASSWORD_TOO_SHORT',
+          ),
+        );
+        await _type(h, 'user-email', 'karim@sabah.test');
+        await _type(h, 'user-password', 'Long enough');
+        await h.tapKey(const ValueKey('user-submit'));
+        await h.expectToast(short);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
   });
 }
