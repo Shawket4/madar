@@ -209,6 +209,52 @@ void main() {
     );
   });
 
+  testWidgets('ADM-REV-008 a sale queued by someone since deleted or '
+      'switched off says so, in English and Arabic', (tester) async {
+    for (final lang in ['en', 'ar']) {
+      final s = reviewServer();
+      final rows = flagRows(s.db).rows;
+      rows.firstWhere((r) => r['id'] == 1)['capability'] =
+          'pos.sign_in:author_deleted';
+      rows.firstWhere((r) => r['id'] == 3)['capability'] =
+          'pos.sign_in:author_inactive';
+      final h = await pumpReview(
+        tester,
+        server: s.server,
+        db: s.db,
+        locale: lang,
+      );
+      final words = {
+        'en': [
+          'Rung while they were on the till; their account was deleted '
+              'before the till sent it',
+          'Rung while they were on the till; their account was '
+              'deactivated before the till sent it',
+        ],
+        'ar': [
+          'سُجّلت أثناء عمله على الكاشير، وحُذف حسابه قبل أن يرسلها الكاشير',
+          'سُجّلت أثناء عمله على الكاشير، وعُطّل حسابه قبل أن يرسلها الكاشير',
+        ],
+      }[lang]!;
+      for (final w in words) {
+        expect(onPage(w), findsOneWidget, reason: '$lang: $w');
+      }
+      expect(
+        h.t('access.review.details.pos_sign_in.author_deleted'),
+        words.first,
+      );
+      expect(
+        find.descendant(
+          of: page,
+          matching: find.textContaining('access.review'),
+        ),
+        findsNothing,
+      );
+      expect(onPage('pos.sign_in:author_deleted'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   testWidgets('ADM-REV-009 a known detail names its capability (key on '
       'hover); others show the raw key', (tester) async {
     await pumpReview(tester);

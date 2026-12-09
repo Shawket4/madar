@@ -68,6 +68,17 @@ void main() {
       expect(readFlagCapability('orders.dose:new').known, isNull);
     });
 
+    test('ADM-REV-008 a sale queued by someone since deleted or switched '
+        'off: a warning that names it', () {
+      for (final d in ['author_deleted', 'author_inactive']) {
+        final r = readFlagCapability('pos.sign_in:$d');
+        expect(r.capability, 'pos.sign_in');
+        expect(r.known?.tone, DashTone.warning, reason: d);
+        expect(r.known?.key, 'access.review.details.pos_sign_in.$d');
+      }
+      expect(readFlagCapability('pos.sign_in:new').known, isNull);
+    });
+
     test('ADM-REV-008 a plain cell or an unknown detail has none', () {
       expect(readFlagCapability('orders.void').known, isNull);
       expect(readFlagCapability('orders.void').capability, 'orders.void');
