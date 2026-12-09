@@ -1447,10 +1447,18 @@ class ServeUnitsView {
           units == other.units;
 }
 
-/// What the Charge sheet shows above the tender.
+/// What the Charge sheet (and the handover sheet) shows.
 class TellerPick {
-  /// The branch asks: no tender until someone is picked.
+  /// A counter sale or a bill is asked at Charge: no tender until someone
+  /// is picked.
   final bool required_;
+
+  /// An online order charged here is asked at Charge.
+  final bool requiredOnline;
+
+  /// Counter sales and dine-in rounds are named when they are handed over
+  /// (the order flow's handover sheet), not at Charge.
+  final bool atHandover;
   final PickMode mode;
 
   /// Focused: the people on shift; All: everyone.
@@ -1461,6 +1469,8 @@ class TellerPick {
 
   const TellerPick({
     required this.required_,
+    required this.requiredOnline,
+    required this.atHandover,
     required this.mode,
     required this.primary,
     required this.more,
@@ -1468,7 +1478,12 @@ class TellerPick {
 
   @override
   int get hashCode =>
-      required_.hashCode ^ mode.hashCode ^ primary.hashCode ^ more.hashCode;
+      required_.hashCode ^
+      requiredOnline.hashCode ^
+      atHandover.hashCode ^
+      mode.hashCode ^
+      primary.hashCode ^
+      more.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1476,6 +1491,8 @@ class TellerPick {
       other is TellerPick &&
           runtimeType == other.runtimeType &&
           required_ == other.required_ &&
+          requiredOnline == other.requiredOnline &&
+          atHandover == other.atHandover &&
           mode == other.mode &&
           primary == other.primary &&
           more == other.more;

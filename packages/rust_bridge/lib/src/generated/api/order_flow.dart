@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'orders.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// The tracking QR a receipt carries.
@@ -119,6 +120,15 @@ class FlowUnitView {
   /// A tap made on this device has not reached the server yet.
   final bool queued;
 
+  /// The branch asks "Who's serving?" at the handover and this unit's sale
+  /// is named there: hand it over through the pick sheet
+  /// (`order_flow_hand_over_pick`).
+  final bool needsServePick;
+
+  /// Who took the money for a counter sale ("Who charged"). `None` for a
+  /// round: its bill is whoever charges it.
+  final String? chargerName;
+
   /// What it holds, in words ("2× Latte (Large), 1× Cake"); only the Orders
   /// list (`include_recent`) is given it.
   final String? items;
@@ -147,6 +157,8 @@ class FlowUnitView {
     required this.canHandOver,
     required this.canReopen,
     required this.queued,
+    required this.needsServePick,
+    this.chargerName,
     this.items,
   });
 
@@ -175,6 +187,8 @@ class FlowUnitView {
       canHandOver.hashCode ^
       canReopen.hashCode ^
       queued.hashCode ^
+      needsServePick.hashCode ^
+      chargerName.hashCode ^
       items.hashCode;
 
   @override
@@ -205,5 +219,34 @@ class FlowUnitView {
           canHandOver == other.canHandOver &&
           canReopen == other.canReopen &&
           queued == other.queued &&
+          needsServePick == other.needsServePick &&
+          chargerName == other.chargerName &&
           items == other.items;
+}
+
+/// What the handover sheet answered, on a branch that asks "Who's serving?"
+/// at the handover: exactly one of the three.
+class ServePickInput {
+  /// "Who charged": the person who took the money.
+  final bool charger;
+
+  /// One person served everything this handover hands over.
+  final String? person;
+
+  /// Split by item over the unit's lines.
+  final ServeDraft? split;
+
+  const ServePickInput({required this.charger, this.person, this.split});
+
+  @override
+  int get hashCode => charger.hashCode ^ person.hashCode ^ split.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServePickInput &&
+          runtimeType == other.runtimeType &&
+          charger == other.charger &&
+          person == other.person &&
+          split == other.split;
 }
