@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Choose when the till asks \"Who's serving?\": at Charge or when the order is handed over, for the whole business and for each branch.",
+    "ar": "اختار الكاشير يسأل \"مين بيخدم الطلب؟\" إمتى: وقت الدفع ولا وقت تسليم الطلب، للشركة كلها ولكل فرع لوحده."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
