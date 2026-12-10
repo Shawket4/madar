@@ -32,6 +32,14 @@ pub struct SyncOption {
     pub price: i32,
     #[serde(rename = "recipe")]
     pub recipe: Vec<models::SyncRecipeLine>,
+    /// The org_ingredient picking this option takes out of the drink. Additive.
+    #[serde(
+        rename = "removes_ingredient_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removes_ingredient_id: Option<Option<uuid::Uuid>>,
     /// The org_ingredient this option swaps out, if it is a swap-style option.
     #[serde(
         rename = "replaces_ingredient_id",
@@ -59,6 +67,7 @@ impl SyncOption {
             name_translations: None,
             price,
             recipe,
+            removes_ingredient_id: None,
             replaces_ingredient_id: None,
         }
     }

@@ -313,6 +313,8 @@ const _session = SessionSnapshot(
 /// Karim and Mona clocked in; Aya, Hany and Sara behind More.
 const _pickFocused = TellerPick(
   required_: true,
+  requiredOnline: true,
+  atHandover: false,
   mode: PickMode.focused,
   primary: [
     PickPerson(
@@ -336,6 +338,8 @@ const _pickFocused = TellerPick(
 /// No good Dawam data: everyone who can ring sales, at once.
 const _pickAll = TellerPick(
   required_: true,
+  requiredOnline: true,
+  atHandover: false,
   mode: PickMode.all,
   primary: [
     PickPerson(userId: 'u-aya', name: 'Aya'),
@@ -363,6 +367,8 @@ TellerPick _inArabic(TellerPick p) {
   );
   return TellerPick(
     required_: p.required_,
+    requiredOnline: p.requiredOnline,
+    atHandover: p.atHandover,
     mode: p.mode,
     primary: [for (final x in p.primary) ar(x)],
     more: [for (final x in p.more) ar(x)],

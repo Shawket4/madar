@@ -33,7 +33,7 @@ pub struct CreateUserRequest {
     pub name: String,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
-    /// Required when `role` is anything other than `teller`. Plain text; hashed server-side with bcrypt before storage.
+    /// Required when `role` is anything other than `teller`. Plain text; hashed server-side with bcrypt before storage. At least 8 characters (`PASSWORD_TOO_SHORT`).
     #[serde(
         rename = "password",
         default,

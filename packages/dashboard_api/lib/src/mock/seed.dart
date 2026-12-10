@@ -114,6 +114,8 @@ class MockSeed {
     serviceChargeRate: 0,
     serviceChargeTaxable: true,
     requireTableForOrders: false,
+    // "Who's serving?": the business asks nobody (a branch may differ).
+    servePick: ServePick.off,
     customBranding: true,
     isActive: true,
     modules: const ['pos', 'dawam'],
@@ -142,6 +144,7 @@ class MockSeed {
     serviceChargeRate: 0,
     serviceChargeTaxable: true,
     requireTableForOrders: false,
+    servePick: ServePick.off,
     customBranding: false,
     isActive: true,
     modules: const ['dawam'],

@@ -25,7 +25,7 @@ pub struct IngredientUsageRef {
     /// The using entity's id (menu item, option, base, rule, PO, count, transfer).
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
-    /// `recipe` (a menu item size's recipe) | `modifier_option` (an add-on's or option's recipe line) | `swap` (an option that replaces it, e.g. a milk swap) | `recipe_base` | `packaging_rule` | `purchase_order` (open: draft, ordered, partially received) | `stocktake` (open count) | `transfer` (requested, draft or dispatched).
+    /// `recipe` (a menu item size's recipe) | `modifier_option` (an add-on's or option's recipe line, or an option that takes it out) | `swap` (an option that replaces it, e.g. a milk swap) | `recipe_base` | `packaging_rule` | `purchase_order` (open: draft, ordered, partially received) | `stocktake` (open count) | `transfer` (requested, draft or dispatched).
     #[serde(rename = "kind")]
     pub kind: String,
     /// Its display name (menu item / option / base / rule name, PO reference or supplier, the count's branch, `#<number>` for a transfer).

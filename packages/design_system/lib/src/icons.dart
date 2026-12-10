@@ -261,6 +261,7 @@ const Map<String, IconData> madarIconCatalog = <String, IconData>{
   'grid-3x3': LucideIcons.grid3x3,
   'grip-vertical': LucideIcons.gripVertical,
   'hand-coins': LucideIcons.handCoins,
+  'hand-platter': LucideIcons.handPlatter,
   'help-circle': LucideIcons.helpCircle,
   'home': LucideIcons.home,
   'image': LucideIcons.image,

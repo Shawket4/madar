@@ -138,6 +138,14 @@ pub struct SettleOpenTicketRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub payment_splits: Option<Option<Vec<models::PaymentSplitInput>>>,
+    /// The branch asks \"Who's serving?\" when each round is handed over, not at Charge: the till took the money with nobody named. The bill is credited round by round from the handovers' picks, now and as later rounds are handed over (`orders::serve_pick`); `sold_by` and `serve_split` are then ignored. Additive.
+    #[serde(
+        rename = "serve_at_handover",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_at_handover: Option<Option<bool>>,
     /// Who served what, when the bill is split across people: the same object as `serve_split` on an order, with each line named by `ticket_line_id` (`open_ticket_items.id`). A line that has gone since is left out and its units fall to `sold_by`. Attribution only, never a reason to refuse the settle. Additive.
     #[serde(
         rename = "serve_split",
@@ -154,7 +162,7 @@ pub struct SettleOpenTicketRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub settled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
-    /// Who was picked as serving at checkout, on a branch that asks (`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an order: attribution only, never a reason to refuse the settle. Additive.
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an order: attribution only, never a reason to refuse the settle. Additive.
     #[serde(
         rename = "sold_by",
         default,
@@ -214,6 +222,7 @@ impl SettleOpenTicketRequest {
             loyalty_redemptions: None,
             payment_method,
             payment_splits: None,
+            serve_at_handover: None,
             serve_split: None,
             settled_at: None,
             sold_by: None,

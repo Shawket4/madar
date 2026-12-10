@@ -315,6 +315,18 @@ docs/Device.md
 docs/DeviceAllowList.md
 docs/DeviceKind.md
 docs/DevicesApi.md
+docs/DiagBranch.md
+docs/DiagClaims.md
+docs/DiagDevice.md
+docs/DiagDump.md
+docs/DiagDumpList.md
+docs/DiagRelease.md
+docs/DiagReleaseList.md
+docs/DiagReleaseRef.md
+docs/DiagRequest.md
+docs/DiagRequestList.md
+docs/DiagTargets.md
+docs/DiagnosticsApi.md
 docs/Dir.md
 docs/DisciplineReport.md
 docs/DisciplineRow.md
@@ -525,6 +537,7 @@ docs/OnboardingStep.md
 docs/OnlineTaxPolicy.md
 docs/OpenBillsNotice.md
 docs/OpenCover.md
+docs/OpenRequest.md
 docs/OpenShift.md
 docs/OpenShiftRequest.md
 docs/OpenTicketItemView.md
@@ -777,6 +790,8 @@ docs/RefundTotals.md
 docs/RefundsApi.md
 docs/RegisterDeviceRequest.md
 docs/RegisterPushDevice.md
+docs/RegisterRelease.md
+docs/RegisteredRelease.md
 docs/RegistryInfo.md
 docs/ReleaseTableRequest.md
 docs/RenameConversationRequest.md
@@ -842,6 +857,8 @@ docs/ScheduledDay.md
 docs/ScopeInfo.md
 docs/SeatBookingRequest.md
 docs/SectionCount.md
+docs/ServeBasisLine.md
+docs/ServePick.md
 docs/ServeShare.md
 docs/ServeSplitInput.md
 docs/ServeSplitLineInput.md
@@ -909,6 +926,7 @@ docs/StaffSession.md
 docs/StaffTokenRefresh.md
 docs/StampShape.md
 docs/StampStyle.md
+docs/StartUpload.md
 docs/StationRoutes.md
 docs/StatsDay.md
 docs/StatsTrack.md
@@ -1015,7 +1033,10 @@ docs/UpdateStationRequest.md
 docs/UpdateSupplierRequest.md
 docs/UpdateTransferRequest.md
 docs/UpdateUserRequest.md
+docs/UploadDone.md
+docs/UploadProgress.md
 docs/UploadResponse.md
+docs/UploadStarted.md
 docs/UploadsApi.md
 docs/UpsertAddonIngredientRequest.md
 docs/UpsertAddonOverrideRequest.md
@@ -1078,6 +1099,7 @@ src/apis/customers_api.rs
 src/apis/delivery_api.rs
 src/apis/delivery_public_api.rs
 src/apis/devices_api.rs
+src/apis/diagnostics_api.rs
 src/apis/discounts_api.rs
 src/apis/exports_api.rs
 src/apis/floor_api.rs
@@ -1418,6 +1440,17 @@ src/models/department.rs
 src/models/device.rs
 src/models/device_allow_list.rs
 src/models/device_kind.rs
+src/models/diag_branch.rs
+src/models/diag_claims.rs
+src/models/diag_device.rs
+src/models/diag_dump.rs
+src/models/diag_dump_list.rs
+src/models/diag_release.rs
+src/models/diag_release_list.rs
+src/models/diag_release_ref.rs
+src/models/diag_request.rs
+src/models/diag_request_list.rs
+src/models/diag_targets.rs
 src/models/dir.rs
 src/models/discipline_report.rs
 src/models/discipline_row.rs
@@ -1617,6 +1650,7 @@ src/models/onboarding_step.rs
 src/models/online_tax_policy.rs
 src/models/open_bills_notice.rs
 src/models/open_cover.rs
+src/models/open_request.rs
 src/models/open_shift.rs
 src/models/open_shift_request.rs
 src/models/open_ticket_item_view.rs
@@ -1854,6 +1888,8 @@ src/models/refund_reason.rs
 src/models/refund_totals.rs
 src/models/register_device_request.rs
 src/models/register_push_device.rs
+src/models/register_release.rs
+src/models/registered_release.rs
 src/models/registry_info.rs
 src/models/release_table_request.rs
 src/models/rename_conversation_request.rs
@@ -1917,6 +1953,8 @@ src/models/scheduled_day.rs
 src/models/scope_info.rs
 src/models/seat_booking_request.rs
 src/models/section_count.rs
+src/models/serve_basis_line.rs
+src/models/serve_pick.rs
 src/models/serve_share.rs
 src/models/serve_split_input.rs
 src/models/serve_split_line_input.rs
@@ -1979,6 +2017,7 @@ src/models/staff_session.rs
 src/models/staff_token_refresh.rs
 src/models/stamp_shape.rs
 src/models/stamp_style.rs
+src/models/start_upload.rs
 src/models/station_routes.rs
 src/models/stats_day.rs
 src/models/stats_track.rs
@@ -2082,7 +2121,10 @@ src/models/update_station_request.rs
 src/models/update_supplier_request.rs
 src/models/update_transfer_request.rs
 src/models/update_user_request.rs
+src/models/upload_done.rs
+src/models/upload_progress.rs
 src/models/upload_response.rs
+src/models/upload_started.rs
 src/models/upsert_addon_ingredient_request.rs
 src/models/upsert_addon_override_request.rs
 src/models/upsert_department_request.rs

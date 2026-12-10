@@ -10,6 +10,7 @@ class FlowTapBody {
     this.at,
     required this.branchId,
     required this.eventId,
+    this.serve,
     this.trackToken,
     this.unitId,
     this.explicitNulls = const {},
@@ -20,6 +21,7 @@ class FlowTapBody {
     at: decDateTimeN(json['at'], 'FlowTapBody.at'),
     branchId: decString(json['branch_id'], 'FlowTapBody.branch_id'),
     eventId: decString(json['event_id'], 'FlowTapBody.event_id'),
+    serve: decJsonMapN(json['serve'], 'FlowTapBody.serve'),
     trackToken: decStringN(json['track_token'], 'FlowTapBody.track_token'),
     unitId: decStringN(json['unit_id'], 'FlowTapBody.unit_id'),
   );
@@ -31,6 +33,14 @@ class FlowTapBody {
   final String branchId;
 
   final String eventId;
+
+  /// Who served what this tap hands over, on a branch that asks "Who's
+  /// serving?" at the handover: `{"charger": true}` (whoever charged),
+  /// `{"person": id}`, or `{"lines": [{"key", "served_by": [{"person",
+  /// "units"}]}]}` (split by item; a counter sale's line key is its
+  /// position, a bill's its line id). Read on `hand_over` and `close_all`
+  /// only, leniently: one that cannot be read names nobody. Additive.
+  final Map<String, Object?>? serve;
 
   final String? trackToken;
 
@@ -45,6 +55,7 @@ class FlowTapBody {
     if (at != null || explicitNulls.contains('at')) 'at': encDateTimeN(at),
     'branch_id': branchId,
     'event_id': eventId,
+    if (serve != null || explicitNulls.contains('serve')) 'serve': serve,
     if (trackToken != null || explicitNulls.contains('track_token'))
       'track_token': trackToken,
     if (unitId != null || explicitNulls.contains('unit_id')) 'unit_id': unitId,

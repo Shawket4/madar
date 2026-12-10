@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **name** | **String** |  | 
 **price** | **i32** |  | 
 **recipe** | [**Vec<models::RecipeLineOut>**](RecipeLineOut.md) |  | 
+**removes_ingredient_id** | Option<**uuid::Uuid**> | The ingredient picking this option takes out of the drink. | [optional]
 **replaces_ingredient_id** | Option<**uuid::Uuid**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

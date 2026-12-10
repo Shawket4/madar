@@ -22,6 +22,7 @@ class SettleOpenTicketRequest {
     this.loyaltyRedemptions,
     required this.paymentMethod,
     this.paymentSplits,
+    this.serveAtHandover,
     this.serveSplit,
     this.settledAt,
     this.soldBy,
@@ -114,6 +115,10 @@ class SettleOpenTicketRequest {
             'SettleOpenTicketRequest.payment_splits[]',
             PaymentSplitInput.fromJson,
           ),
+        ),
+        serveAtHandover: decBoolN(
+          json['serve_at_handover'],
+          'SettleOpenTicketRequest.serve_at_handover',
         ),
         serveSplit: decObjectN(
           json['serve_split'],
@@ -209,6 +214,13 @@ class SettleOpenTicketRequest {
   /// order's payment legs like a counter sale's; they must sum to the total.
   final List<PaymentSplitInput>? paymentSplits;
 
+  /// The branch asks "Who's serving?" when each round is handed over, not
+  /// at Charge: the till took the money with nobody named. The bill is
+  /// credited round by round from the handovers' picks, now and as later
+  /// rounds are handed over (`orders::serve_pick`); `sold_by` and
+  /// `serve_split` are then ignored. Additive.
+  final bool? serveAtHandover;
+
   final ServeSplitInput? serveSplit;
 
   /// When the bill was paid, as the till says. An offline settle replayed
@@ -218,7 +230,7 @@ class SettleOpenTicketRequest {
   final DateTime? settledAt;
 
   /// Who was picked as serving at checkout, on a branch that asks
-  /// (`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an
+  /// (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an
   /// order: attribution only, never a reason to refuse the settle. Additive.
   final String? soldBy;
 
@@ -289,6 +301,8 @@ class SettleOpenTicketRequest {
     'payment_method': paymentMethod,
     if (paymentSplits != null || explicitNulls.contains('payment_splits'))
       'payment_splits': paymentSplits?.map((e) => e.toJson()).toList(),
+    if (serveAtHandover != null || explicitNulls.contains('serve_at_handover'))
+      'serve_at_handover': serveAtHandover,
     if (serveSplit != null || explicitNulls.contains('serve_split'))
       'serve_split': serveSplit?.toJson(),
     if (settledAt != null || explicitNulls.contains('settled_at'))

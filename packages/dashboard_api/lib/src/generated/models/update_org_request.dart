@@ -15,6 +15,7 @@ class UpdateOrgRequest {
     this.plan,
     this.receiptFooter,
     this.requireTableForOrders,
+    this.servePick,
     this.serviceChargeRate,
     this.serviceChargeTaxable,
     this.slug,
@@ -55,6 +56,11 @@ class UpdateOrgRequest {
         requireTableForOrders: decBoolN(
           json['require_table_for_orders'],
           'UpdateOrgRequest.require_table_for_orders',
+        ),
+        servePick: decEnumN(
+          json['serve_pick'],
+          'UpdateOrgRequest.serve_pick',
+          ServePick.fromJson,
         ),
         serviceChargeRate: decDoubleN(
           json['service_charge_rate'],
@@ -111,6 +117,8 @@ class UpdateOrgRequest {
 
   final bool? requireTableForOrders;
 
+  final ServePick? servePick;
+
   final double? serviceChargeRate;
 
   final bool? serviceChargeTaxable;
@@ -156,6 +164,8 @@ class UpdateOrgRequest {
     if (requireTableForOrders != null ||
         explicitNulls.contains('require_table_for_orders'))
       'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
     if (serviceChargeRate != null ||
         explicitNulls.contains('service_charge_rate'))
       'service_charge_rate': serviceChargeRate,

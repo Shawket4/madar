@@ -201,6 +201,14 @@ pub struct CreateOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub payment_splits: Option<Option<Vec<models::PaymentSplitInput>>>,
+    /// The branch asks \"Who's serving?\" when the order is handed over, not at Charge (`branches.serve_pick` = `at_handover`, with the order flow on): the till took the money with nobody named. The server stores the sale's basis and credits it from the handover's pick when it comes (`orders::serve_pick`); `sold_by` and `serve_split` are then ignored. Counter sales only (a bill says it on its settle). Additive.
+    #[serde(
+        rename = "serve_at_handover",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_at_handover: Option<Option<bool>>,
     /// Who served what, when the sale is split across people (the branch asks who is serving, and the answer was more than one person). Each line names people and units by its index in `items`; `sold_by` should then be the person with the largest share (the server sets it so either way). Attribution only: what is valid is kept, units left without a person go to `sold_by`, and a split that cannot be read is dropped with a warning, never refused. Additive; older tills omit it.
     #[serde(
         rename = "serve_split",
@@ -217,7 +225,7 @@ pub struct CreateOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub service_mode: Option<Option<String>>,
-    /// Who was picked as serving at checkout, on a branch that asks (`branches.pick_teller_at_checkout`). Attribution only: `teller_id` stays the signed-in person. Recorded when it names someone who can ring sales at the branch (on replay: someone of the org); anything else is recorded as nobody with a warning, never refused. Additive; older tills omit it.
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Attribution only: `teller_id` stays the signed-in person. Recorded when it names someone who can ring sales at the branch (on replay: someone of the org); anything else is recorded as nobody with a warning, never refused. Additive; older tills omit it.
     #[serde(
         rename = "sold_by",
         default,
@@ -316,6 +324,7 @@ impl CreateOrderRequest {
             order_ref: None,
             payment_method,
             payment_splits: None,
+            serve_at_handover: None,
             serve_split: None,
             service_mode: None,
             sold_by: None,

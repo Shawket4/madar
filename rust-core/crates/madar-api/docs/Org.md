@@ -20,6 +20,7 @@ Name | Type | Description | Notes
 **plan** | **String** | `free` | `paid`. What the organization may use (madar-plan): Free is POS only, one branch, one till; Paid is the whole product. Super admin changes it (`PATCH /orgs/{id}`). | 
 **receipt_footer** | Option<**String**> |  | [optional]
 **require_table_for_orders** | **bool** | Every dine-in sale must belong to a table. No effect where a branch has no floor authored — a shop cannot be made to seat somebody in a room with no seats. | 
+**serve_pick** | Option<[**models::ServePick**](ServePick.md)> | When a till asks \"Who's serving?\": the organisation's rule, which every branch without its own (`Branch::serve_pick`) follows. The owner sets it. Additive. | [optional]
 **service_charge_rate** | **f64** | Fraction of the bill added as a service charge; `0` disables it. | 
 **service_charge_taxable** | **bool** | Whether the service charge is itself taxed. | 
 **signup_source** | **String** | `admin` (the super admin made the org) | `self` (the shop signed up). | 

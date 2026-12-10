@@ -71,6 +71,8 @@ abstract final class AdminSeed {
       serviceChargeRate: 0.12,
       serviceChargeTaxable: true,
       requireTableForOrders: true,
+      // Layali asks at Charge everywhere (migrated from its branch's switch).
+      servePick: ServePick.atCharge,
       customBranding: false,
       isActive: true,
       modules: const ['pos', 'dawam'],
@@ -90,6 +92,7 @@ abstract final class AdminSeed {
       serviceChargeRate: 0,
       serviceChargeTaxable: true,
       requireTableForOrders: false,
+      servePick: ServePick.off,
       customBranding: false,
       isActive: false,
       modules: const ['pos'],

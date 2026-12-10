@@ -24,7 +24,7 @@ pub struct FinalizeInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub serve_split: Option<Option<Box<models::ServeSplitInput>>>,
-    /// Who was picked as serving at checkout, on a branch that asks (`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an order: attribution only; someone who cannot ring sales at the branch is recorded as nobody, never refused. Additive.
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an order: attribution only; someone who cannot ring sales at the branch is recorded as nobody, never refused. Additive.
     #[serde(
         rename = "sold_by",
         default,

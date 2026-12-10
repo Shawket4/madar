@@ -29,6 +29,14 @@ pub struct GroupOptionOut {
     /// The option's recipe lines (base unit), ordered by ingredient name.
     #[serde(rename = "recipe", skip_serializing_if = "Option::is_none")]
     pub recipe: Option<Vec<models::GroupOptionRecipeLine>>,
+    /// The ingredient picking this option takes out of the drink (\"Without cashews\"): the item's own recipe lines of it are not deducted.
+    #[serde(
+        rename = "removes_ingredient_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removes_ingredient_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "replaces_ingredient_id",
         default,
@@ -59,6 +67,7 @@ impl GroupOptionOut {
             name_translations,
             price,
             recipe: None,
+            removes_ingredient_id: None,
             replaces_ingredient_id: None,
             sort,
         }

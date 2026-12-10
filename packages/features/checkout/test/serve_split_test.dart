@@ -109,6 +109,8 @@ const _sara = PickPerson(userId: 'u-sara', name: 'Sara');
 
 const _people = TellerPick(
   required_: true,
+  requiredOnline: true,
+  atHandover: false,
   mode: PickMode.all,
   primary: [_ahmed, _mona, _sara],
   more: [],

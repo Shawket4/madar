@@ -242,6 +242,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ServeDraft dco_decode_box_autoadd_serve_draft(dynamic raw);
 
   @protected
+  ServePickInput dco_decode_box_autoadd_serve_pick_input(dynamic raw);
+
+  @protected
   SessionSnapshot dco_decode_box_autoadd_session_snapshot(dynamic raw);
 
   @protected
@@ -1239,6 +1242,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ServePersonView dco_decode_serve_person_view(dynamic raw);
 
   @protected
+  ServePickInput dco_decode_serve_pick_input(dynamic raw);
+
+  @protected
   ServeSplitView dco_decode_serve_split_view(dynamic raw);
 
   @protected
@@ -1644,6 +1650,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ServeDraft sse_decode_box_autoadd_serve_draft(SseDeserializer deserializer);
+
+  @protected
+  ServePickInput sse_decode_box_autoadd_serve_pick_input(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SessionSnapshot sse_decode_box_autoadd_session_snapshot(
@@ -2975,6 +2986,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ServePersonView sse_decode_serve_person_view(SseDeserializer deserializer);
 
   @protected
+  ServePickInput sse_decode_serve_pick_input(SseDeserializer deserializer);
+
+  @protected
   ServeSplitView sse_decode_serve_split_view(SseDeserializer deserializer);
 
   @protected
@@ -3482,6 +3496,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_serve_draft(
     ServeDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_serve_pick_input(
+    ServePickInput self,
     SseSerializer serializer,
   );
 
@@ -5198,6 +5218,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_serve_person_view(
     ServePersonView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_pick_input(
+    ServePickInput self,
     SseSerializer serializer,
   );
 

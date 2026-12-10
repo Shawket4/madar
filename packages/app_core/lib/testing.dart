@@ -190,6 +190,8 @@ bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
 /// no section and no gate — what every fake written before it meant.
 const TellerPick kTellerPickOff = TellerPick(
   required_: false,
+  requiredOnline: false,
+  atHandover: false,
   mode: PickMode.all,
   primary: [],
   more: [],

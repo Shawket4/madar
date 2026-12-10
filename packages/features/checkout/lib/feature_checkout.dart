@@ -93,9 +93,19 @@ export 'src/receipt_sheet.dart'
         ReceiptPreviewState,
         ReceiptSheet,
         receiptPreviewProvider;
+export 'src/serve_pick.dart'
+    show
+        ServePickSection,
+        handOverOrAsk,
+        serveChargerLabel,
+        showServePickCloseAllSheet;
 export 'src/serve_split_panel.dart' show ServeSplitPanel;
 export 'src/tap_award.dart'
     show LastSale, lastSaleProvider, tapMemberId, tapQueueProvider;
 export 'src/who_serving.dart' show WhoServing;
 export 'src/who_serving_provider.dart'
-    show WhoServingNotifier, WhoServingState, whoServingProvider;
+    show
+        WhoServingNotifier,
+        WhoServingState,
+        handoverServingProvider,
+        whoServingProvider;

@@ -792,6 +792,8 @@ part 'models/scheduled_day.dart';
 part 'models/scope_info.dart';
 part 'models/seat_booking_request.dart';
 part 'models/section_count.dart';
+part 'models/serve_basis_line.dart';
+part 'models/serve_pick.dart';
 part 'models/serve_share.dart';
 part 'models/serve_split_input.dart';
 part 'models/serve_split_line_input.dart';

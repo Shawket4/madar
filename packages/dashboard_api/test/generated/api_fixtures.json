@@ -1796,6 +1796,8 @@
    "printer_ip": "text",
    "printer_port": 7,
    "require_table_for_orders": true,
+   "serve_pick": "off",
+   "serve_pick_effective": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "standard_float": 7,
@@ -2791,6 +2793,15 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_basis": [
+    {
+     "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "key": "text",
+     "quantity": 7,
+     "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "value": 7
+    }
+   ],
    "serve_shares": [
     {
      "delivery_fee": 7,
@@ -2861,6 +2872,7 @@
    "plan": "text",
    "receipt_footer": "text",
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "signup_source": "text",
@@ -4132,6 +4144,7 @@
      "payments": [],
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_basis": [],
      "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
@@ -4674,6 +4687,8 @@
    "printer_ip": "text",
    "printer_port": 7,
    "require_table_for_orders": true,
+   "serve_pick": "off",
+   "serve_pick_effective": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "standard_float": 7,
@@ -6197,6 +6212,15 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_basis": [
+    {
+     "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "key": "text",
+     "quantity": 7,
+     "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "value": 7
+    }
+   ],
    "serve_shares": [
     {
      "delivery_fee": 7,
@@ -6267,6 +6291,7 @@
    "plan": "text",
    "receipt_footer": "text",
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "signup_source": "text",
@@ -7631,6 +7656,8 @@
     "printer_ip": "text",
     "printer_port": 7,
     "require_table_for_orders": true,
+    "serve_pick": "off",
+    "serve_pick_effective": "off",
     "service_charge_rate": 1.5,
     "service_charge_taxable": true,
     "standard_float": 7,
@@ -8740,6 +8767,7 @@
      "payment_method": "text",
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_basis": [],
      "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
@@ -8836,6 +8864,7 @@
     "plan": "text",
     "receipt_footer": "text",
     "require_table_for_orders": true,
+    "serve_pick": "off",
     "service_charge_rate": 1.5,
     "service_charge_taxable": true,
     "signup_source": "text",
@@ -11889,6 +11918,8 @@
    "printer_ip": "text",
    "printer_port": 7,
    "require_table_for_orders": true,
+   "serve_pick": "off",
+   "serve_pick_effective": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "standard_float": 7,
@@ -12191,6 +12222,7 @@
     "plan": "text",
     "receipt_footer": "text",
     "require_table_for_orders": true,
+    "serve_pick": "off",
     "service_charge_rate": 1.5,
     "service_charge_taxable": true,
     "signup_source": "text",
@@ -15343,6 +15375,15 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_basis": [
+    {
+     "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "key": "text",
+     "quantity": 7,
+     "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "value": 7
+    }
+   ],
    "serve_shares": [
     {
      "delivery_fee": 7,
@@ -16124,6 +16165,8 @@
    "printer_ip": "text",
    "printer_port": 7,
    "require_table_for_orders": true,
+   "serve_pick": "off",
+   "serve_pick_effective": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "standard_float": 7,
@@ -16497,6 +16540,7 @@
    "plan": "text",
    "receipt_footer": "text",
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "signup_source": "text",
@@ -16704,6 +16748,7 @@
    "plan": "text",
    "receipt_footer": "text",
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "signup_source": "text",
@@ -16734,6 +16779,7 @@
    "plan": "text",
    "receipt_footer": "text",
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "signup_source": "text",
@@ -16961,6 +17007,15 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_basis": [
+    {
+     "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "key": "text",
+     "quantity": 7,
+     "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "value": 7
+    }
+   ],
    "serve_shares": [
     {
      "delivery_fee": 7,
@@ -18263,6 +18318,8 @@
    "printer_ip": "text",
    "printer_port": 7,
    "require_table_for_orders": true,
+   "serve_pick": "off",
+   "serve_pick_effective": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "standard_float": 7,
@@ -21038,6 +21095,7 @@
      "reference": "text"
     }
    ],
+   "serve_at_handover": true,
    "serve_split": {
     "lines": [
      {}
@@ -22723,6 +22781,7 @@
      "payments": [],
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_basis": [],
      "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
@@ -23159,6 +23218,9 @@
    "at": "2026-10-08T07:00:00.000Z",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "event_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "serve": {
+    "a": 1
+   },
    "track_token": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "unit_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -25929,6 +25991,15 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_basis": [
+    {
+     "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "key": "text",
+     "quantity": 7,
+     "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "value": 7
+    }
+   ],
    "serve_shares": [
     {
      "delivery_fee": 7,
@@ -26110,6 +26181,15 @@
    ],
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_basis": [
+    {
+     "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "key": "text",
+     "quantity": 7,
+     "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "value": 7
+    }
+   ],
    "serve_shares": [
     {
      "delivery_fee": 7,
@@ -26274,6 +26354,15 @@
    "payment_method": "text",
    "price_expected_total": 7,
    "price_flagged": true,
+   "serve_basis": [
+    {
+     "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "key": "text",
+     "quantity": 7,
+     "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "value": 7
+    }
+   ],
    "serve_shares": [
     {
      "delivery_fee": 7,
@@ -26698,6 +26787,7 @@
    "plan": "text",
    "receipt_footer": "text",
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "signup_source": "text",
@@ -26982,6 +27072,7 @@
      "payment_method": "text",
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_basis": [],
      "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
@@ -27087,6 +27178,7 @@
      "payment_method": "text",
      "price_expected_total": 7,
      "price_flagged": true,
+     "serve_basis": [],
      "serve_shares": [],
      "service_charge_amount": 7,
      "service_charge_rate_applied": 1.5,
@@ -28088,6 +28180,7 @@
     "plan": "text",
     "receipt_footer": "text",
     "require_table_for_orders": true,
+    "serve_pick": "off",
     "service_charge_rate": 1.5,
     "service_charge_taxable": true,
     "signup_source": "text",
@@ -30511,6 +30604,14 @@
    "count": 7,
    "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "ServeBasisLine": {
+   "item": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "key": "text",
+   "quantity": 7,
+   "unit": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "value": 7
+  },
+  "ServePick": "off",
   "ServeShare": {
    "delivery_fee": 7,
    "discount": 7,
@@ -30723,6 +30824,7 @@
      "reference": "text"
     }
    ],
+   "serve_at_handover": true,
    "serve_split": {
     "lines": [
      {}
@@ -32857,6 +32959,7 @@
    "printer_ip": "text",
    "printer_port": 7,
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "standard_float": 7,
@@ -32979,6 +33082,7 @@
    "plan": "text",
    "receipt_footer": "text",
    "require_table_for_orders": true,
+   "serve_pick": "off",
    "service_charge_rate": 1.5,
    "service_charge_taxable": true,
    "slug": "text",

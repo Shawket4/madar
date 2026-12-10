@@ -306,7 +306,14 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
   /// The gate, here; the core holds the same line again at checkout. The
   /// answer itself lives in [whoServingProvider]: never preselected, never
   /// carried to another sheet or sale.
-  bool _lockedFor(WhoServingState who) => _pick.required_ && !who.answered;
+  /// Whether this sheet asks "Who's serving?". A branch that names counter
+  /// sales and bills at the handover still asks for an online order here
+  /// (it has no handover on the till).
+  bool get _asks => widget.target is OnlineChargeTarget
+      ? _pick.requiredOnline
+      : _pick.required_;
+
+  bool _lockedFor(WhoServingState who) => _asks && !who.answered;
 
   /// Holds the sheet's keys with a hardware keyboard: F1… pick the payment
   /// method, 1–9 pick who's serving, a digit starts the cash received, Space
@@ -375,7 +382,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     // Windows).
     final digit = madarDigitOf(event);
     final numpad = madarOnNumpad(event);
-    final asks = _pick.required_ && !serving.split;
+    final asks = _asks && !serving.split;
     if (digit != null &&
         digit >= 1 &&
         asks &&
@@ -658,7 +665,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
               ..._pick.primary,
               ..._pick.more,
             ].where((p) => p.userId == id).map((p) => p.name).firstOrNull;
-      final who = _pick.required_
+      final who = _asks
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: Space.md,

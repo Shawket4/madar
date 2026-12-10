@@ -28,6 +28,14 @@ pub struct CreateOptionRequest {
     pub name_translations: Option<Option<serde_json::Value>>,
     #[serde(rename = "price")]
     pub price: i32,
+    /// The ingredient this option takes out of the drink (same org).
+    #[serde(
+        rename = "removes_ingredient_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removes_ingredient_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "replaces_ingredient_id",
         default,
@@ -45,6 +53,7 @@ impl CreateOptionRequest {
             name,
             name_translations: None,
             price,
+            removes_ingredient_id: None,
             replaces_ingredient_id: None,
         }
     }

@@ -33,6 +33,7 @@ class CreateOrderRequest {
     this.orderRef,
     required this.paymentMethod,
     this.paymentSplits,
+    this.serveAtHandover,
     this.serveSplit,
     this.serviceMode,
     this.soldBy,
@@ -169,6 +170,10 @@ class CreateOrderRequest {
         PaymentSplitInput.fromJson,
       ),
     ),
+    serveAtHandover: decBoolN(
+      json['serve_at_handover'],
+      'CreateOrderRequest.serve_at_handover',
+    ),
     serveSplit: decObjectN(
       json['serve_split'],
       'CreateOrderRequest.serve_split',
@@ -288,6 +293,14 @@ class CreateOrderRequest {
 
   final List<PaymentSplitInput>? paymentSplits;
 
+  /// The branch asks "Who's serving?" when the order is handed over, not at
+  /// Charge (`branches.serve_pick` = `at_handover`, with the order flow on):
+  /// the till took the money with nobody named. The server stores the
+  /// sale's basis and credits it from the handover's pick when it comes
+  /// (`orders::serve_pick`); `sold_by` and `serve_split` are then ignored.
+  /// Counter sales only (a bill says it on its settle). Additive.
+  final bool? serveAtHandover;
+
   final ServeSplitInput? serveSplit;
 
   /// Where the drink is going: `"takeaway"` (default) or `"dine_in"`. NOT
@@ -299,7 +312,7 @@ class CreateOrderRequest {
   final String? serviceMode;
 
   /// Who was picked as serving at checkout, on a branch that asks
-  /// (`branches.pick_teller_at_checkout`). Attribution only: `teller_id`
+  /// (`branches.serve_pick`: at Charge). Attribution only: `teller_id`
   /// stays the signed-in person. Recorded when it names someone who can
   /// ring sales at the branch (on replay: someone of the org); anything else
   /// is recorded as nobody with a warning, never refused. Additive; older
@@ -392,6 +405,8 @@ class CreateOrderRequest {
     'payment_method': paymentMethod,
     if (paymentSplits != null || explicitNulls.contains('payment_splits'))
       'payment_splits': paymentSplits?.map((e) => e.toJson()).toList(),
+    if (serveAtHandover != null || explicitNulls.contains('serve_at_handover'))
+      'serve_at_handover': serveAtHandover,
     if (serveSplit != null || explicitNulls.contains('serve_split'))
       'serve_split': serveSplit?.toJson(),
     if (serviceMode != null || explicitNulls.contains('service_mode'))

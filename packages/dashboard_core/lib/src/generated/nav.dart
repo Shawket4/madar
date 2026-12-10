@@ -708,6 +708,17 @@ const List<SettingsNavGroup> settingsNav = <SettingsNavGroup>[
         caps: <String>['org.settings.read', 'org.settings.edit'],
         module: 'pos',
       ),
+      SettingsNavLeaf(
+        to: '/settings/who-serving',
+        labelKey: 'settings.whoServing',
+        fallback: 'Who\'s serving',
+        descKey: 'settings.whoServingDesc',
+        desc: 'When the till asks who served a sale.',
+        icon: 'person',
+        lucide: 'hand-platter',
+        caps: <String>['org.settings.read'],
+        module: 'pos',
+      ),
     ],
   ),
   SettingsNavGroup(
@@ -791,6 +802,7 @@ const List<(String, String)> extraModuleRoutes = <(String, String)>[
   ('/settings/kitchen-stations', 'pos'),
   ('/settings/payment-methods', 'pos'),
   ('/settings/qr', 'pos'),
+  ('/settings/who-serving', 'pos'),
 ];
 
 /// The settings language pane's icon (`LANGUAGE_ICON`).

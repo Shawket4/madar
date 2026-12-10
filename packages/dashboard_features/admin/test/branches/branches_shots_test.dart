@@ -33,7 +33,8 @@ void main() {
     testWidgets('shots: the edit dialog asking who is serving '
         '(${size.name} $locale)', (tester) async {
       final s = branchesServer();
-      branchRow(s.db, SeedIds.zamalek)['pick_teller_at_checkout'] = true;
+      // Its own rule, At handover, with the order flow off: the amber line.
+      branchRow(s.db, SeedIds.zamalek)['serve_pick'] = 'at_handover';
       final h = await pumpBranches(
         tester,
         path: '/branches?edit=${SeedIds.zamalek}',
@@ -42,13 +43,14 @@ void main() {
         server: s.server,
         db: s.db,
       );
-      expect(find.text(h.t('branches.pickTeller')), findsOneWidget);
-      // The till settings at the top, the switch under them.
+      expect(find.text(h.t('servePick.title')), findsOneWidget);
+      expect(find.text(h.t('servePick.flowOff')), findsOneWidget);
+      // The till settings at the top, the select under them.
       await tester.ensureVisible(
         find.byKey(const ValueKey('branch-old-bill-hours')),
       );
       await h.settle();
-      await h.shot('branches/edit-dialog-pick-teller');
+      await h.shot('branches/edit-dialog-serve-pick');
     });
   }
 
@@ -56,7 +58,7 @@ void main() {
     testWidgets('shots: the edit dialog asking who is serving, on a Free plan '
         '(desktop $locale)', (tester) async {
       final s = branchesServer();
-      branchRow(s.db, SeedIds.zamalek)['pick_teller_at_checkout'] = true;
+      s.db['orgs'].get(SeedIds.sabahOrg)['serve_pick'] = 'at_charge';
       final h = await pumpBranches(
         tester,
         path: '/branches?edit=${SeedIds.zamalek}',
@@ -66,15 +68,13 @@ void main() {
       );
       h.container.read(planFeaturesProvider.notifier).set(const {'floor'});
       await h.settle();
-      expect(
-        find.textContaining(h.t('branches.pickTellerHintDawam')),
-        findsNothing,
-      );
+      expect(find.text(h.t('servePick.title')), findsOneWidget);
+      expect(find.textContaining(h.t('servePick.dawam')), findsNothing);
       await tester.ensureVisible(
         find.byKey(const ValueKey('branch-old-bill-hours')),
       );
       await h.settle();
-      await h.shot('branches/edit-dialog-pick-teller-free');
+      await h.shot('branches/edit-dialog-serve-pick-free');
     });
   }
 

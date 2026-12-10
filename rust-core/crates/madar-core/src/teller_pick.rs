@@ -16,8 +16,40 @@ use serde_json::Value;
 use crate::error::CoreError;
 use crate::{sync_pull, MadarCore};
 
-/// The branch setting (a missing key, an older server, means off).
+/// The branch setting (a missing key, an older server, means off). From
+/// 2026-12-09 the server computes it as "asks somewhere" and sends the rule
+/// itself as [`SERVE_PICK`]; this key is read only from an older server.
 pub(crate) const SETTING: &str = "pick_teller_at_checkout";
+
+/// When to ask (owner, 2026-12-09): `off` | `at_charge` | `at_handover`, the
+/// organisation's rule or the branch's own, resolved by the server.
+pub(crate) const SERVE_PICK: &str = "serve_pick";
+
+/// When this branch asks "Who's serving?".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ServeAsk {
+    /// Nobody is asked: a sale is the signed-in person's.
+    Off,
+    /// The Charge sheet asks before taking the money.
+    AtCharge,
+    /// Counter sales and dine-in rounds are named when they are handed over
+    /// (the order flow); an online order charged here is still asked at
+    /// Charge.
+    AtHandover,
+}
+
+/// The rule from the branch's settings row. At the handover needs the order
+/// flow: without a handover to ask at, the till asks at Charge. A server
+/// older than the rule sends only the old switch, which meant at Charge.
+pub fn serve_ask_of(serve_pick: Option<&str>, old_switch: Option<bool>, order_flow_on: bool) -> ServeAsk {
+    match serve_pick {
+        Some("at_handover") if order_flow_on => ServeAsk::AtHandover,
+        Some("at_handover" | "at_charge") => ServeAsk::AtCharge,
+        Some("off") => ServeAsk::Off,
+        _ if old_switch.unwrap_or(false) => ServeAsk::AtCharge,
+        _ => ServeAsk::Off,
+    }
+}
 
 /// How old the last successful pull may be for the clock-ins to count.
 pub const FRESH_FEED_MINUTES: i64 = 10;
@@ -45,11 +77,18 @@ pub struct PickPerson {
     pub on_shift_since: Option<String>,
 }
 
-/// What the Charge sheet shows above the tender.
+/// What the Charge sheet (and the handover sheet) shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TellerPick {
-    /// The branch asks: no tender until someone is picked.
+    /// A counter sale or a bill is asked at Charge: no tender until someone
+    /// is picked.
     pub required: bool,
+    /// An online order charged here is asked at Charge (whenever the branch
+    /// asks at all: online orders have no handover on the till).
+    pub required_online: bool,
+    /// Counter sales and dine-in rounds are named when they are handed over:
+    /// the Charge sheet does not ask for them.
+    pub at_handover: bool,
     pub mode: PickMode,
     /// Focused: the people on shift; All: everyone.
     pub primary: Vec<PickPerson>,
@@ -62,6 +101,8 @@ impl TellerPick {
     pub fn off() -> Self {
         TellerPick {
             required: false,
+            required_online: false,
+            at_handover: false,
             mode: PickMode::All,
             primary: Vec::new(),
             more: Vec::new(),
@@ -125,6 +166,8 @@ pub fn pick(required: bool, dawam_on: bool, fresh: bool, rows: &[Value]) -> Tell
     if dawam_on && fresh && !on_shift.is_empty() {
         TellerPick {
             required,
+            required_online: required,
+            at_handover: false,
             mode: PickMode::Focused,
             primary: on_shift,
             more: rest,
@@ -132,6 +175,8 @@ pub fn pick(required: bool, dawam_on: bool, fresh: bool, rows: &[Value]) -> Tell
     } else {
         TellerPick {
             required,
+            required_online: required,
+            at_handover: false,
             mode: PickMode::All,
             primary: people,
             more: Vec::new(),
@@ -175,14 +220,25 @@ pub(crate) fn name_from_rows(conn: &rusqlite::Connection, user_id: &str) -> Opti
 }
 
 impl MadarCore {
-    /// Does this branch ask who's serving at checkout? Off until its synced
-    /// settings row says so (an older server never does).
+    /// When this branch asks who's serving ([`serve_ask_of`] over its synced
+    /// settings row). Off until the row says otherwise.
+    pub fn serve_ask(&self) -> ServeAsk {
+        let Ok(branch) = self.session_branch_id() else {
+            return ServeAsk::Off;
+        };
+        let rule = sync_pull::branch_setting(&self.store, &branch, SERVE_PICK);
+        let old = sync_pull::branch_setting(&self.store, &branch, SETTING);
+        serve_ask_of(
+            rule.as_ref().and_then(Value::as_str),
+            old.as_ref().and_then(Value::as_bool),
+            self.order_flow_on(),
+        )
+    }
+
+    /// Does this branch ask who's serving at all (at Charge or at the
+    /// handover)? Then only people who can ring sales here may be named.
     pub(crate) fn pick_teller_required(&self) -> bool {
-        self.session_branch_id()
-            .ok()
-            .and_then(|b| sync_pull::branch_setting(&self.store, &b, SETTING))
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
+        self.serve_ask() != ServeAsk::Off
     }
 
     /// The stream is live, or the last successful pull of this branch was
@@ -212,33 +268,46 @@ impl MadarCore {
     /// to offer, clocked-in people first when Dawam's data is good enough.
     /// Local rows only; never the network.
     pub fn teller_pick(&self) -> TellerPick {
-        let required = self.pick_teller_required();
-        if !required {
+        let ask = self.serve_ask();
+        if ask == ServeAsk::Off {
             return TellerPick::off();
         }
-        pick(
-            required,
+        let mut p = pick(
+            true,
             self.till_dawam_on(),
             self.pick_feed_fresh(),
             &self.teller_rows(),
-        )
+        );
+        p.required = ask == ServeAsk::AtCharge;
+        p.required_online = true;
+        p.at_handover = ask == ServeAsk::AtHandover;
+        p
     }
 
     /// The gate every money path runs before it commits (checkout, a bill's
-    /// settle, an online order's finalize). On a branch that asks, the sale
-    /// must name someone who can ring sales here; elsewhere a named person
-    /// passes through unchecked (the server judges it) and none is fine.
+    /// settle, an online order's finalize: `online`). Where the branch asks
+    /// at Charge for this kind of sale, it must name someone who can ring
+    /// sales here; on a branch that asks at all, a named person must be one
+    /// of them; elsewhere a named person passes through unchecked (the server
+    /// judges it) and none is fine.
     pub(crate) fn resolve_sold_by(
         &self,
         sold_by: Option<&str>,
+        online: bool,
     ) -> Result<Option<Picked>, CoreError> {
-        let required = self.pick_teller_required();
+        let ask = self.serve_ask();
+        let must_name = if online {
+            ask != ServeAsk::Off
+        } else {
+            ask == ServeAsk::AtCharge
+        };
+        let required = ask != ServeAsk::Off;
         let refuse = |detail: &str| CoreError::Validation {
             field: "sold_by".into(),
             detail: detail.into(),
         };
         let Some(raw) = sold_by.map(str::trim).filter(|s| !s.is_empty()) else {
-            return if required {
+            return if must_name {
                 Err(refuse(SOLD_BY_MISSING))
             } else {
                 Ok(None)
@@ -664,7 +733,7 @@ mod core_tests {
         for _ in 0..5 {
             assert!(core.teller_pick().required);
         }
-        assert!(core.resolve_sold_by(Some(MONA)).unwrap().is_some());
+        assert!(core.resolve_sold_by(Some(MONA), false).unwrap().is_some());
         assert_eq!(stub.requests("").len(), before, "no request for the picker");
     }
 

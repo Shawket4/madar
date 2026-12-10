@@ -32,7 +32,7 @@ class FinalizeInput {
   final ServeSplitInput? serveSplit;
 
   /// Who was picked as serving at checkout, on a branch that asks
-  /// (`branches.pick_teller_at_checkout`). Same rule as `sold_by` on an
+  /// (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an
   /// order: attribution only; someone who cannot ring sales at the branch is
   /// recorded as nobody, never refused. Additive.
   final String? soldBy;

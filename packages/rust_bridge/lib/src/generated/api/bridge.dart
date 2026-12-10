@@ -1161,9 +1161,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Hand over every round of one bill in one tap. Queued and shown at once.
   Future<void> orderFlowCloseAll({required String trackToken});
 
+  /// "Close all" naming who served, over `serve_lines_flow_bill`.
+  Future<void> orderFlowCloseAllPick({
+    required String trackToken,
+    required ServePickInput pick,
+  });
+
   /// Hand a unit over (one tap). Queued and shown at once; it never waits
   /// on the network.
   Future<void> orderFlowHandOver({required String unitId});
+
+  /// Hand a unit over naming who served it (a unit with
+  /// `needs_serve_pick`). Refused before anything is queued when nobody is
+  /// named or a split leaves an item without a person. Queued and shown at
+  /// once.
+  Future<void> orderFlowHandOverPick({
+    required String unitId,
+    required ServePickInput pick,
+  });
 
   /// The rounds of one bill still waiting, for "close all" right after it is
   /// charged. Local; no network.
@@ -1540,6 +1555,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// "Split by item": an online order's lines. Local rows only.
   List<ServeLine> serveLinesDelivery({required String id});
+
+  /// The lines a bill's "close all" names people over: every round still
+  /// open. Local; no network.
+  List<ServeLine> serveLinesFlowBill({required String trackToken});
+
+  /// The lines the handover sheet lists for one unit (a counter sale's, or
+  /// one round's), for its "Split by item". Local; no network.
+  List<ServeLine> serveLinesFlowUnit({required String unitId});
 
   /// "Split by item": a table bill's live lines. Local rows only.
   List<ServeLine> serveLinesTicket({required String ticketId});

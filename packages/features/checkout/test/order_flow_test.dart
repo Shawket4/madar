@@ -28,6 +28,8 @@ FlowUnitView _unit(
   bool canHandOver = true,
   bool canReopen = false,
   String? items,
+  bool needsServePick = false,
+  String? chargerName,
 }) => FlowUnitView(
   id: id,
   kind: kind,
@@ -45,8 +47,18 @@ FlowUnitView _unit(
   canHandOver: canHandOver,
   canReopen: canReopen,
   queued: false,
+  needsServePick: needsServePick,
+  chargerName: chargerName,
   items: items,
 );
+
+const _mona = '00000000-0000-0000-0000-00000000a001';
+
+String _pickWords(ServePickInput p) => p.charger
+    ? 'charger'
+    : p.person != null
+    ? 'person=${p.person}'
+    : 'split';
 
 class _Fake implements MadarBridge {
   _Fake({this.enabled = true, this.units = const [], this.arabic = false});
@@ -86,6 +98,33 @@ class _Fake implements MadarBridge {
     if (name == #orderFlowCloseAll) {
       sent.add('close_all:${a[#trackToken]}');
       return Future<void>.value();
+    }
+    if (name == #orderFlowHandOverPick) {
+      sent.add('pick:${a[#unitId]}:${_pickWords(a[#pick] as ServePickInput)}');
+      return Future<void>.value();
+    }
+    if (name == #orderFlowCloseAllPick) {
+      sent.add(
+        'close_all_pick:${a[#trackToken]}:'
+        '${_pickWords(a[#pick] as ServePickInput)}',
+      );
+      return Future<void>.value();
+    }
+    if (name == #tellerPick) {
+      return const TellerPick(
+        required_: false,
+        requiredOnline: true,
+        atHandover: true,
+        mode: PickMode.all,
+        primary: [
+          PickPerson(userId: _mona, name: 'Mona'),
+          PickPerson(userId: 'k', name: 'Karim'),
+        ],
+        more: [],
+      );
+    }
+    if (name == #serveLinesFlowUnit || name == #serveLinesFlowBill) {
+      return const <ServeLine>[];
     }
     return null;
   }
@@ -374,6 +413,106 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('flow-all')));
       await tester.pumpAndSettle();
       expect(find.text('في انتظار التسليم · 5'), findsOneWidget);
+    });
+  });
+
+  group('who served it, asked at the handover', () {
+    testWidgets('Hand over waits for who served it; a person rides the tap, '
+        'with Undo', (tester) async {
+      final bridge = _Fake(
+        units: [
+          _unit('u1', number: '7', needsServePick: true, chargerName: 'Sara'),
+        ],
+      );
+      final container = await _pump(tester, bridge, const FlowStrip());
+      await tester.tap(find.byKey(const ValueKey('flow-chip:u1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('serve-pick')), findsOneWidget);
+      expect(find.text('WHO SERVED THIS?'), findsOneWidget);
+      expect(find.text('Pick who served it to hand it over.'), findsOneWidget);
+      expect(find.text('Who charged: Sara'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('flow-unit-hand-over')));
+      await tester.pumpAndSettle();
+      expect(bridge.sent, isEmpty, reason: 'nobody named yet');
+
+      await tester.tap(find.text('Mona'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pick who served it to hand it over.'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('flow-unit-hand-over')));
+      await tester.pumpAndSettle();
+      expect(bridge.sent, ['pick:u1:person=$_mona']);
+      expect(find.byKey(const ValueKey('flow-unit-sheet:u1')), findsNothing);
+      expect(container.read(appToastProvider)?.actionLabel, 'Undo');
+    });
+
+    testWidgets('"Who charged" credits whoever took the money', (tester) async {
+      final bridge = _Fake(
+        units: [
+          _unit('u1', number: '7', needsServePick: true, chargerName: 'Sara'),
+        ],
+      );
+      await _pump(tester, bridge, const FlowStrip());
+      await tester.tap(find.byKey(const ValueKey('flow-chip:u1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('serve-pick-charger')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('flow-unit-hand-over')));
+      await tester.pumpAndSettle();
+      expect(bridge.sent, ['pick:u1:charger']);
+    });
+
+    testWidgets('a long press opens the sheet instead of handing over', (
+      tester,
+    ) async {
+      final bridge = _Fake(
+        units: [_unit('u1', number: '7', needsServePick: true)],
+      );
+      await _pump(tester, bridge, const FlowStrip());
+      await tester.longPress(find.byKey(const ValueKey('flow-chip:u1')));
+      await tester.pumpAndSettle();
+      expect(bridge.sent, isEmpty);
+      expect(find.byKey(const ValueKey('flow-unit-sheet:u1')), findsOneWidget);
+      expect(
+        find.text('Whoever charges the bill'),
+        findsOneWidget,
+        reason: 'no charger named: a round or a bill',
+      );
+    });
+
+    testWidgets('hand over all asks once for every waiting round', (
+      tester,
+    ) async {
+      final bridge = _Fake(
+        units: [
+          for (final r in [1, 2])
+            _unit(
+              'r$r',
+              kind: 'round',
+              table: 'T5',
+              round: r,
+              ticket: 't-1',
+              token: 'tok',
+              needsServePick: true,
+            ),
+        ],
+      );
+      await _pump(tester, bridge, const FlowCloseAllButton(ticketId: 't-1'));
+      await tester.tap(find.byKey(const ValueKey('flow-close-all')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('serve-pick-close-all-sheet')),
+        findsOneWidget,
+      );
+      expect(bridge.sent, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('serve-pick-close-all')));
+      await tester.pumpAndSettle();
+      expect(bridge.sent, isEmpty, reason: 'nobody named yet');
+      await tester.tap(find.byKey(const ValueKey('serve-pick-charger')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('serve-pick-close-all')));
+      await tester.pumpAndSettle();
+      expect(bridge.sent, ['close_all_pick:tok:charger']);
     });
   });
 }

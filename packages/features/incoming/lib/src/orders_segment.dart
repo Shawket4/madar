@@ -33,7 +33,8 @@ class OrdersSegment extends ConsumerWidget {
           label: t('flow.hand_over'),
           glyph: MadarGlyph.check,
           size: MadarButtonSize.compact,
-          onTap: () => unawaited(handOverFlowUnit(ref, u)),
+          onTap: () =>
+              unawaited(handOverOrAsk(context, ref, u, showFlowUnitSheet)),
         );
       }
       if (u.canReopen) {
