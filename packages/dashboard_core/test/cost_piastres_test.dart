@@ -16,6 +16,15 @@ void main() {
     expect(egpTextToCostPiastres(' 0 '), 0);
   });
 
+  // Review N1: a decimal comma is never read as thousands.
+  test('a comma typed as the decimal point', () {
+    expect(egpTextToCostPiastres('0,004'), 0.4);
+    expect(egpTextToCostPiastres('0,5'), 50);
+    expect(egpTextToCostPiastres('1,250.5'), 125050);
+    // "1,250" could be 1.25 or 1250 EGP per unit: refused, never guessed.
+    expect(egpTextToCostPiastres('1,250'), isNull);
+  });
+
   test('anything but a non-negative number is refused', () {
     for (final bad in ['', ' ', '-5', 'abc', '1e-3', '1.2.3', '50..0']) {
       expect(egpTextToCostPiastres(bad), isNull, reason: bad);
@@ -29,6 +38,8 @@ void main() {
     expect(costPiastresToEgpText(1200.0), '12');
     expect(costPiastresToEgpText(0.000001), '0.00000001');
     expect(costPiastresToEgpText(1999), '19.99');
+    // Review N5: a stored negative cost keeps its sign on screen.
+    expect(costPiastresToEgpText(-40), '-0.4');
     for (final s in ['0.004', '0.0456', '12', '19.99', '0.00000001']) {
       expect(costPiastresToEgpText(egpTextToCostPiastres(s)!), s);
     }

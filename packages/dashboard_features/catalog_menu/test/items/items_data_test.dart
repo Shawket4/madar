@@ -118,6 +118,9 @@ void main() {
     expect(pastePricePiastres({'base_price': '١٬٢٥٠٫٥٠'}), 125050);
     expect(pastePricePiastres({'base_price': ' 12.5 '}), 1250);
     expect(pastePricePiastres({'base_price': '0'}), 0);
+    // Review N1: a decimal comma is a decimal point.
+    expect(pastePricePiastres({'base_price': '12,5'}), 1250);
+    expect(pastePricePiastres({'base_price': '0,50'}), 50);
     final cats = [_cat('hot', 'Hot Coffee')];
     for (final bad in ['', 'abc', '-1', '12abc', '1.2.3', '45 EGP']) {
       expect(

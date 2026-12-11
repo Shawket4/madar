@@ -8,15 +8,15 @@
 /// text instead of multiplying a float.
 library;
 
-import 'package:dashboard_kit/dashboard_kit.dart' show DashTime;
+import 'package:dashboard_kit/dashboard_kit.dart' show dashNumberText;
 
 /// [text] (EGP per unit, Latin or Arabic digits) as piastres with their
 /// fraction, to six decimals; null for anything but a non-negative number.
 double? egpTextToCostPiastres(String text) {
-  final s = DashTime.latinDigits(
-    text.trim(),
-  ).replaceAll(RegExp('[\\s,٬]'), '').replaceAll('٫', '.');
-  if (!RegExp(r'^(\d+(\.\d*)?|\.\d+)$').hasMatch(s)) return null;
+  // A decimal comma ("0,004") is a decimal point; "1,250" alone could be
+  // 1.25 or 1250 per unit and is refused (review N1, `dashNumberText`).
+  final s = dashNumberText(text, refuseAmbiguousComma: true);
+  if (s == null || !RegExp(r'^(\d+(\.\d*)?|\.\d+)$').hasMatch(s)) return null;
   final piastres = double.tryParse(_shiftDecimal(s, 2));
   if (piastres == null || !piastres.isFinite) return null;
   return double.parse(piastres.toStringAsFixed(6));
@@ -25,9 +25,12 @@ double? egpTextToCostPiastres(String text) {
 /// A stored cost per unit (piastres, with a fraction) as the EGP text to
 /// edit: exact, no float noise.
 String costPiastresToEgpText(num piastres) {
-  final raw = piastres.toString();
-  final s = raw.contains(RegExp('[eE]')) ? piastres.toStringAsFixed(6) : raw;
-  return _shiftDecimal(s.replaceFirst('-', ''), -2);
+  final raw = piastres.abs().toString();
+  final s = raw.contains(RegExp('[eE]'))
+      ? piastres.abs().toStringAsFixed(6)
+      : raw;
+  // A stored negative cost shows its sign (review N5); saving it is refused.
+  return '${piastres < 0 ? '-' : ''}${_shiftDecimal(s, -2)}';
 }
 
 /// Moves a plain decimal string's point [places] to the right (left when
