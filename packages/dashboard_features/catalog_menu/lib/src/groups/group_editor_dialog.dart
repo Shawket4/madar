@@ -24,6 +24,7 @@ import 'package:dashboard_api/dashboard_api.dart'
     show
         CreateGroupRequest,
         CreateOptionRequest,
+        GroupAmount,
         GroupOut,
         IngredientCategory,
         OptionRecipeLineInput,
@@ -125,6 +126,10 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   bool _touched = false;
   bool _submitted = false;
   bool _busy = false;
+
+  /// What this opening's save already wrote, so Save again after a partial
+  /// failure resumes from it (FDASH-W2-4).
+  final _progress = _SaveProgress();
 
   /// Where each message's field sits, to scroll a failed Save to the first.
   final Map<String, GlobalKey> _keys = {};
@@ -264,14 +269,21 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     final swaps = d.effect == GroupEffect.swaps;
     final name = d.name.trim();
     final group = _base;
+    final progress = _progress;
     try {
       GroupOut saved;
-      if (group != null) {
+      // A group an earlier attempt of this save created is patched, never
+      // created again.
+      final existing = group ?? progress.group;
+      if (existing != null) {
         saved = await api.patchGroup(
-          gid: group.id,
+          gid: existing.id,
           body: PatchGroupRequest(
             name: name,
-            nameTranslations: {..._map(group.nameTranslations), 'ar': d.nameAr},
+            nameTranslations: {
+              ..._map(existing.nameTranslations),
+              'ar': d.nameAr,
+            },
             selectionType: sel.selectionType,
             minSelections: sel.minSelections,
             // `null` clears the limit ("any number").
@@ -318,6 +330,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             },
           ),
         );
+        progress.group = saved;
         if (!d.isActive) {
           saved = await api.patchGroup(
             gid: saved.id,
@@ -331,9 +344,42 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
         for (final o in _seeded?.options ?? const <OptionDraft>[])
           if (o.id != null) o.id!: o,
       };
+      // What the server holds for an option: what an earlier attempt of
+      // this save wrote, else what the group was opened with.
+      _OptionState? baseline(String id) {
+        final w = progress.written[id];
+        if (w != null) return w;
+        final o = originals[id];
+        if (o == null) return null;
+        final before = seededById[id];
+        return _OptionState(
+          name: o.name,
+          nameAr: arOf(o.nameTranslations),
+          price: o.price,
+          isActive: o.isActive,
+          isDefault: o.isDefault,
+          sort: o.sort,
+          replaces: o.replacesIngredientId,
+          recipe: recipeSig(
+            before == null
+                ? const <OptionWireLine>[]
+                : optionRecipeLines(
+                    _seeded!.effect,
+                    swapIngredientId: before.swapIngredientId,
+                    lines: before.lines,
+                    unitOf: unitOf,
+                  ),
+          ),
+        );
+      }
+
+      // Gone from the form: the group's own options and any an earlier
+      // attempt created.
       final kept = {for (final o in d.options) ?o.id};
-      for (final id in originals.keys) {
-        if (!kept.contains(id)) await api.deleteOption(oid: id);
+      for (final id in {...originals.keys, ...progress.written.keys}) {
+        if (kept.contains(id) || progress.deleted.contains(id)) continue;
+        await api.deleteOption(oid: id);
+        progress.deleted.add(id);
       }
 
       for (final (sort, o) in d.options.indexed) {
@@ -342,35 +388,25 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             ? o.swapIngredientId
             : null;
         final optionName = o.name.trim();
+        final next = optionRecipeLines(
+          d.effect,
+          swapIngredientId: o.swapIngredientId,
+          lines: o.lines,
+          unitOf: unitOf,
+        );
+        final want = _OptionState(
+          name: optionName,
+          nameAr: o.nameAr,
+          price: price,
+          isActive: o.isActive,
+          isDefault: o.isDefault,
+          sort: sort,
+          replaces: swapIng,
+          recipe: recipeSig(next),
+        );
         var optionId = o.id;
-        if (optionId != null) {
-          final prev = originals[optionId]!;
-          if (prev.name != optionName ||
-              arOf(prev.nameTranslations) != o.nameAr ||
-              prev.price != price ||
-              prev.isActive != o.isActive ||
-              prev.isDefault != o.isDefault ||
-              prev.sort != sort ||
-              prev.replacesIngredientId != swapIng) {
-            await api.patchOption(
-              oid: optionId,
-              body: PatchOptionRequest(
-                name: optionName,
-                nameTranslations: {
-                  ..._map(prev.nameTranslations),
-                  'ar': o.nameAr,
-                },
-                price: price,
-                isActive: o.isActive,
-                isDefault: o.isDefault,
-                sort: sort,
-                // `null` clears the swap link (the group stopped swapping).
-                replacesIngredientId: swapIng,
-                explicitNulls: {if (swapIng == null) 'replaces_ingredient_id'},
-              ),
-            );
-          }
-        } else {
+        _OptionState held;
+        if (optionId == null) {
           optionId = (await api.createOption(
             gid: saved.id,
             body: CreateOptionRequest(
@@ -384,28 +420,45 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               explicitNulls: {if (swapIng == null) 'replaces_ingredient_id'},
             ),
           )).id;
+          // A retry patches it from here on, never creates it again.
+          o.id = optionId;
+          held = want.copyWith(sort: 0, isDefault: false, recipe: _noRecipe);
+          progress.written[optionId] = held;
           // CreateOptionRequest has no sort/is_default: set them right after.
           await api.patchOption(
             oid: optionId,
             body: PatchOptionRequest(sort: sort, isDefault: o.isDefault),
           );
+          held = held.copyWith(sort: sort, isDefault: o.isDefault);
+          progress.written[optionId] = held;
+        } else {
+          final base = baseline(optionId);
+          held = base ?? want.copyWith(recipe: _noRecipe);
+          if (base == null || !base.sameFields(want)) {
+            final prevTr = originals[optionId]?.nameTranslations;
+            await api.patchOption(
+              oid: optionId,
+              body: PatchOptionRequest(
+                name: optionName,
+                nameTranslations: prevTr != null
+                    ? {..._map(prevTr), 'ar': o.nameAr}
+                    : o.nameAr.isNotEmpty
+                    ? {'ar': o.nameAr}
+                    : const <String, Object?>{},
+                price: price,
+                isActive: o.isActive,
+                isDefault: o.isDefault,
+                sort: sort,
+                // `null` clears the swap link (the group stopped swapping).
+                replacesIngredientId: swapIng,
+                explicitNulls: {if (swapIng == null) 'replaces_ingredient_id'},
+              ),
+            );
+            held = want.copyWith(recipe: held.recipe);
+            progress.written[optionId] = held;
+          }
         }
-        final next = optionRecipeLines(
-          d.effect,
-          swapIngredientId: o.swapIngredientId,
-          lines: o.lines,
-          unitOf: unitOf,
-        );
-        final before = o.id == null ? null : seededById[o.id];
-        final prevLines = before == null
-            ? const <OptionWireLine>[]
-            : optionRecipeLines(
-                _seeded!.effect,
-                swapIngredientId: before.swapIngredientId,
-                lines: before.lines,
-                unitOf: unitOf,
-              );
-        if (recipeSig(next) != recipeSig(prevLines)) {
+        if (want.recipe != held.recipe) {
           await api.putOptionRecipe(
             oid: optionId,
             body: [
@@ -419,20 +472,28 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
                 ),
             ],
           );
+          progress.written[optionId] = held.copyWith(recipe: want.recipe);
         }
       }
 
       // The dose rule, last: by now the group adds ingredients and its option
       // is saved. Switching a dose off also deletes its items' per-size
-      // starting amounts.
-      final storedRule = group?.amount;
+      // starting amounts. Measured against what an earlier attempt stored,
+      // else the group as opened.
+      final storedRule = progress.doseWritten ? progress.dose : group?.amount;
       if (d.amount.on) {
         final rule = doseBody(d.amount);
         if (storedRule == null || !sameRule(storedRule, rule)) {
           await api.putModifierGroupAmount(gid: saved.id, body: rule);
+          progress
+            ..doseWritten = true
+            ..dose = rule;
         }
       } else if (storedRule != null) {
         await api.deleteModifierGroupAmount(gid: saved.id);
+        progress
+          ..doseWritten = true
+          ..dose = null;
       }
 
       invalidate.catalog();
@@ -1719,4 +1780,70 @@ abstract final class _Metrics {
   static const double optionOneLine = Space.xxl * 17;
   static const double lineOneLine = Space.xxl * 12;
   static const double pairSideBySide = Space.xxl * 14;
+}
+
+/// [recipeSig] of no lines.
+final String _noRecipe = recipeSig(const <OptionWireLine>[]);
+
+/// One option as the server holds it, for comparing what a save wants with
+/// what is there.
+class _OptionState {
+  const _OptionState({
+    required this.name,
+    required this.nameAr,
+    required this.price,
+    required this.isActive,
+    required this.isDefault,
+    required this.sort,
+    required this.replaces,
+    required this.recipe,
+  });
+
+  final String name;
+  final String nameAr;
+  final int price;
+  final bool isActive;
+  final bool isDefault;
+  final int sort;
+  final String? replaces;
+
+  /// [recipeSig] of its recipe lines.
+  final String recipe;
+
+  bool sameFields(_OptionState o) =>
+      name == o.name &&
+      nameAr == o.nameAr &&
+      price == o.price &&
+      isActive == o.isActive &&
+      isDefault == o.isDefault &&
+      sort == o.sort &&
+      replaces == o.replaces;
+
+  _OptionState copyWith({int? sort, bool? isDefault, String? recipe}) =>
+      _OptionState(
+        name: name,
+        nameAr: nameAr,
+        price: price,
+        isActive: isActive,
+        isDefault: isDefault ?? this.isDefault,
+        sort: sort ?? this.sort,
+        replaces: replaces,
+        recipe: recipe ?? this.recipe,
+      );
+}
+
+/// One opening's record of what its save already WROTE: the group it
+/// created, each option it created or changed (as written), the options it
+/// deleted and the dose rule it stored or cleared. A retry after a partial
+/// failure resumes from it and is measured against it, not against the
+/// group as it was opened, so what the manager undid in between is undone
+/// on the server too (the web's `saveProgress`, WEB-19 / FDASH-W2-4).
+class _SaveProgress {
+  GroupOut? group;
+  final Set<String> deleted = {};
+  final Map<String, _OptionState> written = {};
+
+  /// Whether an attempt stored or cleared the rule; [dose] is what it left.
+  bool doseWritten = false;
+  GroupAmount? dose;
 }
