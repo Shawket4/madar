@@ -166,7 +166,22 @@ fn out(result: &'static str, detail: impl Into<Option<String>>) -> Outcome {
 }
 
 fn now() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    stamp(time::OffsetDateTime::now_utc())
+}
+
+/// A log line's time as chrono's `to_rfc3339_opts(SecondsFormat::Secs, true)`
+/// wrote it: `2026-12-11T09:07:55Z`, UTC, whole seconds.
+fn stamp(at: time::OffsetDateTime) -> String {
+    let at = at.to_offset(time::UtcOffset::UTC);
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        at.year(),
+        u8::from(at.month()),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second()
+    )
 }
 
 /// One line in `<root>/update.log`.
@@ -521,5 +536,27 @@ fn swap(a: &Args, t: &Timeouts) -> Outcome {
             let _ = fs::write(a.bad_marker(), why.as_bytes());
             relaunch_old(a, out("reverted", Some(why)))
         }
+    }
+}
+
+#[cfg(test)]
+mod stamp_tests {
+    use super::stamp;
+    use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    fn at(ymd: (i32, Month, u8), hms: (u8, u8, u8), nanos: u32, offset_h: i8) -> time::OffsetDateTime {
+        let date = Date::from_calendar_date(ymd.0, ymd.1, ymd.2).unwrap();
+        let time = Time::from_hms_nano(hms.0, hms.1, hms.2, nanos).unwrap();
+        PrimitiveDateTime::new(date, time).assume_offset(UtcOffset::from_hms(offset_h, 0, 0).unwrap())
+    }
+
+    /// Recorded from chrono 0.4.45: `to_rfc3339_opts(SecondsFormat::Secs, true)`
+    /// of the same instants as `DateTime<Utc>`.
+    #[test]
+    fn a_log_stamp_is_what_chrono_wrote() {
+        assert_eq!(stamp(at((2026, Month::December, 11), (9, 7, 55), 999_000_000, 3)), "2026-12-11T06:07:55Z");
+        assert_eq!(stamp(at((2026, Month::December, 11), (9, 7, 55), 0, 0)), "2026-12-11T09:07:55Z");
+        assert_eq!(stamp(at((99, Month::January, 2), (3, 4, 5), 500_000_000, 0)), "0099-01-02T03:04:05Z");
+        assert_eq!(stamp(at((2026, Month::June, 1), (0, 0, 0), 1, 0)), "2026-06-01T00:00:00Z");
     }
 }

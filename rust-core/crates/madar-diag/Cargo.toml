@@ -14,7 +14,9 @@ publish.workspace = true
 # recipient every age tool reads). 0.11 pulled proc-macro-error2, a
 # future-incompat warning tool/check_everything.sh would fail on.
 age = { version = "0.13", default-features = false, features = ["legacy"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+# The capture time in the manifest, written as chrono wrote it (`madar_time::wire`).
+# Same tag as madar-core's madar-shared crates (bump them together).
+madar-time = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.22.0" }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
