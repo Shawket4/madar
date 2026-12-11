@@ -183,6 +183,17 @@ class _UsersPageState extends ConsumerState<UsersPage> {
         authz.can(Cap.staffUsersEdit) && reach(u).edit;
     bool canDelete(UserPublic u) =>
         authz.can(Cap.staffUsersDelete) && reach(u).delete;
+    // "Assign branches" where the server would take it (users:update, then
+    // require_dominance(staff.permissions.edit) and require_covers): a
+    // branch-bound account below the viewer, never their own (the web's
+    // `canAssign`, FDASH-W2-12).
+    bool canAssign(UserPublic u) =>
+        assignableRole(u.role) &&
+        authz.can(Cap.staffUsersEdit) &&
+        authz.can(Cap.staffPermissionsEdit) &&
+        me != null &&
+        u.id != me.id &&
+        reach(u).edit;
     final dawam = ref.watch(
       orgModulesProvider.select((m) => m.has(OrgModule.dawam)),
     );
@@ -214,6 +225,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
       'branches',
       list.value,
       (u) => showBranchAccessDialog(context, user: u!),
+      allowed: canAssign,
     );
     _sync(
       'access',
@@ -280,6 +292,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
             onRetry: () => ref.invalidate(usersListProvider(orgId)),
             canAccess: authz.can(Cap.staffPermissionsRead),
             canEdit: canEdit,
+            canAssign: canAssign,
             canDelete: canDelete,
             canMakeEmployee: (u) =>
                 canMakeEmployee && linkableIds.contains(u.id),
@@ -357,6 +370,7 @@ class _UsersTable extends ConsumerWidget {
     required this.onRetry,
     required this.canAccess,
     required this.canEdit,
+    required this.canAssign,
     required this.canDelete,
     required this.canMakeEmployee,
     required this.onOpen,
@@ -378,6 +392,9 @@ class _UsersTable extends ConsumerWidget {
   final bool Function(UserPublic u) canEdit;
   final bool Function(UserPublic u) canDelete;
   final bool Function(UserPublic u) canMakeEmployee;
+
+  /// Whether "Assign branches" is offered on [u]'s row.
+  final bool Function(UserPublic u) canAssign;
   final ValueChanged<UserPublic> onOpen;
   final ValueChanged<UserPublic> onAccess;
   final ValueChanged<UserPublic> onAccessIntent;
@@ -397,7 +414,7 @@ class _UsersTable extends ConsumerWidget {
           onPressed: () => onAccess(u),
         ),
       ),
-    if (assignableRole(u.role))
+    if (canAssign(u))
       DashIntent(
         onIntent: () => onBranchesIntent(u),
         child: AdminRowAction(

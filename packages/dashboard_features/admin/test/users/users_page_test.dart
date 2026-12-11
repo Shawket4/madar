@@ -331,6 +331,30 @@ void main() {
       expect(rowAction('Mariam Fathy', 'Manage permissions'), findsNothing);
     });
 
+    // FDASH-W2-12 (the web's WEB-10): users:update and then
+    // require_dominance(staff.permissions.edit) + require_covers: a default
+    // branch manager (no staff.permissions.edit) is refused on every row.
+    testWidgets('FDASH-W2-12 a default branch manager is offered Assign '
+        'branches nowhere', (tester) async {
+      await pumpUsers(tester, persona: Persona.manager);
+      expect(find.bySemanticsLabel('Assign branches'), findsNothing);
+    });
+
+    testWidgets('FDASH-W2-12 with staff.permissions.edit: below them only, '
+        'never on their own row', (tester) async {
+      final s = usersServer(persona: Persona.manager);
+      managerWithPermissionsEdit(s.server);
+      await pumpUsers(
+        tester,
+        persona: Persona.manager,
+        server: s.server,
+        db: s.db,
+      );
+      expect(onPage('Karim Adel'), findsWidgets);
+      expect(rowAction('Karim Adel', 'Assign branches'), findsNothing);
+      expect(find.bySemanticsLabel('Assign branches'), findsWidgets);
+    });
+
     testWidgets('ADM-USR-013 Assign branches only on branch manager, teller, '
         'waiter and kitchen rows', (tester) async {
       final h = await pumpUsers(tester);
@@ -628,15 +652,29 @@ void main() {
       expect(h.location.queryParameters['edit'], 'nobody');
     });
 
-    testWidgets('ADM-USR-019/052 ?branches=<id> opens Branch Access for any '
-        'role, even an owner', (tester) async {
+    testWidgets('ADM-USR-019/052 ?branches=<id> opens Branch Access where '
+        'the row would offer it (FDASH-W2-12)', (tester) async {
       final h = await pumpUsers(
         tester,
-        path: '$usersPath?branches=${SeedIds.owner}',
+        path: '$usersPath?branches=${uid('hassan')}',
       );
       expect(inSurface('Branch Access'), findsOneWidget);
       await h.tapKey(const ValueKey('branch-access-done'));
       expect(h.location.queryParameters.containsKey('branches'), isFalse);
+    });
+
+    testWidgets('FDASH-W2-12 ?branches=<id> opens nothing for an owner (not '
+        'branch-bound) or for a manager without staff.permissions.edit', (
+      tester,
+    ) async {
+      await pumpUsers(tester, path: '$usersPath?branches=${SeedIds.owner}');
+      expect(inSurface('Branch Access'), findsNothing);
+      await pumpUsers(
+        tester,
+        persona: Persona.manager,
+        path: '$usersPath?branches=${uid('hassan')}',
+      );
+      expect(inSurface('Branch Access'), findsNothing);
     });
 
     testWidgets('ADM-USR-019/051 ?access=<id> opens the sheet for anyone; '
