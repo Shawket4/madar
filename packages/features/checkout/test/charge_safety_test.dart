@@ -73,12 +73,12 @@ const _ticket = TicketView(
   lines: [],
 );
 
-ReceiptView _receipt() => const ReceiptView(
-  deals: [],
+ReceiptView _receipt({bool isCash = true}) => ReceiptView(
+  deals: const [],
   localOrderId: 'order-1',
   isVoided: false,
-  lines: [],
-  paymentLabel: 'Cash',
+  lines: const [],
+  paymentLabel: isCash ? 'Cash' : 'Card',
   subtotalMinor: 10000,
   discountMinor: 0,
   taxMinor: 0,
@@ -88,11 +88,11 @@ ReceiptView _receipt() => const ReceiptView(
   tipMinor: 0,
   amountTenderedMinor: 10000,
   changeMinor: 0,
-  isCash: true,
+  isCash: isCash,
   isDelivery: false,
   queuedOffline: false,
   createdAt: '2026-09-13T10:05:00Z',
-  payments: [],
+  payments: const [],
   displayNumber: '',
   serviceChargeWaivedMinor: 0,
   taxInclusive: false,
@@ -110,6 +110,7 @@ class _Fake implements MadarBridge {
   int checkoutCalls = 0;
   int settleCalls = 0;
   List<CheckoutSplit>? settledSplits;
+  Object? settledExpectedTotal;
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -192,7 +193,11 @@ class _Fake implements MadarBridge {
     if (name == #settleTicket) {
       settleCalls += 1;
       settledSplits = a[#splits] as List<CheckoutSplit>;
+      settledExpectedTotal = a[#expectedTotalMinor];
       return settleGate.future;
+    }
+    if (name == #cashDrawerKick) {
+      return Future<Uint8List>.value(Uint8List.fromList(_kick));
     }
     if (name == #orderReceiptView) return Future<ReceiptView>.value(_receipt());
     if (name == #renderReceipt) {
@@ -573,6 +578,105 @@ void main() {
       ..toggleSplit();
     expect(container.read(checkoutProvider).chargeTotalMinor, 11500);
   });
+
+  // TILL-4: the drawer opened only as a side effect of the first receipt's
+  // print, and only for a sale BOOKED under cash.
+  testWidgets('a bill settled in cash while offline opens the drawer with '
+      'nothing to print', (tester) async {
+    // `null`: the settle is queued; no order, no receipt, no print.
+    final bridge = _Fake()..settleGate.complete(null);
+    late _RecordingPrinter printer;
+    final container = await _mount(
+      tester,
+      bridge,
+      printer: (b) => printer = _RecordingPrinter(b),
+    );
+    final session = container.read(checkoutProvider.notifier);
+    final keep = container.listen(checkoutProvider, (_, _) {});
+    addTearDown(keep.close);
+    await session.start(const ChargeTarget.bill(_ticket, tableLabel: 'T1'));
+    session
+      ..selectMethod('cash')
+      ..setTendered(10000);
+    await session.charge();
+    await _settle(tester);
+    expect(container.read(checkoutProvider).outcome?.queued, isTrue);
+    expect(printer.kicked, isTrue, reason: 'cash went in; the drawer opens');
+  });
+
+  testWidgets('a split with a cash leg under a card primary opens the drawer', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      // Booked under the larger card leg: the receipt says "not cash".
+      ..checkoutGate.complete(_receipt(isCash: false));
+    late _RecordingPrinter printer;
+    final container = await _mount(
+      tester,
+      bridge,
+      printer: (b) => printer = _RecordingPrinter(b),
+    );
+    final session = container.read(checkoutProvider.notifier);
+    final keep = container.listen(checkoutProvider, (_, _) {});
+    addTearDown(keep.close);
+    await session.start(const ChargeTarget.cart());
+    session
+      ..toggleSplit()
+      ..setSplitAmount('card', 7000)
+      ..setSplitAmount('cash', 3000);
+    await session.charge();
+    await _settle(tester);
+    expect(bridge.checkoutCalls, 1);
+    expect(printer.kicked, isTrue, reason: '30.00 in notes went in');
+  });
+
+  // TILL-1: the settle carries the total the sheet showed, so a bill that
+  // moved under the sheet is refused instead of booked at the new figure.
+  testWidgets('a bill is settled at the total the sheet showed', (
+    tester,
+  ) async {
+    final bridge = _Fake()..settleGate.complete('order-9');
+    final container = await _mount(tester, bridge);
+    final session = container.read(checkoutProvider.notifier);
+    final keep = container.listen(checkoutProvider, (_, _) {});
+    addTearDown(keep.close);
+    await session.start(const ChargeTarget.bill(_ticket, tableLabel: 'T1'));
+    session
+      ..selectMethod('cash')
+      ..setTendered(10000);
+    await session.charge();
+    expect(bridge.settledExpectedTotal, 10000);
+  });
+}
+
+/// The drawer-kick bytes this fake core renders.
+const _kick = [27, 112, 0];
+
+/// A printer that keeps every byte sent to it.
+class _RecordingPrinter extends PrinterService {
+  // The service's own parameter is private; a super parameter cannot match.
+  // ignore: matching_super_parameters
+  _RecordingPrinter(super.bridge);
+
+  final List<List<int>> sent = [];
+
+  @override
+  PrinterTransport? activeTransport() => _Record(sent);
+
+  bool get kicked => sent.any((b) => b.join(',') == _kick.join(','));
+}
+
+class _Record implements PrinterTransport {
+  _Record(this.sent);
+
+  final List<List<int>> sent;
+
+  @override
+  Future<void> send(Uint8List bytes) async => sent.add(bytes.toList());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      fakeCanInvocation(invocation, () => null);
 }
 
 class _ThrowingPrinter extends PrinterService {

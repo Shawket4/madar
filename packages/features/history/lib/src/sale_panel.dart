@@ -519,21 +519,44 @@ class _Actions extends ConsumerWidget {
     // look at the receipt they have just handed over with no network at all.
     // Reprint stays out until the sale is real on the server.
     final canPreview = canReprint || state == SaleState.queued;
+    // Money given back on this sale, as the till holds it (its refunds, the
+    // sale's own status): a void would be refused by the server, and points
+    // would be earned on money that went back.
+    final refunds = ref.watch(historyProvider.select((s) => s.refunds));
+    final refundedMinor = refunds != null && refunds.orderId == o.id
+        ? refunds.refundedMinor
+        : 0;
+    final fullyRefunded =
+        o.status == 'refunded' ||
+        (refunds != null &&
+            refunds.orderId == o.id &&
+            refunds.refundableRemainingMinor <= 0 &&
+            refundedMinor > 0);
     final canAward =
         ref.watch(historyProvider.select((s) => s.loyaltyOffered)) &&
         state != SaleState.voided &&
         state != SaleState.failed &&
+        // A sale refunded in full earns nothing (MONEY-6; the server refuses
+        // it too). A partly refunded one earns on what stayed, server-side.
+        !fullyRefunded &&
         bridge.loyaltyAwardWindowOpen(
           orderCreatedAt: o.createdAt,
           now: DateTime.now().toUtc().toIso8601String(),
         );
     String t(String key) => historyTr(bridge, key);
-    final voidBlocked = _voidBlocked(bridge, o);
+    // A sale that has given money back cannot be voided (TILL-5): the server
+    // refuses it, and the core refuses it here first. Said in the server's
+    // own words, on the button.
+    final voidBlocked =
+        _voidBlocked(bridge, o) ??
+        (refundedMinor > 0 || o.status == 'refunded'
+            ? bridge.tr(key: 'sync.err_order_refunded')
+            : null);
     // Refund shares Void's three states, and adds one: a sale already given
     // back in full has nothing left to refund.
     final refundBlocked =
-        voidBlocked ??
-        switch (ref.watch(historyProvider.select((s) => s.refunds))) {
+        _voidBlocked(bridge, o) ??
+        switch (refunds) {
           final r? when r.orderId == o.id && r.refundableRemainingMinor <= 0 =>
             t('history.refund_all'),
           _ => null,

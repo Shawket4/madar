@@ -3,8 +3,11 @@
 /// ([CashInOutPanel]), leading-aligned under the header, the amount focused.
 library;
 
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
 import 'package:feature_till/src/cash_in_out_panel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +24,19 @@ class CashMovementsScreen extends ConsumerWidget {
     return MadarPageScaffold(
       title: ref.bridge.tr(key: 'cash.title'),
       width: MadarContentWidth.form,
+      // The drawer on its own (TILL-4): change for a float, a note swapped,
+      // a drawer that did not pop for a sale. Every cash movement recorded
+      // here opens it too.
+      actions: [
+        MadarButton(
+          label: ref.bridge.tr(key: 'cash.open_drawer'),
+          glyph: MadarGlyph.banknote,
+          size: MadarButtonSize.compact,
+          onTap: () => unawaited(
+            openCashDrawer(ref.bridge, ref.read(printerServiceProvider)),
+          ),
+        ),
+      ],
       body: const SingleChildScrollView(
         padding: EdgeInsetsDirectional.only(bottom: Space.xl),
         child: CashInOutPanel(autofocusAmount: true),

@@ -358,6 +358,7 @@ class _FakeBridge implements MadarBridge {
     this.online = true,
     this.arabic = false,
     this.fullyRefunded = false,
+    this.refunded = true,
     this.blind = false,
   });
 
@@ -369,6 +370,10 @@ class _FakeBridge implements MadarBridge {
 
   /// The one sale with refunds on it has had ALL of its money given back.
   final bool fullyRefunded;
+
+  /// Whether that sale has any refund at all (a sale with one cannot be
+  /// voided, so the void sheet is shown on one without).
+  final bool refunded;
 
   /// Who each sale is for, as the core's `orderCustomer` answers it: what
   /// `attachCustomer` last wrote for that sale, by the id the screen passed.
@@ -514,7 +519,7 @@ class _FakeBridge implements MadarBridge {
       final id = invocation.namedArguments[#orderId] as String? ?? '';
       // One sale carries a part refund; everything else is untouched, so the
       // panel shows the block on exactly one row.
-      final refunded = id != _partlyRefundedOrderId
+      final refunded = id != _partlyRefundedOrderId || !this.refunded
           ? 0
           : fullyRefunded
           ? 24000
@@ -1029,6 +1034,44 @@ void main() {
     expect(find.text('Already refunded in full.'), findsWidgets);
   });
 
+  // TILL-5 / MONEY-6: a sale that has given money back is not voided here
+  // (the server refuses it, hours later, as a stuck row) — Void is shown
+  // disabled with the server's own sentence — while Refund stays for the rest.
+  testWidgets('a partly refunded sale offers Refund but not Void', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: _FakeBridge(),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-refunded-part-no-void',
+      then: (t) => _open(t, 1042),
+    );
+    final voidButton = tester.widget<MadarButton>(
+      find.widgetWithText(MadarButton, 'Void sale'),
+    );
+    expect(voidButton.enabled, isFalse);
+    final refund = tester.widget<MadarButton>(
+      find.widgetWithText(MadarButton, 'Refund'),
+    );
+    expect(refund.enabled, isTrue);
+  });
+
+  testWidgets('a sale refunded in full earns no points', (tester) async {
+    await _shoot(
+      tester,
+      screen: const OrderHistoryScreen(),
+      bridge: _FakeBridge(fullyRefunded: true),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-refunded-full-no-points',
+      then: (t) => _open(t, 1042),
+    );
+    expect(find.widgetWithText(MadarButton, 'Add points'), findsNothing);
+  });
+
   // A sale already rung gets its customer after the fact: the row picks one
   // through the customer sheet, the core is told which SALE and which
   // CUSTOMER, the row then reads the core's answer back, and the close tile
@@ -1081,11 +1124,12 @@ void main() {
     tester,
   ) async {
     // Void always restores stock now (owner rule, stream 8): no restock
-    // toggle — the choice was removed, not defaulted.
+    // toggle — the choice was removed, not defaulted. (On a sale with no
+    // refund: one that has given money back is not voided, TILL-5.)
     await _shoot(
       tester,
       screen: const OrderHistoryScreen(),
-      bridge: _FakeBridge(),
+      bridge: _FakeBridge(refunded: false),
       size: _ipad,
       theme: MadarTheme.light(),
       name: 'ipad-void',
