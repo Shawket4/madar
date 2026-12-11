@@ -96,9 +96,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
   /// Place order on a draft; Receive on a draft or ordered order, Receive
   /// remaining on a partly received one.
   List<Widget> _buttons(Translator t, PurchaseOrder po) => [
-    if (!_canEdit)
-      ...const <Widget>[]
-    else ...[
+    if (_canEdit) ...[
       if (po.status == 'draft')
         DashButton(
           key: ValueKey('po-place-${po.id}'),
