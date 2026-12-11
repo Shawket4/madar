@@ -363,11 +363,28 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           return;
         }
         final idByLabel = {for (final z in agg.sizes) z.label: z.id};
+        // The columns now on another row than before this save: new ones,
+        // and renamed ones (`putSizes` upserts by label, so a renamed size,
+        // or one renamed back, is a new row with no recipe and the row it
+        // held is gone or deactivated).
+        final moved = {
+          for (final b in blocks)
+            if (idByLabel[b.label.trim()] case final id? when id != b.id) b.key,
+        };
         update(() {
-          _pristine = _pristine.copyWith(sizes: sizesSig(blocks));
+          _pristine = _pristine.copyWith(
+            sizes: sizesSig(blocks),
+            // A moved column's recipe is unsaved until its write lands: a
+            // failed write leaves the page with it to save (review S1).
+            recipes: sourceItemId != null
+                ? null
+                : {
+                    for (final e in _pristine.recipes.entries)
+                      if (!moved.contains(e.key)) e.key: e.value,
+                  },
+          );
           // Every column adopts the id of its CURRENT label, so a retry
-          // treats it as saved: `putSizes` upserts by label, so a renamed
-          // size is a new row and the id it held is gone (or deactivated).
+          // writes to the row the server holds now.
           _blocks = [
             for (final b in _blocks)
               switch (idByLabel[b.label.trim()]) {
@@ -377,13 +394,12 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           ];
         });
 
-        // 3 · Recipes: each new, changed or RENAMED size's own lines. A
-        // renamed size (Small -> S, or the one-price row "Add size" names)
-        // is a new row with no recipe: skipped as unchanged, its recipe was
-        // dropped while the page said saved (FDASH-W2-1, the web's WEB-16).
+        // 3 · Recipes: each changed column's own lines, and every column now
+        // on another row (FDASH-W2-1, the web's WEB-16; review S1: decided
+        // by the row, not by the label it was seeded with, so renaming back
+        // writes too).
         for (final b in blocks) {
-          final renamed = b.label.trim() != (b.seededLabel ?? '').trim();
-          if (b.id != null && !renamed && !recipeDirty.contains(b.key)) {
+          if (!moved.contains(b.key) && !recipeDirty.contains(b.key)) {
             continue;
           }
           final sizeId = idByLabel[b.label.trim()];

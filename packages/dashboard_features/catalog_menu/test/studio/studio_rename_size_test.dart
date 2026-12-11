@@ -3,6 +3,7 @@
 // with its recipe (or is deactivated when it has sales). The save must write
 // the recipe of every renamed size to the id the server returns for its new
 // label, or the size stops deducting stock while the page says saved.
+import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,5 +75,54 @@ void main() {
     final lines = _linesOf(h, small);
     expect(lines, hasLength(1));
     expect(lines.single['ingredient_id'], MenuSeedIds.ingredient('full_milk'));
+  });
+
+  // Review S1: the recipe write follows the id. A recipe step that fails
+  // after a rename leaves the page unsaved (Save writes it again), and
+  // renaming back, which the server answers with a new row, writes it too.
+  testWidgets('S1 a failed recipe step after a rename stays unsaved; Save '
+      'writes it', (tester) async {
+    final s = studioServer();
+    final refusal = MockResponse.badRequest('Quantity must be more than 0');
+    s.server.fail('PUT', recipeT, refusal);
+    final h = await pumpStudio(tester, seeded: s);
+    await h.enterText(studioLabel(h.t('menu.sizeLabel')).last, 'L');
+    await tapSave(h);
+    await h.expectToast(
+      h.t(
+        'menu.studio.saveFailedIn',
+        args: {
+          'section': h.t('menu.studio.sectionRecipeFor', args: {'label': 'L'}),
+          'error': h.refusalWords(refusal),
+        },
+      ),
+    );
+    final l = _sizeId(h, 'latte', 'L');
+    expect(_linesOf(h, l), isEmpty);
+    // Still something to save: the recipe of L.
+    expect(saveBar, findsOneWidget);
+    await tapSave(h);
+    await h.expectToast(h.t('common.savedChanges'));
+    expect(_linesOf(h, l), hasLength(1));
+  });
+
+  testWidgets('S1 renaming back after a failed recipe step writes the recipe '
+      'to the row the server made', (tester) async {
+    final s = studioServer();
+    s.server.fail(
+      'PUT',
+      recipeT,
+      MockResponse.badRequest('Quantity must be more than 0'),
+    );
+    final h = await pumpStudio(tester, seeded: s);
+    await h.enterText(studioLabel(h.t('menu.sizeLabel')).last, 'L');
+    await tapSave(h);
+    await h.flushTimers();
+    await h.enterText(studioLabel(h.t('menu.sizeLabel')).last, 'Large');
+    await tapSave(h);
+    await h.expectToast(h.t('common.savedChanges'));
+    final large = _sizeId(h, 'latte', 'Large');
+    expect(_linesOf(h, large), hasLength(1));
+    expect(_linesOf(h, large).single['quantity'], anyOf('240', 240));
   });
 }
