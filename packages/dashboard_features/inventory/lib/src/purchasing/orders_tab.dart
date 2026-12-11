@@ -88,33 +88,42 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
   void _open(PurchaseOrder po) =>
       showReceiveDialog(context, purchaseOrderId: po.id);
 
+  /// Whether this person may change an order (purchase_orders:update:
+  /// place, receive, cancel), as of the last build. Without it the orders
+  /// are read-only (FDASH-W2-8).
+  bool _canEdit = false;
+
   /// Place order on a draft; Receive on a draft or ordered order, Receive
   /// remaining on a partly received one.
   List<Widget> _buttons(Translator t, PurchaseOrder po) => [
-    if (po.status == 'draft')
-      DashButton(
-        key: ValueKey('po-place-${po.id}'),
-        label: t('inventory.purchasing.placeOrder'),
-        icon: 'send-horizonal',
-        variant: DashButtonVariant.outline,
-        size: DashButtonSize.compact,
-        loading: _submitting == po.id,
-        onPressed: () => _place(po),
-      ),
-    if (po.status == 'draft' ||
-        po.status == 'ordered' ||
-        po.status == 'partially_received')
-      DashButton(
-        key: ValueKey('po-receive-${po.id}'),
-        label: po.status == 'partially_received'
-            ? t('inventory.purchasing.receiveRemaining')
-            : t('inventory.purchasing.receive'),
-        icon: 'package-check',
-        variant: DashButtonVariant.outline,
-        size: DashButtonSize.compact,
-        onPressed: () => _open(po),
-        onIntent: () => _warmOrder(po),
-      ),
+    if (!_canEdit)
+      ...const <Widget>[]
+    else ...[
+      if (po.status == 'draft')
+        DashButton(
+          key: ValueKey('po-place-${po.id}'),
+          label: t('inventory.purchasing.placeOrder'),
+          icon: 'send-horizonal',
+          variant: DashButtonVariant.outline,
+          size: DashButtonSize.compact,
+          loading: _submitting == po.id,
+          onPressed: () => _place(po),
+        ),
+      if (po.status == 'draft' ||
+          po.status == 'ordered' ||
+          po.status == 'partially_received')
+        DashButton(
+          key: ValueKey('po-receive-${po.id}'),
+          label: po.status == 'partially_received'
+              ? t('inventory.purchasing.receiveRemaining')
+              : t('inventory.purchasing.receive'),
+          icon: 'package-check',
+          variant: DashButtonVariant.outline,
+          size: DashButtonSize.compact,
+          onPressed: () => _open(po),
+          onIntent: () => _warmOrder(po),
+        ),
+    ],
   ];
 
   /// The read the receive dialog opens on.
@@ -137,7 +146,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
       ),
       // A partly received order cannot be cancelled (the server refuses):
       // the goods have to be reversed first.
-      if (po.status == 'draft' || po.status == 'ordered')
+      if (_canEdit && (po.status == 'draft' || po.status == 'ordered'))
         DashMenuItem(
           label: t('inventory.purchasing.cancel'),
           icon: 'x-circle',
@@ -174,7 +183,7 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
     }
 
     var widest = 0.0;
-    for (final po in rows) {
+    for (final po in _canEdit ? rows : const <PurchaseOrder>[]) {
       var w = 0.0;
       if (po.status == 'draft') {
         w += button(t('inventory.purchasing.placeOrder')) + Space.xs;
@@ -196,6 +205,9 @@ class _PurchaseOrdersTabState extends ConsumerState<PurchaseOrdersTab> {
     final c = context.madarColors;
     final async = ref.watch(purchaseOrdersProvider(widget.ordersKey));
     final rows = async.value ?? const <PurchaseOrder>[];
+    _canEdit = ref.watch(
+      authzProvider.select((a) => a.can(Cap.purchasingOrdersEdit)),
+    );
     final all = widget.allBranches;
 
     Widget muted(String s) =>

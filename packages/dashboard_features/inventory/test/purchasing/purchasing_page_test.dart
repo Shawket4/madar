@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../caps_support.dart';
 import 'support.dart';
 
 final String _po1044 = PurIds.po('po-1044'); // Zamalek, ordered, no ref
@@ -1238,29 +1239,54 @@ void main() {
   });
 
   group('gating (INV-PUR-062, INV-ALL-002…006)', () {
-    testWidgets('INV-PUR-062 no control is hidden by capability: a manager '
-        'sees New supplier, Edit and Delete; the server refuses them', (
-      tester,
-    ) async {
-      final s = purchasingServer(persona: Persona.manager);
+    // FDASH-W2-8 (the web's WEB-21): only what the server would take
+    // (purchase_orders:create/update, suppliers:create/update/delete).
+    testWidgets('FDASH-W2-8 a default branch manager is offered no New '
+        'supplier, Edit or Delete (owners only by default); the order '
+        'actions they hold stay', (tester) async {
       final h = await pumpPurchasing(
         tester,
+        path: purchasingAt(SeedIds.zamalek),
+        persona: Persona.manager,
+      );
+      expect(inPage(byKey('purchasing-new-order')), findsOneWidget);
+      await openTab(h, 'Suppliers');
+      expect(inPage(byKey('purchasing-new-supplier')), findsNothing);
+      expect(
+        inPage(byKey('supplier-menu-${PurIds.supplier('metro')}')),
+        findsNothing,
+      );
+      expect(inSuppliers(find.text('Metro Wholesale')), findsOneWidget);
+    });
+
+    testWidgets('FDASH-W2-8 without purchasing.orders.create / .edit: no New '
+        'order, Place order, Receive, Cancel or Create draft PO; View order '
+        'is read-only', (tester) async {
+      final s = purchasingServer(persona: Persona.manager);
+      grantWithout(s.server, Persona.manager, {
+        'purchasing.orders.create',
+        'purchasing.orders.edit',
+      });
+      final h = await pumpPurchasing(
+        tester,
+        path: purchasingAt(SeedIds.zamalek),
         persona: Persona.manager,
         server: s.server,
         db: s.db,
       );
-      await openTab(h, 'Suppliers');
-      final id = PurIds.supplier('metro');
-      await supplierMenu(h, id, 'Delete');
-      await h.tap(find.text('Delete').hitTestable().last);
-      expect(
-        h.server.callsTo(PurT.supplier, method: 'DELETE').single.status,
-        403,
-      );
-      await h.expectToast(
-        h.refusalWords(MockResponse.denied('purchasing.suppliers.delete')),
-      );
-      expect(inSuppliers(find.text('Metro Wholesale')), findsOneWidget);
+      final po = PurIds.po('po-1042');
+      expect(inOrders(find.text('PO-1042')), findsOneWidget);
+      expect(inPage(byKey('purchasing-new-order')), findsNothing);
+      expect(inPage(byKey('po-place-$po')), findsNothing);
+      expect(inPage(byKey('po-receive-$po')), findsNothing);
+      await h.tap(inPage(byKey('po-menu-$po')));
+      expect(find.text('Cancel order').hitTestable(), findsNothing);
+      await pick(h, 'View order');
+      expect(receiveDialog, findsOneWidget);
+      expect(inReceive(byKey('receive-submit')), findsNothing);
+      await h.tap(find.text('Cancel').hitTestable().last);
+      await openTab(h, 'Reorder');
+      expect(inPage(byKey('reorder-create-0')), findsNothing);
     });
 
     testWidgets('INV-PUR-062 only purchasing.suppliers.read: the Orders tab '

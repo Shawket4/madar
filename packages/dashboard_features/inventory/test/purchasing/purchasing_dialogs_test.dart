@@ -1378,13 +1378,15 @@ void main() {
 
     testWidgets('INV-PUR-056 a refused save: the server\'s words, the '
         'dialog kept', (tester) async {
-      final s = purchasingServer(persona: Persona.manager);
-      final h = await openSupplier(
-        tester,
-        server: s.server,
-        db: s.db,
-        persona: Persona.manager,
+      // A manager is no longer offered New supplier (FDASH-W2-8): the
+      // refusal comes from a server that took the right away meanwhile.
+      final s = purchasingServer();
+      s.server.fail(
+        'POST',
+        PurT.suppliers,
+        MockResponse.denied('purchasing.suppliers.create'),
       );
+      final h = await openSupplier(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), 'Ras Sudr Fish');
       await h.tap(byKey('supplier-save'));
       expect(

@@ -13,12 +13,13 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../caps_support.dart';
 import 'support.dart';
 
 const String _minus = '−';
 String _id(String key) => InvIds.ingredient(key);
 
-/// New Cairo with its open count, the hydration's own save already out.
+/// New Cairo with its open count (opening it saves nothing: FDASH-W2-8).
 Future<DashHarness> pumpOpen(
   WidgetTester tester, {
   ({MockServer server, MockDb db})? s,
@@ -301,8 +302,8 @@ void main() {
       expect(inRow('croissant', find.text('Flagged')), findsNothing);
       expect(inEditor(textHas('need a reason')), findsNothing);
       expect(_canFinalize(tester), isTrue);
-      // The poll alone never saves.
-      expect(h.server.callsTo(itemsRoute), hasLength(1));
+      // The poll alone never saves (nor does opening: FDASH-W2-8).
+      expect(h.server.callsTo(itemsRoute), isEmpty);
     });
 
     testWidgets('INV-CNT-036/037/038 typing a figure: the difference, signed '
@@ -518,33 +519,33 @@ void main() {
   });
 
   group('autosave', () {
-    testWidgets('INV-CNT-064 hydration sends the saved figures back once, '
-        '1.2 s after the load; polls never save', (tester) async {
+    // FDASH-W2-8 (the web's cc48724e): the figures a count opens with were
+    // never typed; saving them back on open was a 403 toast for anyone
+    // without inventory.counts.edit, and a stale overwrite for everyone.
+    testWidgets('FDASH-W2-8 opening a count saves nothing; polls never save; '
+        'a typed figure does', (tester) async {
       final h = await pumpOpen(tester, settleSave: false);
-      expect(h.server.callsTo(itemsRoute), isEmpty);
       await waitAutosave(h);
-      final put = h.server.callsTo(itemsRoute, method: 'PUT').single;
-      expect(put.path, '/stocktakes/$openNewCairo/items');
-      final items = (put.body! as Map)['items']! as List;
-      expect(items, hasLength(9));
-      expect(items.first, {
-        'counted_qty': 2100,
-        'org_ingredient_id': _id('house-blend'),
-        'variance_reason': 'miscount',
-      });
-      expect(
-        items.firstWhere(
-          (i) => (i as Map)['org_ingredient_id'] == _id('croissant'),
-        ),
-        {
-          'counted_qty': 37,
-          'org_ingredient_id': _id('croissant'),
-          'variance_reason': null,
-        },
-      );
+      expect(h.server.callsTo(itemsRoute), isEmpty);
       await h.tester.pump(const Duration(seconds: 61));
       await h.settle();
-      expect(h.server.callsTo(itemsRoute), hasLength(1));
+      expect(h.server.callsTo(itemsRoute), isEmpty);
+      await typeCount(h, 'decaf', '46');
+      await waitAutosave(h);
+      expect(h.server.callsTo(itemsRoute, method: 'PUT'), hasLength(1));
+    });
+
+    testWidgets('FDASH-W2-8 without inventory.counts.edit the open count is '
+        'read-only and nothing is ever sent', (tester) async {
+      final s = countsServer();
+      grantWithout(s.server, Persona.owner, {'inventory.counts.edit'});
+      final h = await pumpOpen(tester, s: s, settleSave: false);
+      await waitAutosave(h);
+      expect(h.server.callsTo(itemsRoute), isEmpty);
+      expect(inputOf(tester, countInput('decaf')).enabled, isFalse);
+      expect(inEditor(byKey('count-add')), findsNothing);
+      expect(inEditor(byKey('count-finalize')), findsNothing);
+      expect(inEditor(byKey('count-cancel')), findsNothing);
     });
 
     testWidgets('INV-CNT-064 nothing counted yet: no hydration save', (
@@ -570,11 +571,11 @@ void main() {
       await h.tester.pump(const Duration(milliseconds: 800));
       await typeCount(h, 'decaf', '460');
       await h.tester.pump(const Duration(milliseconds: 800));
-      expect(h.server.callsTo(itemsRoute), hasLength(1), reason: 'debounced');
+      expect(h.server.callsTo(itemsRoute), isEmpty, reason: 'debounced');
       final gate = s.server.hold('PUT', itemsRoute);
       await h.tester.pump(const Duration(milliseconds: 500));
       await h.settle();
-      expect(h.server.callsTo(itemsRoute), hasLength(2));
+      expect(h.server.callsTo(itemsRoute), hasLength(1));
       final items = (lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List;
       expect(items, hasLength(10));
       expect(
@@ -590,10 +591,10 @@ void main() {
       // A change while that save is out waits for it.
       await typeCount(h, 'turkish', '990');
       await waitAutosave(h);
-      expect(h.server.callsTo(itemsRoute), hasLength(2));
+      expect(h.server.callsTo(itemsRoute), hasLength(1));
       gate.release();
       await h.settle();
-      expect(h.server.callsTo(itemsRoute), hasLength(3));
+      expect(h.server.callsTo(itemsRoute), hasLength(2));
       expect(
         ((lastBody(h, itemsRoute, 'PUT')! as Map)['items']! as List),
         hasLength(11),
@@ -797,7 +798,7 @@ void main() {
       expect(inRow('sugar', find.text('New here')), findsOneWidget);
       expect(inRow('sugar', find.text('0 g')), findsOneWidget);
       expect(inEditor(find.text('3/5 done')), findsOneWidget);
-      expect(h.server.callsTo(itemsRoute), hasLength(1), reason: 'not yet');
+      expect(h.server.callsTo(itemsRoute), isEmpty, reason: 'not yet');
       // Book 0: a surplus, so no reason is asked; its value uses the
       // catalog's cost.
       await typeCount(h, 'sugar', '100');

@@ -167,7 +167,14 @@ class _ReceiveDialogState extends ConsumerState<ReceiveDialog> {
     final t = ref.watch(tProvider);
     final async = ref.watch(purchaseOrderProvider(widget.purchaseOrderId));
     final po = async.value;
-    final past = _pastReceiving(po);
+    // Nothing to receive on a closed order, nor for someone without
+    // purchasing.orders.edit (purchase_orders:update): this dialog is also
+    // "View order", and they see it read-only (FDASH-W2-8).
+    final past =
+        _pastReceiving(po) ||
+        !ref.watch(
+          authzProvider.select((a) => a.can(Cap.purchasingOrdersEdit)),
+        );
     final supplier = po?.supplierName;
     final title =
         '${t('inventory.purchasing.receiveTitle')}'
