@@ -535,6 +535,37 @@ void main() {
       );
     });
 
+    testWidgets('FDASH-W2-13 Save again after a later step failed finishes '
+        'the item it created, never a second copy', (tester) async {
+      final s = itemsServer();
+      final bad = MockResponse.badRequest('Quantity must be more than 0');
+      s.server.fail('PUT', '/menu-item-sizes/{size_id}/recipe', bad);
+      final h = await pumpItems(tester, seeded: s);
+      final before = s.db[MenuTables.menuItems].rows.length;
+      await _openNew(h);
+      await h.enterText(fieldIn(surface, 'Name'), 'Spanish Rose');
+      await _pickCategory(h, 'Hot Coffee');
+      await h.enterText(fieldIn(surface, 'Price (EGP)'), '95');
+      await _save(h);
+      await h.expectToast(h.refusalWords(bad));
+      expect(inSurface(find.text('New item')), findsOneWidget);
+      // Fixed; Save again.
+      await h.enterText(fieldIn(surface, 'Name'), 'Spanish Rose Latte');
+      await _save(h);
+      await h.expectToast('Changes saved');
+      expect(callsOf(h, 'POST', '/menu-items'), hasLength(1));
+      final created = s.db[MenuTables.menuItems].rows.last;
+      expect(s.db[MenuTables.menuItems].rows.length, before + 1);
+      final patch = lastCall(h, 'PATCH', '/menu-items/{id}');
+      expect(patch.path, '/menu-items/${created['id']}');
+      expect((patch.body! as Map)['name'], 'Spanish Rose Latte');
+      expect(created['name'], 'Spanish Rose Latte');
+      expect(
+        callsOf(h, 'PUT', '/menu-items/{id}/sizes').map((c) => c.path).toSet(),
+        {'/menu-items/${created['id']}/sizes'},
+      );
+    });
+
     testWidgets('MENU-ITEMS-092 a refused create (no menu.items.create)', (
       tester,
     ) async {

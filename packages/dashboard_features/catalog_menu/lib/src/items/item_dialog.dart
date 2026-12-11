@@ -146,6 +146,12 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
   final Map<Key, String> _labelErrors = {};
   bool _busy = false;
 
+  /// The item a save of this NEW item created, kept as soon as the server
+  /// answered: Save again after a later step failed (a recipe, the picture,
+  /// the add-ons) finishes that item instead of creating a second copy
+  /// (FDASH-W2-13; the deal dialog's rule).
+  String? _createdId;
+
   bool get _editing => widget.item != null;
 
   GroupsQuery get _groupsKey => (orgId: widget.orgId, includeInactive: false);
@@ -297,8 +303,23 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
     final prices = [for (final s in _sizes) egpTextToPiastres(s.price) ?? 0];
     try {
       final item = widget.item;
+      final createdId = _createdId;
       final String itemId;
-      if (item != null) {
+      if (item == null && createdId != null) {
+        // The fields the create sent, on the item it made.
+        await api.menu.updateMenuItem(
+          id: createdId,
+          body: UpdateMenuItemRequest(
+            name: _name,
+            nameTranslations: nameTr,
+            description: desc,
+            descriptionTranslations: descTr,
+            categoryId: _categoryId,
+            explicitNulls: const {'description'},
+          ),
+        );
+        itemId = createdId;
+      } else if (item != null) {
         await api.menu.updateMenuItem(
           id: item.id,
           body: UpdateMenuItemRequest(
@@ -325,7 +346,7 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
             explicitNulls: const {'description'},
           ),
         );
-        itemId = created.id;
+        itemId = _createdId = created.id;
       }
       final studio = await api.menu.putSizes(
         id: itemId,
