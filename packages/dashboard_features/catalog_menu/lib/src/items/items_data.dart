@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:dashboard_api/dashboard_api.dart'
     show AddonItem, Category, GroupAttachInput, GroupOut;
+import 'package:dashboard_kit/dashboard_kit.dart' show dashParseNumber;
 
 import '../shared/menu_text.dart';
 
@@ -74,12 +75,11 @@ const List<String> pasteKeys = [
 ];
 
 /// Why a pasted row cannot be created, as an i18n key, or null when it can
-/// (`pasteValidate`): name, then price (`parseFloat`, ≥ 0), then the
+/// (`pasteValidate`): name, then price ([pastePricePiastres]), then the
 /// category (an existing category's English name, trimmed, any case).
 String? pasteRowError(Map<String, String> row, List<Category> categories) {
   if ((row['name'] ?? '').trim().isEmpty) return 'menu.grid.nameRequired';
-  final p = jsParseFloat(row['base_price'] ?? '');
-  if (!p.isFinite || p < 0) return 'menu.grid.priceInvalid';
+  if (pastePricePiastres(row) == null) return 'menu.grid.priceInvalid';
   final cat = (row['category'] ?? '').trim().toLowerCase();
   if (!categories.any((c) => c.name.trim().toLowerCase() == cat)) {
     return 'menu.grid.categoryUnknown';
@@ -96,9 +96,15 @@ String? pasteCategoryId(Map<String, String> row, List<Category> categories) {
   return null;
 }
 
-/// A pasted price in piastres (`Math.round(parseFloat(x) * 100)`).
-int pastePricePiastres(Map<String, String> row) =>
-    jsRound(jsParseFloat(row['base_price'] ?? '') * 100);
+/// A pasted price in piastres, or null when it is not one (the web's
+/// `pastedPricePiastres`): read as a typed number field reads it
+/// ([dashParseNumber]), so grouping commas ("1,250.00", as Excel copies what
+/// it displays) and Arabic digits are fine; `parseFloat` read "1,250.00" as
+/// EGP 1.00 (FDASH-W2-5, the web's WEB-20).
+int? pastePricePiastres(Map<String, String> row) {
+  final egp = dashParseNumber(row['base_price'] ?? '');
+  return egp == null || egp < 0 ? null : jsRound(egp * 100);
+}
 
 /// What a bulk run came to (`runBulk`).
 typedef BulkResult<T> = ({List<T> ok, List<T> failed});

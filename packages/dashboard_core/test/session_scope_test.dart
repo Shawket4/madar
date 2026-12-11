@@ -583,12 +583,61 @@ void main() {
       },
     );
 
-    test("a branch manager's requests carry their own branch", () async {
+    test('FDASH-W2-9: a branch manager on "All branches" asks for every branch '
+        'they work at, never the one branch sign-in returned', () async {
+      // Sign-in's `branch_id` is one of the manager's assignments (the
+      // server's `LIMIT 1`, no order). The header-scoped reads (the metrics
+      // query, Basira) follow `X-Branch-Id`; pinned to that branch, a
+      // manager of Maadi and Zamalek read Maadi alone under "All
+      // branches" while the path reports totalled both. The all-branches
+      // id is the server's "no selection" (`header_branch_id` drops it).
       final r = Rig(as: Persona.manager);
       addTearDown(r.dispose);
       await r.ready();
+      expect(r.c.read(currentSessionProvider)!.user.branchId, isNotNull);
       expect(r.c.read(scopeProvider).branchId, isNull);
-      expect(r.gw.branchId, SeedIds.zamalek);
+      expect(r.c.read(currentScopeProvider).isAllBranches, isTrue);
+      expect(r.gw.branchId, allBranchesId);
+      expect(
+        r.gw.scopeCalls,
+        isNot(
+          contains(
+            predicate<Object?>(
+              (c) =>
+                  c is ({String? orgId, String? branchId}) &&
+                  c.branchId == SeedIds.zamalek,
+            ),
+          ),
+        ),
+      );
+    });
+
+    // The class: the branch header never names a branch the scope bar does
+    // not show. Whoever is signed in, with no branch picked the header is
+    // absent or the all-branches id; with one picked, that branch.
+    for (final p in Persona.values) {
+      test('${p.name}: the branch header follows the scope bar', () async {
+        final r = Rig(as: p);
+        addTearDown(r.dispose);
+        await r.ready();
+        if (p == Persona.platform) {
+          await r.c.read(selectedOrgProvider.notifier).select(SeedIds.sabahOrg);
+          await settle();
+        }
+        expect(r.c.read(scopeProvider).branchId, isNull);
+        expect(r.gw.branchId, anyOf(isNull, allBranchesId));
+        for (final call in r.gw.scopeCalls) {
+          expect(call.branchId, anyOf(isNull, allBranchesId), reason: '$call');
+        }
+      });
+    }
+
+    test('an owner on "All branches" still sends no branch', () async {
+      final r = Rig(as: Persona.owner);
+      addTearDown(r.dispose);
+      await r.ready();
+      expect(r.c.read(scopeProvider).branchId, isNull);
+      expect(r.gw.branchId, isNull);
     });
 
     test('period: the last preset is remembered, custom never is', () async {

@@ -924,8 +924,10 @@ class _FixCostButtonState extends ConsumerState<FixCostButton> {
     final org = widget.orgId;
     if (org == null) return;
     final t = ref.read(tProvider);
-    final n = jsParseFloat(_value);
-    if (!n.isFinite || n < 0) {
+    // To the fraction of a piastre the server keeps: 0.004 EGP per gram is
+    // 0.4 piastres, never 0 (FDASH-W2-2, the web's WEB-17).
+    final cost = egpTextToCostPiastres(_value);
+    if (cost == null) {
       DashToast.error(context, t('menu.studio.recipe.invalidCost'));
       return;
     }
@@ -938,9 +940,7 @@ class _FixCostButtonState extends ConsumerState<FixCostButton> {
           .updateCatalogItem(
             orgId: org,
             id: widget.ingredient.id,
-            body: UpdateCatalogItemRequest(
-              costPerUnit: egpToPiastres(n).toDouble(),
-            ),
+            body: UpdateCatalogItemRequest(costPerUnit: cost),
           );
       invalidate.ingredientCosts(org, widget.itemId);
       if (!mounted) return;

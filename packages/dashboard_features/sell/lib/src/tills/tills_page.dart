@@ -296,6 +296,14 @@ class _TillsPageState extends ConsumerState<TillsPage> {
     final canDelete = ref.watch(
       authzStateProvider.select((a) => a.can(Cap.tillDelete)),
     );
+    // The server's tills:create (Open till) and tills:update (Cash movement,
+    // Close till). An owner can be denied either by an override (WEB-12).
+    final canOpen = ref.watch(
+      authzStateProvider.select((a) => a.can(Cap.tillOpen)),
+    );
+    final canOperate = ref.watch(
+      authzStateProvider.select((a) => a.can(Cap.tillOperate)),
+    );
 
     // With All branches only the list is read (SELL-TIL-002/056).
     final AsyncValue<TillPreFill>? current = branchId == null
@@ -349,7 +357,9 @@ class _TillsPageState extends ConsumerState<TillsPage> {
         onSelected: () => _openReport(s.id),
         onIntent: () => warmTillReport(ref, s.id),
       ),
-      if (s.status.value == 'open' && s.id == pre?.openTill?.id) ...[
+      if (canOperate &&
+          s.status.value == 'open' &&
+          s.id == pre?.openTill?.id) ...[
         DashMenuItem(
           label: t('tills.cashMovement'),
           icon: 'wallet',
@@ -424,7 +434,7 @@ class _TillsPageState extends ConsumerState<TillsPage> {
           rowCount: data?.total,
           onExport: (_) => _export(key),
         ),
-        if (branchId != null && myOpen == null)
+        if (canOpen && branchId != null && myOpen == null)
           DashButton(
             key: const ValueKey('open-till'),
             label: t('tills.openTill'),

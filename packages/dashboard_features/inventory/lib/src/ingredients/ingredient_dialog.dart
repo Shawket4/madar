@@ -213,6 +213,10 @@ class _IngredientDialogState extends ConsumerState<IngredientDialog> {
     final api = ref.read(apiProvider).inventory;
     // Captured now: the lists refresh even if the dialog closes mid-save.
     final bus = ref.read(realtimeBusProvider);
+    if (!isCostText(_cost)) {
+      DashToast.error(context, t('inventory.catalog.invalidCost'));
+      return;
+    }
     // An untouched field keeps the stored figure exactly (INV-ING-020).
     final cost = _cost == costFieldText(_item?.costPerUnit)
         ? _item?.costPerUnit

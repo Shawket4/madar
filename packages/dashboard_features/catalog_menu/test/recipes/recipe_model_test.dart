@@ -284,8 +284,14 @@ void main() {
     expect(ingredientCostPiastres('.'), isNull);
     expect(ingredientCostPiastres('0.95'), 95);
     expect(ingredientCostPiastres('18'), 1800);
-    // Whole piastres, as everywhere on the web (`egpToPiastres`).
-    expect(ingredientCostPiastres('0.042'), 4);
+    // FDASH-W2-2: the fraction of a piastre the server keeps, never whole
+    // piastres (0.004 EGP per gram is 0.4 piastres, not free).
+    expect(ingredientCostPiastres('0.042'), 4.2);
+    expect(ingredientCostPiastres('0.004'), 0.4);
+    expect(ingredientCostPiastres('0.0456'), 4.56);
     expect(ingredientCostPiastres('0'), 0);
+    // Not a cost: refused by the dialog, never "unknown".
+    expect(ingredientCostPiastres('-5'), isNull);
+    expect(ingredientCostPiastres('1e-3'), isNull);
   });
 }

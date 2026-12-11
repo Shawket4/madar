@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../caps_support.dart';
 import 'support.dart';
 
 const String _all = '00000000-0000-0000-0000-000000000000';
@@ -118,6 +119,34 @@ void main() {
         findsOneWidget,
       );
       expect(inScope(find.text('What do you want to count?')), findsOneWidget);
+    });
+  });
+
+  group('FDASH-W2-8 without inventory.counts.create', () {
+    testWidgets('no Start a count', (tester) async {
+      final s = countsServer();
+      grantWithout(s.server, Persona.owner, {'inventory.counts.create'});
+      await pumpCounts(
+        tester,
+        server: s.server,
+        db: s.db,
+        branch: SeedIds.zamalek,
+      );
+      expect(inPage(byKey('counts-start')), findsNothing);
+    });
+
+    testWidgets('no "Count this branch" on a branch never counted', (
+      tester,
+    ) async {
+      final s = countsServer();
+      grantWithout(s.server, Persona.owner, {'inventory.counts.create'});
+      await pumpCounts(
+        tester,
+        server: s.server,
+        db: s.db,
+        branch: SeedIds.heliopolis,
+      );
+      expect(inPage(byKey('counts-first-run')), findsNothing);
     });
   });
 

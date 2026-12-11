@@ -2,5 +2,8 @@
   "orderStatus": {
     "cancelled": "Cancelled",
     "rejected": "Rejected"
+  },
+  "orders": {
+    "voidOverLimit": "Beyond your void limit for this sale. A manager can void it, or approve it on the till."
   }
 }

@@ -40,6 +40,11 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
   String _note = '';
   bool _pending = false;
 
+  /// One `client_ref` per movement across retries: the server answers a
+  /// key it has seen with that movement, so Save after an answer that never
+  /// came is the same pay-out, never a second one (FDASH-W2-11).
+  final _keys = AttemptKeys();
+
   double? get _value {
     final n = parseAmount(_amount);
     return n != null && n.isFinite && n > 0 ? n : null;
@@ -53,6 +58,9 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
     final t = ref.read(tProvider);
     final refresh = tillsInvalidator(ref);
     final sign = _direction == CashDirection.cashOut ? -1 : 1;
+    final amount = egpToPiastres(v) * sign;
+    final note = _note.trim();
+    final act = {'till': widget.tillId, 'amount': amount, 'note': note};
     setState(() => _pending = true);
     try {
       await ref
@@ -61,10 +69,12 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
           .addCashMovement(
             tillId: widget.tillId,
             body: CashMovementRequest(
-              amount: egpToPiastres(v) * sign,
-              note: _note.trim(),
+              amount: amount,
+              note: note,
+              clientRef: _keys.keyFor(act),
             ),
           );
+      _keys.settle(act);
       refresh();
       if (!mounted) return;
       DashToast.success(context, t('tills.cashRecorded'));

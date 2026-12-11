@@ -10,6 +10,7 @@ import 'package:dashboard_sell/src/tills/open_till_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../orders/orders_support.dart' show dropCaps;
 import 'tills_support.dart';
 
 String get _helio => SeedIds.heliopolis;
@@ -116,19 +117,16 @@ void main() {
       expect(menuLabels(h, _menuWords), ['View report', 'Force close']);
     });
 
-    testWidgets('SELL-TIL-029 limited (neither cap) on her own open till: '
-        'View report, Cash movement, Close till only', (tester) async {
+    testWidgets('SELL-TIL-029 limited (no till.operate, no force close or '
+        'delete) on her own open till: View report only (WEB-12: Cash '
+        'movement and Close till are tills:update)', (tester) async {
       final h = await pumpTills(
         tester,
         persona: Persona.limited,
         branchId: SeedIds.maadi,
       );
       await openRowMenu(h, TillIds.maadiMorning);
-      expect(menuLabels(h, _menuWords), [
-        'View report',
-        'Cash Movement',
-        'Close till',
-      ]);
+      expect(menuLabels(h, _menuWords), ['View report']);
     });
   });
 
@@ -279,20 +277,17 @@ void main() {
       );
     });
 
-    testWidgets('SELL-TIL-033 limited without till.open: the refusal '
-        'words, the dialog stays open', (tester) async {
-      final s = tillsServer(persona: Persona.limited);
-      // Her till is someone else's here, so the button shows.
-      s.db['tills'].get(TillIds.maadiMorning)['teller_id'] = SeedIds.user(
-        'ali',
+    testWidgets('SELL-TIL-033 a refused open (till.open taken away '
+        'meanwhile): the refusal words, the dialog stays open', (tester) async {
+      // Without till.open the button is not offered (WEB-12); the server
+      // refusing it anyway still reads as its words.
+      final s = tillsServer();
+      s.server.fail(
+        'POST',
+        '/tills/branches/{branchId}/open',
+        MockResponse.denied('till.open'),
       );
-      final h = await pumpTills(
-        tester,
-        persona: Persona.limited,
-        branchId: SeedIds.maadi,
-        server: s.server,
-        db: s.db,
-      );
+      final h = await pumpTills(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.text('Open till')));
       await h.tap(inSurface(find.text('Open Till')).last);
       expect(
@@ -398,6 +393,35 @@ void main() {
     await h.expectToast('Till closed');
   });
 
+  // WEB-12 (confirmed in Flutter): an owner can be denied till.open /
+  // till.operate by an override (they are not protected capabilities:
+  // madar-authz `effective`), and a platform admin picks any branch; the
+  // server then refuses tills:create / tills:update.
+  group('WEB-12 till.open / till.operate', () {
+    testWidgets('without till.open: no Open till', (tester) async {
+      final s = tillsServer();
+      final h0 = await pumpTills(tester, server: s.server, db: s.db);
+      expect(find.byKey(const ValueKey('open-till')), findsOneWidget);
+      await h0.flushTimers();
+      final s2 = tillsServer();
+      dropCaps(s2.server, {Cap.tillOpen});
+      await pumpTills(tester, server: s2.server, db: s2.db);
+      expect(find.byKey(const ValueKey('open-till')), findsNothing);
+    });
+
+    testWidgets('without till.operate: my open till offers no Cash movement '
+        'or Close till', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      dropCaps(s.server, {Cap.tillOperate});
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      expect(find.text('View report').hitTestable(), findsOneWidget);
+      expect(find.text('Cash Movement').hitTestable(), findsNothing);
+      expect(find.text('Close till').hitTestable(), findsNothing);
+    });
+  });
+
   group('cash movement', () {
     testWidgets('SELL-TIL-034/035/036/037 Cash movement: Cash in by default, '
         'amount and note required, Cash out sends a negative amount', (
@@ -436,7 +460,11 @@ void main() {
           .callsTo('/tills/{tillId}/cash-movements', method: 'POST')
           .single;
       expect(post.path, '/tills/${TillIds.helioMorning}/cash-movements');
-      expect(post.body, {'amount': -5000, 'note': 'Bank run'});
+      expect(post.body, {
+        'amount': -5000,
+        'note': 'Bank run',
+        'client_ref': isA<String>(),
+      });
       await h.expectToast('Cash movement recorded');
       expect(find.byType(CashMovementDialog), findsNothing);
       expect(pageReads(h).length, lists + 1);
@@ -460,6 +488,72 @@ void main() {
       await h.tap(inSurface(find.text('Save')));
       await h.expectToast("You don't have permission to perform this action.");
       expect(find.byType(CashMovementDialog), findsOneWidget);
+    });
+
+    testWidgets('FDASH-W2-11 a movement whose answer is lost: not called '
+        'unsaved, the page read again, and Save again is the same movement', (
+      tester,
+    ) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final movements = s.db[TillTables.movements].rows.length;
+      s.server.loseAnswer('POST', '/tills/{tillId}/cash-movements');
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      final lists = pageReads(h).length;
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '2000');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Supplier');
+      await h.tap(inSurface(find.text('Save')));
+      await h.expectToast("Couldn't confirm the save — checking…");
+      expect(find.byType(CashMovementDialog), findsOneWidget);
+      // The page behind is read again, so the person can see it landed.
+      expect(pageReads(h).length, greaterThan(lists));
+      // The server did it once.
+      expect(s.db[TillTables.movements].rows.length, movements + 1);
+      await h.tap(inSurface(find.text('Save')));
+      await h.expectToast('Cash movement recorded');
+      final posts = h.server.callsTo(
+        '/tills/{tillId}/cash-movements',
+        method: 'POST',
+      );
+      expect(posts, hasLength(2));
+      final ref = (posts.first.body! as Map)['client_ref'];
+      expect(ref, isA<String>());
+      expect((posts.last.body! as Map)['client_ref'], ref);
+      // Still once.
+      expect(s.db[TillTables.movements].rows.length, movements + 1);
+    });
+
+    testWidgets('FDASH-W2-11 another amount after a failure is another '
+        'movement: a new key', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      s.server.fail(
+        'POST',
+        '/tills/{tillId}/cash-movements',
+        MockResponse.error(500, 'Database error: down'),
+      );
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '20');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Change');
+      await h.tap(inSurface(find.text('Save')));
+      await h.settle();
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '25');
+      await h.tap(inSurface(find.text('Save')));
+      await h.expectToast('Cash movement recorded');
+      final posts = h.server.callsTo(
+        '/tills/{tillId}/cash-movements',
+        method: 'POST',
+      );
+      expect(posts, hasLength(2));
+      expect(
+        (posts.last.body! as Map)['client_ref'],
+        isNot((posts.first.body! as Map)['client_ref']),
+      );
     });
   });
 
@@ -660,13 +754,18 @@ void main() {
 
     testWidgets('SELL-TIL-061 (divergence) a refused close preview shows the '
         'refusal and Retry, not an endless skeleton', (tester) async {
-      // Hana (limited) holds her own open till at Maadi but not till.operate.
-      final h = await pumpTills(
-        tester,
-        persona: Persona.limited,
-        branchId: SeedIds.maadi,
+      // The server refuses the preview (till.operate taken away meanwhile;
+      // without it Close till is not offered, WEB-12).
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      s.server.fail(
+        'GET',
+        tillClosePreview,
+        MockResponse.denied('till.operate'),
+        times: null,
       );
-      await openRowMenu(h, TillIds.maadiMorning);
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
       await pickMenu(h, 'Close till');
       expect(find.byKey(const ValueKey('close-preview-loading')), findsNothing);
       expect(

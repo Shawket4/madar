@@ -123,6 +123,11 @@ class _CountsPageState extends ConsumerState<CountsPage> {
     final q = ref.watch(stocktakesProvider(listKey));
     final open = openStocktake(q.value);
     final history = closedStocktakes(q.value);
+    // Starting a count is stocktakes:create (inventory.counts.create): a
+    // role without it is not offered one (FDASH-W2-8).
+    final canStart = ref.watch(
+      authzProvider.select((a) => a.can(Cap.inventoryCountsCreate)),
+    );
     final firstRun =
         branchId != null &&
         open == null &&
@@ -140,7 +145,7 @@ class _CountsPageState extends ConsumerState<CountsPage> {
           rowCount: history.length,
           onExport: (_) => _export(history),
         ),
-        if (branchId != null && open == null)
+        if (canStart && branchId != null && open == null)
           DashButton(
             key: const ValueKey('counts-start'),
             label: t('inventory.stocktakes.start'),
@@ -161,7 +166,7 @@ class _CountsPageState extends ConsumerState<CountsPage> {
         children: [
           if (firstRun)
             _FirstRunCard(
-              onStart: () => _start(branchId),
+              onStart: canStart ? () => _start(branchId) : null,
               onIntent: _warmStart,
             ),
           if (branchId != null && open != null)
@@ -193,7 +198,8 @@ class _CountsPageState extends ConsumerState<CountsPage> {
 class _FirstRunCard extends ConsumerWidget {
   const _FirstRunCard({required this.onStart, required this.onIntent});
 
-  final VoidCallback onStart;
+  /// Null: the person may not start a count (no button).
+  final VoidCallback? onStart;
   final VoidCallback onIntent;
 
   @override
@@ -218,13 +224,16 @@ class _FirstRunCard extends ConsumerWidget {
         ),
       ],
     );
-    final button = DashButton(
-      key: const ValueKey('counts-first-run'),
-      label: t('inventory.stocktakes.startFirst'),
-      icon: 'clipboard-list',
-      onPressed: onStart,
-      onIntent: onIntent,
-    );
+    final start = onStart;
+    final button = start == null
+        ? null
+        : DashButton(
+            key: const ValueKey('counts-first-run'),
+            label: t('inventory.stocktakes.startFirst'),
+            icon: 'clipboard-list',
+            onPressed: start,
+            onIntent: onIntent,
+          );
     return DashCard(
       key: const ValueKey('counts-first-run-card'),
       child: LayoutBuilder(
@@ -233,13 +242,13 @@ class _FirstRunCard extends ConsumerWidget {
                 spacing: Space.md,
                 children: [
                   Expanded(child: words),
-                  button,
+                  ?button,
                 ],
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: Space.md,
-                children: [words, button],
+                children: [words, ?button],
               ),
       ),
     );

@@ -23,5 +23,6 @@
   "inventory.archive.kind.stocktake": "Open stock counts",
   "inventory.archive.kind.transfer": "Open transfers",
   "errors.codes.INGREDIENT_NAME_ARCHIVED": "An archived ingredient already has this name. Unarchive it instead of creating a new one.",
-  "errors.codes.ARCHIVE_NEEDS_CONFIRMATION": "This ingredient is still used or holds stock. Review where it is used, then confirm the archive."
+  "errors.codes.ARCHIVE_NEEDS_CONFIRMATION": "This ingredient is still used or holds stock. Review where it is used, then confirm the archive.",
+  "inventory.catalog.invalidCost": "Enter a valid cost"
 }

@@ -53,6 +53,13 @@ class SuppliersTab extends ConsumerWidget {
     final t = ref.watch(tProvider);
     final c = context.madarColors;
     final async = ref.watch(inventorySuppliersProvider(orgId));
+    // suppliers:update / suppliers:delete (owners only by default).
+    final canEdit = ref.watch(
+      authzProvider.select((a) => a.can(Cap.purchasingSuppliersEdit)),
+    );
+    final canDelete = ref.watch(
+      authzProvider.select((a) => a.can(Cap.purchasingSuppliersDelete)),
+    );
 
     // Email and phone read left to right in Arabic too (cut at their end);
     // a name in its own direction.
@@ -140,29 +147,37 @@ class SuppliersTab extends ConsumerWidget {
         icon: 'users',
         title: t('inventory.purchasing.noSuppliers'),
       ),
-      rowActions: (context, s) => DashMenu(
-        key: ValueKey('supplier-menu-${s.id}'),
-        items: [
-          DashMenuItem(
-            label: t('common.edit'),
-            onSelected: () => _afterMenu(
-              context,
-              () => showSupplierDialog(context, orgId: orgId, supplier: s),
+      rowActions: !canEdit && !canDelete
+          ? null
+          : (context, s) => DashMenu(
+              key: ValueKey('supplier-menu-${s.id}'),
+              items: [
+                if (canEdit)
+                  DashMenuItem(
+                    label: t('common.edit'),
+                    onSelected: () => _afterMenu(
+                      context,
+                      () => showSupplierDialog(
+                        context,
+                        orgId: orgId,
+                        supplier: s,
+                      ),
+                    ),
+                  ),
+                if (canDelete)
+                  DashMenuItem(
+                    label: t('common.delete'),
+                    destructive: true,
+                    onSelected: () =>
+                        _afterMenu(context, () => _delete(context, ref, s)),
+                  ),
+              ],
+              builder: (context, ctl) => DashIconButton(
+                icon: 'more-horizontal',
+                semanticLabel: t('common.moreActions'),
+                onPressed: ctl.toggle,
+              ),
             ),
-          ),
-          DashMenuItem(
-            label: t('common.delete'),
-            destructive: true,
-            onSelected: () =>
-                _afterMenu(context, () => _delete(context, ref, s)),
-          ),
-        ],
-        builder: (context, ctl) => DashIconButton(
-          icon: 'more-horizontal',
-          semanticLabel: t('common.moreActions'),
-          onPressed: ctl.toggle,
-        ),
-      ),
     );
   }
 }

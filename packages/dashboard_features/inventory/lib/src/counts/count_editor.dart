@@ -76,6 +76,11 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   bool _hydrated = false;
 
+  /// Counting, finalizing and cancelling are stocktakes:update: without
+  /// inventory.counts.edit the open count is shown read-only and nothing is
+  /// sent (FDASH-W2-8). As of the last build.
+  bool _canCount = false;
+
   /// The person changed a figure or a reason: polls stop re-seeding.
   bool _edited = false;
   bool _dirty = false;
@@ -119,12 +124,13 @@ class _CountEditorState extends ConsumerState<CountEditor>
     });
   }
 
-  /// The server's figures and reasons when the count first loads. It
-  /// schedules one autosave, as the web's does (INV-CNT-064).
+  /// The server's figures and reasons when the count first loads. Nothing
+  /// is saved: they were never typed here (the web's cc48724e; saving them
+  /// back was a 403 toast on every open for a role without
+  /// inventory.counts.edit, FDASH-W2-8).
   void _hydrate(StocktakeFull d) {
     _seed(d);
     _hydrated = true;
-    _changed();
   }
 
   /// Copies the server's figures and reasons. After the first load only
@@ -146,7 +152,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   /// A figure or a reason changed: save 1.2 s after the last change.
   void _changed() {
-    if (!_hydrated) return;
+    if (!_hydrated || !_canCount) return;
     _dirty = true;
     _api = ref.read(apiProvider);
     _debounce?.cancel();
@@ -162,6 +168,8 @@ class _CountEditorState extends ConsumerState<CountEditor>
     while (_inFlight != null) {
       await _inFlight;
     }
+    // Read-only: nothing can be typed, nothing is sent.
+    if (!_canCount) return true;
     if (!_dirty) return true;
     _dirty = false;
     final items = buildCountPayload(_rowIds, _counts, _reasons, _held);
@@ -282,6 +290,9 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
     final q = ref.watch(stocktakeProvider(widget.stocktakeId));
     final data = q.value;
+    final canCount = _canCount = ref.watch(
+      authzProvider.select((a) => a.can(Cap.inventoryCountsEdit)),
+    );
     final threshold = data?.varianceThresholdPct ?? 10;
     final scopeKind = stocktakeScopeKind(data?.scope);
     final orgId = ref.watch(orgIdProvider);
@@ -460,7 +471,9 @@ class _CountEditorState extends ConsumerState<CountEditor>
                     ),
                   ],
                 ),
-                if (data != null && (scopeKind != 'full' || addable.isNotEmpty))
+                if (canCount &&
+                    data != null &&
+                    (scopeKind != 'full' || addable.isNotEmpty))
                   SizedBox(
                     width: full ? box.maxWidth : DashMetrics.menu,
                     child: DashSelect<String>(
@@ -570,26 +583,27 @@ class _CountEditorState extends ConsumerState<CountEditor>
             ),
             key: const ValueKey('count-net'),
           ),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              DashButton(
-                key: const ValueKey('count-cancel'),
-                label: t('inventory.stocktakes.cancel'),
-                variant: DashButtonVariant.outline,
-                onPressed: _cancel,
-              ),
-              DashButton(
-                key: const ValueKey('count-finalize'),
-                label: t('inventory.stocktakes.reviewFinalize'),
-                loading: _finalizing,
-                onPressed: missing.isNotEmpty || rows.isEmpty
-                    ? null
-                    : () => _finalize(missing),
-              ),
-            ],
-          ),
+          if (canCount)
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                DashButton(
+                  key: const ValueKey('count-cancel'),
+                  label: t('inventory.stocktakes.cancel'),
+                  variant: DashButtonVariant.outline,
+                  onPressed: _cancel,
+                ),
+                DashButton(
+                  key: const ValueKey('count-finalize'),
+                  label: t('inventory.stocktakes.reviewFinalize'),
+                  loading: _finalizing,
+                  onPressed: missing.isNotEmpty || rows.isEmpty
+                      ? null
+                      : () => _finalize(missing),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -739,6 +753,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
         DashTextInput(
           key: ValueKey('count-input-$id'),
           value: _counts[id] ?? '',
+          enabled: _canCount,
           onChanged: (v) => _setCount(id, v),
           semanticLabel:
               '${t('inventory.stocktakes.counted')} ${r.ingredientName}',
@@ -767,6 +782,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
                 semanticLabel: t('inventory.stocktakes.reason'),
                 value: _reasons[id],
                 invalid: needsReason,
+                enabled: _canCount,
                 onChanged: (v) => _setReason(id, v),
                 options: [
                   for (final reason in varianceReasons)

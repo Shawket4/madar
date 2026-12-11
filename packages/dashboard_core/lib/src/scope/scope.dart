@@ -288,10 +288,15 @@ class ScopeNotifier extends Notifier<ScopeState> {
     final session = ref.read(currentSessionProvider);
     if (session == null) return;
     final role = session.user.role;
-    // A branch manager / teller works their own branch (`updateApiContext`).
-    final effective = role == 'branch_manager' || role == 'teller'
-        ? (session.user.branchId ?? branchId)
-        : branchId;
+    // The header says what the scope bar says. A branch manager or a teller
+    // never picks (the server scopes them): their "All branches" is every
+    // branch they work at, asked for with the all-branches id, which the
+    // server reads as no selection (`header_branch_id` drops the nil id). So
+    // the header-scoped reads (the metrics query, Basira) cover the branches
+    // the path reports do. Never sign-in's `branch_id`: that is one of their
+    // assignments (the server's `LIMIT 1`), not their scope (FDASH-W2-9).
+    final scopedByServer = role == 'branch_manager' || role == 'teller';
+    final effective = branchId ?? (scopedByServer ? allBranchesId : null);
     unawaited(
       ref
           .read(sessionGatewayProvider)

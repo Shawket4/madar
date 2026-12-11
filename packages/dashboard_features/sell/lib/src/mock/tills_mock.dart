@@ -1377,6 +1377,14 @@ void registerTillsMocks(MockServer server, MockDb db) {
     final t = tillOf(req);
     requireOwn(req, t, 'You can only add cash movements to your own till');
     final body = req.bodyAs(CashMovementRequest.fromJson);
+    // A `client_ref` already recorded in the org answers that movement
+    // (`fetch_cash_movement_by_client_ref`): a retry is never a second one.
+    final seen = body.clientRef == null
+        ? null
+        : db[TillTables.movements].rows
+              .where((m) => m['client_ref'] == body.clientRef)
+              .firstOrNull;
+    if (seen != null) return MockResponse.ok(seen);
     if (body.amount == 0) req.badRequest('Amount cannot be zero');
     if (body.note.trim().isEmpty) {
       req.badRequest('Note is required for cash movements');
