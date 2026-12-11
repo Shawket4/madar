@@ -429,7 +429,8 @@ mod tests {
 
     /// Guardrail: every date/time is formatted HERE, in an explicit zone. Any
     /// other source file that formats a date or time for display (`.format(`,
-    /// `strftime`) or reads the device zone (`Local::now` / `chrono::Local`,
+    /// madar-time's `strftime`; SQLite's `strftime(` in SQL text is not one)
+    /// or reads the device zone (`Local::now` / `chrono::Local`,
     /// `time`'s `now_local` / `current_local_offset`) fails this test. Writing
     /// an instant for the wire (`.rfc3339()`, `.ymd()`) is not display.
     #[test]
@@ -451,7 +452,9 @@ mod tests {
                 for (n, line) in src.lines().enumerate() {
                     let code = line.split("//").next().unwrap_or("");
                     if code.contains(".format(")
-                        || code.contains("strftime")
+                        || code.contains(".strftime(")
+                        || code.contains("wire::strftime")
+                        || code.contains("strftime_utc")
                         || code.contains("Local::now")
                         || code.contains("chrono::Local")
                         || code.contains("now_local")
