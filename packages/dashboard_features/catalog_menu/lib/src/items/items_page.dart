@@ -248,13 +248,15 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     final invalidate = ref.menuInvalidate;
     final r = await runBulk(rows, (row) async {
       final categoryId = pasteCategoryId(row, categories);
+      final price = pastePricePiastres(row);
       if (categoryId == null) throw StateError(row['category'] ?? '');
+      if (price == null) throw StateError(row['base_price'] ?? '');
       final desc = row['description'] ?? '';
       await api.createMenuItem(
         body: CreateMenuItemRequest(
           orgId: orgId,
           name: row['name'] ?? '',
-          basePrice: pastePricePiastres(row),
+          basePrice: price,
           categoryId: categoryId,
           description: desc.isEmpty ? null : desc,
           explicitNulls: const {'description'},

@@ -228,6 +228,30 @@ void main() {
       expect(cell.style?.decoration, TextDecoration.lineThrough);
     });
 
+    testWidgets('FDASH-W2-5 a price pasted as Excel shows it ("1,250.00") '
+        'or in Arabic digits is read as typed, never as EGP 1.00', (
+      tester,
+    ) async {
+      final s = itemsServer();
+      final h = await pumpItems(tester, seeded: s);
+      await _openPaste(h);
+      await _paste(
+        h,
+        'Birthday Cake\t1,250.00\tHot Coffee\n'
+        'Arabic Latte\t١٢٥\tHot Coffee\n',
+      );
+      await h.tap(inSurface(find.text('Create 2')));
+      final posts = callsOf(h, 'POST', '/menu-items');
+      expect(
+        {
+          for (final p in posts)
+            (p.body! as Map)['name']: (p.body! as Map)['base_price'],
+        },
+        {'Birthday Cake': 125000, 'Arabic Latte': 12500},
+      );
+      await h.expectToast('Created 2 items');
+    });
+
     testWidgets('MENU-ITEMS-037 / 038 Create n: the valid rows, toast, '
         'listed', (tester) async {
       final s = itemsServer();
@@ -282,7 +306,8 @@ void main() {
       await h.expectToast('Created 1 items');
     });
 
-    testWidgets('MENU-ITEMS-111 no header detection, "45 EGP" is 45, an '
+    testWidgets('MENU-ITEMS-111 no header detection, "45 EGP" is not a '
+        "price (the web's number-field rule since WEB-20 / FDASH-W2-5), an "
         'Arabic category never matches', (tester) async {
       final h = await pumpItems(tester);
       await _openPaste(h);
@@ -290,14 +315,15 @@ void main() {
         h,
         'Name\tPrice\tCategory\n'
         'Rose Latte\t45 EGP\tHot Coffee\n'
+        'Rose Latte\t45\tHot Coffee\n'
         'Mint Tea\t30\tشاي وأكثر\n',
       );
-      expect(inSurface(find.text('Invalid price')), findsOneWidget);
+      expect(inSurface(find.text('Invalid price')), findsNWidgets(2));
       expect(
         inSurface(find.text('Category must match an existing category')),
         findsOneWidget,
       );
-      expect(inSurface(find.text('1 of 3 rows are valid')), findsOneWidget);
+      expect(inSurface(find.text('1 of 4 rows are valid')), findsOneWidget);
       await h.tap(inSurface(find.text('Create 1')));
       expect(lastCall(h, 'POST', '/menu-items').body, {
         'base_price': 4500,
