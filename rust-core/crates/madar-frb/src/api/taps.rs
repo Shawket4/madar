@@ -31,6 +31,8 @@ pub struct _TapView {
     pub rewards_ready: i64,
     /// Whole seconds until it stops waiting (at least 1 while it is listed).
     pub seconds_left: i64,
+    /// How long ago the tap was made, in ms (this till's corrected clock).
+    pub waited_ms: i64,
 }
 
 /// What accepting a tap gives the host: who to put on the sale.

@@ -142,6 +142,7 @@ final Map<String, Object Function(Map<String, Object?> json)> schemaDecoders = {
   'ChannelOverrideInput': ChannelOverrideInput.fromJson,
   'ChannelOverrideOut': ChannelOverrideOut.fromJson,
   'ChannelToggles': ChannelToggles.fromJson,
+  'ChargedOptional': ChargedOptional.fromJson,
   'ChatFrame': ChatFrame.fromJson,
   'CheckInRequest': CheckInRequest.fromJson,
   'CheckOutRequest': CheckOutRequest.fromJson,

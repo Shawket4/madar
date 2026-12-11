@@ -48,6 +48,8 @@ DeliveryOrderView _order(
   subtotalMinor: 5500,
   discountMinor: 0,
   deliveryFeeMinor: 0,
+  taxMinor: 0,
+  taxInclusive: false,
   totalMinor: 5500,
   itemCount: 1,
   lines: const [],

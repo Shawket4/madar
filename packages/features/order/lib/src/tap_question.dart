@@ -129,7 +129,11 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
       // sale it belongs to is the one just paid, not the next customer's.
       // Its points are added now, which also puts the customer on it.
       final paid = ref.read(lastSaleProvider);
-      if (paid != null && paid.takesTapAt(DateTime.now()) && _nothingOnScreen) {
+      final now = DateTime.now();
+      final madeAt = now.subtract(Duration(milliseconds: tap.waitedMs));
+      if (paid != null &&
+          paid.takesTapMadeAt(madeAt, now) &&
+          _nothingOnScreen) {
         ref.read(lastSaleProvider.notifier).set(null);
         final outcome = await bridge.loyaltyAward(
           orderId: paid.orderId,

@@ -69,6 +69,7 @@ TapView _tap(
   String name = 'Mona Adel',
   String customerId = 'c-mona',
   int secondsLeft = 84,
+  int? waitedMs,
   int rewardsReady = 0,
   String stand = 'Counter',
 }) => TapView(
@@ -82,6 +83,9 @@ TapView _tap(
   nextRewardCost: 5,
   rewardsReady: rewardsReady,
   secondsLeft: secondsLeft,
+  // A tap lives ninety seconds: one with `secondsLeft` left was made that
+  // long before now.
+  waitedMs: waitedMs ?? (90 - secondsLeft) * 1000,
 );
 
 const _espresso = MenuItemView(
@@ -408,6 +412,29 @@ void main() {
     expect(c.read(tapQueueProvider), isEmpty);
     expect(c.read(lastSaleProvider), isNull, reason: 'one tap per sale');
     expect(c.read(appToastProvider)?.text, contains('+1 visit'));
+  });
+
+  // TILL-2: the next customer taps on arrival, a minute after the last
+  // (anonymous) sale was paid, and the teller accepts. The tap was MADE after
+  // that payment, so it is not that sale's: it goes on the cart.
+  testWidgets('a tap made after the last payment is the next customer, not '
+      'that sale', (tester) async {
+    final bridge = _Fake()..taps.add(_tap('t-1', waitedMs: 20 * 1000));
+    final c = await _mount(tester, bridge);
+    c
+        .read(lastSaleProvider.notifier)
+        .set(
+          LastSale(
+            orderKey: 'k-1',
+            createdAt: '2026-12-04T10:00:00Z',
+            paidAt: DateTime.now().subtract(const Duration(seconds: 60)),
+            hasMember: false,
+          ),
+        );
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.awards, isEmpty, reason: 'not credited with the last sale');
+    expect(bridge.cartCustomers, [(null, 'c-mona')]);
   });
 
   testWidgets('a sale paid long ago, or one that names a member, takes no '

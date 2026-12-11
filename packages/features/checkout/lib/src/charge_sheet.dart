@@ -419,12 +419,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     }
     if (event.logicalKey == LogicalKeyboardKey.space) {
       if (!repeat && cash && s.canChargeExact) {
-        unawaited(
-          notifier.chargeExact(
-            soldBy: serving.soldBy,
-            serveSplit: serving.serveSplit,
-          ),
-        );
+        unawaited(_chargeExactGated(context, notifier));
       }
       return KeyEventResult.handled;
     }
@@ -629,12 +624,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             // must never take the money.
             onSubmitted: madarOnDesktop ? _chargeFromKey : null,
             onTendered: notifier.setTendered,
-            onExact: () => unawaited(
-              notifier.chargeExact(
-                soldBy: serving.soldBy,
-                serveSplit: serving.serveSplit,
-              ),
-            ),
+            onExact: () => unawaited(_chargeExactGated(context, notifier)),
           ),
       ];
       final locked = _lockedFor(serving);
@@ -954,6 +944,21 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
       soldBy: serving.soldBy,
       serveSplit: serving.serveSplit,
     );
+  }
+
+  /// Exact — the lit primary and the desktop Space key — through the SAME
+  /// gate as the bar (TILL-3): the tender is set to what is due, then a
+  /// bill's over-cap discount asks the manager before the money is taken.
+  /// Exact used to go straight to the charge, so the settle was refused with
+  /// an error instead of the PIN sheet.
+  Future<void> _chargeExactGated(
+    BuildContext context,
+    CheckoutNotifier notifier,
+  ) async {
+    final s = ref.read(checkoutProvider);
+    if (!s.canChargeExact) return;
+    notifier.setTendered(s.dueCashMinor);
+    await _chargeGated(context, notifier);
   }
 
   /// The discount picker: No discount + every active discount as chips.

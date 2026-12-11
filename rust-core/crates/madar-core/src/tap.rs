@@ -185,6 +185,11 @@ pub struct TapView {
     pub rewards_ready: i64,
     /// Whole seconds until it stops waiting (at least 1 while it is listed).
     pub seconds_left: i64,
+    /// How long ago the tap was MADE, in milliseconds, by this till's
+    /// corrected clock (TILL-2). The host compares it with the moment the last
+    /// sale was paid: a tap made while Charge was open belongs to that sale,
+    /// one made after it is the next customer's.
+    pub waited_ms: i64,
 }
 
 /// What accepting a tap gives the host: who to put on the sale.
@@ -255,6 +260,7 @@ impl MadarCore {
                 let left_ms = madar_loyalty::tap::expires_at(t.created_at) - now;
                 TapView {
                     seconds_left: (left_ms + 999).div_euclid(1000).max(1),
+                    waited_ms: (now - t.created_at).max(0),
                     tap_id: t.tap_id,
                     stand_name: t.stand_name,
                     customer_id: t.customer_id,
@@ -570,6 +576,9 @@ mod tests {
         let taps = core.pending_taps();
         assert_eq!(taps.len(), 1);
         assert_eq!(taps[0].seconds_left, 1, "never shown as zero while it is listed");
+        // How long ago it was MADE rides along (TILL-2): the host tells a tap
+        // made while a sale was being paid from the next customer's.
+        assert!((89_400..=90_000).contains(&taps[0].waited_ms), "{}", taps[0].waited_ms);
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
         assert!(core.pending_taps().is_empty(), "it ran out by itself");
         assert!(!core.tap_blocks_selling());

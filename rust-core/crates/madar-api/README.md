@@ -910,6 +910,7 @@ Class | Method | HTTP request | Description
  - [ChannelOverrideInput](docs/ChannelOverrideInput.md)
  - [ChannelOverrideOut](docs/ChannelOverrideOut.md)
  - [ChannelToggles](docs/ChannelToggles.md)
+ - [ChargedOptional](docs/ChargedOptional.md)
  - [ChatFrame](docs/ChatFrame.md)
  - [ChatFrameOneOf](docs/ChatFrameOneOf.md)
  - [ChatFrameOneOf1](docs/ChatFrameOneOf1.md)

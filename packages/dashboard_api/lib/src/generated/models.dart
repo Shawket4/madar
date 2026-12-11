@@ -153,6 +153,7 @@ part 'models/channel_override.dart';
 part 'models/channel_override_input.dart';
 part 'models/channel_override_out.dart';
 part 'models/channel_toggles.dart';
+part 'models/charged_optional.dart';
 part 'models/chat_frame.dart';
 part 'models/check_in_request.dart';
 part 'models/check_level.dart';

@@ -80,6 +80,15 @@ class LastSale {
   /// A tap accepted at [now] is this sale's customer.
   bool takesTapAt(DateTime now) =>
       !hasMember && now.difference(paidAt) <= window;
+
+  /// A tap MADE at [madeAt] and accepted at [now] is this sale's customer
+  /// (TILL-2): it was waiting while the sale was being paid. One made after
+  /// the payment is the next customer at the counter — crediting them with
+  /// the previous, anonymous sale also left their own sale with nobody on it.
+  /// A second of slack covers the till and the tap's clocks.
+  bool takesTapMadeAt(DateTime madeAt, DateTime now) =>
+      takesTapAt(now) &&
+      !madeAt.isAfter(paidAt.add(const Duration(seconds: 1)));
 }
 
 final lastSaleProvider = NotifierProvider<LastSaleNotifier, LastSale?>(

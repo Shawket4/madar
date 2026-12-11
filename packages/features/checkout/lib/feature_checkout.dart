@@ -82,6 +82,7 @@ export 'src/receipt_printing.dart'
         buildCartLineRecipeChit,
         kPrintTimeout,
         kReceiptChars,
+        openCashDrawer,
         printCartKitchenChit,
         printCartLineChit,
         printReceiptView,

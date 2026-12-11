@@ -766,7 +766,13 @@ impl Store {
     /// - an EARLIER op of the same till is still pending/inflight (per-till FIFO;
     ///   a dead earlier op isolates itself and does not hold the till's queue,
     ///   except a dead `open_till`, which holds every op of its till);
-    /// - it is a close and the till still has live writes (G3).
+    /// - it is a close and the till still has live writes (G3);
+    /// - it is a settle and an earlier round or line void of the SAME bill is
+    ///   still pending or in flight (SYNC-5). Not a dead one: a round that
+    ///   died after the settle was queued must not hold the paid bill — and,
+    ///   through the per-till FIFO, every later sale, movement and the close —
+    ///   until someone discards it. The settle then lands and the server books
+    ///   what the till took and flags the gap.
     pub fn must_wait(&self, item: &OutboxItem) -> CoreResult<bool> {
         if let Some(dep) = item.depends_on_seq {
             if matches!(
@@ -775,6 +781,9 @@ impl Store {
             ) {
                 return Ok(true);
             }
+        }
+        if item.op_type == "settle_open_ticket" && self.bill_edit_in_flight(item)? {
+            return Ok(true);
         }
         let Some(till) = item.till_id.as_deref() else {
             return Ok(false);
@@ -788,6 +797,28 @@ impl Store {
             |r| r.get(0),
         )?;
         Ok(blocking > 0)
+    }
+
+    /// A round or line void of `settle`'s bill queued before it and still
+    /// pending or in flight.
+    fn bill_edit_in_flight(&self, settle: &OutboxItem) -> CoreResult<bool> {
+        let ticket = |payload: &str| {
+            serde_json::from_str::<serde_json::Value>(payload)
+                .ok()
+                .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(str::to_string))
+        };
+        let Some(bill) = ticket(&settle.payload) else {
+            return Ok(false);
+        };
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(
+            "SELECT payload FROM outbox WHERE seq < ?1 AND status IN ('pending','inflight') \
+               AND op_type IN ('ticket_add_round','void_ticket_line')",
+        )?;
+        let payloads = stmt
+            .query_map(params![settle.seq], |r| r.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(payloads.iter().any(|p| ticket(p).as_deref() == Some(bill.as_str())))
     }
 
     /// Run `f` inside ONE SQLite transaction (commit on Ok, roll back on Err).
@@ -1368,6 +1399,38 @@ mod tests {
             .iter()
             .any(|r| r.id == "late" && r.op_type == "open_shift"));
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// B1: a settle waits for its bill's round only while that round can
+    /// still land. A round that dies after the settle was queued releases it,
+    /// and the till's later ops behind the settle drain once it has.
+    #[test]
+    fn a_settle_waits_for_its_bills_round_only_while_it_can_land() {
+        let s = Store::open("").unwrap();
+        let op = |id: &str, ty: &str, till: Option<&str>, ticket: &str| NewOutboxOp {
+            payload: format!(r#"{{"ticket_id":"{ticket}"}}"#),
+            ..till_op(id, ty, till)
+        };
+        let round = s.enqueue(&op("round", "ticket_add_round", None, "T7")).unwrap();
+        s.enqueue(&op("other", "ticket_add_round", None, "T9")).unwrap();
+        let settle_seq = s.enqueue(&op("T7:settle", "settle_open_ticket", Some("A"), "T7")).unwrap();
+        s.enqueue(&till_op("sale", "create_order", Some("A"))).unwrap();
+        let item = |id: &str| {
+            s.due_for_sync(now_ms() + 1, None)
+                .unwrap()
+                .into_iter()
+                .find(|i| i.id == id)
+                .unwrap()
+        };
+        assert!(s.must_wait(&item("T7:settle")).unwrap(), "its own round first");
+        s.mark_inflight(round).unwrap();
+        assert!(s.must_wait(&item("T7:settle")).unwrap());
+        // The round is refused (the bill was voided elsewhere) and dies.
+        s.mark_dead(round, "409").unwrap();
+        assert!(!s.must_wait(&item("T7:settle")).unwrap(), "a dead round holds nothing");
+        assert!(s.must_wait(&item("sale")).unwrap(), "behind the settle, as ever");
+        s.mark_acked(settle_seq, None).unwrap();
+        assert!(!s.must_wait(&item("sale")).unwrap(), "the till moves on");
     }
 
     #[test]

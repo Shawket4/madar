@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
+import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Family TYPE annotations moved to the misc library in Riverpod 3.
@@ -1319,6 +1320,9 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
         advanceToName: null,
       );
       shell.refresh();
+      // The cash moved through the drawer (TILL-4): it opens, as it does for
+      // a cash sale. Best-effort and in the background.
+      unawaited(openCashDrawer(_bridge, ref.read(printerServiceProvider)));
       // The core's report already counts the movement (acked, or still
       // queued in the outbox) — tell every drawer surface to re-read it.
       ref.read(drawerTickProvider.notifier).bump();

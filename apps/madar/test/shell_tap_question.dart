@@ -18,6 +18,7 @@ class _TapShellBridge extends _FakeBridge {
       nextRewardCost: 5,
       rewardsReady: 0,
       secondsLeft: 84,
+      waitedMs: 6000,
     ),
   ];
   final List<String> ignored = [];

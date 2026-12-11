@@ -315,6 +315,8 @@ DeliveryOrderView _online({
     subtotalMinor: subtotal,
     discountMinor: 0,
     deliveryFeeMinor: 1500,
+    taxMinor: 0,
+    taxInclusive: false,
     totalMinor: subtotal + 1500,
     itemCount: lines.fold<int>(0, (s, l) => s + l.qty),
     lines: lines,

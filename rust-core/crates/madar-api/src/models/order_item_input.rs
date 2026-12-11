@@ -39,6 +39,9 @@ pub struct OrderItemInput {
     pub notes: Option<Option<String>>,
     #[serde(rename = "optional_field_ids", skip_serializing_if = "Option::is_none")]
     pub optional_field_ids: Option<Vec<uuid::Uuid>>,
+    /// What each optional field on `optional_field_ids` was CHARGED (MONEY-7), read only where the line's prices are the till's — a replay, a table bill's frozen line — as `unit_price` and the add-ons' prices are. A table line freezes them when it is fired, so a price changed (or a field switched off) before the settle no longer moves the bill. Additive: absent, today's catalogue price stands, as before.
+    #[serde(rename = "optional_prices", skip_serializing_if = "Option::is_none")]
+    pub optional_prices: Option<Vec<models::ChargedOptional>>,
     #[serde(rename = "quantity")]
     pub quantity: i32,
     /// Where THIS line is going, when it differs from the cart: `\"takeaway\"` or `\"dine_in\"`. Absent (or anything else) ⇒ as the order's `service_mode` says. Same single effect: no packaging comes off stock for a dine-in line. Additive; older tills omit it.
@@ -82,6 +85,7 @@ impl OrderItemInput {
             menu_item_id: None,
             notes: None,
             optional_field_ids: None,
+            optional_prices: None,
             quantity,
             service_mode: None,
             size_label: None,

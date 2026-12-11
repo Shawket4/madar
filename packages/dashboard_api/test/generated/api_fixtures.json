@@ -124,6 +124,7 @@
   },
   "add_round": {
    "bill": {
+    "deals_amount": 7,
     "discount_amount": 7,
     "service_charge_amount": 7,
     "service_charge_rate": 1.5,
@@ -2607,6 +2608,7 @@
   },
   "create_open_ticket": {
    "bill": {
+    "deals_amount": 7,
     "discount_amount": 7,
     "service_charge_amount": 7,
     "service_charge_rate": 1.5,
@@ -6047,6 +6049,7 @@
   },
   "get_open_ticket": {
    "bill": {
+    "deals_amount": 7,
     "discount_amount": 7,
     "service_charge_amount": 7,
     "service_charge_rate": 1.5,
@@ -8591,6 +8594,7 @@
   "list_open_tickets": [
    {
     "bill": {
+     "deals_amount": 7,
      "discount_amount": 7,
      "service_charge_amount": 7,
      "service_charge_rate": 1.5,
@@ -10678,6 +10682,7 @@
   },
   "move_ticket_table": {
    "bill": {
+    "deals_amount": 7,
     "discount_amount": 7,
     "service_charge_amount": 7,
     "service_charge_rate": 1.5,
@@ -16876,6 +16881,7 @@
   },
   "void_open_ticket": {
    "bill": {
+    "deals_amount": 7,
     "discount_amount": 7,
     "service_charge_amount": 7,
     "service_charge_rate": 1.5,
@@ -17029,6 +17035,7 @@
   },
   "void_ticket_line": {
    "bill": {
+    "deals_amount": 7,
     "discount_amount": 7,
     "service_charge_amount": 7,
     "service_charge_rate": 1.5,
@@ -17359,6 +17366,7 @@
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "notes": "text",
      "optional_field_ids": [],
+     "optional_prices": [],
      "quantity": 7,
      "service_mode": "text",
      "size_label": "text",
@@ -19795,6 +19803,10 @@
    "pos": true,
    "qr": true
   },
+  "ChargedOptional": {
+   "optional_field_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "unit_price": 7
+  },
   "ChatFrame": {
    "conversation_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "event": "started"
@@ -20946,6 +20958,7 @@
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "notes": "text",
      "optional_field_ids": [],
+     "optional_prices": [],
      "quantity": 7,
      "service_mode": "text",
      "size_label": "text",
@@ -21016,6 +21029,7 @@
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "notes": "text",
      "optional_field_ids": [],
+     "optional_prices": [],
      "quantity": 7,
      "service_mode": "text",
      "size_label": "text",
@@ -25828,6 +25842,7 @@
   },
   "OpenTicketView": {
    "bill": {
+    "deals_amount": 7,
     "discount_amount": 7,
     "service_charge_amount": 7,
     "service_charge_rate": 1.5,
@@ -26545,6 +26560,12 @@
    "notes": "text",
    "optional_field_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   ],
+   "optional_prices": [
+    {
+     "optional_field_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "unit_price": 7
+    }
    ],
    "quantity": 7,
    "service_mode": "text",
@@ -28329,6 +28350,7 @@
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "notes": "text",
      "optional_field_ids": [],
+     "optional_prices": [],
      "quantity": 7,
      "service_mode": "text",
      "size_label": "text",
@@ -31863,6 +31885,7 @@
   },
   "SwapTablesRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "table_a": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "table_b": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -32046,6 +32069,7 @@
      "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "notes": "text",
      "optional_field_ids": [],
+     "optional_prices": [],
      "quantity": 7,
      "service_mode": "text",
      "size_label": "text",
@@ -32200,6 +32224,7 @@
   "TextAlign": "start",
   "TextSize": "small",
   "TicketBill": {
+   "deals_amount": 7,
    "discount_amount": 7,
    "service_charge_amount": 7,
    "service_charge_rate": 1.5,

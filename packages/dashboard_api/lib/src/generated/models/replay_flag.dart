@@ -60,6 +60,10 @@ class ReplayFlag {
   /// heard the revocation yet. `unauthorized_offline` — nothing explains it.
   /// `pin_wrong_branch` — their correct PIN was typed at a branch they may
   /// not sign in at (`op` = `PinSignIn`, `details.attempts` counts the tries).
+  /// About a BILL, not a permission: `bill_mismatch` — a queued sale or
+  /// settle whose total differed from the server's bill, booked at what the
+  /// till took (`details`: both totals and why); `settled_twice` — one bill
+  /// paid on two tills offline (`details`: both tills and the amount).
   final String reason;
 
   final DateTime? reviewedAt;

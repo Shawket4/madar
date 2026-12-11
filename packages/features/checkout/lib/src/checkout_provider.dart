@@ -364,6 +364,19 @@ class CheckoutState {
           ?.isCash ??
       isCash;
 
+  /// Cash goes into the drawer on this sale (TILL-4): a cash tender, any
+  /// split leg paid in cash (a 300 card + 100 cash split is booked under the
+  /// card), or a cash tip on a card sale. The drawer opens for any of them,
+  /// receipt or not.
+  bool get takesCash {
+    bool cash(String id) =>
+        paymentMethods.where((m) => m.id == id).firstOrNull?.isCash ?? false;
+    final tender = splitMode
+        ? splitLegs.any((l) => cash(l.paymentMethodId))
+        : isCash;
+    return tender || (tipMinor > 0 && tipIsCash);
+  }
+
   /// What the cash in hand must reach.
   int get dueCashMinor => tender.dueCashMinor;
   int get changeMinor => tender.changeMinor;
@@ -1450,6 +1463,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       // background with a timeout and reports a state; a slow or dead printer
       // must never keep the sale from finishing.
       final receipt = taken.receipt;
+      // The drawer opens when cash went in (TILL-4), on the first print or,
+      // with nothing to print (a queued settle), on its own.
+      final cashIn = s.takesCash;
       final outcome = receipt == null
           ? taken
           : taken.withPrintJob(
@@ -1457,9 +1473,12 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
                 bridge,
                 ref.read(printerServiceProvider),
                 receipt,
-                kickDrawer: true,
+                kickDrawer: cashIn,
               ),
             );
+      if (receipt == null && cashIn) {
+        unawaited(openCashDrawer(bridge, ref.read(printerServiceProvider)));
+      }
       if (!_live) return;
       _update(
         (st) => st.copyWith(
@@ -1484,6 +1503,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         );
       }
     } on MadarError catch (e) {
+      // The bill moved while the sheet was up (TILL-1): show the bill as it
+      // is now, with the reason, and let the teller charge that.
+      if (e is MadarError_Validation &&
+          e.field == 'bill_changed' &&
+          s.target is BillChargeTarget) {
+        await _reopenBill(bridge, s.target! as BillChargeTarget, e);
+        return;
+      }
       _raise(bridge, e);
       // A refused reward is re-priced from the server's current card, so the
       // next tap charges what the server will accept.
@@ -1587,6 +1614,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       customerId: s.customer?.id,
       soldBy: soldBy,
       serveSplit: serveSplit,
+      // The bill this sheet SHOWED and is collecting (TILL-1). A bill that
+      // moved under the sheet is refused by the core (`bill_changed`) and
+      // the sheet re-reads it before the money is taken.
+      expectedTotalMinor: s.summary.totalMinor,
     );
     ReceiptView? receipt;
     if (orderId != null) {
@@ -1675,6 +1706,23 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
 
   /// Surface a failed op — human message into the drawer banner, plus the
   /// shared re-auth request on a 401 with a live session.
+  /// The bill as it stands now, on a fresh sheet session, with the reason
+  /// on it — what the drawer must collect changed, so the teller sees the new
+  /// due before taking anything.
+  Future<void> _reopenBill(
+    MadarBridge bridge,
+    BillChargeTarget was,
+    MadarError e,
+  ) async {
+    final fresh = await _quiet(() => bridge.getTicket(ticketId: was.ticket.id));
+    if (!_live) return;
+    if (fresh != null) {
+      await start(BillChargeTarget(fresh, tableLabel: was.tableLabel));
+      if (!_live) return;
+    }
+    _update((st) => st.copyWith(error: UiText.error(e), isPlacingOrder: false));
+  }
+
   void _raise(MadarBridge bridge, MadarError e) {
     _update((s) => s.copyWith(error: UiText.error(e)));
     if (!_live) return;

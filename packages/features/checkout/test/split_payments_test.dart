@@ -402,6 +402,8 @@ DeliveryOrderView _onlineFor(String? customerId) => DeliveryOrderView(
   subtotalMinor: 15000,
   discountMinor: 0,
   deliveryFeeMinor: 2500,
+  taxMinor: 0,
+  taxInclusive: false,
   totalMinor: 17500,
   itemCount: 3,
   lines: const [],

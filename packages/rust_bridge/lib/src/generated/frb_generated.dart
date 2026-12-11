@@ -1823,6 +1823,7 @@ abstract class RustBridgeApi extends BaseApi {
     String? customerId,
     String? soldBy,
     ServeDraft? serveSplit,
+    PlatformInt64? expectedTotalMinor,
   });
 
   Future<SessionSnapshot> crateApiBridgeMadarBridgeSignIn({
@@ -14462,6 +14463,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     String? customerId,
     String? soldBy,
     ServeDraft? serveSplit,
+    PlatformInt64? expectedTotalMinor,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -14491,6 +14493,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           sse_encode_opt_String(customerId, serializer);
           sse_encode_opt_String(soldBy, serializer);
           sse_encode_opt_box_autoadd_serve_draft(serveSplit, serializer);
+          sse_encode_opt_box_autoadd_i_64(expectedTotalMinor, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -14522,6 +14525,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           customerId,
           soldBy,
           serveSplit,
+          expectedTotalMinor,
         ],
         apiImpl: this,
       ),
@@ -14550,6 +14554,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
           "customerId",
           "soldBy",
           "serveSplit",
+          "expectedTotalMinor",
         ],
       );
 
@@ -18549,8 +18554,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   DeliveryOrderView dco_decode_delivery_order_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 24)
-      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
+    if (arr.length != 26)
+      throw Exception('unexpected arr length: expect 26 but see ${arr.length}');
     return DeliveryOrderView(
       id: dco_decode_String(arr[0]),
       orderRef: dco_decode_opt_String(arr[1]),
@@ -18564,18 +18569,20 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       subtotalMinor: dco_decode_i_64(arr[9]),
       discountMinor: dco_decode_i_64(arr[10]),
       deliveryFeeMinor: dco_decode_i_64(arr[11]),
-      totalMinor: dco_decode_i_64(arr[12]),
-      itemCount: dco_decode_i_64(arr[13]),
-      lines: dco_decode_list_ticket_line_view(arr[14]),
-      createdAt: dco_decode_String(arr[15]),
-      confirmedAt: dco_decode_opt_String(arr[16]),
-      preparingAt: dco_decode_opt_String(arr[17]),
-      readyAt: dco_decode_opt_String(arr[18]),
-      extraPrepMinutes: dco_decode_i_64(arr[19]),
-      promisedReadyAt: dco_decode_opt_String(arr[20]),
-      isTerminal: dco_decode_bool(arr[21]),
-      customerId: dco_decode_opt_String(arr[22]),
-      contactOverride: dco_decode_bool(arr[23]),
+      taxMinor: dco_decode_i_64(arr[12]),
+      taxInclusive: dco_decode_bool(arr[13]),
+      totalMinor: dco_decode_i_64(arr[14]),
+      itemCount: dco_decode_i_64(arr[15]),
+      lines: dco_decode_list_ticket_line_view(arr[16]),
+      createdAt: dco_decode_String(arr[17]),
+      confirmedAt: dco_decode_opt_String(arr[18]),
+      preparingAt: dco_decode_opt_String(arr[19]),
+      readyAt: dco_decode_opt_String(arr[20]),
+      extraPrepMinutes: dco_decode_i_64(arr[21]),
+      promisedReadyAt: dco_decode_opt_String(arr[22]),
+      isTerminal: dco_decode_bool(arr[23]),
+      customerId: dco_decode_opt_String(arr[24]),
+      contactOverride: dco_decode_bool(arr[25]),
     );
   }
 
@@ -21792,8 +21799,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TapView dco_decode_tap_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return TapView(
       tapId: dco_decode_String(arr[0]),
       standName: dco_decode_String(arr[1]),
@@ -21805,6 +21812,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       nextRewardCost: dco_decode_i_64(arr[7]),
       rewardsReady: dco_decode_i_64(arr[8]),
       secondsLeft: dco_decode_i_64(arr[9]),
+      waitedMs: dco_decode_i_64(arr[10]),
     );
   }
 
@@ -23908,6 +23916,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_subtotalMinor = sse_decode_i_64(deserializer);
     var var_discountMinor = sse_decode_i_64(deserializer);
     var var_deliveryFeeMinor = sse_decode_i_64(deserializer);
+    var var_taxMinor = sse_decode_i_64(deserializer);
+    var var_taxInclusive = sse_decode_bool(deserializer);
     var var_totalMinor = sse_decode_i_64(deserializer);
     var var_itemCount = sse_decode_i_64(deserializer);
     var var_lines = sse_decode_list_ticket_line_view(deserializer);
@@ -23933,6 +23943,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       subtotalMinor: var_subtotalMinor,
       discountMinor: var_discountMinor,
       deliveryFeeMinor: var_deliveryFeeMinor,
+      taxMinor: var_taxMinor,
+      taxInclusive: var_taxInclusive,
       totalMinor: var_totalMinor,
       itemCount: var_itemCount,
       lines: var_lines,
@@ -28670,6 +28682,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_nextRewardCost = sse_decode_i_64(deserializer);
     var var_rewardsReady = sse_decode_i_64(deserializer);
     var var_secondsLeft = sse_decode_i_64(deserializer);
+    var var_waitedMs = sse_decode_i_64(deserializer);
     return TapView(
       tapId: var_tapId,
       standName: var_standName,
@@ -28681,6 +28694,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       nextRewardCost: var_nextRewardCost,
       rewardsReady: var_rewardsReady,
       secondsLeft: var_secondsLeft,
+      waitedMs: var_waitedMs,
     );
   }
 
@@ -30683,6 +30697,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_64(self.subtotalMinor, serializer);
     sse_encode_i_64(self.discountMinor, serializer);
     sse_encode_i_64(self.deliveryFeeMinor, serializer);
+    sse_encode_i_64(self.taxMinor, serializer);
+    sse_encode_bool(self.taxInclusive, serializer);
     sse_encode_i_64(self.totalMinor, serializer);
     sse_encode_i_64(self.itemCount, serializer);
     sse_encode_list_ticket_line_view(self.lines, serializer);
@@ -34396,6 +34412,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_64(self.nextRewardCost, serializer);
     sse_encode_i_64(self.rewardsReady, serializer);
     sse_encode_i_64(self.secondsLeft, serializer);
+    sse_encode_i_64(self.waitedMs, serializer);
   }
 
   @protected
@@ -37588,6 +37605,7 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     String? customerId,
     String? soldBy,
     ServeDraft? serveSplit,
+    PlatformInt64? expectedTotalMinor,
   }) => RustBridge.instance.api.crateApiBridgeMadarBridgeSettleTicket(
     that: this,
     ticketId: ticketId,
@@ -37607,6 +37625,7 @@ class MadarBridgeImpl extends RustOpaque implements MadarBridge {
     customerId: customerId,
     soldBy: soldBy,
     serveSplit: serveSplit,
+    expectedTotalMinor: expectedTotalMinor,
   );
 
   /// One-call sign-in: online first, offline PIN unlock fallback.

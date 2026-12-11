@@ -34,6 +34,14 @@ pub struct DeliveryOrderView {
     pub subtotal_minor: i64,
     pub discount_minor: i64,
     pub delivery_fee_minor: i64,
+    /// The tax as priced at intake (CUST-D8): on top of the subtotal when
+    /// `tax_inclusive` is false — the row that makes Subtotal, Discount,
+    /// Delivery fee and Tax add up to the Total the teller collects — inside
+    /// the prices when it is true.
+    #[serde(default)]
+    pub tax_minor: i64,
+    #[serde(default)]
+    pub tax_inclusive: bool,
     pub total_minor: i64,
     pub item_count: i64,
     /// The order's actual priced lines, projected from the frozen `cart.lines`
@@ -125,6 +133,8 @@ pub(crate) fn order_view(
         subtotal_minor: o.subtotal as i64,
         discount_minor: o.discount_amount.unwrap_or(0) as i64,
         delivery_fee_minor: o.delivery_fee as i64,
+        tax_minor: o.tax_amount.unwrap_or(0) as i64,
+        tax_inclusive: o.tax_inclusive.unwrap_or(false),
         total_minor: o.total as i64,
         item_count: lines.len() as i64,
         lines,
@@ -454,6 +464,26 @@ mod tests {
         assert_eq!(v.created_at, ts().rfc3339_own());
         assert_eq!(v.payment_hint, None); // no hint on the wire, none on the card
         assert!(!v.is_terminal);
+    }
+
+    /// CUST-D8: the till's online-order bill carries its tax, so under
+    /// exclusive tax its rows add up to the Total the teller collects.
+    #[test]
+    fn order_view_carries_the_tax_the_total_holds() {
+        let mut o = order("received", "outside", cart_with_lines(1));
+        o.subtotal = 10_000;
+        o.delivery_fee = 1_000;
+        o.tax_amount = Some(1_400);
+        o.tax_inclusive = Some(false);
+        o.total = 12_400;
+        let v = order_view(&o, "en", 0);
+        assert_eq!((v.tax_minor, v.tax_inclusive), (1_400, false));
+        assert_eq!(
+            v.subtotal_minor - v.discount_minor + v.delivery_fee_minor + v.tax_minor,
+            v.total_minor
+        );
+        o.tax_inclusive = Some(true);
+        assert!(order_view(&o, "en", 0).tax_inclusive);
     }
 
     #[test]
