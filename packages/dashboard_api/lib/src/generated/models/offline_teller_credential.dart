@@ -8,6 +8,7 @@ class OfflineTellerCredential {
     required this.isActive,
     required this.name,
     this.offlinePinHash,
+    this.offlinePinV2,
     required this.role,
     required this.userId,
     this.explicitNulls = const {},
@@ -24,6 +25,11 @@ class OfflineTellerCredential {
           json['offline_pin_hash'],
           'OfflineTellerCredential.offline_pin_hash',
         ),
+        offlinePinV2: decObjectN(
+          json['offline_pin_v2'],
+          'OfflineTellerCredential.offline_pin_v2',
+          OfflinePinV2.fromJson,
+        ),
         role: decString(json['role'], 'OfflineTellerCredential.role'),
         userId: decString(json['user_id'], 'OfflineTellerCredential.user_id'),
       );
@@ -33,8 +39,12 @@ class OfflineTellerCredential {
   final String name;
 
   /// argon2id verifier of the user's PIN (derived at online login). `null`
-  /// until the user has logged in online at least once.
+  /// until the user has logged in online at least once. Always `null` in a
+  /// bundle served to a device (sweep 2026-12-11, AUTH-3): its verifier is
+  /// `offline_pin_v2`, which only that device can use.
   final String? offlinePinHash;
+
+  final OfflinePinV2? offlinePinV2;
 
   /// PIN-login role: `teller`, `waiter`, or `kitchen`. The device uses this to
   /// route the offline session (a waiter lands on tickets, a kitchen device on
@@ -52,6 +62,8 @@ class OfflineTellerCredential {
     'name': name,
     if (offlinePinHash != null || explicitNulls.contains('offline_pin_hash'))
       'offline_pin_hash': offlinePinHash,
+    if (offlinePinV2 != null || explicitNulls.contains('offline_pin_v2'))
+      'offline_pin_v2': offlinePinV2?.toJson(),
     'role': role,
     'user_id': userId,
   };

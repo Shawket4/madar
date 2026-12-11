@@ -34,6 +34,9 @@ pub struct TillReportFigures {
     pub cash_movements_out: i64,
     #[serde(rename = "cash_tips")]
     pub cash_tips: i64,
+    /// Every press of the till's own \"Open drawer\" button (no sale behind it): who, when, which device. Oldest first. Additive (sweep 2026-12-11).
+    #[serde(rename = "drawer_opens", skip_serializing_if = "Option::is_none")]
+    pub drawer_opens: Option<Vec<models::TillDrawerOpen>>,
     #[serde(rename = "expected_cash")]
     pub expected_cash: i64,
     #[serde(rename = "net_payments")]
@@ -158,6 +161,7 @@ impl TillReportFigures {
             cash_movements_net,
             cash_movements_out,
             cash_tips,
+            drawer_opens: None,
             expected_cash,
             net_payments,
             non_cash_tips,

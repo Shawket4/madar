@@ -9,6 +9,7 @@ Method | HTTP request | Description
 [**list_client_versions**](DevicesApi.md#list_client_versions) | **GET** /devices/client-versions | 
 [**list_codes**](DevicesApi.md#list_codes) | **GET** /devices/activation-codes | 
 [**list_devices**](DevicesApi.md#list_devices) | **GET** /devices | 
+[**mint_credential**](DevicesApi.md#mint_credential) | **POST** /devices/me/credential | A credential for a tablet bound the old way (`/devices/register`, which never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11, AUTH-3: the offline bundle and a till's word on who signed in on it now need the device's credential, never a bare id or a teller's token).
 [**register_device**](DevicesApi.md#register_device) | **POST** /devices/register | 
 [**revoke_code**](DevicesApi.md#revoke_code) | **POST** /devices/activation-codes/{id}/revoke | 
 [**update_device**](DevicesApi.md#update_device) | **PATCH** /devices/{id} | 
@@ -145,6 +146,36 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::Device>**](Device.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## mint_credential
+
+> models::DeviceCredential mint_credential(x_madar_device)
+A credential for a tablet bound the old way (`/devices/register`, which never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11, AUTH-3: the offline bundle and a till's word on who signed in on it now need the device's credential, never a bare id or a teller's token).
+
+The caller must hold `branches.edit` at the device's branch and work there; the device must be live there and have no credential yet (409 `DEVICE_HAS_CREDENTIAL`: replacing one is re-activation, from the dashboard). Tellers can never mint one.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**x_madar_device** | **String** | The tablet's install id | [required] |
+
+### Return type
+
+[**models::DeviceCredential**](DeviceCredential.md)
 
 ### Authorization
 

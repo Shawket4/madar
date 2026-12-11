@@ -381,6 +381,9 @@
    }
   ],
   "auth_approver": {
+   "approval_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "approval_token": "text",
+   "expires_at": "2026-10-08T07:00:00.000Z",
    "name": "text",
    "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -6681,6 +6684,16 @@
    "cash_movements_net": 7,
    "cash_movements_out": 7,
    "cash_tips": 7,
+   "drawer_opens": [
+    {
+     "device_code": "text",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_at": "2026-10-08T07:00:00.000Z",
+     "opened_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_by_name": "text"
+    }
+   ],
    "expected_cash": 7,
    "net_payments": 7,
    "non_cash_tips": 7,
@@ -6979,6 +6992,16 @@
    "cash_movements_net": 7,
    "cash_movements_out": 7,
    "cash_tips": 7,
+   "drawer_opens": [
+    {
+     "device_code": "text",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_at": "2026-10-08T07:00:00.000Z",
+     "opened_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_by_name": "text"
+    }
+   ],
    "expected_cash": 7,
    "held_orders_left_open": 7,
    "held_orders_left_open_total": 7,
@@ -8283,11 +8306,15 @@
   ],
   "list_flags": [
    {
+    "approver_name": "text",
     "author_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "author_name": "text",
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "capability": "text",
     "created_at": "2026-10-08T07:00:00.000Z",
+    "details": {
+     "a": 1
+    },
     "id": 7,
     "occurred_at": "2026-10-08T07:00:00.000Z",
     "op": "text",
@@ -10608,6 +10635,10 @@
    ],
    "resolved_from": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "mint_credential": {
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "device_token": "text"
+  },
   "move_shift": {
    "from": {
     "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -11338,7 +11369,9 @@
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "offline_auth_bundle": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "generated_at": "2026-10-08T07:00:00.000Z",
+   "lan_branch_key": "text",
    "lan_secret": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "tellers": [
@@ -11346,6 +11379,10 @@
      "is_active": true,
      "name": "text",
      "offline_pin_hash": "text",
+     "offline_pin_v2": {
+      "phc": "text",
+      "pre": "text"
+     },
      "role": "text",
      "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
@@ -17698,10 +17735,21 @@
    "sizes_with_rule": 7
   },
   "ApproverRequest": {
+   "act": "text",
+   "age_minutes": 7,
+   "amount_minor": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "pin": "text"
+   "capability": "text",
+   "own": true,
+   "percent_bps": 7,
+   "pin": "text",
+   "subject_user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "value_minor": 7
   },
   "ApproverResponse": {
+   "approval_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "approval_token": "text",
+   "expires_at": "2026-10-08T07:00:00.000Z",
    "name": "text",
    "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -18949,6 +18997,7 @@
     "capability": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "percent_bps": 7,
+    "token": "text",
     "value_minor": 7
    },
    "flag_ids": [
@@ -21046,6 +21095,7 @@
     "capability": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "percent_bps": 7,
+    "token": "text",
     "value_minor": 7
    },
    "loyalty_birthday_gift": {
@@ -21196,6 +21246,7 @@
     "capability": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "percent_bps": 7,
+    "token": "text",
     "value_minor": 7
    },
    "method": "text",
@@ -22316,6 +22367,10 @@
    "payment_method_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ]
+  },
+  "DeviceCredential": {
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "device_token": "text"
   },
   "DeviceKind": "pos",
   "DiagBranch": {
@@ -25724,7 +25779,9 @@
    "via": "text"
   },
   "OfflineAuthBundle": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "generated_at": "2026-10-08T07:00:00.000Z",
+   "lan_branch_key": "text",
    "lan_secret": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "tellers": [
@@ -25732,10 +25789,18 @@
      "is_active": true,
      "name": "text",
      "offline_pin_hash": "text",
+     "offline_pin_v2": {
+      "phc": "text",
+      "pre": "text"
+     },
      "role": "text",
      "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ]
+  },
+  "OfflinePinV2": {
+   "phc": "text",
+   "pre": "text"
   },
   "OfflineStamp": {
    "anchor": "text",
@@ -25748,6 +25813,10 @@
    "is_active": true,
    "name": "text",
    "offline_pin_hash": "text",
+   "offline_pin_v2": {
+    "phc": "text",
+    "pre": "text"
+   },
    "role": "text",
    "user_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
@@ -29603,6 +29672,7 @@
     "capability": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "percent_bps": 7,
+    "token": "text",
     "value_minor": 7
    },
    "note": "text",
@@ -29841,6 +29911,7 @@
    "capability": "text",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "percent_bps": 7,
+   "token": "text",
    "value_minor": 7
   },
   "ReplayBatchRequest": {
@@ -29879,11 +29950,15 @@
    "sync_seq": 7
   },
   "ReplayFlag": {
+   "approver_name": "text",
    "author_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "author_name": "text",
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "capability": "text",
    "created_at": "2026-10-08T07:00:00.000Z",
+   "details": {
+    "a": 1
+   },
    "id": 7,
    "occurred_at": "2026-10-08T07:00:00.000Z",
    "op": "text",
@@ -30786,6 +30861,7 @@
     "capability": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "percent_bps": 7,
+    "token": "text",
     "value_minor": 7
    },
    "loyalty_birthday_gift": {
@@ -30937,6 +31013,16 @@
    "cash_movements_net": 7,
    "cash_movements_out": 7,
    "cash_tips": 7,
+   "drawer_opens": [
+    {
+     "device_code": "text",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_at": "2026-10-08T07:00:00.000Z",
+     "opened_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_by_name": "text"
+    }
+   ],
    "expected_cash": 7,
    "net_payments": 7,
    "non_cash_tips": 7,
@@ -31241,13 +31327,15 @@
   "SpotViewApproval": {
    "approver_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "capability": "text",
-   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "token": "text"
   },
   "SpotViewRequest": {
    "approval": {
     "approver_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "capability": "text",
-    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
+    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "token": "text"
    },
    "approval_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "approved_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -32284,6 +32372,14 @@
    "teller_name": "text",
    "verification": "server"
   },
+  "TillDrawerOpen": {
+   "device_code": "text",
+   "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "opened_at": "2026-10-08T07:00:00.000Z",
+   "opened_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "opened_by_name": "text"
+  },
   "TillPersonLine": {
    "name": "text",
    "order_count": 7,
@@ -32493,6 +32589,16 @@
    "cash_movements_net": 7,
    "cash_movements_out": 7,
    "cash_tips": 7,
+   "drawer_opens": [
+    {
+     "device_code": "text",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_at": "2026-10-08T07:00:00.000Z",
+     "opened_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_by_name": "text"
+    }
+   ],
    "expected_cash": 7,
    "net_payments": 7,
    "non_cash_tips": 7,
@@ -32570,6 +32676,16 @@
    "cash_movements_net": 7,
    "cash_movements_out": 7,
    "cash_tips": 7,
+   "drawer_opens": [
+    {
+     "device_code": "text",
+     "device_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_at": "2026-10-08T07:00:00.000Z",
+     "opened_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+     "opened_by_name": "text"
+    }
+   ],
    "expected_cash": 7,
    "held_orders_left_open": 7,
    "held_orders_left_open_total": 7,
@@ -33422,6 +33538,7 @@
     "capability": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "percent_bps": 7,
+    "token": "text",
     "value_minor": 7
    },
    "note": "text",

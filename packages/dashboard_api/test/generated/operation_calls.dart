@@ -1380,6 +1380,16 @@ final List<OperationCall> operationCalls = [
     ),
   ),
   OperationCall(
+    'mint_credential',
+    'POST',
+    '/devices/me/credential',
+    '/devices/me/credential',
+    [],
+    ['X-Madar-Device'],
+    'json',
+    (api, s) => api.devices.mintCredential(xMadarDevice: 'text'),
+  ),
+  OperationCall(
     'register_device',
     'POST',
     '/devices/register',
@@ -4951,9 +4961,13 @@ final List<OperationCall> operationCalls = [
     '/orgs/{id}/offline-auth-bundle',
     '/orgs/p-id/offline-auth-bundle',
     [],
-    [],
+    ['X-Madar-Device', 'X-Madar-Device-Token'],
     'json',
-    (api, s) => api.orgs.offlineAuthBundle(id: 'p-id'),
+    (api, s) => api.orgs.offlineAuthBundle(
+      id: 'p-id',
+      xMadarDevice: 'text',
+      xMadarDeviceToken: 'text',
+    ),
   ),
   OperationCall(
     'get_onboarding',

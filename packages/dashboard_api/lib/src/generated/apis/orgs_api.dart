@@ -321,11 +321,19 @@ class OrgsApi {
   }
 
   /// `GET /orgs/{id}/offline-auth-bundle` (offline_auth_bundle)
-  Future<OfflineAuthBundle> offlineAuthBundle({required String id}) async {
+  Future<OfflineAuthBundle> offlineAuthBundle({
+    required String id,
+    required String xMadarDevice,
+    required String xMadarDeviceToken,
+  }) async {
     final response = await _transport.send(
       ApiRequest(
         method: 'GET',
         path: '/orgs/${pathSegment(id)}/offline-auth-bundle',
+        headers: {
+          'X-Madar-Device': queryValue(xMadarDevice),
+          'X-Madar-Device-Token': queryValue(xMadarDeviceToken),
+        },
       ),
     );
     return decodeResponse(

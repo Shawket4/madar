@@ -21,6 +21,14 @@ pub struct SpotViewApproval {
     pub capability: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
+    /// The server's token for it (`POST /auth/approver`): required live since the sweep 2026-12-11 (`authz::approval`).
+    #[serde(
+        rename = "token",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub token: Option<Option<String>>,
 }
 
 impl SpotViewApproval {
@@ -30,6 +38,7 @@ impl SpotViewApproval {
             approver_id,
             capability,
             id,
+            token: None,
         }
     }
 }

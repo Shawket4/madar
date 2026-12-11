@@ -672,6 +672,13 @@ const List<ApiOperation> apiOperations = [
     'deviceSnapshot',
   ),
   ApiOperation(
+    'mint_credential',
+    'POST',
+    '/devices/me/credential',
+    'devices',
+    'mintCredential',
+  ),
+  ApiOperation(
     'register_device',
     'POST',
     '/devices/register',

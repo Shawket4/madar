@@ -8,11 +8,13 @@ part of '../models.dart';
 @immutable
 class ReplayFlag {
   const ReplayFlag({
+    this.approverName,
     required this.authorId,
     this.authorName,
     this.branchId,
     required this.capability,
     required this.createdAt,
+    required this.details,
     required this.id,
     required this.occurredAt,
     required this.op,
@@ -23,11 +25,13 @@ class ReplayFlag {
   });
 
   factory ReplayFlag.fromJson(Map<String, Object?> json) => ReplayFlag(
+    approverName: decStringN(json['approver_name'], 'ReplayFlag.approver_name'),
     authorId: decString(json['author_id'], 'ReplayFlag.author_id'),
     authorName: decStringN(json['author_name'], 'ReplayFlag.author_name'),
     branchId: decStringN(json['branch_id'], 'ReplayFlag.branch_id'),
     capability: decString(json['capability'], 'ReplayFlag.capability'),
     createdAt: decDateTime(json['created_at'], 'ReplayFlag.created_at'),
+    details: decJsonMap(json['details'], 'ReplayFlag.details'),
     id: decInt(json['id'], 'ReplayFlag.id'),
     occurredAt: decDateTime(json['occurred_at'], 'ReplayFlag.occurred_at'),
     op: decString(json['op'], 'ReplayFlag.op'),
@@ -35,6 +39,10 @@ class ReplayFlag {
     reviewedAt: decDateTimeN(json['reviewed_at'], 'ReplayFlag.reviewed_at'),
     reviewedBy: decStringN(json['reviewed_by'], 'ReplayFlag.reviewed_by'),
   );
+
+  /// The person whose approval the flag is about (an `approved_offline`
+  /// flag), by name. Additive.
+  final String? approverName;
 
   final String authorId;
 
@@ -47,6 +55,14 @@ class ReplayFlag {
 
   /// When it reached us. The gap is the offline window.
   final DateTime createdAt;
+
+  /// What the owner needs beside the reason (additive, sweep 2026-12-11):
+  /// `bill_mismatch` both totals and why; `settled_twice` both tills and the
+  /// amount; `approved_offline` the approver and the figures;
+  /// `author_not_on_device` who the op named and the device; `discarded`
+  /// the op, its amount and whose approval; `pin_wrong_branch` the attempts.
+  /// `{}` when there is nothing more to say.
+  final Map<String, Object?> details;
 
   final int id;
 
@@ -64,6 +80,11 @@ class ReplayFlag {
   /// settle whose total differed from the server's bill, booked at what the
   /// till took (`details`: both totals and why); `settled_twice` — one bill
   /// paid on two tills offline (`details`: both tills and the amount).
+  /// About trust (sweep 2026-12-11): `approved_offline` — a manager's
+  /// approval the server did not check (no token), booked; `details` name the
+  /// approver; `author_not_on_device` — the op named someone not signed in on
+  /// that till, booked under the sender; `discarded` — a refused record was
+  /// thrown away on the till.
   final String reason;
 
   final DateTime? reviewedAt;
@@ -75,6 +96,8 @@ class ReplayFlag {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (approverName != null || explicitNulls.contains('approver_name'))
+      'approver_name': approverName,
     'author_id': authorId,
     if (authorName != null || explicitNulls.contains('author_name'))
       'author_name': authorName,
@@ -82,6 +105,7 @@ class ReplayFlag {
       'branch_id': branchId,
     'capability': capability,
     'created_at': encDateTime(createdAt),
+    'details': details,
     'id': id,
     'occurred_at': encDateTime(occurredAt),
     'op': op,
