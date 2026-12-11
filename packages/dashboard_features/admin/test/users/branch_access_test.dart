@@ -124,8 +124,17 @@ void main() {
 
   testWidgets('ADM-USR-055 a refusal toasts "You don\'t have permission…" and '
       'the switch stays', (tester) async {
-    final h = await _open(tester, who: 'mariam', persona: Persona.manager);
-    // A branch manager is shown the branches they work at.
+    // A manager the app lets assign (staff.permissions.edit), refused by
+    // the server; a branch manager is shown the branches they work at.
+    final s = usersServer(persona: Persona.manager);
+    managerWithPermissionsEdit(s.server);
+    final h = await _open(
+      tester,
+      who: 'mariam',
+      persona: Persona.manager,
+      server: s.server,
+      db: s.db,
+    );
     expect(inSurface('Heliopolis'), findsNothing);
     await h.tap(field('branch-access-${SeedIds.zamalek}'));
     await h.expectToast(h.t('errors.unauthorized'));

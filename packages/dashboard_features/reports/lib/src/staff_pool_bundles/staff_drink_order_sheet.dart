@@ -157,8 +157,14 @@ class _OrderBody extends ConsumerWidget {
     );
     final knownCogs = items.fold<int>(0, (s, it) => s + (it.lineCost ?? 0));
     final anyMissing = items.any((it) => it.costMissing || it.lineCost == null);
-    final profit = order.totalAmount - knownCogs;
-    final profitPct = rules.margin(price: order.totalAmount, cost: knownCogs);
+    // The server's measure: profit on the net revenue (FDASH-W2-7).
+    final net = orderNetRevenue(
+      total: order.totalAmount,
+      tax: order.taxAmount,
+      deliveryFee: order.deliveryFee,
+    );
+    final profit = net - knownCogs;
+    final profitPct = rules.margin(price: net, cost: knownCogs);
     final voided = order.status == 'voided';
     final legs = order.paymentLegs;
 

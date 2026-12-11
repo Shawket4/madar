@@ -28,6 +28,7 @@ import '../shared/sheets.dart' show customerSheetOpener;
 import '../order_flow/order_flow_steps.dart';
 import 'order_lines.dart';
 import 'orders_providers.dart';
+import 'void_access.dart';
 
 /// The sheet's width from `sm` (`sm:max-w-md`).
 const double orderSheetWidth = 448;
@@ -74,6 +75,14 @@ class OrderSheet extends ConsumerWidget {
     final fmt = ref.watch(formatProvider);
     final c = context.madarColors;
     final authz = ref.watch(authzProvider);
+    final meId = ref.watch(currentSessionProvider.select((s) => s?.user.id));
+    VoidAccess voidAccessOf(OrderFull o) => voidAccess(
+      authz,
+      tellerId: o.tellerId,
+      createdAt: o.createdAt,
+      meId: meId,
+      now: ref.read(clockProvider)(),
+    );
     final canViewCustomers = authz.can(Cap.customersView);
     // A member is a customer under the same id: open for someone who may
     // read either side of them (`canOpenPerson`).
@@ -190,17 +199,27 @@ class OrderSheet extends ConsumerWidget {
               ],
             ),
           ),
-          if (order != null && order.status == 'completed' && onVoid != null)
+          if (order != null &&
+              order.status == 'completed' &&
+              onVoid != null &&
+              voidAccessOf(order) != VoidAccess.none)
             DashButton(
               key: const ValueKey('order-sheet-void'),
               label: t('orders.void'),
               icon: 'ban',
               variant: DashButtonVariant.outlineDanger,
               size: DashButtonSize.compact,
-              onPressed: () {
-                Navigator.of(context).maybePop();
-                onVoid!(order);
-              },
+              // Beyond the person's void limits for this sale: disabled,
+              // saying why (FDASH-W2-6).
+              tooltip: voidAccessOf(order) == VoidAccess.overLimit
+                  ? t('orders.voidOverLimit')
+                  : null,
+              onPressed: voidAccessOf(order) != VoidAccess.allowed
+                  ? null
+                  : () {
+                      Navigator.of(context).maybePop();
+                      onVoid!(order);
+                    },
             ),
           if (!full) close,
         ],

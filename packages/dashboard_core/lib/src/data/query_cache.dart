@@ -123,7 +123,15 @@ class QueryCache {
   /// is left alone. Resolves once the reads it set off (and any they chain)
   /// have landed, with the first failure, or null. The pages' own
   /// refreshes ([addPageRefresh]) run alongside.
-  Future<Object?> refetchActive() async {
+  ///
+  /// A call while one runs (a re-read after a save with no answer, and the
+  /// header's refresh) shares it: one set of reads, one answer for both.
+  Future<Object?> refetchActive() =>
+      _refetching ??= _refetch().whenComplete(() => _refetching = null);
+
+  Future<Object?>? _refetching;
+
+  Future<Object?> _refetch() async {
     final active = [
       for (final r in _reads.values)
         if (r.mounted && !r.isPaused) r,

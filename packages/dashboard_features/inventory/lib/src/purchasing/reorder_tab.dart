@@ -75,6 +75,10 @@ class ReorderTab extends ConsumerWidget {
     final f = ref.watch(formatProvider);
     final async = ref.watch(reorderSuggestionsProvider(branchId));
     final columns = _columns(t, f, context);
+    // purchase_orders:create (FDASH-W2-8).
+    final canCreatePo = ref.watch(
+      authzProvider.select((a) => a.can(Cap.purchasingOrdersCreate)),
+    );
 
     if (async.failedFirst) {
       // A section's error: its own title and Retry, no server line.
@@ -127,26 +131,28 @@ class ReorderTab extends ConsumerWidget {
               DashSectionHeader(
                 title: g.supplierName ?? t('inventory.purchasing.noSupplier'),
                 count: g.lines.length,
-                trailing: DashButton(
-                  key: ValueKey('reorder-create-$i'),
-                  label: t('inventory.purchasing.createDraftPo'),
-                  icon: 'plus-circle',
-                  size: DashButtonSize.compact,
-                  onPressed: () => showPurchaseOrderDialog(
-                    context,
-                    branchId: branchId,
-                    prefill: PurchaseOrderPrefill(
-                      supplierId: g.supplierId,
-                      lines: [
-                        for (final l in g.lines)
-                          PurchaseOrderPrefillLine(
-                            orgIngredientId: l.orgIngredientId,
-                            quantity: l.suggestedQty,
+                trailing: !canCreatePo
+                    ? null
+                    : DashButton(
+                        key: ValueKey('reorder-create-$i'),
+                        label: t('inventory.purchasing.createDraftPo'),
+                        icon: 'plus-circle',
+                        size: DashButtonSize.compact,
+                        onPressed: () => showPurchaseOrderDialog(
+                          context,
+                          branchId: branchId,
+                          prefill: PurchaseOrderPrefill(
+                            supplierId: g.supplierId,
+                            lines: [
+                              for (final l in g.lines)
+                                PurchaseOrderPrefillLine(
+                                  orgIngredientId: l.orgIngredientId,
+                                  quantity: l.suggestedQty,
+                                ),
+                            ],
                           ),
-                      ],
-                    ),
-                  ),
-                ),
+                        ),
+                      ),
               ),
               DashDataTable<ReorderLine>(
                 columns: columns,

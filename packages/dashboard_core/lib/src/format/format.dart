@@ -43,6 +43,11 @@ const Map<String, String> _currencyAr = {
   'JOD': 'د.أ',
 };
 
+/// A date-time with no offset (`2026-12-01T00:00:00`): a wall clock.
+final RegExp _naiveWallClock = RegExp(
+  r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?$',
+);
+
 /// Chart period granularity (`fmtPeriod`).
 enum PeriodGranularity { hourly, daily, monthly, peakHours, peakDays }
 
@@ -318,9 +323,20 @@ class DashFormat {
 
   /// A chart period label for [granularity].
   String fmtPeriod(String iso, PeriodGranularity granularity) {
-    final d = parseJsDate(iso);
-    if (d == null) throw RangeError('Invalid time value');
-    final z = inZone(d, timezone);
+    // A date-time with no offset is the server's wall clock in the branch's
+    // zone (the sales timeseries' buckets): shown as it is, never read as the
+    // device's local time, which put every label a day early on a device
+    // ahead of the branch (FDASH-W2-10).
+    final DateTime z;
+    final wall = _naiveWallClock.firstMatch(iso.trim());
+    if (wall != null) {
+      int part(int i) => int.parse(wall.group(i) ?? '0');
+      z = DateTime.utc(part(1), part(2), part(3), part(4), part(5), part(6));
+    } else {
+      final d = parseJsDate(iso);
+      if (d == null) throw RangeError('Invalid time value');
+      z = inZone(d, timezone);
+    }
     switch (granularity) {
       case PeriodGranularity.hourly:
         return '${z.day} ${_month(z.month)}$_comma ${_clock12(z.hour, z.minute)}';

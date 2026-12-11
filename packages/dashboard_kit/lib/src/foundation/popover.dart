@@ -357,6 +357,7 @@ class DashMenuItem {
     this.checked,
     this.keepOpen = false,
     this.hint,
+    this.description,
   }) : divider = false,
        heading = false;
 
@@ -372,6 +373,7 @@ class DashMenuItem {
       checked = null,
       keepOpen = false,
       hint = null,
+      description = null,
       divider = true,
       heading = false;
 
@@ -387,6 +389,7 @@ class DashMenuItem {
       checked = null,
       keepOpen = false,
       hint = null,
+      description = null,
       divider = false,
       heading = true;
 
@@ -414,6 +417,10 @@ class DashMenuItem {
 
   /// A quiet word on the end side.
   final String? hint;
+
+  /// A sentence under the label (why a disabled item cannot be chosen, say);
+  /// it wraps.
+  final String? description;
   final bool divider;
   final bool heading;
 }
@@ -519,7 +526,9 @@ class _MenuListState extends State<_MenuList> {
       to: item.to,
       pressScale: false,
       checked: checked,
-      semanticLabel: item.label,
+      semanticLabel: item.description == null
+          ? item.label
+          : '${item.label}. ${item.description}',
       excludeChildSemantics: true,
       onTap: () {
         if (checked != null) setState(() => _checked[i] = !checked);
@@ -554,12 +563,35 @@ class _MenuListState extends State<_MenuList> {
                 color: item.destructive ? fg : colors.textSecondary,
               ),
             Expanded(
-              child: MadarClippedText(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: DashType.body.copyWith(color: fg),
-              ),
+              child: item.description == null
+                  ? MadarClippedText(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DashType.body.copyWith(color: fg),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: Space.xs / 2,
+                        children: [
+                          MadarClippedText(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DashType.body.copyWith(color: fg),
+                          ),
+                          Text(
+                            item.description!,
+                            style: DashType.small.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
             if (item.hint != null)
               Text(

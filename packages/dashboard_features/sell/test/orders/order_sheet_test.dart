@@ -794,51 +794,63 @@ void main() {
     await h.shot('orders/sheet-staff');
   });
 
-  testWidgets('SELL-ORD-047/056/059 cost per line, the ingredients list, COGS', (
-    tester,
-  ) async {
-    final h = await _open(tester, OrderSeedIds.showcase('combo'));
-    final fmt = h.container.read(formatProvider);
-    final latte = OrderSeedIds.line(OrderSeedIds.showcase('combo'), 1);
-    // 18 g blend × 0.95 + 160 ml milk × 0.042 + cup 1.80 + lid 0.60.
-    expect(find.text('Cost: ${fmt.fmtMoney(2622)}'), findsNWidgets(2));
-    final toggle = find.byKey(ValueKey('ingredients-$latte'));
-    expect(
-      find.descendant(of: toggle, matching: find.text('Ingredients Used (4)')),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('House espresso blend'),
-      findsNothing,
-      reason: 'closed',
-    );
-    await h.tap(toggle);
-    expect(find.text('House espresso blend: ${ltr('18 g')}'), findsOneWidget);
-    expect(find.text(fmt.fmtMoney(1710)), findsOneWidget);
-    // Packaging carries no snapshot cost: priced from the catalogue.
-    expect(find.text('12oz paper cup: ${ltr('1 pcs')}'), findsOneWidget);
-    expect(find.text(fmt.fmtMoney(180)), findsWidgets);
-    expect(
-      h.server.callsTo(catalogRoute).single.path,
-      '/inventory/orgs/${SeedIds.sabahOrg}/catalog',
-    );
-    // COGS 26.22 + 18.00 + 26.22; profit on 300.00.
-    final cogs = find.byKey(const ValueKey('order-sheet-cogs'));
-    String all() => [
-      for (final e
-          in find
-              .descendant(of: cogs, matching: find.byType(RichText))
-              .evaluate())
-        (e.widget as RichText).text.toPlainText(),
-    ].join(' | ');
-    expect(all(), contains('COGS: ${fmt.fmtMoney(7044)}'));
-    expect(
-      all(),
-      contains(
-        'Gross profit: ${fmt.fmtMoney(22956)} (${fmt.fmtPercent(22956 / 30000)})',
-      ),
-    );
-  });
+  testWidgets(
+    'SELL-ORD-047/056/059 cost per line, the ingredients list, COGS',
+    (tester) async {
+      final h = await _open(tester, OrderSeedIds.showcase('combo'));
+      final fmt = h.container.read(formatProvider);
+      final latte = OrderSeedIds.line(OrderSeedIds.showcase('combo'), 1);
+      // 18 g blend × 0.95 + 160 ml milk × 0.042 + cup 1.80 + lid 0.60.
+      expect(find.text('Cost: ${fmt.fmtMoney(2622)}'), findsNWidgets(2));
+      final toggle = find.byKey(ValueKey('ingredients-$latte'));
+      expect(
+        find.descendant(
+          of: toggle,
+          matching: find.text('Ingredients Used (4)'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('House espresso blend'),
+        findsNothing,
+        reason: 'closed',
+      );
+      await h.tap(toggle);
+      expect(find.text('House espresso blend: ${ltr('18 g')}'), findsOneWidget);
+      expect(find.text(fmt.fmtMoney(1710)), findsOneWidget);
+      // Packaging carries no snapshot cost: priced from the catalogue.
+      expect(find.text('12oz paper cup: ${ltr('1 pcs')}'), findsOneWidget);
+      expect(find.text(fmt.fmtMoney(180)), findsWidgets);
+      expect(
+        h.server.callsTo(catalogRoute).single.path,
+        '/inventory/orgs/${SeedIds.sabahOrg}/catalog',
+      );
+      // COGS 26.22 + 18.00 + 26.22; profit on the net revenue: 300.00 less
+      // its 14 % tax (36.84), as the reports measure it (FDASH-W2-7).
+      final order = h.db!['orders'].find(OrderSeedIds.showcase('combo'))!;
+      final net =
+          (order['total_amount']! as int) -
+          (order['tax_amount']! as int) -
+          (order['delivery_fee']! as int);
+      expect(net, 26316);
+      final cogs = find.byKey(const ValueKey('order-sheet-cogs'));
+      String all() => [
+        for (final e
+            in find
+                .descendant(of: cogs, matching: find.byType(RichText))
+                .evaluate())
+          (e.widget as RichText).text.toPlainText(),
+      ].join(' | ');
+      expect(all(), contains('COGS: ${fmt.fmtMoney(7044)}'));
+      expect(
+        all(),
+        contains(
+          'Gross profit: ${fmt.fmtMoney(net - 7044)} '
+          '(${fmt.fmtPercent((net - 7044) / net)})',
+        ),
+      );
+    },
+  );
 
   testWidgets(
     'SELL-ORD-047/059 a line without a cost: "Cost unknown", ≥ and ≤',

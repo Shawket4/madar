@@ -23,5 +23,6 @@
   "inventory.archive.kind.stocktake": "عمليات جرد مفتوحة",
   "inventory.archive.kind.transfer": "تحويلات مفتوحة",
   "errors.codes.INGREDIENT_NAME_ARCHIVED": "يوجد مكوّن مؤرشف بهذا الاسم. ألغِ أرشفته بدلًا من إنشاء مكوّن جديد.",
-  "errors.codes.ARCHIVE_NEEDS_CONFIRMATION": "ما زال هذا المكوّن مستخدمًا أو لديه مخزون. راجع أماكن استخدامه ثم أكّد الأرشفة."
+  "errors.codes.ARCHIVE_NEEDS_CONFIRMATION": "ما زال هذا المكوّن مستخدمًا أو لديه مخزون. راجع أماكن استخدامه ثم أكّد الأرشفة.",
+  "inventory.catalog.invalidCost": "أدخل تكلفة صحيحة"
 }

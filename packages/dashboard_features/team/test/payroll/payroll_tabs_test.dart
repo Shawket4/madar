@@ -468,6 +468,33 @@ void main() {
       },
     );
 
+    testWidgets(
+      'FDASH-W2-11 an advance whose answer is lost is not called unsaved; '
+      'the list is read again so the person sees it landed',
+      (tester) async {
+        final s = payrollServer(edit: (db) => linkOwner(db, 'ali'));
+        s.server.loseAnswer('POST', recordT);
+        final h = await onTab(tester, 'Salary advances', s: s);
+        final reads = h.server.callsTo('/staff/payroll/advances').length;
+        await h.tap(
+          inPage(find.widgetWithText(DashButton, h.t('dawam.recordAdvance'))),
+        );
+        await h.tap(field<DashSelectField<String>>('Employee'));
+        await h.tap(find.text('Adham Reda').hitTestable().last);
+        await h.enterText(field<DashMoneyField>('Amount (EGP)'), '2000');
+        await h.enterText(field<DashNumberField>('Monthly installments'), '2');
+        await press(h, 'Save');
+        expect(h.server.callsTo(recordT), hasLength(1));
+        // Never "Network error — please check your connection.": the server
+        // may well have it.
+        await h.expectToast("Couldn't confirm the save — checking…");
+        expect(
+          h.server.callsTo('/staff/payroll/advances').length,
+          greaterThan(reads),
+        );
+      },
+    );
+
     testWidgets('TEAM-MNY-039 review: prefilled, only what changed is sent', (
       tester,
     ) async {

@@ -1089,6 +1089,119 @@ void main() {
     });
   });
 
+  // FDASH-W2-4 (the web's WEB-19, groups half): a save is several writes;
+  // when one fails, Save again resumes from what the last attempt wrote
+  // instead of creating the group or an option again (names are not
+  // unique: a second "Syrups" or "Vanilla" reached the till).
+  group('FDASH-W2-4 retrying a save that failed part-way', () {
+    Future<void> addOption(
+      DashHarness h,
+      int i,
+      String name,
+      String amount,
+    ) async {
+      await h.tap(inEditor(find.text('Add option')));
+      await h.enterText(field(card(i), 'Name'), name);
+      await h.tap(
+        find.descendant(of: card(i), matching: find.text('Add ingredient')),
+      );
+      await pick(h, select(card(i), 'Ingredient'), 'Sugar');
+      await h.enterText(input(card(i), 'Amount'), amount);
+    }
+
+    List<MockRow> named(MockDb db, String name) => [
+      for (final g in db[MenuTables.groups].rows)
+        if (g['name'] == name) g,
+    ];
+
+    testWidgets('a new group: created once, each option created once', (
+      tester,
+    ) async {
+      final s = groupsServer();
+      final refused = MockResponse.badRequest('Ingredient is archived');
+      s.server.fail('PUT', recipeT, refused);
+      final h = await openEditor(tester, null, seeded: s);
+      await h.enterText(field(editor(), 'Name'), 'Syrups');
+      await addOption(h, 0, 'Vanilla', '10');
+      await addOption(h, 1, 'Hazelnut', '12');
+      await save(h);
+      expect(find.text(h.refusalWords(refused)), findsWidgets);
+      expect(editor(), findsOneWidget);
+      await save(h);
+      await h.expectToast('Changes saved');
+      expect(h.server.callsTo(listT, method: 'POST'), hasLength(1));
+      expect(named(s.db, 'Syrups'), hasLength(1));
+      final posts = h.server.callsTo(optionsT, method: 'POST');
+      expect([for (final p in posts) body(p)['name']], ['Vanilla', 'Hazelnut']);
+      final options = (named(s.db, 'Syrups').single['options']! as List)
+          .cast<Map<Object?, Object?>>();
+      expect([for (final o in options) o['name']], ['Vanilla', 'Hazelnut']);
+    });
+
+    testWidgets('an existing group: a new option is created once', (
+      tester,
+    ) async {
+      final s = groupsServer();
+      final refused = MockResponse.badRequest('Ingredient is archived');
+      s.server.fail('PUT', recipeT, refused);
+      final h = await openEditor(tester, extrasId, seeded: s);
+      final i = optionCards().evaluate().length;
+      await addOption(h, i, 'Cinnamon dust', '2');
+      await save(h);
+      expect(find.text(h.refusalWords(refused)), findsWidgets);
+      await save(h);
+      await h.expectToast('Changes saved');
+      expect(h.server.callsTo(optionsT, method: 'POST'), hasLength(1));
+    });
+
+    // Review S2: the create of the group got no answer. Save waits for
+    // the re-read, finds the group and finishes it: one group.
+    testWidgets('S2 a new group whose create answer is lost: found, '
+        'finished, created once', (tester) async {
+      final s = groupsServer();
+      s.server.loseAnswer('POST', listT);
+      final h = await openEditor(tester, null, seeded: s);
+      await h.enterText(field(editor(), 'Name'), 'Syrups');
+      await addOption(h, 0, 'Vanilla', '10');
+      await save(h);
+      await h.expectToast('It was saved.', keep: true);
+      await h.expectToast('Changes saved');
+      expect(h.server.callsTo(listT, method: 'POST'), hasLength(1));
+      expect(named(s.db, 'Syrups'), hasLength(1));
+      final options = (named(s.db, 'Syrups').single['options']! as List)
+          .cast<Map<Object?, Object?>>();
+      expect([for (final o in options) o['name']], ['Vanilla']);
+    });
+
+    testWidgets('a retry undoes what the manager undid: an option created '
+        'by the failed attempt, then removed, is deleted', (tester) async {
+      final s = groupsServer();
+      final refused = MockResponse.badRequest('Ingredient is archived');
+      s.server.fail('PUT', recipeT, refused);
+      final h = await openEditor(tester, null, seeded: s);
+      await h.enterText(field(editor(), 'Name'), 'Syrups');
+      await addOption(h, 0, 'Vanilla', '10');
+      await addOption(h, 1, 'Hazelnut', '12');
+      await save(h);
+      expect(find.text(h.refusalWords(refused)), findsWidgets);
+      final vanilla = h.server.callsTo(optionsT, method: 'POST').single;
+      final vanillaId =
+          ((named(s.db, 'Syrups').single['options']! as List).single
+              as Map)['id'];
+      expect(body(vanilla)['name'], 'Vanilla');
+      await h.tap(labelIn(card(0), 'Remove option'));
+      await save(h);
+      await h.expectToast('Changes saved');
+      expect(
+        h.server.callsTo(optionT, method: 'DELETE').single.path,
+        '/modifier-options/$vanillaId',
+      );
+      final options = (named(s.db, 'Syrups').single['options']! as List)
+          .cast<Map<Object?, Object?>>();
+      expect([for (final o in options) o['name']], ['Hazelnut']);
+    });
+  });
+
   testWidgets('MENU-GRP-049 (divergence) a hidden field never blocks Save', (
     tester,
   ) async {

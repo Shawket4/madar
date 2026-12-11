@@ -1,7 +1,7 @@
 // Test support for the Orders page: a seeded server the test can edit
 // before pumping, the page's routes, and the pump helper (Heliopolis, today,
 // unless told otherwise).
-import 'package:dashboard_api/dashboard_api.dart' show MyAuthz;
+import 'package:dashboard_api/dashboard_api.dart' show LimitsView, MyAuthz;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -75,8 +75,13 @@ Finder inTable(Finder f) => find.descendant(
 );
 
 /// The signed-in person's capabilities as the APP sees them, without [drop]
-/// (the server still answers as the persona): for gates no persona lacks.
-void dropCaps(MockServer server, Set<String> drop) {
+/// and with [limits] (the server still answers as the persona): for gates no
+/// persona lacks.
+void dropCaps(
+  MockServer server,
+  Set<String> drop, {
+  Map<String, LimitsView> limits = const {},
+}) {
   server.on('GET', '/authz/me', (req) {
     final p = req.persona;
     final caps = [
@@ -90,7 +95,7 @@ void dropCaps(MockServer server, Set<String> drop) {
         capabilities: caps,
         everywhere: p.branchIds == null ? caps : const [],
         askManager: const [],
-        limits: const {},
+        limits: limits,
         owner: p.isOwner,
         platform: p.isPlatform,
         roleKinds: p.roleKinds,

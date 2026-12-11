@@ -16,9 +16,10 @@ import 'package:dashboard_core/src/session/session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// The transport every boot puts over the network one (the core's in real
-/// mode, the mock server's otherwise): the offline seam ([OfflineTransport],
-/// when [offlineCacheProvider] holds a cache) inside the 401 funnel, its
-/// reads counted for a manual refresh ([QueryCache.refetchActive]).
+/// mode, the mock server's otherwise): the offline seam ([OfflineTransport]:
+/// saved answers when [offlineCacheProvider] holds a cache, and always the
+/// check of a write that got no answer) inside the 401 funnel, its reads
+/// counted for a manual refresh ([QueryCache.refetchActive]).
 ///
 /// ```dart
 /// transportProvider.overrideWith((ref) => dashTransport(ref, network)),
@@ -26,14 +27,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 ApiTransport dashTransport(Ref ref, ApiTransport network) {
   final offlineCache = ref.watch(offlineCacheProvider);
   final cache = ref.read(queryCacheProvider);
-  var inner = network;
+  // Always: a write that got no answer is checked, saved answers or not.
+  final offline = OfflineTransport(
+    network,
+    cache: offlineCache,
+    host: RefOfflineHost(ref),
+    saves: ref.read(unconfirmedSavesProvider),
+  );
   if (offlineCache != null) {
-    final offline = OfflineTransport(
-      network,
-      cache: offlineCache,
-      host: RefOfflineHost(ref),
-    );
-    inner = offline;
     // A realtime nudge: what was read live may have changed.
     final sub = ref
         .read(realtimeBusProvider)
@@ -57,7 +58,7 @@ ApiTransport dashTransport(Ref ref, ApiTransport network) {
   }
   return cache.track(
     SessionGuardTransport(
-      inner,
+      offline,
       onUnauthorized: () =>
           ref.read(sessionProvider.notifier).handleUnauthorized(),
       signedIn: () => ref.read(currentSessionProvider) != null,

@@ -46,8 +46,9 @@ class OptionDraft {
   /// A stable identity for the row's widgets (the web's field-array id).
   final Key key;
 
-  /// The server id; null for a row added in this session.
-  final String? id;
+  /// The server id; null for a row added in this session until a save
+  /// creates it (a retry then patches it, never creates it again).
+  String? id;
   String name;
   String nameAr;
 
