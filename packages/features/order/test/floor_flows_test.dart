@@ -116,6 +116,9 @@ class _Fake implements MadarBridge {
     if (n == #decideDraftAct) {
       return const ActDecisionView(outcome: 'allow', reason: '');
     }
+    if (n == #decideTicketVoid) {
+      return const ActDecisionView(outcome: 'allow', reason: '');
+    }
     if (n == #listDrafts) return Future<List<DraftView>>.value([]);
     if (n == #listTransferQueue) {
       return Future<List<TransferQueueView>>.value([]);

@@ -566,6 +566,7 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(85000);
+    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
     if (name == #refreshConnectivity) return Future<bool>.value(online);
     if (name == #lanStop || name == #logout) return Future<void>.value();
     if (name == #pendingOutboxCount) return Future<int>.value(0);

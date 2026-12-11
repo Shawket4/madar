@@ -450,6 +450,12 @@ class _FakeBridge implements MadarBridge {
   /// The open bills as the local store holds them now.
   List<TicketView> tickets = _tickets;
 
+  /// What the core says about voiding a bill or a line (`tickets.void`).
+  ActDecisionView voidDecision = const ActDecisionView(
+    outcome: 'allow',
+    reason: '',
+  );
+
   /// Manual syncs asked for (a person's pull), and what landing one does to
   /// the local rows.
   int syncs = 0;
@@ -522,6 +528,7 @@ class _FakeBridge implements MadarBridge {
       return (rtl ? _ar[key] : null) ?? _en[key] ?? key;
     }
     if (name == #isRtl) return rtl;
+    if (name == #decideTicketVoid) return voidDecision;
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) {
       rtl = invocation.namedArguments[#locale] == 'ar';
@@ -1189,6 +1196,53 @@ void main() {
       // The bill's own void sheet, saying which plate is coming off.
       expect(find.text('2× Latte'), findsWidgets);
       expect(find.textContaining('T-0412 · 2× Latte'), findsOneWidget);
+    });
+
+    // TILL-6: a void the person may not make alone asks a manager first —
+    // the PIN sheet, with the core's reason — before anything comes off.
+    testWidgets('a void that needs a manager asks for the PIN first', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()
+        ..voidDecision = const ActDecisionView(
+          outcome: 'needs_approval',
+          reason: 'A manager has to approve this void',
+        );
+      await _mount(
+        tester,
+        screen: const BillScreen(ticketId: 'tk-1'),
+        size: _ipad,
+        bridge: bridge,
+      );
+      await tester.tap(find.text('2× Latte'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('A manager has to approve this void'), findsOneWidget);
+      expect(
+        find.textContaining('T-0412 · 2× Latte'),
+        findsNothing,
+        reason: 'the void sheet waits for the manager',
+      );
+    });
+
+    testWidgets('a void the person may not make is refused at once', (
+      tester,
+    ) async {
+      final bridge = _FakeBridge()
+        ..voidDecision = const ActDecisionView(
+          outcome: 'deny',
+          reason: 'You can not void bills',
+        );
+      await _mount(
+        tester,
+        screen: const BillScreen(ticketId: 'tk-1'),
+        size: _ipad,
+        bridge: bridge,
+      );
+      await tester.tap(find.text('2× Latte'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('T-0412 · 2× Latte'), findsNothing);
     });
 
     testWidgets('the width on a phone', (tester) async {

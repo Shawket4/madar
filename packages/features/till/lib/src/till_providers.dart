@@ -427,6 +427,7 @@ class OpenTillState {
   const OpenTillState({
     this.openingMinor = 0,
     this.suggestedMinor = 0,
+    this.carryoverMinor,
     this.busy = false,
     this.error,
     this.online = true,
@@ -455,8 +456,14 @@ class OpenTillState {
   /// The teller's opening count, minor units.
   final int openingMinor;
 
-  /// Carried-over suggestion (previous declared closing), minor units.
+  /// Suggested opening count, minor units: the drawer's last declared close,
+  /// else the branch's standard float.
   final int suggestedMinor;
+
+  /// The drawer's last DECLARED close (0 included), or null when the
+  /// suggestion is only the standard float. The server compares an opening
+  /// with exactly this, so it is the only figure a reason is asked against.
+  final int? carryoverMinor;
 
   /// An openTill call is in flight.
   final bool busy;
@@ -470,13 +477,17 @@ class OpenTillState {
   /// Connectivity chrome: sync paused on a genuine session expiry.
   final bool authPaused;
 
-  /// The count deviates from the carried-over closing → a reason is required.
-  bool get needsReason => suggestedMinor > 0 && openingMinor != suggestedMinor;
+  /// The count deviates from the drawer's last declared close (0 included)
+  /// → a reason is required, exactly when the server records it as edited.
+  /// A float-only suggestion never asks: the server has nothing to compare.
+  bool get needsReason =>
+      carryoverMinor != null && openingMinor != carryoverMinor;
 
   /// Copies with the given overrides ([error] clears through the sentinel).
   OpenTillState copyWith({
     int? openingMinor,
     int? suggestedMinor,
+    Object? carryoverMinor = _unset,
     bool? busy,
     Object? error = _unset,
     bool? online,
@@ -495,6 +506,9 @@ class OpenTillState {
       forceClosing: forceClosing ?? this.forceClosing,
       openingMinor: openingMinor ?? this.openingMinor,
       suggestedMinor: suggestedMinor ?? this.suggestedMinor,
+      carryoverMinor: carryoverMinor == _unset
+          ? this.carryoverMinor
+          : carryoverMinor as int?,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
       online: online ?? this.online,
@@ -633,15 +647,17 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
   /// untouched.
   Future<void> _loadPrefill() async {
     var suggested = await _readSuggested();
+    var carryover = await _readCarryover();
     if (_disposed) return;
-    _applySuggested(suggested);
+    _applySuggested(suggested, carryover);
     if (_bridge.currentSession()?.online ?? false) {
       // The reconcile also refreshes the carried-over figure in the core.
       await _reconcileTill();
       if (_disposed) return;
       suggested = await _readSuggested();
+      carryover = await _readCarryover();
       if (_disposed) return;
-      _applySuggested(suggested);
+      _applySuggested(suggested, carryover);
     }
   }
 
@@ -653,9 +669,18 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     }
   }
 
-  void _applySuggested(int suggested) {
+  Future<int?> _readCarryover() async {
+    try {
+      return await _bridge.openingCashCarryoverMinor();
+    } on Exception catch (_) {
+      return null;
+    }
+  }
+
+  void _applySuggested(int suggested, int? carryover) {
     state = state.copyWith(
       suggestedMinor: suggested,
+      carryoverMinor: carryover,
       openingMinor: state.openingMinor == 0 && suggested > 0
           ? suggested
           : state.openingMinor,

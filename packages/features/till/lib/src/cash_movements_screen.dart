@@ -11,6 +11,7 @@ import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
 import 'package:feature_till/src/cash_in_out_panel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_bridge/rust_bridge.dart' show MadarError;
 
 /// The open till's cash in / out, pushed over the shell. The header's back
 /// pops it; the shell hand-off after a recorded movement happens inside
@@ -18,6 +19,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class CashMovementsScreen extends ConsumerWidget {
   /// Creates the cash in/out screen.
   const CashMovementsScreen({super.key});
+
+  /// Record the press (who, when, which till: the owner sees every opening
+  /// with no sale behind it on the till's report), then pop the drawer. The
+  /// record is best-effort: the drawer opens either way.
+  static Future<void> _openDrawer(WidgetRef ref) async {
+    final bridge = ref.bridge;
+    try {
+      await bridge.recordDrawerOpen();
+    } on MadarError catch (_) {
+      // No open till here: nothing to file it under.
+    }
+    await openCashDrawer(bridge, ref.read(printerServiceProvider));
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,9 +46,7 @@ class CashMovementsScreen extends ConsumerWidget {
           label: ref.bridge.tr(key: 'cash.open_drawer'),
           glyph: MadarGlyph.banknote,
           size: MadarButtonSize.compact,
-          onTap: () => unawaited(
-            openCashDrawer(ref.bridge, ref.read(printerServiceProvider)),
-          ),
+          onTap: () => unawaited(_openDrawer(ref)),
         ),
       ],
       body: const SingleChildScrollView(

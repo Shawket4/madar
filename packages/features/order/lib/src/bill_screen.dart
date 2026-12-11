@@ -23,6 +23,7 @@ import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/table_history_sheet.dart';
 import 'package:feature_order/src/tables_screen.dart'
     show moveParty, showTablePickerSheet;
+import 'package:feature_order/src/ticket_void_gate.dart';
 import 'package:feature_order/src/waiter_sheets.dart';
 import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
@@ -259,6 +260,13 @@ class _BillScreenState extends ConsumerState<BillScreen> {
   /// the header, so the teller can see which plate they are about to remove.
   Future<void> _voidLine(TicketView t, TicketLineView line) async {
     if (line.voided) return;
+    final gate = await gateTicketVoid(
+      context,
+      ref,
+      ticketId: t.id,
+      itemId: line.id,
+    );
+    if (gate == null || !mounted) return;
     final result = await showMadarSheet<VoidTicketResult>(
       context,
       size: SheetSize.hug,
@@ -267,10 +275,17 @@ class _BillScreenState extends ConsumerState<BillScreen> {
           WaiterVoidSheet(ticket: t, lineLabel: '${line.qty}× ${line.name}'),
     );
     if (result == null || !mounted) return;
-    await _notifier.voidTicketLine(t.id, line.id, result.reason);
+    await _notifier.voidTicketLine(
+      t.id,
+      line.id,
+      result.reason,
+      approval: gate.approval,
+    );
   }
 
   Future<void> _void(TicketView t) async {
+    final gate = await gateTicketVoid(context, ref, ticketId: t.id);
+    if (gate == null || !mounted) return;
     final result = await showMadarSheet<VoidTicketResult>(
       context,
       size: SheetSize.hug,
@@ -278,7 +293,7 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       builder: (_) => WaiterVoidSheet(ticket: t),
     );
     if (result == null || !mounted) return;
-    await _notifier.voidTicket(t.id, result.reason);
+    await _notifier.voidTicket(t.id, result.reason, approval: gate.approval);
     if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 

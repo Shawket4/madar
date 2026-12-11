@@ -168,9 +168,11 @@ class SyncNotifier extends Notifier<SyncState> {
 
   /// Discard a single DEAD command (the teller gives up on it). The
   /// section confirms first — a discarded row is work that never reaches
-  /// the server.
-  Future<void> discard(String id) async {
-    await _quiet(() => _bridge.discardOutboxItem(id: id));
+  /// the server. A refused sale, refund or cash record carries the
+  /// manager's [approval] when the person may not throw it away themselves
+  /// (CORE-W2-3); the core reports it to the owner either way.
+  Future<void> discard(String id, {ApprovalView? approval}) async {
+    await _quiet(() => _bridge.discardOutboxItem(id: id, approval: approval));
     await load();
     ref.read(shellProvider.notifier).refresh();
   }
