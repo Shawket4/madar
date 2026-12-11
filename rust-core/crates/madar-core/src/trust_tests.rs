@@ -314,6 +314,14 @@ fn an_old_servers_bundle_keeps_working_and_derives_the_same_lan_key() {
 /// A server that answers `POST /auth/approver` with `body` and remembers the
 /// request it got.
 fn approver_server(body: &'static str) -> (String, Arc<std::sync::Mutex<String>>) {
+    approver_server_by(move |_| (200, body))
+}
+
+/// [`approver_server`] answering each `POST /auth/approver` by its request
+/// text (status, body).
+fn approver_server_by(
+    answer: impl Fn(&str) -> (u16, &'static str) + Send + 'static,
+) -> (String, Arc<std::sync::Mutex<String>>) {
     use std::io::{Read, Write};
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", l.local_addr().unwrap());
@@ -346,7 +354,7 @@ fn approver_server(body: &'static str) -> (String, Arc<std::sync::Mutex<String>>
             let text = String::from_utf8_lossy(&got).to_string();
             let (st, b) = if text.starts_with("POST /auth/approver") {
                 *keep.lock().unwrap() = text.clone();
-                (200, body)
+                answer(&text)
             } else {
                 (404, "{}")
             };
@@ -428,8 +436,9 @@ fn the_open_drawer_button_is_recorded_for_the_owner() {
 #[test]
 fn a_reason_is_asked_against_a_declared_close_only() {
     let core = core();
-    // Nothing known yet, or only the standard float: no carryover.
-    assert_eq!(core.opening_cash_carryover_minor().unwrap(), None);
+    // Nothing known yet: unknown, and the till asks for a reason (N3).
+    assert!(core.opening_cash_carryover_minor().is_err());
+    // Only the standard float: no carryover.
     crate::till::cache_opening_carryover(&core.store, None).unwrap();
     crate::till::cache_suggested_opening_cash(&core.store, 50000).unwrap();
     assert_eq!(core.opening_cash_carryover_minor().unwrap(), None);
@@ -514,4 +523,285 @@ async fn a_managers_sign_in_keys_the_tablet_and_the_bundle_follows() {
             .as_deref(),
         Some("cred-1")
     );
+}
+
+// ── Review round 1 ──────────────────────────────────────────────────────────
+
+fn go_online(core: &MadarCore) {
+    let mut g = core.session.write().unwrap();
+    if let Some(s) = g.as_mut() {
+        s.snapshot.online = true;
+    }
+}
+
+/// S5: the bulk "clear with a manager PIN" asks the server whose PIN it is.
+/// A PIN changed this morning (not yet on the device's list) works at once,
+/// and the server's "no" is not counted as a wrong PIN on the device.
+#[test]
+fn the_bulk_clear_asks_the_server_and_its_no_is_not_a_device_miss() {
+    let (url, _) = approver_server_by(|text| {
+        if text.contains(r#""pin":"2468""#) {
+            (200, r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona"}"#)
+        } else {
+            (401, r#"{"error":"PIN not recognized."}"#)
+        }
+    });
+    let core = core_at(&url);
+    sign_in(&core, TELLER, &["pos.sign_in"]);
+    go_online(&core);
+    assert_eq!(core.whose_pin("2468").unwrap(), (MANAGER.to_string(), "Mona".to_string()));
+    for _ in 0..8 {
+        assert!(core.whose_pin("0000").is_err());
+    }
+    assert_eq!(core.pin_wait_seconds(), 0, "the server's no is not a device miss");
+    // Offline, the device's list decides, and its misses do count.
+    {
+        let mut g = core.session.write().unwrap();
+        g.as_mut().unwrap().snapshot.online = false;
+    }
+    core.store
+        .kv_put(
+            crate::session::BUNDLE_KEY,
+            &serde_json::json!({ "org_id": ORG, "generated_at": "2026-12-11T09:00:00Z",
+                                 "tellers": [], "lan_secret": "" })
+            .to_string(),
+        )
+        .unwrap();
+    for _ in 0..5 {
+        assert!(core.whose_pin("0000").is_err());
+    }
+    assert!(core.pin_wait_seconds() > 0, "five wrong PINs checked here");
+}
+
+/// S2: the replay author rule's refusals are not "needs a manager": a
+/// manager's approval is never applied to an unverified author, so filing
+/// them there looped on PINs. Plainly dead, with words that say why.
+#[test]
+fn a_refusal_no_approval_lifts_is_dead_and_says_why() {
+    use crate::{classify_send, CoreError, Idem, SendOutcome};
+    for code in crate::NO_APPROVAL_LIFTS {
+        let body = serde_json::json!({ "code": code, "error": "Forbidden: no" }).to_string();
+        let e = crate::net::status_to_error(403, &body);
+        assert!(
+            matches!(classify_send(e, Idem::No, Some(code)), SendOutcome::Dead(_)),
+            "{code} is dead, not refused for a capability"
+        );
+        for locale in ["en", "ar"] {
+            let said = crate::outbox_words::refusal(locale, "void_order", 403, &body);
+            assert!(said.contains(if locale == "en" { "manager" } else { "المدير" }), "{code} {locale}: {said}");
+        }
+    }
+    // Any other permission refusal still goes to the manager.
+    let e = CoreError::Forbidden { resource: "api".into(), action: "no".into() };
+    assert!(matches!(classify_send(e, Idem::No, Some("FORBIDDEN")), SendOutcome::Refused(_)));
+}
+
+/// S3: what the owner reads as thrown away is the sale's total, never the
+/// approval's figure that sorts first on the payload.
+#[test]
+fn a_discard_names_the_sales_total_not_the_approvals_figure() {
+    let approval = serde_json::json!({ "id": "a", "capability": "orders.discount",
+        "approver_id": MANAGER, "approver_name": "Mona", "amount_minor": 3000, "value_minor": 3000 });
+    let sale = serde_json::json!({ "approval": approval,
+        "request": { "total_amount": 45000, "discount_amount": 3000, "subtotal": 48000 } });
+    assert_eq!(crate::discard_amount("create_order", &sale.to_string()), Some(45000));
+    assert_eq!(crate::discard_amount("settle_open_ticket", &sale.to_string()), Some(45000));
+    let refund = serde_json::json!({ "approval": approval, "request": { "amount": 5000 } });
+    assert_eq!(crate::discard_amount("refund_order", &refund.to_string()), Some(5000));
+    let close = serde_json::json!({ "till_id": "t", "request": { "closing_cash_declared": 120000 } });
+    assert_eq!(crate::discard_amount("close_till", &close.to_string()), Some(120000));
+    let mirror = serde_json::json!({ "op": "refund_order", "teller_id": TELLER, "request": { "amount": 700 },
+        "approval": { "amount_minor": 1 } });
+    assert_eq!(crate::discard_amount("lan_mirror", &mirror.to_string()), Some(700));
+    // A waste names no amount of its own: none, rather than the approval's.
+    let waste = serde_json::json!({ "approval": approval, "request": { "lines": [] } });
+    assert_eq!(crate::discard_amount("record_waste", &waste.to_string()), None);
+}
+
+/// N6: throwing away an undeliverable discard notice is still a manager's
+/// act, but it queues no notice of itself (which would die the same way).
+#[test]
+fn throwing_away_a_dead_discard_notice_does_not_chain() {
+    let core = core();
+    sign_in(&core, TELLER, &["orders.create", "orders.void"]);
+    let sale = dead_sale(&core);
+    core.discard_outbox_item(sale, Some(approval("approvals.review"))).unwrap();
+    let notice = queued(&core, "record_discard").pop().unwrap();
+    core.store.mark_dead(notice.seq, "the server does not know this op").unwrap();
+    assert!(core.discard_outbox_item(notice.id.clone(), None).is_err(), "still a manager's act");
+    assert!(core
+        .discard_outbox_item(notice.id, Some(approval("approvals.review")))
+        .unwrap());
+    assert!(queued(&core, "record_discard").is_empty(), "no notice of the notice");
+}
+
+/// S6: a peer's op is relayed under this till's credential only for someone
+/// on this device's people list.
+#[test]
+fn a_peer_frame_is_relayed_only_for_someone_on_this_tills_list() {
+    let core = core();
+    let frame = |who: &str| serde_json::json!({ "op": "void_order", "teller_id": who, "order_id": "o" }).to_string();
+    assert!(!crate::relays_for(&core.store, &frame(TELLER)), "no list on the device: nobody");
+    core.store
+        .kv_put(
+            crate::session::BUNDLE_KEY,
+            &serde_json::json!({ "org_id": ORG, "generated_at": "2026-12-11T09:00:00Z", "lan_secret": "",
+                "tellers": [{ "user_id": TELLER, "name": "Sara", "role": "teller", "is_active": true,
+                              "offline_pin_hash": null }] })
+            .to_string(),
+        )
+        .unwrap();
+    assert!(crate::relays_for(&core.store, &frame(TELLER)));
+    assert!(!crate::relays_for(&core.store, &frame(MANAGER)), "someone not on the list");
+    assert!(!crate::relays_for(&core.store, "{\"op\":\"void_order\"}"), "nobody named");
+}
+
+/// N3: the carryover is read from the till rows whatever is queued (a queued
+/// op used to leave it stale, and a stale "none" asked no reason).
+#[tokio::test]
+async fn the_carryover_follows_the_rows_with_a_backlog_queued() {
+    let core = crate::testkit::online_core("http://127.0.0.1:1", "").await;
+    let b = crate::testkit::BRANCH;
+    core.store.kv_put(&format!("{}{b}", crate::sync_pull::K_LAST_FULL), "2026-12-11T08:00:00Z").unwrap();
+    let raw = serde_json::json!({ "id": "t-closed", "branch_id": b, "teller_id": crate::testkit::TELLER,
+        "status": "closed", "opening_cash": 1000, "closing_cash_declared": 0,
+        "opened_at": "2026-12-11T06:00:00Z", "closed_at": "2026-12-11T07:00:00Z" });
+    core.store
+        .with_conn(|c| {
+            Ok(c.execute(
+                "INSERT INTO ledger_tills (id, branch_id, teller_id, status, opened_at, closed_at, raw, origin,
+                                           local_updated_at)
+                 VALUES ('t-closed', ?1, ?2, 'closed', '2026-12-11T06:00:00Z', '2026-12-11T07:00:00Z', ?3, 'server', 0)",
+                rusqlite::params![b, crate::testkit::TELLER, raw.to_string()],
+            )?)
+        })
+        .unwrap();
+    core.store
+        .enqueue(&store::NewOutboxOp {
+            id: "queued".into(),
+            op_type: "cash_movement".into(),
+            idempotency_key: "queued".into(),
+            payload: "{}".into(),
+            event_at: "2026-12-11T09:00:00Z".into(),
+            user_id: Some(crate::testkit::TELLER.into()),
+            ..Default::default()
+        })
+        .unwrap();
+    let _ = core.refresh_till().await;
+    assert_eq!(core.opening_cash_carryover_minor().unwrap(), Some(0), "closed at 0, backlog or not");
+}
+
+/// N4: a bill void refused before the upgrade was stored wanting
+/// `orders.void`; listed now, it asks for what this build sends it with.
+#[test]
+fn an_old_refused_bill_void_is_listed_with_todays_capability() {
+    let core = core();
+    sign_in(&core, TELLER, &[]);
+    let seq = core
+        .store
+        .enqueue(&store::NewOutboxOp {
+            id: "old-void".into(),
+            op_type: "void_ticket".into(),
+            idempotency_key: "old-void".into(),
+            payload: serde_json::json!({ "ticket_id": TICKET, "reason": "x" }).to_string(),
+            event_at: "2026-12-10T09:00:00Z".into(),
+            user_id: Some(TELLER.into()),
+            ..Default::default()
+        })
+        .unwrap();
+    core.store.mark_dead_refused(seq, "no", "orders.void").unwrap();
+    let items = core.pending_manager_actions().items;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].capability, "tickets.void");
+}
+
+/// N7: the flag list's approval (it carries the server's token) travels in a
+/// header, never in the URL.
+#[tokio::test]
+async fn the_flag_lists_approval_is_a_header_not_the_url() {
+    use crate::testkit::{Stub, StubResponse};
+    let stub = Stub::start(|req| req.path.starts_with("/authz/flags").then(|| StubResponse::text(200, "[]"))).await;
+    let core = crate::testkit::online_core(&stub.base, "").await;
+    let mut a = approval("approvals.review");
+    a.token = Some("v1.secret.sig".into());
+    core.pull_flags(Some(&a)).await.unwrap();
+    let seen = stub.requests("/authz/flags");
+    assert_eq!(seen.len(), 1);
+    assert!(!seen[0].path.contains("approval"), "nothing in the URL: {}", seen[0].path);
+    let header = seen[0].header("x-madar-approval").expect("the header");
+    assert!(header.contains("v1.secret.sig"));
+}
+
+/// N8: a redirect to another origin is not followed, so the device
+/// credential never reaches another host.
+#[tokio::test]
+async fn the_device_credential_does_not_follow_a_redirect_to_another_host() {
+    use crate::testkit::{Stub, StubResponse};
+    let other = Stub::start(|_| Some(StubResponse::json(200, serde_json::json!({})))).await;
+    let to = format!("{}/sync/replay", other.base);
+    let ours = Stub::start(move |req| {
+        req.path.starts_with("/sync/replay").then(|| StubResponse::text(301, "").with_header("location", &to))
+    })
+    .await;
+    let core = crate::testkit::online_core(&ours.base, "").await;
+    let _ = core
+        .api
+        .post_json_seq_raw_with("/sync/replay", &serde_json::json!({}), &[("X-Madar-Device-Token", "cred-1")])
+        .await;
+    assert_eq!(ours.requests("/sync/replay").len(), 1);
+    assert!(other.requests("/").is_empty(), "the other host saw nothing");
+}
+
+/// S4: the drawer opened with no till open here (closed from the dashboard
+/// while the screen was up) still leaves a trace: it is filed under this
+/// device's last till.
+#[test]
+fn a_drawer_opened_with_no_till_open_is_filed_under_this_devices_last_till() {
+    let core = core();
+    sign_in(&core, TELLER, &[]);
+    let dev = core.lan_device_id();
+    let closed = "00000000-0000-0000-0000-0000000071b2";
+    for (id, device, opened) in [
+        (closed, dev.as_str(), "2026-12-11T08:00:00Z"),
+        ("00000000-0000-0000-0000-0000000071b3", "another-tablet", "2026-12-11T09:00:00Z"),
+    ] {
+        crate::till::save(
+            &core.store,
+            &crate::till::TillRecord {
+                id: id.into(),
+                branch_id: BRANCH.into(),
+                teller_id: TELLER.into(),
+                status: "closed".into(),
+                device_id: Some(device.into()),
+                opened_at: opened.into(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    core.record_drawer_open().unwrap();
+    let item = queued(&core, "drawer_opened").pop().unwrap();
+    let (env, _) = core.replay_envelope(&item).ok().unwrap();
+    assert_eq!(env["till_id"], closed, "this device's till, not another tablet's");
+}
+
+/// TILL-U4: a manager's approval kept with the cart covers the figures it
+/// was given for, the server's token rule, and no more.
+#[test]
+fn a_kept_discount_approval_covers_only_the_figures_it_was_given_for() {
+    use crate::discounts::approval_covers;
+    let mut a = approval("orders.discount");
+    a.amount_minor = Some(1000);
+    a.percent_bps = Some(1000);
+    let req = |amount: Option<i64>, percent: Option<i64>| {
+        crate::discounts::discount_request(crate::discounts::KIND_PRESET, amount, percent).unwrap()
+    };
+    assert!(approval_covers(&a, &req(Some(1000), Some(1000))), "what it was given for");
+    assert!(approval_covers(&a, &req(Some(600), Some(1000))), "less is covered");
+    assert!(!approval_covers(&a, &req(Some(10000), Some(1000))), "10% of a cart ten times bigger");
+    assert!(!approval_covers(&a, &req(Some(1000), Some(8300))), "50.00 that became 83%");
+    let mut open = approval("orders.discount");
+    open.amount_minor = None;
+    open.percent_bps = None;
+    assert!(approval_covers(&open, &req(Some(99999), Some(5000))), "a figure it names none of sets none");
 }

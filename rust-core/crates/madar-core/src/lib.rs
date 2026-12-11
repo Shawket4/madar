@@ -337,61 +337,42 @@ fn discard_is_money(op_type: &str, payload: &str) -> bool {
         "cash_movement", "settle_open_ticket", "record_waste", "record_staff_drink",
         "award_loyalty_points", "spot_report_view", "drawer_opened", "record_discard",
     ];
-    let op = if op_type == "lan_mirror" {
+    MONEY.contains(&discard_op_of(op_type, payload).as_str())
+}
+
+/// The op a dead row is: its own type, or for a LAN mirror the op it carries.
+fn discard_op_of(op_type: &str, payload: &str) -> String {
+    if op_type == "lan_mirror" {
         serde_json::from_str::<serde_json::Value>(payload)
             .ok()
             .and_then(|v| v.get("op").and_then(|o| o.as_str()).map(str::to_string))
             .unwrap_or_default()
     } else {
         op_type.to_string()
-    };
-    MONEY.contains(&op.as_str())
-}
-
-/// The money a dead op was about, read off its payload, when it says.
-fn discard_amount(payload: &str) -> Option<i64> {
-    fn find(v: &serde_json::Value) -> Option<i64> {
-        match v {
-            serde_json::Value::Object(m) => {
-                for k in [
-                    "amount_minor", "total_minor", "amount", "total", "total_amount",
-                    "closing_cash_declared", "opening_cash", "value_minor",
-                ] {
-                    if let Some(n) = m.get(k).and_then(serde_json::Value::as_i64) {
-                        return Some(n);
-                    }
-                }
-                m.values().find_map(find)
-            }
-            _ => None,
-        }
     }
-    serde_json::from_str::<serde_json::Value>(payload).ok().as_ref().and_then(find)
 }
 
-/// Whole seconds left before `until` (a stored unix timestamp), 0 when past,
-/// absent or unreadable. Capped at the server's longest step (300 s) plus a
-/// margin, so a device clock jumped backwards cannot show an hour-long wait.
-fn pin_wait_left(until: Option<&str>, now: i64) -> u32 {
-    let Some(until) = until.and_then(|u| u.trim().parse::<i64>().ok()) else {
-        return 0;
+/// The money a dead op was about, from the field that holds it for that kind
+/// of op: the sale's total, the refund's or movement's amount, the till's
+/// opening or declared cash. Never another figure on the payload (an
+/// approval's limit, a discount): the owner reads this as what was thrown away
+/// (review round 1, S3). `None` when the op names no amount.
+fn discard_amount(op_type: &str, payload: &str) -> Option<i64> {
+    let v: serde_json::Value = serde_json::from_str(payload).ok()?;
+    // A LAN mirror carries its op's replay envelope, which names the op.
+    let op = if op_type == "lan_mirror" {
+        v.get("op").and_then(serde_json::Value::as_str)?.to_string()
+    } else {
+        op_type.to_string()
     };
-    (until - now).clamp(0, 330) as u32
-}
-
-#[cfg(test)]
-mod pin_wait_tests {
-    use super::pin_wait_left;
-
-    #[test]
-    fn the_wait_counts_down_and_never_goes_negative_or_wild() {
-        assert_eq!(pin_wait_left(None, 100), 0);
-        assert_eq!(pin_wait_left(Some("junk"), 100), 0);
-        assert_eq!(pin_wait_left(Some("145"), 100), 45);
-        assert_eq!(pin_wait_left(Some("100"), 100), 0);
-        assert_eq!(pin_wait_left(Some("90"), 100), 0);
-        assert_eq!(pin_wait_left(Some("99999"), 100), 330);
-    }
+    let path: &[&str] = match op.as_str() {
+        "create_order" | "settle_open_ticket" => &["request", "total_amount"],
+        "refund_order" | "cash_movement" => &["request", "amount"],
+        "open_till" | "open_shift" => &["request", "opening_cash"],
+        "close_till" | "close_shift" => &["request", "closing_cash_declared"],
+        _ => return None,
+    };
+    path.iter().try_fold(&v, |at, k| at.get(*k))?.as_i64()
 }
 
 /// The dashboard's runtime-selected org/branch scope. A `None` field means
@@ -869,9 +850,7 @@ impl MadarCore {
                 s
             }
             Err(e) => {
-                if matches!(&e, CoreError::Unauthenticated { detail } if !detail.contains("no offline bundle")) {
-                    offline_pin::missed(&self.store);
-                }
+                crate::session::offline_pin_failed(&self.store, &e);
                 return Err(e);
             }
         };
@@ -2874,6 +2853,11 @@ fn replay_backend_object(body: &str) -> Option<serde_json::Value> {
 /// Classify a `CoreError` from a send into a `SendOutcome` per the endpoint's
 /// idempotency profile. `code` is the `code` of the server's error body, when
 /// it sent one: the only thing that can make a 409 an ack.
+/// The server's refusals of a replayed op that no approval lifts: who did it
+/// was not signed in on this till, or it is for a branch the bearer cannot
+/// reach (MadarRust `sync::handlers`, the replay author rule).
+pub(crate) const NO_APPROVAL_LIFTS: &[&str] = &["REPLAY_AUTHOR_UNVERIFIED", "REPLAY_WRONG_BRANCH"];
+
 pub(crate) fn classify_send(err: CoreError, idem: Idem, code: Option<&str>) -> SendOutcome {
     match err {
         CoreError::Offline { .. } => SendOutcome::Offline,
@@ -2884,6 +2868,12 @@ pub(crate) fn classify_send(err: CoreError, idem: Idem, code: Option<&str>) -> S
         }
         // Permanent validation/permission — retrying can't help.
         CoreError::Validation { detail, .. } => SendOutcome::Dead(detail),
+        // Refusals no manager's PIN can lift (the replay author rule): the
+        // op is plainly dead, in the stuck list with its words, never filed
+        // under "needs a manager" to loop on approvals (review round 1, S2).
+        CoreError::Forbidden { action: detail, .. } if code.is_some_and(|c| NO_APPROVAL_LIFTS.contains(&c)) => {
+            SendOutcome::Dead(detail)
+        }
         CoreError::Forbidden { action: detail, .. } => SendOutcome::Refused(detail),
         CoreError::Server { status, detail, .. } => match (status, idem) {
             // The server already holds this exact op, and said so with a code.
@@ -3738,9 +3728,23 @@ impl LanBridge {
             l.on_event(realtime::RealtimeEvent { event_type: e.event_type.clone(), data: e.data.clone() });
         }
         if let Some(op) = &e.replay_op {
-            mirror_replay_op(&self.store, op);
+            if relays_for(&self.store, op) {
+                mirror_replay_op(&self.store, op);
+            }
         }
     }
+}
+
+/// Does this till relay a peer's op to the server under its own credential?
+/// Only for someone on THIS device's people list (review round 1, S6): the
+/// server takes a credentialed till's word on who did an op, so a frame
+/// naming anyone else (forged with a branch LAN key) must not borrow it. The
+/// originator's own outbox stays the op's primary path.
+fn relays_for(store: &store::Store, envelope_json: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(envelope_json)
+        .ok()
+        .and_then(|v| v.get("teller_id").and_then(|t| t.as_str()).map(str::to_string))
+        .is_some_and(|teller| session::bundle_person_name(store, &teller).is_some())
 }
 
 impl lan::LanInbound for LanBridge {
@@ -7146,7 +7150,7 @@ impl MadarCore {
                 "id": id,
                 "op_type": dead.op_type,
                 "capability": till_review::capability_for_op(&dead.op_type, &dead.payload),
-                "amount_minor": discard_amount(&dead.payload),
+                "amount_minor": discard_amount(&dead.op_type, &dead.payload),
                 "last_error": dead.last_error,
                 "envelope": envelope,
                 "till_id": dead.till_id.clone().filter(|t| uuid::Uuid::parse_str(t).is_ok()),
@@ -7222,16 +7226,22 @@ impl MadarCore {
             return Ok(false);
         };
         let money = discard_is_money(&dead.op_type, &dead.payload);
+        // Throwing away the owner's notice of a discard (it could not be
+        // delivered) queues no notice of THAT: one would die the same way and
+        // the list would never empty (review round 1, N6). It is still a
+        // manager's act.
+        let is_notice = discard_op_of(&dead.op_type, &dead.payload) == "record_discard";
         let record = if money {
             let held = self.decide_act(DISCARD_CAP.to_string(), None, None, None).outcome == "allow";
             let approved = approval.as_ref().filter(|a| a.capability == DISCARD_CAP);
             if !held && approved.is_none() {
+                // Coded, so the host shows these words, not "not allowed".
                 return Err(CoreError::Forbidden {
-                    resource: "approval".into(),
+                    resource: "DISCARD_NEEDS_MANAGER".into(),
                     action: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
                 });
             }
-            Some(self.discard_record(&dead, approved)?)
+            (!is_notice).then(|| self.discard_record(&dead, approved)).transpose()?
         } else {
             None
         };
@@ -7635,10 +7645,10 @@ impl MadarCore {
             }
             Err(e) => {
                 if let Some(secs) = net::pin_throttle_seconds(&e) {
-                    // Kept locally so the countdown survives an app restart;
-                    // the server stays the authority on the next attempt.
-                    let until = madar_time::OffsetDateTime::now_utc().unix_timestamp() + secs;
-                    let _ = self.store.kv_put(K_PIN_BLOCKED_UNTIL, &until.to_string());
+                    // Kept locally so the countdown survives an app restart
+                    // and an offline PIN owes it too; the server stays the
+                    // authority on the next online attempt.
+                    offline_pin::server_wait(&self.store, secs);
                 }
                 return Err(self.sign_in_refusal(e).await);
             }
@@ -7863,14 +7873,8 @@ impl MadarCore {
     /// so the PIN pad's countdown survives a restart. The host polls it once a
     /// second while it is above zero.
     pub fn pin_wait_seconds(&self) -> u32 {
-        pin_wait_left(
-            self.store
-                .kv_get(K_PIN_BLOCKED_UNTIL)
-                .ok()
-                .flatten()
-                .as_deref(),
-            madar_time::OffsetDateTime::now_utc().unix_timestamp(),
-        )
+        // Counted by the steady clock, never the wall clock (`offline_pin`).
+        offline_pin::wait_left(&self.store)
     }
 
     /// One-call sign-in. The online→offline decision lives HERE, not in the host

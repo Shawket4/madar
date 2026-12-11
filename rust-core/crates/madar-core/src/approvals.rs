@@ -55,6 +55,10 @@ pub struct ApprovalView {
     pub token: Option<String>,
 }
 
+/// The header a read carries a manager's approval in (the server's
+/// `figures_guard::APPROVAL_HEADER`): never the URL, which proxies log.
+pub(crate) const APPROVAL_HEADER: &str = "X-Madar-Approval";
+
 /// The wire form a queued op carries (`approval` on the replay envelope).
 pub(crate) fn approval_wire(a: &ApprovalView) -> serde_json::Value {
     let mut v = serde_json::json!({
@@ -235,7 +239,13 @@ impl MadarCore {
             field: "capability".into(),
             detail: "unknown capability".into(),
         })?;
-        let act = self.order_server_id(&order_id).map(|id| format!("order:{id}"));
+        // The server's id when it has the sale, else this till's own key for
+        // it (its idempotency key, which the server keeps): every act that
+        // always has a subject names it (review round 1, B2 / client N5).
+        let act = Some(format!(
+            "order:{}",
+            self.order_server_id(&order_id).unwrap_or_else(|| order_id.clone())
+        ));
         self.approve_request_on(approver_pin, &request(cap, amount_minor, age, own), None, act)
     }
 
@@ -373,7 +383,7 @@ impl MadarCore {
                         found
                     }
                     Err(e) => {
-                        crate::session::offline_pin_missed(&self.store);
+                        crate::session::offline_pin_failed(&self.store, &e);
                         return Err(e);
                     }
                 }
@@ -432,6 +442,36 @@ enum ServerSays {
 }
 
 impl MadarCore {
+    /// Whose PIN this is, for naming who cleared something: the server first
+    /// when online, the device's list only when it gives no answer (review
+    /// round 1, S5). The server's "no" is final and is not a device miss: the
+    /// device's wait counts only PINs it checked itself.
+    pub(crate) fn whose_pin(&self, pin: &str) -> Result<(String, String), CoreError> {
+        let branch = self.current_session().and_then(|s| s.branch_id).unwrap_or_default();
+        let asked = if self.online() {
+            self.ask_server_whose_pin(pin, &branch, None)
+        } else {
+            ServerSays::NoAnswer
+        };
+        match asked {
+            ServerSays::Approved { id, name, .. } | ServerSays::Known(id, name) => Ok((id, name)),
+            ServerSays::Refused(detail) => Err(CoreError::Unauthenticated { detail }),
+            ServerSays::NoAnswer => {
+                crate::session::offline_pin_gate(&self.store)?;
+                match crate::session::bundle_person_by_pin(&self.store, pin) {
+                    Ok(found) => {
+                        crate::session::offline_pin_ok(&self.store);
+                        Ok(found)
+                    }
+                    Err(e) => {
+                        crate::session::offline_pin_failed(&self.store, &e);
+                        Err(e)
+                    }
+                }
+            }
+        }
+    }
+
     /// Ask the server whose PIN this is (`POST /auth/approver`). It only
     /// identifies: whether that person may approve is still decided here, from
     /// their grants on this till.

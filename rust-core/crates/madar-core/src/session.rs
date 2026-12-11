@@ -386,8 +386,12 @@ pub(crate) fn permissions_from(resp: &models::AuthPermissionsResponse) -> Vec<Pe
 pub(crate) fn offline_pin_gate(store: &Store) -> CoreResult<()> {
     crate::offline_pin::gate(store)
 }
-pub(crate) fn offline_pin_missed(store: &Store) {
-    crate::offline_pin::missed(store)
+/// A PIN checked on the device was refused: it counts toward the wait only
+/// when it was a wrong PIN (`offline_pin::is_miss`).
+pub(crate) fn offline_pin_failed(store: &Store, e: &CoreError) {
+    if crate::offline_pin::is_miss(e) {
+        crate::offline_pin::missed(store)
+    }
 }
 pub(crate) fn offline_pin_ok(store: &Store) {
     crate::offline_pin::cleared(store)
@@ -511,12 +515,19 @@ pub(crate) fn unlock_from_bundle(
 
     // PIN-only (§8.5): no name, so try the PIN against every verifier in the
     // bundle. A few hundred ms per person on a tablet, and only while offline.
+    // Only people the feed still lists (CORE-U4): someone deactivated today
+    // drops out of the teller rows at the next pull, though the list this
+    // device fetched still has them.
     let name = name.trim();
+    let live = |t: &&models::OfflineTellerCredential| {
+        t.is_active && feed_lists_live(store, branch_id, &t.user_id.to_string())
+    };
     if name.is_empty() {
         let mut hits = bundle
             .tellers
             .iter()
-            .filter(|t| t.is_active && verifies(t, pin, key.as_ref()));
+            .filter(live)
+            .filter(|t| verifies(t, pin, key.as_ref()));
         let teller = match (hits.next(), hits.next()) {
             (Some(t), None) => t,
             (Some(_), Some(_)) => {
@@ -526,7 +537,7 @@ pub(crate) fn unlock_from_bundle(
             }
             _ => {
                 return Err(CoreError::Unauthenticated {
-                    detail: "PIN not recognized.".into(),
+                    detail: PIN_NOT_RECOGNIZED.into(),
                 })
             }
         };
@@ -540,12 +551,13 @@ pub(crate) fn unlock_from_bundle(
     let by_name: Vec<&models::OfflineTellerCredential> = bundle
         .tellers
         .iter()
-        .filter(|t| t.is_active && t.name.eq_ignore_ascii_case(name))
+        .filter(live)
+        .filter(|t| t.name.eq_ignore_ascii_case(name))
         .collect();
     if by_name.is_empty() {
         return Err(CoreError::Unauthenticated {
             detail: format!(
-                "No active user named “{name}” on this device. Check the name, or sign in online once to refresh."
+                "{NO_SUCH_NAME} “{name}” on this device. Check the name, or sign in online once to refresh."
             ),
         });
     }
@@ -562,7 +574,7 @@ pub(crate) fn unlock_from_bundle(
         .into_iter()
         .find(|t| verifies(t, pin, key.as_ref()))
         .ok_or_else(|| CoreError::Unauthenticated {
-            detail: "PIN not recognized.".into(),
+            detail: PIN_NOT_RECOGNIZED.into(),
         })?;
     session_from_bundle_teller(store, &bundle, teller, branch_id)
 }
@@ -577,19 +589,37 @@ pub(crate) fn bundle_person_by_pin(store: &Store, pin: &str) -> CoreResult<(Stri
         })?;
     let bundle: models::OfflineAuthBundle = serde_json::from_str(&raw)?;
     let key = crate::offline_pin::this_device_key(store);
+    let branch = bundle.branch_id.flatten().map(|b| b.to_string()).unwrap_or_default();
     let mut hits = bundle
         .tellers
         .iter()
-        .filter(|t| t.is_active && verifies(t, pin, key.as_ref()));
+        .filter(|t| t.is_active && feed_lists_live(store, &branch, &t.user_id.to_string()))
+        .filter(|t| verifies(t, pin, key.as_ref()));
     match (hits.next(), hits.next()) {
         (Some(t), None) => Ok((t.user_id.to_string(), t.name.clone())),
         (Some(_), Some(_)) => Err(CoreError::Unauthenticated {
             detail: PIN_NOT_UNIQUE_OFFLINE.into(),
         }),
         _ => Err(CoreError::Unauthenticated {
-            detail: "PIN not recognized.".into(),
+            detail: PIN_NOT_RECOGNIZED.into(),
         }),
     }
+}
+
+/// Does the feed still list this person as live at `branch` (CORE-U4)? The
+/// teller rows carry every live person of the org and drop a person the
+/// moment they are deactivated or removed; the offline list this device
+/// fetched does not change until it is fetched again. Before the feed holds
+/// teller rows for the branch, the list is all the till knows: offline, it
+/// can only go by what it last fetched.
+pub(crate) fn feed_lists_live(store: &Store, branch: &str, user_id: &str) -> bool {
+    if branch.is_empty() || !crate::sync_pull::feed_has_type(store, branch, "teller") {
+        return true;
+    }
+    crate::sync_pull::rows_of_type(store, branch, "teller").iter().any(|r| {
+        r.get("id").and_then(|x| x.as_str()) == Some(user_id)
+            && r.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true)
+    })
 }
 
 /// The name of a person in the offline bundle, for showing who did something
@@ -607,6 +637,10 @@ pub(crate) fn bundle_person_name(store: &Store, user_id: &str) -> Option<String>
 /// The offline refusal when a PIN typed without a name opens more than one
 /// person's verifier (pre-rollout duplicate PINs).
 pub(crate) const PIN_NOT_UNIQUE_OFFLINE: &str = "this PIN belongs to more than one person";
+/// The refusal of a PIN no one on the device's list holds.
+pub(crate) const PIN_NOT_RECOGNIZED: &str = "PIN not recognized.";
+/// How the refusal of a name no one on the device's list has begins.
+pub(crate) const NO_SUCH_NAME: &str = "No active user named";
 
 /// The offline session for a teller the bundle vouched for.
 fn session_from_bundle_teller(
@@ -838,6 +872,52 @@ mod tests {
             "00000000-0000-0000-0000-000000000001"
         )
         .is_err());
+    }
+
+    /// CORE-U4: someone deactivated today drops out of the teller rows at the
+    /// next pull; the offline list the device fetched still has them, and
+    /// no longer opens the till for them. Before the feed has teller rows,
+    /// the list is all the till knows.
+    #[test]
+    fn offline_unlock_refuses_someone_the_feed_no_longer_lists() {
+        let branch = "00000000-0000-0000-0000-000000000001";
+        let sara = "00000000-0000-0000-0000-0000000000bb";
+        let omar = "00000000-0000-0000-0000-0000000000cc";
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": [
+                {"user_id": sara, "name": "Sara", "role": "teller", "is_active": true,
+                 "offline_pin_hash": backend_hash("246810")},
+                {"user_id": omar, "name": "Omar", "role": "teller", "is_active": true,
+                 "offline_pin_hash": backend_hash("135790")}
+            ]
+        });
+        let store = Store::open("").unwrap();
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        // No teller rows yet: the list decides.
+        assert!(unlock_from_bundle(&store, "Omar", "135790", branch).is_ok());
+        // The feed lists Sara only (Omar was deactivated: his row was dropped).
+        store
+            .kv_put(&format!("{}{branch}", crate::sync_pull::K_TYPES), r#"["teller"]"#)
+            .unwrap();
+        store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('teller',?1,?2,1,?3)",
+                    rusqlite::params![
+                        sara,
+                        branch,
+                        serde_json::json!({"id": sara, "name": "Sara", "is_active": true}).to_string()
+                    ],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(unlock_from_bundle(&store, "Sara", "246810", branch).is_ok());
+        assert!(unlock_from_bundle(&store, "Omar", "135790", branch).is_err(), "by name");
+        assert!(unlock_from_bundle(&store, "", "135790", branch).is_err(), "by PIN alone");
     }
 
     #[test]

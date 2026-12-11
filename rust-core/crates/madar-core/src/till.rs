@@ -618,10 +618,25 @@ pub(crate) fn cache_opening_carryover(store: &Store, declared: Option<i64>) -> C
     }
 }
 
+/// `Ok(None)`: known, no declared close. An error: NOT KNOWN on this device
+/// yet (before its first look at the branch's tills, or after an upgrade), so
+/// the till asks for a reason rather than skip it (review round 1, N3).
 pub(crate) fn opening_carryover(store: &Store) -> CoreResult<Option<i64>> {
-    Ok(store
-        .kv_get(OPEN_CARRYOVER_KEY)?
-        .and_then(|s| s.trim().parse::<i64>().ok()))
+    match store.kv_get(OPEN_CARRYOVER_KEY)? {
+        Some(s) if s.trim() == "none" => Ok(None),
+        Some(s) => match s.trim().parse::<i64>() {
+            Ok(minor) => Ok(Some(minor)),
+            Err(_) => Err(carryover_unknown()),
+        },
+        None => Err(carryover_unknown()),
+    }
+}
+
+fn carryover_unknown() -> crate::error::CoreError {
+    crate::error::CoreError::Validation {
+        field: "opening_carryover".into(),
+        detail: "the drawer's last close is not known on this device yet".into(),
+    }
 }
 
 /// The suggested opening cash for the next till (0 when none is known).
@@ -1014,6 +1029,14 @@ pub(crate) fn branch_records(store: &Store, branch: &str) -> Vec<TillRecord> {
             Ok(rows.iter().filter_map(|raw| serde_json::from_str::<TillRecord>(raw).ok()).collect())
         })
         .unwrap_or_default()
+}
+
+/// This device's most recent till (open or closed), by opening time. PURE.
+pub(crate) fn last_till_here(rows: &[TillRecord], this_device_id: &str) -> Option<String> {
+    rows.iter()
+        .filter(|t| t.device_id.as_deref().is_some_and(|d| !d.is_empty()) && row_is_here(t, this_device_id))
+        .max_by_key(|t| opened_instant(t))
+        .map(|t| t.id.clone())
 }
 
 /// A row's opening instant, for ordering (unparseable sorts first).

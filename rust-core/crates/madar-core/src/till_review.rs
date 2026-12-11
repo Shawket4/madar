@@ -206,6 +206,7 @@ fn why_key(kind: &str, reason: &str) -> &'static str {
         (_, "approved_offline") => "review.why_approved_offline",
         (_, "author_not_on_device") => "review.why_author_not_on_device",
         (_, "discarded") => "review.why_discarded",
+        (_, "value_unknown") => "review.why_value_unknown",
         (_, "bill_mismatch") => "review.why_bill_mismatch",
         (_, "settled_twice") => "review.why_settled_twice",
         ("flagged", _) => "review.why_flagged",
@@ -236,7 +237,14 @@ impl MadarCore {
         let tr = |k: &str| crate::i18n::tr(&locale, k);
         let mut items = Vec::new();
 
-        for (op, cap) in self.store.refused_ops().unwrap_or_default() {
+        for (op, stored) in self.store.refused_ops().unwrap_or_default() {
+            // The capability as THIS build judges the op, not as stored when
+            // it was refused: a bill void refused before the upgrade was
+            // stored as `orders.void` and is `tickets.void` now, and an
+            // approval for the stored one would never clear it (N4).
+            let cap = capability_for_op(&op.op_type, &op.payload)
+                .map(str::to_string)
+                .unwrap_or(stored);
             items.push(ManagerActionView {
                 id: format!("{P_OP}{}", op.seq),
                 kind: "refused".into(),
@@ -297,17 +305,20 @@ impl MadarCore {
     /// `GET /authz/flags`, optionally carrying a one-time manager approval.
     /// The server scopes an approval-opened pull to this session's own branch;
     /// the local filter below stays as the second belt.
-    async fn pull_flags(&self, approval: Option<&ApprovalView>) -> Result<u32, CoreError> {
-        let query: Vec<(&str, String)> = match approval {
-            Some(a) => vec![("approval", approval_wire(a).to_string())],
-            None => Vec::new(),
-        };
+    pub(crate) async fn pull_flags(&self, approval: Option<&ApprovalView>) -> Result<u32, CoreError> {
+        // The approval (it carries the server's token) goes in a header, not
+        // the URL: a URL lands in proxy and access logs (review round 1, N7).
+        let wire = approval.map(|a| approval_wire(a).to_string());
+        let headers: Vec<(&str, &str)> = wire
+            .as_deref()
+            .map(|w| vec![(crate::approvals::APPROVAL_HEADER, w)])
+            .unwrap_or_default();
         // Retried once on a dropped connection, exactly like [`Self::bulk_review`]:
         // an idle keep-alive socket the server closed must not read as "this
         // till may not see its flags".
-        let body = match self.api.get_text("/authz/flags", &query).await {
+        let body = match self.api.get_text_with("/authz/flags", &[], &headers).await {
             Err(e) if crate::net::is_connectivity_failure(&e) => {
-                self.api.get_text("/authz/flags", &query).await?
+                self.api.get_text_with("/authz/flags", &[], &headers).await?
             }
             other => other?,
         };
@@ -342,20 +353,11 @@ impl MadarCore {
                 detail: tr("review.needs_connection"),
             });
         }
-        // A wrong PIN is one error for the batch, not a per-item refusal. It
-        // counts toward this device's wrong-PIN wait like any other (CORE-W2-4).
-        crate::session::offline_pin_gate(&self.store)?;
-        let (approver_id, approver_name) =
-            match crate::session::bundle_person_by_pin(&self.store, approver_pin.trim()) {
-                Ok(found) => {
-                    crate::session::offline_pin_ok(&self.store);
-                    found
-                }
-                Err(e) => {
-                    crate::session::offline_pin_missed(&self.store);
-                    return Err(e);
-                }
-            };
+        // A wrong PIN is one error for the batch, not a per-item refusal. The
+        // server says whose PIN it is (it knows every PIN as it is now); the
+        // device's list stands in only when it gives no answer, and only a PIN
+        // checked there counts toward this device's wait (review round 1, S5).
+        let (approver_id, approver_name) = self.whose_pin(approver_pin.trim())?;
 
         // One approval for the flag half, minted from the SAME PIN: it is what
         // lets a till signed in as a teller both pull and clear its own flags.

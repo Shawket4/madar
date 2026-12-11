@@ -636,6 +636,27 @@ fn build_clients(
     build_clients_with(user_agent, device_id, app_version, staff_device, false)
 }
 
+/// Redirects are followed only within the server's own origin (scheme, host,
+/// port). reqwest drops `Authorization` and cookies on a cross-host hop but
+/// keeps custom headers, and a till's calls carry its device credential
+/// (`X-Madar-Device-Token`): a 301 to another host must not hand it over
+/// (review round 1, N8). The redirect itself comes back as the answer.
+pub(crate) fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let same = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| first.origin() == attempt.url().origin());
+        if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else if same {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
 fn build_clients_with(
     user_agent: &str,
     device_id: Option<&str>,
@@ -666,6 +687,7 @@ fn build_clients_with(
         .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(20))
         .user_agent(user_agent)
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|e| CoreError::Internal {
             detail: format!("http client: {e}"),
@@ -678,6 +700,7 @@ fn build_clients_with(
         .connect_timeout(Duration::from_secs(4))
         .read_timeout(Duration::from_secs(60))
         .user_agent(user_agent)
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|e| CoreError::Internal {
             detail: format!("stream client: {e}"),

@@ -375,7 +375,8 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
             });
         }
         if r.path.starts_with("/authz/flags") {
-            return Some(if r.path.contains("approval=") {
+            // The approval rides the X-Madar-Approval header, never the URL.
+            return Some(if r.header("x-madar-approval").is_some() {
                 StubResponse::json(
                     200,
                     json!([{ "id": 7, "branch_id": BRANCH, "op": "CreateOrder",
@@ -407,13 +408,17 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
     assert!(res.authorized.contains(&"flag:7".to_string()));
     assert_eq!(res.summary, "2 of 2");
 
-    // The pull carried the approval...
-    let pulls = stub.requests("/authz/flags?");
+    // The pull carried the approval, in a header and not the URL...
+    let pulls: Vec<_> = stub
+        .requests("/authz/flags")
+        .into_iter()
+        .filter(|r| r.method == "GET")
+        .collect();
     assert!(
-        pulls.iter().any(|r| r.path.contains("approval=")),
-        "the GET pull carries the minted approval: {:?}",
-        pulls.iter().map(|r| r.path.clone()).collect::<Vec<_>>()
+        pulls.iter().any(|r| r.header("x-madar-approval").is_some()),
+        "the GET pull carries the minted approval"
     );
+    assert!(pulls.iter().all(|r| !r.path.contains("approval")), "never in the URL");
     // ...and so did the bulk call, naming Mona as the approver, for Sara's act.
     let calls = stub.requests("/authz/flags/bulk-review");
     let body: serde_json::Value = serde_json::from_str(&calls.last().unwrap().body).unwrap();

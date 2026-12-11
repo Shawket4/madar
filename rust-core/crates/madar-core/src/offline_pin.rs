@@ -76,11 +76,22 @@ pub(crate) fn verify_v2(pin: &str, pre: &str, phc: &str, key: &[u8; 32]) -> bool
 }
 
 // ── The offline wrong-PIN wait ──────────────────────────────────────────────
+//
+// The device's wall clock is the staff's to change, so it never counts the
+// wait down (review round 1, S1). Time passes by the process's MONOTONIC
+// clock; the wall clock may only slow that (a wall clock set back stalls the
+// wait), never speed it up or reset the run. A restart cannot be measured, so
+// the wait still owed carries over whole. Nothing owed is ever above the
+// server's longest step plus its margin (330 s), and the server's own wait
+// (a 429 on an online PIN) feeds the same run, grow-only.
 
-/// `"<misses>:<last miss, unix seconds>"`.
+/// The run, JSON: misses, the wait still owed and the quiet time since the
+/// last miss, as of where the clocks stood when it was written.
 const K_OFFLINE_PIN_RUN: &str = "auth:offline_pin_run";
 const FREE_ATTEMPTS: i64 = 4;
 const DECAY_SECONDS: i64 = 15 * 60;
+/// The server's longest step (300 s) plus a margin: the PIN pad's ceiling.
+pub(crate) const CEILING_SECONDS: i64 = 330;
 
 /// The server's curve (MadarRust `auth::pin_throttle::delay_seconds`).
 pub(crate) fn delay_after(misses: i64) -> i64 {
@@ -94,53 +105,136 @@ pub(crate) fn delay_after(misses: i64) -> i64 {
     }
 }
 
-fn now() -> i64 {
-    madar_time::OffsetDateTime::now_utc().unix_timestamp()
+/// Where the clocks stand: the wall clock, and the monotonic clock of THIS
+/// process (`epoch` names the process, so a reading from before a restart is
+/// never compared with one after it).
+#[derive(Clone, Debug)]
+pub(crate) struct Clocks {
+    pub wall: i64,
+    pub epoch: String,
+    pub mono: i64,
+}
+
+impl Clocks {
+    fn now() -> Self {
+        use std::sync::OnceLock;
+        use std::time::Instant;
+        static START: OnceLock<(Instant, String)> = OnceLock::new();
+        let (start, epoch) = START.get_or_init(|| (Instant::now(), uuid::Uuid::new_v4().to_string()));
+        Clocks {
+            wall: madar_time::OffsetDateTime::now_utc().unix_timestamp(),
+            epoch: epoch.clone(),
+            mono: i64::try_from(start.elapsed().as_secs()).unwrap_or(i64::MAX),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Run {
+    misses: i64,
+    owed: i64,
+    quiet: i64,
+    wall: i64,
+    epoch: String,
+    mono: i64,
+}
+
+impl Run {
+    fn load(store: &Store) -> Run {
+        store
+            .kv_get(K_OFFLINE_PIN_RUN)
+            .ok()
+            .flatten()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, store: &Store) {
+        if let Ok(s) = serde_json::to_string(self) {
+            let _ = store.kv_put(K_OFFLINE_PIN_RUN, &s);
+        }
+    }
+
+    /// The run as it stands at `now`: the time that passed is the monotonic
+    /// clock's, slowed (never sped up) by the wall clock's, and none at all
+    /// across a restart.
+    fn at(mut self, now: &Clocks) -> Run {
+        let passed = if self.epoch == now.epoch {
+            (now.mono - self.mono).max(0).min((now.wall - self.wall).max(0))
+        } else {
+            0
+        };
+        self.owed = (self.owed - passed).clamp(0, CEILING_SECONDS);
+        self.quiet = self.quiet.saturating_add(passed);
+        if self.quiet >= DECAY_SECONDS {
+            self.misses = 0;
+            self.owed = 0;
+        }
+        self.wall = now.wall;
+        self.epoch = now.epoch.clone();
+        self.mono = now.mono;
+        self
+    }
 }
 
 /// Refused with the wait still owed, the same refusal the server's wait is,
 /// so the PIN pad counts it down the same way.
 pub(crate) fn gate(store: &Store) -> CoreResult<()> {
-    let until = store
-        .kv_get(crate::K_PIN_BLOCKED_UNTIL)?
-        .and_then(|s| s.trim().parse::<i64>().ok());
-    match until {
-        Some(u) if u > now() => Err(CoreError::Server {
+    gate_at(store, &Clocks::now())
+}
+
+fn gate_at(store: &Store, now: &Clocks) -> CoreResult<()> {
+    let run = Run::load(store).at(now);
+    run.save(store);
+    if run.owed > 0 {
+        return Err(CoreError::Server {
             status: 429,
             code: crate::net::PIN_THROTTLED.into(),
-            detail: (u - now()).to_string(),
-        }),
-        _ => Ok(()),
+            detail: run.owed.to_string(),
+        });
     }
+    Ok(())
 }
 
 /// One more wrong PIN on this device, checked offline.
 pub(crate) fn missed(store: &Store) {
-    let t = now();
-    let (misses, last) = store
-        .kv_get(K_OFFLINE_PIN_RUN)
-        .ok()
-        .flatten()
-        .and_then(|s| {
-            let (a, b) = s.split_once(':')?;
-            Some((a.parse::<i64>().ok()?, b.parse::<i64>().ok()?))
-        })
-        .unwrap_or((0, t));
-    let misses = if t - last > DECAY_SECONDS {
-        1
-    } else {
-        misses + 1
-    };
-    let _ = store.kv_put(K_OFFLINE_PIN_RUN, &format!("{misses}:{t}"));
-    let wait = delay_after(misses);
-    if wait > 0 {
-        let _ = store.kv_put(crate::K_PIN_BLOCKED_UNTIL, &(t + wait).to_string());
-    }
+    missed_at(store, &Clocks::now());
+}
+
+fn missed_at(store: &Store, now: &Clocks) {
+    let mut run = Run::load(store).at(now);
+    run.misses += 1;
+    run.quiet = 0;
+    run.owed = run.owed.max(delay_after(run.misses)).min(CEILING_SECONDS);
+    run.save(store);
+}
+
+/// The server asked for a wait (a 429 on an online PIN): this device owes at
+/// least that much too, offline included. Grow-only, capped.
+pub(crate) fn server_wait(store: &Store, seconds: i64) {
+    let mut run = Run::load(store).at(&Clocks::now());
+    run.owed = run.owed.max(seconds.clamp(0, CEILING_SECONDS));
+    run.save(store);
+}
+
+/// Seconds before this device may try a PIN again, for the PIN pad's countdown.
+pub(crate) fn wait_left(store: &Store) -> u32 {
+    u32::try_from(Run::load(store).at(&Clocks::now()).owed).unwrap_or(0)
 }
 
 /// A right PIN: the run is over.
 pub(crate) fn cleared(store: &Store) {
     let _ = store.kv_delete(K_OFFLINE_PIN_RUN);
+}
+
+/// Is this refusal of a PIN checked on the device a WRONG PIN (one that
+/// counts)? Only "not recognised" and "no such name" are (N2): no list on the
+/// device, a person who never signed in online here, or a PIN two people share
+/// says nothing about a guess.
+pub(crate) fn is_miss(e: &CoreError) -> bool {
+    matches!(e, CoreError::Unauthenticated { detail }
+        if detail == crate::session::PIN_NOT_RECOGNIZED
+            || detail.starts_with(crate::session::NO_SUCH_NAME))
 }
 
 #[cfg(test)]
@@ -174,20 +268,114 @@ mod tests {
         );
     }
 
+    fn clocks(wall: i64, mono: i64) -> Clocks {
+        Clocks { wall, epoch: "p1".into(), mono }
+    }
+
+    fn owed(store: &Store, now: &Clocks) -> i64 {
+        match gate_at(store, now) {
+            Ok(()) => 0,
+            Err(e) => crate::net::pin_throttle_seconds(&e).unwrap(),
+        }
+    }
+
     #[test]
     fn misses_build_a_wait_the_gate_enforces_and_a_right_pin_ends_the_run() {
         let store = Store::open("").unwrap();
+        let t = clocks(1_000, 10);
         for _ in 0..4 {
-            missed(&store);
-            assert!(gate(&store).is_ok(), "four misses are free");
+            missed_at(&store, &t);
+            assert_eq!(owed(&store, &t), 0, "four misses are free");
         }
-        missed(&store);
-        let e = gate(&store).unwrap_err();
-        assert!(
-            crate::net::pin_throttle_seconds(&e).is_some_and(|s| s > 0 && s <= 5),
-            "{e:?}"
-        );
+        missed_at(&store, &t);
+        assert_eq!(owed(&store, &t), 5);
+        assert_eq!(owed(&store, &clocks(1_003, 13)), 2, "it counts down");
+        assert_eq!(owed(&store, &clocks(1_005, 15)), 0);
         cleared(&store);
         assert!(store.kv_get(K_OFFLINE_PIN_RUN).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_clock_set_back_neither_locks_the_till_out_nor_ends_the_wait() {
+        let store = Store::open("").unwrap();
+        // The reviewer's lock-out: the misses happen while the wall clock is
+        // a day ahead; then it is put right.
+        let ahead = 86_400 * 2;
+        for _ in 0..5 {
+            missed_at(&store, &clocks(ahead, 10));
+        }
+        assert_eq!(owed(&store, &clocks(ahead, 10)), 5);
+        // Put right: the wall clock went back a day. No day-long wait, and
+        // the wall clock going back does not count as time passed either.
+        assert_eq!(owed(&store, &clocks(86_400, 11)), 5, "stalled, not reset");
+        assert_eq!(owed(&store, &clocks(86_405, 16)), 0, "then it counts down by the steady clock");
+    }
+
+    #[test]
+    fn a_clock_set_forward_neither_ends_the_wait_nor_resets_the_count() {
+        let store = Store::open("").unwrap();
+        let t = clocks(1_000, 10);
+        for _ in 0..4 {
+            missed_at(&store, &t);
+        }
+        // The reviewer's bypass: 16 minutes on the wall clock, one second
+        // really. The run is not forgotten: the next miss is the fifth.
+        let later = clocks(1_000 + 16 * 60, 11);
+        missed_at(&store, &later);
+        assert_eq!(owed(&store, &later), 5);
+        // And a wait is not skipped by jumping the wall clock either.
+        assert_eq!(owed(&store, &clocks(1_000 + 60 * 60, 12)), 4);
+    }
+
+    #[test]
+    fn a_restart_carries_the_wait_whole() {
+        let store = Store::open("").unwrap();
+        for _ in 0..6 {
+            missed_at(&store, &clocks(1_000, 10));
+        }
+        assert_eq!(owed(&store, &clocks(1_000, 10)), 15);
+        // A new process: its steady clock starts again, and the time the app
+        // was closed cannot be measured, so nothing is taken off.
+        let after = Clocks { wall: 5_000, epoch: "p2".into(), mono: 0 };
+        assert_eq!(owed(&store, &after), 15);
+        let on = Clocks { wall: 5_015, epoch: "p2".into(), mono: 15 };
+        assert_eq!(owed(&store, &on), 0);
+    }
+
+    #[test]
+    fn quiet_time_on_both_clocks_forgets_the_run() {
+        let store = Store::open("").unwrap();
+        for _ in 0..4 {
+            missed_at(&store, &clocks(1_000, 10));
+        }
+        let quiet = clocks(1_000 + DECAY_SECONDS, 10 + DECAY_SECONDS);
+        missed_at(&store, &quiet);
+        assert_eq!(owed(&store, &quiet), 0, "a new run: its first miss is free");
+    }
+
+    #[test]
+    fn no_wait_is_ever_above_the_ceiling() {
+        let store = Store::open("").unwrap();
+        for _ in 0..40 {
+            missed_at(&store, &clocks(1_000, 10));
+        }
+        assert_eq!(owed(&store, &clocks(1_000, 10)), 300);
+        store
+            .kv_put(
+                K_OFFLINE_PIN_RUN,
+                r#"{"misses":9,"owed":99999,"quiet":0,"wall":1000,"epoch":"p1","mono":10}"#,
+            )
+            .unwrap();
+        assert_eq!(owed(&store, &clocks(1_000, 10)), CEILING_SECONDS);
+    }
+
+    #[test]
+    fn only_a_wrong_pin_or_an_unknown_name_counts() {
+        let e = |d: &str| CoreError::Unauthenticated { detail: d.into() };
+        assert!(is_miss(&e(crate::session::PIN_NOT_RECOGNIZED)));
+        assert!(is_miss(&e(&format!("{} “Sara” on this device.", crate::session::NO_SUCH_NAME))));
+        assert!(!is_miss(&e(crate::session::PIN_NOT_UNIQUE_OFFLINE)));
+        assert!(!is_miss(&e("no offline bundle cached — sign in online once first")));
+        assert!(!is_miss(&CoreError::Server { status: 500, code: String::new(), detail: String::new() }));
     }
 }
