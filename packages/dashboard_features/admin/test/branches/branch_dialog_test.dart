@@ -120,8 +120,17 @@ Future<DashHarness> _edit(
 );
 
 /// A platform admin with Sabah picked, on [path].
-Future<DashHarness> _asPlatform(WidgetTester tester, String path) async {
-  final h = await pumpBranches(tester, persona: Persona.platform);
+Future<DashHarness> _asPlatform(
+  WidgetTester tester,
+  String path, {
+  ({MockServer server, MockDb db})? s,
+}) async {
+  final h = await pumpBranches(
+    tester,
+    persona: Persona.platform,
+    server: s?.server,
+    db: s?.db,
+  );
   await h.container.read(selectedOrgProvider.notifier).select(SeedIds.sabahOrg);
   await h.settle();
   await h.go(path);
@@ -361,6 +370,41 @@ void main() {
     expect(_post(h).containsKey('tax_rate'), isFalse);
     expect(_patch(h)['tax_rate'], closeTo(0.05, 1e-9));
     expect(_patch(h)['old_bill_hours'], 3);
+  });
+
+  // WEB-U9 (Flutter twin): the override is per field on the server
+  // (COALESCE(branch, org) each). A branch with only its tax rate set was
+  // saved with the dialog's defaults for the rest (exclusive, no service
+  // charge), flipping an inclusive business's branch.
+  testWidgets('ADM-BRA-031 a partly-set override shows the business\'s '
+      'figures for the rest, and saving keeps them', (tester) async {
+    final s = branchesServer();
+    branchRow(s.db, SeedIds.zamalek)
+      ..['tax_rate'] = 0.05
+      ..['tax_inclusive'] = null
+      ..['service_charge_rate'] = null
+      ..['service_charge_taxable'] = null;
+    s.db['orgs'].get(SeedIds.sabahOrg)
+      ..['tax_rate'] = 0.14
+      ..['tax_inclusive'] = true
+      ..['service_charge_rate'] = 0.12
+      ..['service_charge_taxable'] = false;
+    final h = await _asPlatform(
+      tester,
+      '$branchesPath?edit=${SeedIds.zamalek}',
+      s: s,
+    );
+    expect(
+      tester.widget<DashSwitch>(_switch('Menu prices include tax')).value,
+      isTrue,
+    );
+    await _submit(h);
+    final body = _patch(h);
+    expect(body['tax_rate'], closeTo(0.05, 1e-9));
+    expect(body['tax_inclusive'], isTrue);
+    expect(body['service_charge_rate'], closeTo(0.12, 1e-9));
+    expect(body['service_charge_taxable'], isFalse);
+    await h.flushTimers();
   });
 
   testWidgets('ADM-BRA-030/031 an owner never sees the override; the stored '
