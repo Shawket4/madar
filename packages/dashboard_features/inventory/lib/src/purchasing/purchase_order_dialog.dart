@@ -70,10 +70,10 @@ Future<bool?> showPurchaseOrderDialog(
   builder: (_) => PurchaseOrderDialog(branchId: branchId, prefill: prefill),
 );
 
-/// One line as typed (`LineState`).
 /// What a started line still lacks before it can go out.
 enum _LineGap { ingredient, qty, total }
 
+/// One line as typed (`LineState`).
 class _Line {
   _Line(this.key);
 
