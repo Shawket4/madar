@@ -5181,6 +5181,7 @@
  "access.limited": "Limited",
  "access.limit": "Limit",
  "access.noLimit": "No limit",
+ "access.limitNotNumber": "That isn't a number. Fix it, or clear it for no limit.",
  "access.whyOwner": "Owner: holds everything",
  "access.whyInactive": "The account is switched off",
  "access.whyCore": "{{role}}: always on for this role",

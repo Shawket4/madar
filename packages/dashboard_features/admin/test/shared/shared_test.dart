@@ -32,6 +32,14 @@ void main() {
       expect(limitFromDraft('max_percent', '12.5'), 1250);
       expect(limitFromDraft('max_age_minutes', '10'), 10);
       expect(limitFromDraft('max_value', ''), isNull);
+      // WEB-U8 / FDASH-U5: Arabic-Indic digits read; a typo is not a number,
+      // never "no limit".
+      expect(limitFromDraft('max_amount', '٥٠'), 5000);
+      expect(limitFromDraft('max_percent', '١٢٫٥'), 1250);
+      expect(limitDraftInvalid('50..0'), isTrue);
+      expect(limitDraftInvalid('1.2.3'), isTrue);
+      expect(limitDraftInvalid('٥٠'), isFalse);
+      expect(limitDraftInvalid(''), isFalse);
       expect(limitToDraft('max_amount', 5050), '50.5');
       expect(limitToDraft('max_amount', null), '');
       expect(hasLimits(const LimitsView()), isFalse);

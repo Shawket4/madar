@@ -551,6 +551,45 @@ void main() {
     });
   });
 
+  // FDASH-U5 + WEB-U8: "50..0" saved as "no limit" (a ceiling silently
+  // removed), and an Arabic keyboard's digits were filtered out.
+  testWidgets('ADM-USR-048 a limit typed in Arabic-Indic digits is kept', (
+    tester,
+  ) async {
+    final h = await _open(tester);
+    final limits = find.byKey(
+      const ValueKey('limits-orders.discount.manual_percent'),
+    );
+    await h.tap(find.descendant(of: limits, matching: find.text('Limit')));
+    await h.enterText(
+      find.byWidgetPredicate(
+        (w) => w is DashTextInput && w.semanticLabel == 'Most per action (%)',
+      ),
+      '١٢٫٥',
+    );
+    await h.tap(find.text('Save').hitTestable().last);
+    expect(lastBody(h.server, overridesRoute, method: 'PUT')['limits'], {
+      'max_percent': 1250,
+    });
+  });
+
+  testWidgets('ADM-USR-048 a limit that is not a number is refused, never '
+      'saved as no limit', (tester) async {
+    final h = await _open(tester);
+    final limits = find.byKey(
+      const ValueKey('limits-orders.discount.manual_percent'),
+    );
+    await h.tap(find.descendant(of: limits, matching: find.text('Limit')));
+    final box = find.byWidgetPredicate(
+      (w) => w is DashTextInput && w.semanticLabel == 'Most per action (%)',
+    );
+    await h.enterText(box, '50..0');
+    expect(tester.widget<DashTextInput>(box).invalid, isTrue);
+    expect(find.text(h.t('access.limitNotNumber')), findsOneWidget);
+    await h.tap(find.text('Save').hitTestable().last);
+    expect(h.server.callsTo(overridesRoute), isEmpty);
+  });
+
   testWidgets('ADM-USR-047 a failed refetch after a saved change toasts '
       'nothing; the sheet keeps the last answer', (tester) async {
     final s = usersServer();

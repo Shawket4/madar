@@ -5367,6 +5367,7 @@
  "access.limited": "محدود",
  "access.limit": "حد",
  "access.noLimit": "بلا حد",
+ "access.limitNotNumber": "هذه ليست قيمة رقمية. صحّحها، أو امسحها لإلغاء الحد.",
  "access.whyOwner": "المالك: يملك كل الصلاحيات",
  "access.whyInactive": "الحساب موقوف",
  "access.whyCore": "{{role}}: مفعّل دائمًا لهذا الدور",

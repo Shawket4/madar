@@ -44,12 +44,22 @@ int? limitValue(LimitsView? v, String key) => switch (key) {
 String limitToDraft(String key, int? stored) =>
     stored == null ? '' : jsNumber(stored / limitScale[key]!);
 
-/// Typed → stored (`"50"` → `5000`); blank or not a number → null (no limit).
+/// Typed → stored (`"50"` → `5000`, Arabic-Indic `"٥٠"` too); blank → null
+/// (no limit). Not a number is null too, but the popover never saves one:
+/// [limitDraftInvalid] holds Save (sweep FDASH-U5).
 int? limitFromDraft(String key, String typed) {
   if (typed.trim().isEmpty) return null;
-  final n = double.tryParse(typed.trim());
-  if (n == null || !n.isFinite) return null;
+  final n = dashParseNumber(typed);
+  if (n == null || !n.isFinite || n < 0) return null;
   return (n * limitScale[key]!).round();
+}
+
+/// Typed, but not a number (`"50..0"`, `"1.2.3"`): refused rather than saved
+/// as "no limit", which would silently remove a ceiling.
+bool limitDraftInvalid(String typed) {
+  if (typed.trim().isEmpty) return false;
+  final n = dashParseNumber(typed);
+  return n == null || !n.isFinite || n < 0;
 }
 
 /// Whether any limit is set ("Limited"): own-only, or a numeric ceiling.
@@ -128,7 +138,13 @@ class _LimitsButtonState extends ConsumerState<LimitsButton> {
     _popover.open();
   }
 
+  List<String> get _invalid => [
+    for (final k in _numeric)
+      if (limitDraftInvalid(_draft[k] ?? '')) k,
+  ];
+
   void _save() {
+    if (_invalid.isNotEmpty) return;
     int? v(String k) =>
         _numeric.contains(k) ? limitFromDraft(k, _draft[k] ?? '') : null;
     widget.onSave(
@@ -207,14 +223,23 @@ class _LimitsButtonState extends ConsumerState<LimitsButton> {
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
+                    invalid: _invalid.contains(k),
+                    // Arabic-Indic digits and separators too (sweep WEB-U8).
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
+                      FilteringTextInputFormatter.allow(
+                        RegExp('[0-9.,٠-٩۰-۹٫٬]'),
+                      ),
                     ],
                     onChanged: (v) => setState(() {
                       _draft[k] = v;
                       _touched = true;
                     }),
                   ),
+                  if (_invalid.contains(k))
+                    Text(
+                      t('access.limitNotNumber'),
+                      style: DashType.small.copyWith(color: c.danger),
+                    ),
                 ],
               ),
             Text(
@@ -225,7 +250,7 @@ class _LimitsButtonState extends ConsumerState<LimitsButton> {
               label: t('common.save'),
               size: DashButtonSize.compact,
               expand: true,
-              onPressed: _save,
+              onPressed: _invalid.isEmpty ? _save : null,
             ),
           ],
         ),
