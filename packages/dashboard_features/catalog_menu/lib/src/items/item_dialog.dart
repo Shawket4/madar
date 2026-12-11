@@ -152,6 +152,10 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
   /// (FDASH-W2-13; the deal dialog's rule).
   String? _createdId;
 
+  /// The picture an attempt of this save already uploaded: a retry does
+  /// not upload it again (review N4).
+  DashPickedFile? _uploaded;
+
   bool get _editing => widget.item != null;
 
   GroupsQuery get _groupsKey => (orgId: widget.orgId, includeInactive: false);
@@ -296,6 +300,7 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
       return;
     }
     setState(() => _busy = true);
+    final attemptAt = ref.read(clockProvider)();
     final invalidate = ref.menuInvalidate;
     final nameTr = _nameAr.isEmpty ? null : <String, Object?>{'ar': _nameAr};
     final descTr = _descAr.isEmpty ? null : <String, Object?>{'ar': _descAr};
@@ -379,11 +384,12 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
         );
       }
       final image = _pendingImage;
-      if (item == null && image != null) {
+      if (item == null && image != null && !identical(image, _uploaded)) {
         await api.uploads.uploadMenuItemImage(
           menuItemId: itemId,
           body: UploadImageMultipart(image: _filePart(image)),
         );
+        _uploaded = image;
       }
       if (selectionKey(_allowed) != _seededAllowed) {
         await api.menu.putModifierGroups(
@@ -401,9 +407,51 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
       Navigator.of(context).pop();
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      final lostCreate =
+          widget.item == null &&
+          _createdId == null &&
+          e is ApiException &&
+          e.code == saveUnconfirmedCode;
       DashToast.error(context, errorMessage(e, t));
+      // The create itself got no answer: Save waits for the page to be read
+      // again, then the item is looked for (review S2).
+      if (lostCreate && await _foundCreated(attemptAt, e)) {
+        if (!mounted) return;
+        DashToast.success(context, t('shell.saveFoundSaved'));
+        setState(() => _busy = false);
+        return _save();
+      }
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// After a create with no answer: once the re-read has landed, the item
+  /// this save made (its name and category, created since the attempt
+  /// began) becomes the one a retry finishes, and true. Not there, Save is
+  /// free again; when the re-read could not reach the server, the next Save
+  /// is asked once (the transport's hold).
+  Future<bool> _foundCreated(DateTime attemptAt, ApiException e) async {
+    final saves = ref.read(unconfirmedSavesProvider);
+    final api = ref.read(apiProvider);
+    if (!await saves.settled) return false;
+    final List<MenuItem> items;
+    try {
+      items = await api.menu.listMenuItems(orgId: widget.orgId);
+    } on Object {
+      return false;
+    }
+    final since = attemptAt.subtract(const Duration(minutes: 10));
+    final found = [
+      for (final i in items)
+        if (i.name == _name &&
+            i.categoryId == _categoryId &&
+            !i.createdAt.isBefore(since))
+          i,
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    saves.forget(saveSignatureOf(e));
+    if (found.isEmpty) return false;
+    _createdId = found.first.id;
+    return true;
   }
 
   static ApiFilePart _filePart(DashPickedFile f) => ApiFilePart(

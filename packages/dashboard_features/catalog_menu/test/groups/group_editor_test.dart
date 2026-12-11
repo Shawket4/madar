@@ -1154,6 +1154,25 @@ void main() {
       expect(h.server.callsTo(optionsT, method: 'POST'), hasLength(1));
     });
 
+    // Review S2: the create of the group got no answer. Save waits for
+    // the re-read, finds the group and finishes it: one group.
+    testWidgets('S2 a new group whose create answer is lost: found, '
+        'finished, created once', (tester) async {
+      final s = groupsServer();
+      s.server.loseAnswer('POST', listT);
+      final h = await openEditor(tester, null, seeded: s);
+      await h.enterText(field(editor(), 'Name'), 'Syrups');
+      await addOption(h, 0, 'Vanilla', '10');
+      await save(h);
+      await h.expectToast('It was saved.', keep: true);
+      await h.expectToast('Changes saved');
+      expect(h.server.callsTo(listT, method: 'POST'), hasLength(1));
+      expect(named(s.db, 'Syrups'), hasLength(1));
+      final options = (named(s.db, 'Syrups').single['options']! as List)
+          .cast<Map<Object?, Object?>>();
+      expect([for (final o in options) o['name']], ['Vanilla']);
+    });
+
     testWidgets('a retry undoes what the manager undid: an option created '
         'by the failed attempt, then removed, is deleted', (tester) async {
       final s = groupsServer();

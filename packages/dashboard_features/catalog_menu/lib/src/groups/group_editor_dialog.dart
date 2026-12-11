@@ -22,6 +22,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        ApiException,
         CreateGroupRequest,
         CreateOptionRequest,
         GroupAmount,
@@ -270,6 +271,21 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     final name = d.name.trim();
     final group = _base;
     final progress = _progress;
+    // The groups known before this attempt, to tell a group it made.
+    final knownIds = {
+      for (final inactive in [false, true])
+        for (final g
+            in ref
+                    .read(
+                      modifierGroupsProvider((
+                        orgId: widget.orgId,
+                        includeInactive: inactive,
+                      )),
+                    )
+                    .value ??
+                const <GroupOut>[])
+          g.id,
+    };
     try {
       GroupOut saved;
       // A group an earlier attempt of this save created is patched, never
@@ -508,9 +524,54 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       Navigator.of(context).pop(result);
     } on Object catch (e) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      final lostCreate =
+          group == null &&
+          progress.group == null &&
+          e is ApiException &&
+          e.code == saveUnconfirmedCode;
       DashToast.error(context, errorMessage(e, t));
+      // The group's create got no answer: Save waits for the re-read, then
+      // the group is looked for (review S2).
+      if (lostCreate && await _foundCreated(name, effect, knownIds, e)) {
+        if (!mounted) return;
+        DashToast.success(context, t('shell.saveFoundSaved'));
+        setState(() => _busy = false);
+        return _save();
+      }
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// After a group create with no answer: once the re-read has landed, a
+  /// group of this name and effect that was not there before this attempt
+  /// is the one this save made; a retry patches it, and true. Not there,
+  /// Save is free again; when the re-read could not reach the server, the
+  /// next Save is asked once (the transport's hold).
+  Future<bool> _foundCreated(
+    String name,
+    String effect,
+    Set<String> knownIds,
+    ApiException e,
+  ) async {
+    final saves = ref.read(unconfirmedSavesProvider);
+    final api = ref.read(apiProvider).menu;
+    if (!await saves.settled) return false;
+    final List<GroupOut> groups;
+    try {
+      groups = await api.listGroups(orgId: widget.orgId, includeInactive: true);
+    } on Object {
+      return false;
+    }
+    saves.forget(saveSignatureOf(e));
+    final found = groups
+        .where(
+          (g) =>
+              g.name == name && g.effect == effect && !knownIds.contains(g.id),
+        )
+        .firstOrNull;
+    if (found == null) return false;
+    _progress.group = found;
+    return true;
   }
 
   static Map<String, Object?> _map(Object? json) =>

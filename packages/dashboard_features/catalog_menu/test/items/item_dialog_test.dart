@@ -566,6 +566,78 @@ void main() {
       );
     });
 
+    // Review S2: the create itself got no answer. The dialog holds Save
+    // until the page has been read again, then looks for the item: found,
+    // it says so and finishes that item; not there, Save is free again.
+    testWidgets('S2 a create whose answer is lost: found after the re-read, '
+        'finished, never created twice', (tester) async {
+      final s = itemsServer();
+      s.server.loseAnswer('POST', '/menu-items');
+      final h = await pumpItems(tester, seeded: s);
+      final before = s.db[MenuTables.menuItems].rows.length;
+      await _openNew(h);
+      await h.enterText(fieldIn(surface, 'Name'), 'Saffron Latte');
+      await _pickCategory(h, 'Hot Coffee');
+      await h.enterText(fieldIn(surface, 'Price (EGP)'), '95');
+      await _save(h);
+      await h.expectToast('It was saved.', keep: true);
+      await h.expectToast('Changes saved');
+      expect(callsOf(h, 'POST', '/menu-items'), hasLength(1));
+      expect(s.db[MenuTables.menuItems].rows.length, before + 1);
+      final created = s.db[MenuTables.menuItems].rows.last;
+      expect(created['name'], 'Saffron Latte');
+      expect(
+        lastCall(h, 'PUT', '/menu-items/{id}/sizes').path,
+        '/menu-items/${created['id']}/sizes',
+      );
+    });
+
+    testWidgets('S2 a create that never landed: not found, Save is free '
+        'again and saves once', (tester) async {
+      final s = itemsServer();
+      s.server.fail('POST', '/menu-items', const MockResponse(0));
+      final h = await pumpItems(tester, seeded: s);
+      final before = s.db[MenuTables.menuItems].rows.length;
+      await _openNew(h);
+      await h.enterText(fieldIn(surface, 'Name'), 'Saffron Latte');
+      await _pickCategory(h, 'Hot Coffee');
+      await _save(h);
+      await h.expectToast("Couldn't confirm the save — checking…");
+      expect(s.db[MenuTables.menuItems].rows.length, before);
+      await _save(h);
+      await h.expectToast('Changes saved');
+      expect(s.db[MenuTables.menuItems].rows.length, before + 1);
+    });
+
+    // Review N4: a retry after the add-ons step failed does not upload the
+    // picture a second time.
+    testWidgets('N4 a retry after a later step does not upload the picture '
+        'again', (tester) async {
+      final s = itemsServer();
+      final bad = MockResponse.badRequest('Group not found');
+      s.server.fail('PUT', '/menu-items/{id}/modifier-groups', bad);
+      final h = await pumpItems(tester, seeded: s);
+      await _openNew(h);
+      h.files.imageQueue.add(
+        PickedFile(name: 'rose.png', bytes: _png, mimeType: 'image/png'),
+      );
+      await h.tap(find.bySemanticsLabel('Choose Image'));
+      await h.enterText(fieldIn(surface, 'Name'), 'Rose Latte');
+      await _pickCategory(h, 'Hot Coffee');
+      // A changed add-on selection, so the add-ons step runs.
+      await h.tap(
+        find.byKey(ValueKey('addon-pick-${option('extras', 'shot')}')),
+      );
+      await _save(h);
+      await h.expectToast(h.refusalWords(bad));
+      await _save(h);
+      await h.expectToast('Changes saved');
+      expect(
+        callsOf(h, 'POST', '/uploads/menu-items/{menu_item_id}'),
+        hasLength(1),
+      );
+    });
+
     testWidgets('MENU-ITEMS-092 a refused create (no menu.items.create)', (
       tester,
     ) async {
