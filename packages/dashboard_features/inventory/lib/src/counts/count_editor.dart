@@ -98,6 +98,11 @@ class _CountEditorState extends ConsumerState<CountEditor>
   /// or sent: clearing one un-counts it (B2).
   Set<String> _held = {};
 
+  /// Rows changed here since the last save that landed: the only ones a save
+  /// sends. Sending every row with a figure wrote this copy's stale figures
+  /// over another device's on the same count (sweep FDASH-U2).
+  final Set<String> _changedIds = {};
+
   /// The client of the last edit, for a save still due when the editor
   /// closes.
   DashboardApi? _api;
@@ -172,7 +177,17 @@ class _CountEditorState extends ConsumerState<CountEditor>
     if (!_canCount) return true;
     if (!_dirty) return true;
     _dirty = false;
-    final items = buildCountPayload(_rowIds, _counts, _reasons, _held);
+    final sending = {..._changedIds};
+    _changedIds.clear();
+    final items = buildCountPayload(
+      [
+        for (final id in _rowIds)
+          if (sending.contains(id)) id,
+      ],
+      _counts,
+      _reasons,
+      _held,
+    );
     if (items.isEmpty) return true;
     if (mounted) setState(() => _saving = true);
     final save = api.stocktakes
@@ -190,6 +205,8 @@ class _CountEditorState extends ConsumerState<CountEditor>
             return true;
           },
           onError: (Object e) {
+            // Still unsent: the next save carries them.
+            _changedIds.addAll(sending);
             _dirty = true;
             if (mounted) DashToast.error(context, errorMessage(e, t));
             return false;
@@ -204,12 +221,14 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   void _setCount(String id, String v) {
     _edited = true;
+    _changedIds.add(id);
     setState(() => _counts = {..._counts, id: v});
     _changed();
   }
 
   void _setReason(String id, String v) {
     _edited = true;
+    _changedIds.add(id);
     setState(() => _reasons = {..._reasons, id: v});
     _changed();
   }
@@ -264,10 +283,18 @@ class _CountEditorState extends ConsumerState<CountEditor>
   @override
   void dispose() {
     _poll?.cancel();
-    // A save still due goes out (the web drops it on leaving the page).
+    // A save still due goes out (the web's does too since WEB-U10).
     if (_debounce?.isActive ?? false) {
       _debounce!.cancel();
-      final items = buildCountPayload(_rowIds, _counts, _reasons, _held);
+      final items = buildCountPayload(
+        [
+          for (final id in _rowIds)
+            if (_changedIds.contains(id)) id,
+        ],
+        _counts,
+        _reasons,
+        _held,
+      );
       if (_dirty && items.isNotEmpty) {
         _api?.stocktakes
             .upsertItems(
