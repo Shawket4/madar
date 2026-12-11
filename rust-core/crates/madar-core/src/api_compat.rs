@@ -58,7 +58,7 @@ mod tests {
 
     /// What the server sends (`null` for an unset optional) is stored as the
     /// 7.25 client stored it: the key left out. A value, and a field that was
-    /// already double in 7.25 (`service_mode`), are kept as they were.
+    /// already double in 7.25 (`delivery`), are kept as they were.
     #[test]
     fn a_null_the_server_sent_is_stored_as_the_old_client_stored_it() {
         let sent = serde_json::json!({
@@ -66,15 +66,19 @@ mod tests {
             "delivery": null,
             "items": [{ "size_label": null, "notes": "no ice" }],
         });
-        let mut o = OrderFull::default();
-        o.notes = Some(None);
-        o.tip_amount = Some(None);
-        o.order_ref = Some(Some("CAI-260911-0001".into()));
-        o.delivery = Some(None);
-        let mut it = OrderItemFull::default();
-        it.size_label = Some(None);
-        it.notes = Some(Some("no ice".into()));
-        o.items = vec![it];
+        let it = OrderItemFull {
+            size_label: Some(None),
+            notes: Some(Some("no ice".into())),
+            ..Default::default()
+        };
+        let o = OrderFull {
+            notes: Some(None),
+            tip_amount: Some(None),
+            order_ref: Some(Some("CAI-260911-0001".into())),
+            delivery: Some(None),
+            items: vec![it],
+            ..Default::default()
+        };
         let before = serde_json::to_value(&o).unwrap();
         assert_eq!(before["notes"], sent["notes"], "7.28 writes the null back");
         let stored = serde_json::to_value(order_full(o)).unwrap();
@@ -87,9 +91,11 @@ mod tests {
         assert!(stored["items"][0].get("size_label").is_none());
         assert_eq!(stored["items"][0]["notes"], "no ice");
 
-        let mut r = TillReportResponse::default();
-        r.timezone = Some(None);
-        r.standard_float = Some(Some(50_000));
+        let r = TillReportResponse {
+            timezone: Some(None),
+            standard_float: Some(Some(50_000)),
+            ..Default::default()
+        };
         let stored = serde_json::to_value(till_report(r)).unwrap();
         assert!(stored.get("timezone").is_none());
         assert_eq!(stored["standard_float"], 50_000);

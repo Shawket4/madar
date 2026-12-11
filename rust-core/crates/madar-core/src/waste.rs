@@ -464,7 +464,7 @@ pub(crate) fn replay_envelope(
         if let Some(at) = request
             .get("occurred_at")
             .and_then(|v| v.as_str())
-            .and_then(|s| madar_time::wire::parse_rfc3339(s))
+            .and_then(madar_time::wire::parse_rfc3339)
         {
             request["occurred_at"] =
                 serde_json::json!((at + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own());

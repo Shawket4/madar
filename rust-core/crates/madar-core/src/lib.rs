@@ -1745,7 +1745,7 @@ impl MadarCore {
                             .into_iter()
                             .flatten()
                             .filter_map(|v| v.get("opened_at").and_then(|x| x.as_str()))
-                            .filter_map(|x| madar_time::wire::parse_rfc3339(x))
+                            .filter_map(madar_time::wire::parse_rfc3339)
                             .max()
                     });
                 let closed = cmd.request.closed_at.clone().flatten().and_then(|s| time_compat::api_instant(&s));

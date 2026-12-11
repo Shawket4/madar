@@ -152,7 +152,7 @@ pub(crate) fn replay_envelope(payload: &str, teller_id: &str, delta_ms: i64) -> 
         if let Some(at) = request
             .get("recorded_at")
             .and_then(Value::as_str)
-            .and_then(|s| madar_time::wire::parse_rfc3339(s))
+            .and_then(madar_time::wire::parse_rfc3339)
         {
             request["recorded_at"] = json!((at + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own());
         }

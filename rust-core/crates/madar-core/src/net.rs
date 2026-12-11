@@ -229,7 +229,7 @@ impl ApiClient {
     /// When the staff token expires (RFC 3339, from sign-in or a refresh).
     pub(crate) fn set_staff_expiry(&self, expires_at: Option<&str>) {
         let ms = expires_at
-            .and_then(|t| madar_time::wire::parse_rfc3339(t))
+            .and_then(madar_time::wire::parse_rfc3339)
             .map(|t| t.unix_millis());
         *self.staff_expires_ms.write().unwrap_or_else(|e| e.into_inner()) = ms;
     }

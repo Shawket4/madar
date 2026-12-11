@@ -112,7 +112,7 @@ fn from_sync_rows(tx: &Connection) -> CoreResult<()> {
             if ty == T_TILL {
                 let open = s(&v, "status") == Some("open");
                 let opened = s(&v, "opened_at")
-                    .and_then(|t| madar_time::wire::parse_rfc3339(t))
+                    .and_then(madar_time::wire::parse_rfc3339)
                     .map(|d| d.to_offset(madar_time::UtcOffset::UTC));
                 let inside = matches!((opened, windows.get(&branch)), (Some(o), Some(w)) if o >= *w);
                 if open || inside {
