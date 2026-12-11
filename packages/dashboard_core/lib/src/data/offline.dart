@@ -210,11 +210,14 @@ class OfflineTransport implements ApiTransport {
 
   @override
   Future<ApiResponse> send(ApiRequest request) async {
+    final cache = this.cache;
+    final write = request.method.toUpperCase() != 'GET';
+    // No saved answers: a read passes straight through (a write is still
+    // checked, below).
+    if (cache == null && !write) return inner.send(request);
     // Never inside a provider's synchronous build: the host reads providers.
     await null;
-    if (request.method.toUpperCase() != 'GET') return _write(request);
-    final cache = this.cache;
-    if (cache == null) return inner.send(request);
+    if (write || cache == null) return _write(request);
     final scope = host.scope;
     if (scope == null) return _plain(request);
     final call = _call(request);
