@@ -21,7 +21,7 @@ pub struct Supplier {
     )]
     pub contact_name: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "email",
         default,
@@ -45,17 +45,17 @@ pub struct Supplier {
     )]
     pub phone: Option<Option<String>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl Supplier {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Supplier {
         Supplier {
             contact_name: None,

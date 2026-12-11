@@ -44,7 +44,7 @@ pub struct PublicBookingInput {
     #[serde(rename = "phone")]
     pub phone: String,
     #[serde(rename = "starts_at")]
-    pub starts_at: chrono::DateTime<chrono::FixedOffset>,
+    pub starts_at: String,
 }
 
 impl PublicBookingInput {
@@ -53,7 +53,7 @@ impl PublicBookingInput {
         guest_name: String,
         party_size: i32,
         phone: String,
-        starts_at: chrono::DateTime<chrono::FixedOffset>,
+        starts_at: String,
     ) -> PublicBookingInput {
         PublicBookingInput {
             branch_id,

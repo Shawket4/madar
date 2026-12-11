@@ -19,7 +19,7 @@ pub struct FlowTrackUnit {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub done_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub done_at: Option<Option<String>>,
     #[serde(rename = "items")]
     pub items: Vec<models::FlowTrackItem>,
     /// `counter` or `round`.
@@ -31,7 +31,7 @@ pub struct FlowTrackUnit {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ready_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub ready_at: Option<Option<String>>,
     #[serde(
         rename = "round_number",
         default,
@@ -40,7 +40,7 @@ pub struct FlowTrackUnit {
     )]
     pub round_number: Option<Option<i32>>,
     #[serde(rename = "started_at")]
-    pub started_at: chrono::DateTime<chrono::FixedOffset>,
+    pub started_at: String,
     /// `preparing`, `ready`, `handed_over`, `closed_at_till_close`, `cancelled`.
     #[serde(rename = "step")]
     pub step: String,
@@ -50,7 +50,7 @@ impl FlowTrackUnit {
     pub fn new(
         items: Vec<models::FlowTrackItem>,
         kind: String,
-        started_at: chrono::DateTime<chrono::FixedOffset>,
+        started_at: String,
         step: String,
     ) -> FlowTrackUnit {
         FlowTrackUnit {

@@ -24,7 +24,7 @@ pub struct MarginWatch {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub from: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub from: Option<Option<String>>,
     #[serde(rename = "open_signals")]
     pub open_signals: i64,
     #[serde(rename = "rows_cost_unknown")]
@@ -37,7 +37,7 @@ pub struct MarginWatch {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub to: Option<Option<String>>,
     /// Top contributors by known margin (desc), max 3.
     #[serde(rename = "top")]
     pub top: Vec<models::MarginLedgerRow>,

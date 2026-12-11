@@ -40,7 +40,7 @@ pub struct MyAttendanceToday {
     pub branch_name: Option<Option<String>>,
     /// The business date in the relevant branch's timezone — not the device's.
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     #[serde(rename = "can_check_in")]
     pub can_check_in: bool,
     #[serde(rename = "can_check_out")]
@@ -72,7 +72,7 @@ pub struct MyAttendanceToday {
 impl MyAttendanceToday {
     /// What the mobile app shows on its home screen.
     pub fn new(
-        business_date: chrono::NaiveDate,
+        business_date: String,
         can_check_in: bool,
         can_check_out: bool,
         closed_records: Vec<models::AttendanceRecord>,

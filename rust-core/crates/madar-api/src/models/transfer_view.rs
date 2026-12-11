@@ -16,7 +16,7 @@ pub struct TransferView {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "from_table_id",
         default,
@@ -66,7 +66,7 @@ pub struct TransferView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub resolved_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub resolved_at: Option<Option<String>>,
     /// `waiting` | `fulfilled` | `cancelled`.
     #[serde(rename = "status")]
     pub status: String,
@@ -85,18 +85,18 @@ pub struct TransferView {
     )]
     pub target_table_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl TransferView {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         occupant_id: uuid::Uuid,
         occupant_kind: String,
         status: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> TransferView {
         TransferView {
             branch_id,

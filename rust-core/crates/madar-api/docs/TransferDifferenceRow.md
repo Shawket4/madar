@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **org_ingredient_id** | **uuid::Uuid** |  | 
 **qty_received** | **f64** |  | 
 **qty_sent** | **f64** |  | 
-**received_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**received_at** | **String** |  | 
 **reference** | **String** |  | 
 **source_branch_name** | **String** |  | 
 **transfer_id** | **uuid::Uuid** |  | 

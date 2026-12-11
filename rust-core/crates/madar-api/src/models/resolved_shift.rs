@@ -50,7 +50,7 @@ pub struct ResolvedShift {
     pub name: String,
     /// The business date: the day the shift starts on (SC-10).
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(rename = "overtime_multiplier")]
     pub overtime_multiplier: f64,
     #[serde(rename = "overtime_threshold_minutes")]
@@ -58,10 +58,10 @@ pub struct ResolvedShift {
     #[serde(rename = "paid_break")]
     pub paid_break: bool,
     #[serde(rename = "scheduled_end_at")]
-    pub scheduled_end_at: chrono::DateTime<chrono::FixedOffset>,
+    pub scheduled_end_at: String,
     /// The EFFECTIVE window: the assignment's own times, else the block's time for that weekday, else its default.
     #[serde(rename = "scheduled_start_at")]
-    pub scheduled_start_at: chrono::DateTime<chrono::FixedOffset>,
+    pub scheduled_start_at: String,
     /// Effective wall-clock times in the branch's zone.
     #[serde(rename = "start_time")]
     pub start_time: String,
@@ -83,12 +83,12 @@ impl ResolvedShift {
         from_override: bool,
         grace_minutes: i32,
         name: String,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         overtime_multiplier: f64,
         overtime_threshold_minutes: i32,
         paid_break: bool,
-        scheduled_end_at: chrono::DateTime<chrono::FixedOffset>,
-        scheduled_start_at: chrono::DateTime<chrono::FixedOffset>,
+        scheduled_end_at: String,
+        scheduled_start_at: String,
         start_time: String,
         times_edited: bool,
         work_shift_id: uuid::Uuid,

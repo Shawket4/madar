@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **employee_id** | **uuid::Uuid** |  | 
 **follows_pattern** | **bool** | The date follows the standing pattern (no date change). | 
-**on_date** | **chrono::NaiveDate** |  | 
+**on_date** | **String** |  | 
 **shifts** | [**Vec<models::ResolvedShift>**](ResolvedShift.md) | Empty = a day off (or nothing rostered). | 
 **warnings** | [**Vec<models::LabourWarning>**](LabourWarning.md) | Labour limits the person's week now goes past. Warnings, never blocks. | 
 

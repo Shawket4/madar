@@ -27,7 +27,7 @@ pub struct OrderHistorySummary {
     #[serde(rename = "channel")]
     pub channel: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "customer_lat",
         default,
@@ -85,7 +85,7 @@ impl OrderHistorySummary {
         branch_id: uuid::Uuid,
         branch_name: String,
         channel: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         customer_name: String,
         delivery_fee: i32,
         discount_amount: i32,

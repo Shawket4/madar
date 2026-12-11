@@ -4,24 +4,24 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**accepted_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the order first left `received` (set once). The order flow measures the wait from here. Additive. | [optional]
+**accepted_at** | Option<**String**> | When the order first left `received` (set once). The order flow measures the wait from here. Additive. | [optional]
 **address_id** | Option<**uuid::Uuid**> | The saved address it was sent to, when it was saved. | [optional]
 **address_line** | Option<**String**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 
 **cancel_reason** | Option<**String**> |  | [optional]
 **cancel_restocked** | Option<**bool**> |  | [optional]
-**cancelled_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**cancelled_at** | Option<**String**> |  | [optional]
 **cart** | **serde_json::Value** | The frozen priced line snapshot the POS renders before finalize. | 
 **channel** | **String** |  | 
-**confirmed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**confirmed_at** | Option<**String**> |  | [optional]
 **contact_override** | Option<**bool**> | \"Ordered by X for Y\": the snapshot phone is not the customer's own. | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **customer_id** | Option<**uuid::Uuid**> | The customer this order belongs to (design §2.5). `customer_name` and `customer_phone` beside it are the SNAPSHOT — what was typed, what the driver calls — and stay as they were whatever happens to the customer. `None` for an order from before customers existed whose phone is not a valid number. | [optional]
 **customer_lat** | Option<**f64**> |  | [optional]
 **customer_lng** | Option<**f64**> |  | [optional]
 **customer_name** | **String** |  | 
 **customer_phone** | **String** |  | 
-**delivered_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**delivered_at** | Option<**String**> |  | [optional]
 **delivery_fee** | **i32** |  | 
 **delivery_notes** | Option<**String**> |  | [optional]
 **delivery_ref** | Option<**String**> |  | [optional]
@@ -39,14 +39,14 @@ Name | Type | Description | Notes
 **order_id** | Option<**uuid::Uuid**> |  | [optional]
 **org_id** | **uuid::Uuid** |  | 
 **otp_verified** | **bool** |  | 
-**out_for_delivery_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**out_for_delivery_at** | Option<**String**> |  | [optional]
 **payment_method** | Option<**String**> | What was actually taken at the door. Set at finalize and only then; `Some` exactly when the order is `delivered`. | [optional]
 **payment_method_hint** | Option<**String**> | What the customer SAID they would pay with, at checkout. Display only. | [optional]
 **place_name** | Option<**String**> |  | [optional]
-**preparing_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**ready_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**receipt_printed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**rejected_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**preparing_at** | Option<**String**> |  | [optional]
+**ready_at** | Option<**String**> |  | [optional]
+**receipt_printed_at** | Option<**String**> |  | [optional]
+**rejected_at** | Option<**String**> |  | [optional]
 **road_distance_meters** | Option<**i32**> |  | [optional]
 **service_charge_amount** | Option<**i32**> | Always 0: the service charge is dine-in only. Present so the till can render the same breakdown for every kind of sale. | [optional]
 **service_charge_rate_applied** | Option<**f64**> |  | [optional]
@@ -57,7 +57,7 @@ Name | Type | Description | Notes
 **tax_rate_applied** | Option<**f64**> | Fraction, not a percentage: `0.14` is 14%. | [optional]
 **total** | **i32** | The quote: `subtotal - discount_amount + delivery_fee`, plus `tax_amount` when the tax is exclusive. Replayed verbatim at finalize. | 
 **unit_number** | Option<**String**> |  | [optional]
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

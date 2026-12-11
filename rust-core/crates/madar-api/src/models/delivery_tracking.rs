@@ -36,7 +36,7 @@ pub struct DeliveryTracking {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cancelled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub cancelled_at: Option<Option<String>>,
     #[serde(rename = "channel")]
     pub channel: String,
     #[serde(
@@ -45,9 +45,9 @@ pub struct DeliveryTracking {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub confirmed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub confirmed_at: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "customer_name")]
     pub customer_name: String,
     #[serde(
@@ -56,7 +56,7 @@ pub struct DeliveryTracking {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub delivered_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub delivered_at: Option<Option<String>>,
     #[serde(rename = "delivery_fee")]
     pub delivery_fee: i32,
     #[serde(
@@ -88,7 +88,7 @@ pub struct DeliveryTracking {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub out_for_delivery_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub out_for_delivery_at: Option<Option<String>>,
     #[serde(
         rename = "payment_method_hint",
         default,
@@ -109,21 +109,21 @@ pub struct DeliveryTracking {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub preparing_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub preparing_at: Option<Option<String>>,
     #[serde(
         rename = "ready_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ready_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub ready_at: Option<Option<String>>,
     #[serde(
         rename = "rejected_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub rejected_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub rejected_at: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
@@ -154,7 +154,7 @@ impl DeliveryTracking {
     pub fn new(
         branch_name: String,
         channel: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         customer_name: String,
         delivery_fee: i32,
         discount_amount: i32,

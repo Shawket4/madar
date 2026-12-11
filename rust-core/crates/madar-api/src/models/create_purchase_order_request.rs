@@ -19,7 +19,7 @@ pub struct CreatePurchaseOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expected_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub expected_at: Option<Option<String>>,
     #[serde(rename = "lines")]
     pub lines: Vec<models::PoLineInput>,
     #[serde(

@@ -161,7 +161,7 @@ pub struct SettleOpenTicketRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub settled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub settled_at: Option<Option<String>>,
     /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an order: attribution only, never a reason to refuse the settle. Additive.
     #[serde(
         rename = "sold_by",

@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **department_id** | Option<**uuid::Uuid**> |  | [optional]
 **employee_code** | Option<**String**> |  | [optional]
 **gender** | Option<**String**> | `m` · `f` | [optional]
-**hire_date** | Option<**chrono::NaiveDate**> | Defaults to today. | [optional]
+**hire_date** | Option<**String**> | Defaults to today. | [optional]
 **job_title** | Option<**String**> |  | [optional]
 **name** | Option<**String**> | Required unless `user_id` is given. | [optional]
 **phone** | Option<**String**> | Their WhatsApp number: how they sign in to the staff app. | [optional]

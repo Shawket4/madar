@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **amount_piastres** | **i64** |  | 
 **employee_id** | **uuid::Uuid** |  | 
 **employee_name** | **String** |  | 
-**given_on** | **chrono::NaiveDate** |  | 
+**given_on** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **purpose** | **String** |  | 
 **via** | **String** | `safe` · `bank` · `till` | 

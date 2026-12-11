@@ -25,7 +25,7 @@ pub struct Combo {
     )]
     pub category_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "description",
         default,
@@ -64,7 +64,7 @@ pub struct Combo {
     #[serde(rename = "slots")]
     pub slots: Vec<models::ComboSlot>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(rename = "windows")]
     pub windows: Vec<models::SaleWindow>,
 }
@@ -73,7 +73,7 @@ impl Combo {
     /// `GET /combos/{id}`, `POST /combos`, `PUT /combos/{id}`.
     pub fn new(
         available_now: bool,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         description_translations: serde_json::Value,
         economics: models::ComboEconomics,
         id: uuid::Uuid,
@@ -84,7 +84,7 @@ impl Combo {
         name_translations: serde_json::Value,
         price: i32,
         slots: Vec<models::ComboSlot>,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         windows: Vec<models::SaleWindow>,
     ) -> Combo {
         Combo {

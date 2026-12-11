@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **basis_piastres** | Option<**i32**> | Piastres the rule was applied to (earns only). | [optional]
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | Option<**String**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **created_by** | Option<**uuid::Uuid**> | Who wrote the row: the teller who applied a reward or rang the sale, the admin who adjusted by hand. `None` for the system (birthday, win-back, a trigger with no actor). | [optional]
 **created_by_name** | Option<**String**> |  | [optional]
 **currency** | **String** | `\"points\"` or `\"visits\"` — which balance this row moved. | 

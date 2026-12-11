@@ -7,10 +7,10 @@ Name | Type | Description | Notes
 **apple_devices** | **i64** | Apple devices holding the card. | 
 **balance** | **i32** | Track 1's balance in the programme's currency. | 
 **birth_month** | Option<**i32**> |  | [optional]
-**enrolled_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**enrolled_at** | **String** |  | 
 **google_card** | **bool** | A Google Wallet object was created for them. | 
 **id** | **uuid::Uuid** |  | 
-**last_visit_at** | **chrono::DateTime<chrono::FixedOffset>** | Their latest stamp, point or reward (or when they joined). | 
+**last_visit_at** | **String** | Their latest stamp, point or reward (or when they joined). | 
 **lifetime** | **i32** |  | 
 **locale** | **String** |  | 
 **marketing_opt_out** | **bool** |  | 

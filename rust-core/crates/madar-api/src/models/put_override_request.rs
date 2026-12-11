@@ -23,7 +23,7 @@ pub struct PutOverrideRequest {
     )]
     pub end_time: Option<Option<String>>,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(
         rename = "reason",
         default,
@@ -50,7 +50,7 @@ pub struct PutOverrideRequest {
 }
 
 impl PutOverrideRequest {
-    pub fn new(employee_id: uuid::Uuid, on_date: chrono::NaiveDate) -> PutOverrideRequest {
+    pub fn new(employee_id: uuid::Uuid, on_date: String) -> PutOverrideRequest {
         PutOverrideRequest {
             employee_id,
             end_time: None,

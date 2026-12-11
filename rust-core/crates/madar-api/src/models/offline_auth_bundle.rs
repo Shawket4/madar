@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OfflineAuthBundle {
     #[serde(rename = "generated_at")]
-    pub generated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub generated_at: String,
     /// The org's stable LAN-relay secret, hex-encoded. Devices derive a per-branch HMAC-SHA256 subkey from it to sign every LAN message (Phase E), so only branch-provisioned devices are trusted on the shared Wi-Fi.
     #[serde(rename = "lan_secret")]
     pub lan_secret: String,
@@ -27,7 +27,7 @@ pub struct OfflineAuthBundle {
 
 impl OfflineAuthBundle {
     pub fn new(
-        generated_at: chrono::DateTime<chrono::FixedOffset>,
+        generated_at: String,
         lan_secret: String,
         org_id: uuid::Uuid,
         tellers: Vec<models::OfflineTellerCredential>,

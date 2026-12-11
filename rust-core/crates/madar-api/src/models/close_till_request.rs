@@ -26,7 +26,7 @@ pub struct CloseTillRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     #[serde(rename = "closing_cash_declared")]
     pub closing_cash_declared: i32,
     #[serde(

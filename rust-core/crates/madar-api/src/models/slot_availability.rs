@@ -16,9 +16,9 @@ pub struct SlotAvailability {
     #[serde(rename = "available")]
     pub available: bool,
     #[serde(rename = "ends_at")]
-    pub ends_at: chrono::DateTime<chrono::FixedOffset>,
+    pub ends_at: String,
     #[serde(rename = "starts_at")]
-    pub starts_at: chrono::DateTime<chrono::FixedOffset>,
+    pub starts_at: String,
     /// The tables the auto-assigner would pick (host view only; empty when unavailable).
     #[serde(rename = "table_ids")]
     pub table_ids: Vec<uuid::Uuid>,
@@ -27,8 +27,8 @@ pub struct SlotAvailability {
 impl SlotAvailability {
     pub fn new(
         available: bool,
-        ends_at: chrono::DateTime<chrono::FixedOffset>,
-        starts_at: chrono::DateTime<chrono::FixedOffset>,
+        ends_at: String,
+        starts_at: String,
         table_ids: Vec<uuid::Uuid>,
     ) -> SlotAvailability {
         SlotAvailability {

@@ -20,7 +20,7 @@ pub struct Suggestion {
     #[serde(rename = "confidence")]
     pub confidence: i32,
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     /// Who the suggestion puts on the shift.
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
@@ -74,7 +74,7 @@ impl Suggestion {
     pub fn new(
         by_default: bool,
         confidence: i32,
-        date: chrono::NaiveDate,
+        date: String,
         employee_id: uuid::Uuid,
         employee_name: String,
         id: String,

@@ -38,7 +38,7 @@ pub struct Payslip {
     )]
     pub employee_name: Option<Option<String>>,
     #[serde(rename = "generated_at")]
-    pub generated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub generated_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "late_minutes")]
@@ -59,7 +59,7 @@ pub struct Payslip {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub paid_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub paid_at: Option<Option<String>>,
     /// Who marked it paid (AT-10).
     #[serde(
         rename = "paid_by",
@@ -99,7 +99,7 @@ pub struct Payslip {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub period_end: Option<Option<chrono::NaiveDate>>,
+    pub period_end: Option<Option<String>>,
     /// The period this covers, denormalised. A payslip identified only by its generation timestamp is unreadable — two months run on the same day would be indistinguishable to the employee looking at them.
     #[serde(
         rename = "period_name",
@@ -114,7 +114,7 @@ pub struct Payslip {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub period_start: Option<Option<chrono::NaiveDate>>,
+    pub period_start: Option<Option<String>>,
     #[serde(rename = "worked_days")]
     pub worked_days: f64,
 }
@@ -129,7 +129,7 @@ impl Payslip {
         carry_out_piastres: i64,
         deductions_piastres: i64,
         employee_id: uuid::Uuid,
-        generated_at: chrono::DateTime<chrono::FixedOffset>,
+        generated_at: String,
         id: uuid::Uuid,
         late_minutes: i32,
         leave_days: f64,

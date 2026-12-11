@@ -47,7 +47,7 @@ pub struct TillReconciliationLine {
     )]
     pub payment_method_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "reconciled_at")]
-    pub reconciled_at: chrono::DateTime<chrono::FixedOffset>,
+    pub reconciled_at: String,
     #[serde(
         rename = "reconciled_by",
         default,
@@ -70,7 +70,7 @@ impl TillReconciliationLine {
         is_cash: bool,
         method: String,
         order_count: i32,
-        reconciled_at: chrono::DateTime<chrono::FixedOffset>,
+        reconciled_at: String,
         status: String,
         system_total: i32,
     ) -> TillReconciliationLine {

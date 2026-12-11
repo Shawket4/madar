@@ -35,12 +35,12 @@ pub struct ReplayFlag {
     pub capability: String,
     /// When it reached us. The gap is the offline window.
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: i64,
     /// When the act happened on the device.
     #[serde(rename = "occurred_at")]
-    pub occurred_at: chrono::DateTime<chrono::FixedOffset>,
+    pub occurred_at: String,
     /// The replayed op, e.g. `CashMovement`.
     #[serde(rename = "op")]
     pub op: String,
@@ -53,7 +53,7 @@ pub struct ReplayFlag {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub reviewed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub reviewed_at: Option<Option<String>>,
     #[serde(
         rename = "reviewed_by",
         default,
@@ -68,9 +68,9 @@ impl ReplayFlag {
     pub fn new(
         author_id: uuid::Uuid,
         capability: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: i64,
-        occurred_at: chrono::DateTime<chrono::FixedOffset>,
+        occurred_at: String,
         op: String,
         reason: String,
     ) -> ReplayFlag {

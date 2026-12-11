@@ -35,15 +35,12 @@ pub struct BirthdayGiftView {
     pub status: String,
     /// The gift is usable until this instant (end of its last day, shop time).
     #[serde(rename = "valid_until")]
-    pub valid_until: chrono::DateTime<chrono::FixedOffset>,
+    pub valid_until: String,
 }
 
 impl BirthdayGiftView {
     /// The member's birthday gift, while it can be used or was used this time.
-    pub fn new(
-        status: String,
-        valid_until: chrono::DateTime<chrono::FixedOffset>,
-    ) -> BirthdayGiftView {
+    pub fn new(status: String, valid_until: String) -> BirthdayGiftView {
         BirthdayGiftView {
             any_item: None,
             reward_item_ids: None,

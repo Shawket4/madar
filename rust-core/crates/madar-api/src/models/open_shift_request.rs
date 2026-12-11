@@ -34,7 +34,7 @@ pub struct OpenShiftRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub opened_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub opened_at: Option<Option<String>>,
     #[serde(rename = "opening_cash")]
     pub opening_cash: i32,
     #[serde(

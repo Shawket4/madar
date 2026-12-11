@@ -61,14 +61,14 @@ pub struct SpotViewRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub printed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub printed_at: Option<Option<String>>,
     #[serde(
         rename = "viewed_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub viewed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub viewed_at: Option<Option<String>>,
 }
 
 impl SpotViewRequest {

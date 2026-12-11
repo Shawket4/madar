@@ -31,7 +31,7 @@ pub struct BranchSalesReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub from: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub from: Option<Option<String>>,
     /// Sales in range as rung up, before any refund. Was what `total_revenue` meant until 2026-09.
     #[serde(rename = "gross_sales", skip_serializing_if = "Option::is_none")]
     pub gross_sales: Option<i64>,
@@ -60,7 +60,7 @@ pub struct BranchSalesReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub to: Option<Option<String>>,
     #[serde(rename = "top_items")]
     pub top_items: Vec<models::ItemSales>,
     /// Delivery fees on the sales in range — inside `total_revenue`, outside the tax base, not food revenue.

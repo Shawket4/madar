@@ -4,12 +4,12 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **created_by** | Option<**uuid::Uuid**> |  | [optional]
 **employee_id** | **uuid::Uuid** |  | 
 **end_time** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
-**on_date** | **chrono::NaiveDate** |  | 
+**on_date** | **String** |  | 
 **org_id** | **uuid::Uuid** |  | 
 **reason** | Option<**String**> |  | [optional]
 **start_time** | Option<**String**> | This assignment's own from/to, when it has one (the block is unchanged). | [optional]

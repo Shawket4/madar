@@ -21,7 +21,7 @@ pub struct TaxReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub from: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub from: Option<Option<String>>,
     /// `total_amount`, net of refunds, across every branch.
     #[serde(rename = "net_revenue")]
     pub net_revenue: i64,
@@ -50,7 +50,7 @@ pub struct TaxReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub to: Option<Option<String>>,
     #[serde(rename = "voided_orders")]
     pub voided_orders: i64,
 }

@@ -42,7 +42,7 @@ pub struct ContextSettings {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub rules_saved_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub rules_saved_at: Option<Option<String>>,
 }
 
 impl ContextSettings {

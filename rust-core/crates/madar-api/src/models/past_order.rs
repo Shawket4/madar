@@ -22,7 +22,7 @@ pub struct PastOrder {
     #[serde(rename = "items")]
     pub items: Vec<String>,
     #[serde(rename = "placed_at")]
-    pub placed_at: chrono::DateTime<chrono::FixedOffset>,
+    pub placed_at: String,
     /// In piastres, like every other figure on the wire.
     #[serde(rename = "total")]
     pub total: i32,
@@ -34,7 +34,7 @@ impl PastOrder {
         branch_name: String,
         id: uuid::Uuid,
         items: Vec<String>,
-        placed_at: chrono::DateTime<chrono::FixedOffset>,
+        placed_at: String,
         total: i32,
     ) -> PastOrder {
         PastOrder {

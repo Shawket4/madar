@@ -24,7 +24,7 @@ pub struct BroadcastInput {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub scheduled_for: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub scheduled_for: Option<Option<String>>,
     /// Also WhatsApp members with no card in a wallet (costs the shop).
     #[serde(rename = "whatsapp_fallback", skip_serializing_if = "Option::is_none")]
     pub whatsapp_fallback: Option<bool>,

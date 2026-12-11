@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**date** | **chrono::NaiveDate** | The day (or, for a week's limit, the Saturday it starts). | 
+**date** | **String** | The day (or, for a week's limit, the Saturday it starts). | 
 **employee_id** | **uuid::Uuid** |  | 
 **kind** | **String** | `day_hours` · `week_hours` · `presence` · `rest` · `weekly_rest` · `overtime_day` | 
 **limit_minutes** | **i64** |  | 

@@ -69,7 +69,7 @@ pub struct CreateBookingRequest {
     )]
     pub send_confirmation: Option<Option<bool>>,
     #[serde(rename = "starts_at")]
-    pub starts_at: chrono::DateTime<chrono::FixedOffset>,
+    pub starts_at: String,
     /// Explicit tables (skips auto-assignment). Empty = deliberately none.
     #[serde(
         rename = "table_ids",
@@ -86,7 +86,7 @@ impl CreateBookingRequest {
         guest_name: String,
         guest_phone: String,
         party_size: i32,
-        starts_at: chrono::DateTime<chrono::FixedOffset>,
+        starts_at: String,
     ) -> CreateBookingRequest {
         CreateBookingRequest {
             branch_id,

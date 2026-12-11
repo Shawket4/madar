@@ -30,7 +30,7 @@ pub struct CashMovement {
     )]
     pub corrects_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "device_id",
         default,
@@ -58,7 +58,7 @@ pub struct CashMovement {
 impl CashMovement {
     pub fn new(
         amount: i32,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         kind: String,
         moved_by: uuid::Uuid,

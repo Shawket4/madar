@@ -14,19 +14,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DisciplineReport {
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     #[serde(rename = "rows")]
     pub rows: Vec<models::DisciplineRow>,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
 }
 
 impl DisciplineReport {
-    pub fn new(
-        from: chrono::NaiveDate,
-        rows: Vec<models::DisciplineRow>,
-        to: chrono::NaiveDate,
-    ) -> DisciplineReport {
+    pub fn new(from: String, rows: Vec<models::DisciplineRow>, to: String) -> DisciplineReport {
         DisciplineReport { from, rows, to }
     }
 }

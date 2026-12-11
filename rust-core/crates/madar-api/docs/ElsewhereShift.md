@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | **String** |  | 
 **crosses_midnight** | **bool** |  | 
-**date** | **chrono::NaiveDate** |  | 
+**date** | **String** |  | 
 **employee_id** | **uuid::Uuid** |  | 
 **end_time** | **String** |  | 
 **shift_name** | **String** |  | 

@@ -8,12 +8,12 @@ Name | Type | Description | Notes
 **branch_name** | **String** |  | 
 **cash_discrepancy** | Option<**i64**> |  | [optional]
 **cash_tips** | Option<**i64**> | The cash slice of `total_tips`. | [optional]
-**closed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**closed_at** | Option<**String**> |  | [optional]
 **closing_cash_declared** | Option<**i64**> |  | [optional]
 **closing_cash_system** | Option<**i64**> |  | [optional]
 **device_code** | Option<**String**> |  | [optional]
 **gross_sales** | Option<**i64**> | This shift's sales as rung up, before any refund. Was what `total_revenue` meant until 2026-09. | [optional]
-**opened_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**opened_at** | **String** |  | 
 **opened_while_another_open** | **bool** |  | 
 **opening_cash** | **i64** |  | 
 **reconciliation_status** | Option<**String**> |  | [optional]

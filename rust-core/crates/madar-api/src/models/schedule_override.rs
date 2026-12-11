@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ScheduleOverride {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by",
         default,
@@ -34,7 +34,7 @@ pub struct ScheduleOverride {
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(
@@ -74,10 +74,10 @@ pub struct ScheduleOverride {
 
 impl ScheduleOverride {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employee_id: uuid::Uuid,
         id: uuid::Uuid,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         org_id: uuid::Uuid,
     ) -> ScheduleOverride {
         ScheduleOverride {

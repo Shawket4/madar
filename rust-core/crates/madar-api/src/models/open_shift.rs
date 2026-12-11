@@ -22,7 +22,7 @@ pub struct OpenShift {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub claimed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub claimed_at: Option<Option<String>>,
     /// The employee who claimed it.
     #[serde(
         rename = "claimed_by",
@@ -44,11 +44,11 @@ pub struct OpenShift {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub end_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub end_at: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(rename = "shift_name")]
     pub shift_name: String,
     #[serde(
@@ -57,7 +57,7 @@ pub struct OpenShift {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub start_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub start_at: Option<Option<String>>,
     /// `open` · `claimed` · `filled` · `cancelled`
     #[serde(rename = "status")]
     pub status: String,
@@ -69,7 +69,7 @@ impl OpenShift {
     pub fn new(
         branch_id: uuid::Uuid,
         id: uuid::Uuid,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         shift_name: String,
         status: String,
         work_shift_id: uuid::Uuid,

@@ -34,7 +34,7 @@ pub struct ListSessionsParams {
     pub state: Option<String>,
     pub limit: Option<i64>,
     /// Keyset cursor: the `next` of the previous page.
-    pub before: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub before: Option<String>,
     pub before_id: Option<String>,
 }
 

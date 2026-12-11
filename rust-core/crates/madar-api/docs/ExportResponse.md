@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **data** | [**Vec<models::OrderExport>**](OrderExport.md) |  | 
-**generated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**generated_at** | **String** |  | 
 **ingredient_costs** | **std::collections::HashMap<String, i32>** |  | 
 **summary** | [**models::OrderSummary**](OrderSummary.md) |  | 
 **total** | **i64** |  | 

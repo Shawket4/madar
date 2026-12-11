@@ -27,7 +27,7 @@ pub struct NewAdjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub effective_date: Option<Option<chrono::NaiveDate>>,
+    pub effective_date: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     /// `bonus` · `deduction`

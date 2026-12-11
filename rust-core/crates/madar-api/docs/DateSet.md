@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**date** | **chrono::NaiveDate** |  | 
+**date** | **String** |  | 
 **day_off** | **bool** | The date is a day off by date change (it holds no shift). | 
 **employee_id** | **uuid::Uuid** |  | 
 

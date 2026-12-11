@@ -17,8 +17,8 @@ use serde::{de::Error as _, Deserialize, Serialize};
 #[derive(Clone, Debug)]
 pub struct AttendanceCorrectionsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -26,8 +26,8 @@ pub struct AttendanceCorrectionsAuditParams {
 #[derive(Clone, Debug)]
 pub struct BranchAddonSalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -36,8 +36,8 @@ pub struct BranchAddonSalesParams {
 pub struct BranchChannelBreakdownParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -45,8 +45,8 @@ pub struct BranchChannelBreakdownParams {
 #[derive(Clone, Debug)]
 pub struct BranchCombinedItemSalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -55,8 +55,8 @@ pub struct BranchCombinedItemSalesParams {
 pub struct BranchConsumptionParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -64,8 +64,8 @@ pub struct BranchConsumptionParams {
 #[derive(Clone, Debug)]
 pub struct BranchDeliverySalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -88,8 +88,8 @@ pub struct BranchLowStockParams {
 pub struct BranchMaterialCostTrendParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -98,8 +98,8 @@ pub struct BranchMaterialCostTrendParams {
 pub struct BranchPoLeadTimeParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -109,17 +109,17 @@ pub struct BranchPosMetricsParams {
     /// Branch ID
     pub branch_id: String,
     /// First branch-local day, `YYYY-MM-DD` (inclusive).
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// Last branch-local day, `YYYY-MM-DD` (inclusive).
-    pub to: chrono::NaiveDate,
+    pub to: String,
 }
 
 /// struct for passing parameters to the method [`branch_sales`]
 #[derive(Clone, Debug)]
 pub struct BranchSalesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
     /// Comma-separated menu_item UUIDs left out of `total_line_items` (units sold) ONLY — revenue, top items, and categories are untouched.
     pub exclude_items: Option<String>,
@@ -129,8 +129,8 @@ pub struct BranchSalesParams {
 #[derive(Clone, Debug)]
 pub struct BranchSalesPeakDaysParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -138,8 +138,8 @@ pub struct BranchSalesPeakDaysParams {
 #[derive(Clone, Debug)]
 pub struct BranchSalesPeakHoursParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -147,8 +147,8 @@ pub struct BranchSalesPeakHoursParams {
 #[derive(Clone, Debug)]
 pub struct BranchSalesTimeseriesParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub granularity: Option<String>,
 }
 
@@ -157,8 +157,8 @@ pub struct BranchSalesTimeseriesParams {
 pub struct BranchShrinkageParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -174,8 +174,8 @@ pub struct BranchStockParams {
 pub struct BranchSupplierSpendParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -183,8 +183,8 @@ pub struct BranchSupplierSpendParams {
 #[derive(Clone, Debug)]
 pub struct BranchTellerStatsParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -193,17 +193,17 @@ pub struct BranchTellerStatsParams {
 pub struct BranchTillSessionsParams {
     pub branch_id: String,
     /// Sessions OPENED at or after this instant.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Sessions OPENED at or before this instant.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`branch_waiter_stats`]
 #[derive(Clone, Debug)]
 pub struct BranchWaiterStatsParams {
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -212,8 +212,8 @@ pub struct BranchWaiterStatsParams {
 pub struct BranchWasteReportParams {
     /// Branch ID
     pub branch_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -221,9 +221,9 @@ pub struct BranchWasteReportParams {
 #[derive(Clone, Debug)]
 pub struct BundlesReportParams {
     /// Business date, inclusive.
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// Business date, inclusive.
-    pub to: chrono::NaiveDate,
+    pub to: String,
     pub branch_id: Option<String>,
     /// `combo` | `deal`; omitted = both.
     pub kind: Option<String>,
@@ -234,8 +234,8 @@ pub struct BundlesReportParams {
 pub struct ComboMixParams {
     /// The combo's menu item id
     pub id: String,
-    pub from: chrono::NaiveDate,
-    pub to: chrono::NaiveDate,
+    pub from: String,
+    pub to: String,
     pub branch_id: Option<String>,
 }
 
@@ -243,8 +243,8 @@ pub struct ComboMixParams {
 #[derive(Clone, Debug)]
 pub struct DeductionOverridesAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -252,8 +252,8 @@ pub struct DeductionOverridesAuditParams {
 #[derive(Clone, Debug)]
 pub struct DiscountsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -261,8 +261,8 @@ pub struct DiscountsAuditParams {
 #[derive(Clone, Debug)]
 pub struct LoyaltyAdjustmentsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -270,8 +270,8 @@ pub struct LoyaltyAdjustmentsAuditParams {
 #[derive(Clone, Debug)]
 pub struct ManualDeductionsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -279,9 +279,9 @@ pub struct ManualDeductionsAuditParams {
 #[derive(Clone, Debug)]
 pub struct OrderFlowSpeedReportParams {
     /// First branch-local day, `YYYY-MM-DD` (inclusive).
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// Last branch-local day, `YYYY-MM-DD` (inclusive).
-    pub to: chrono::NaiveDate,
+    pub to: String,
     /// One branch. Absent: every branch the caller may read.
     pub branch_id: Option<String>,
 }
@@ -290,8 +290,8 @@ pub struct OrderFlowSpeedReportParams {
 #[derive(Clone, Debug)]
 pub struct OrgBranchComparisonParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -300,8 +300,8 @@ pub struct OrgBranchComparisonParams {
 pub struct OrgConsumptionParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -324,8 +324,8 @@ pub struct OrgLowStockParams {
 pub struct OrgMaterialCostTrendParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -334,8 +334,8 @@ pub struct OrgMaterialCostTrendParams {
 pub struct OrgPoLeadTimeParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -344,8 +344,8 @@ pub struct OrgPoLeadTimeParams {
 pub struct OrgShrinkageParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -354,8 +354,8 @@ pub struct OrgShrinkageParams {
 pub struct OrgSupplierSpendParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -363,8 +363,8 @@ pub struct OrgSupplierSpendParams {
 #[derive(Clone, Debug)]
 pub struct OrgTaxReportParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -373,8 +373,8 @@ pub struct OrgTaxReportParams {
 pub struct OrgWasteReportParams {
     /// Organization ID
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -382,8 +382,8 @@ pub struct OrgWasteReportParams {
 #[derive(Clone, Debug)]
 pub struct PriceOverridesParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -391,8 +391,8 @@ pub struct PriceOverridesParams {
 #[derive(Clone, Debug)]
 pub struct RefundsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -428,8 +428,8 @@ pub struct TillSummaryParams {
 #[derive(Clone, Debug)]
 pub struct VoidsAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 
@@ -437,8 +437,8 @@ pub struct VoidsAuditParams {
 #[derive(Clone, Debug)]
 pub struct WaiversAuditParams {
     pub org_id: String,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub limit: Option<i64>,
 }
 

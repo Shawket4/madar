@@ -29,7 +29,7 @@ pub struct BranchAddonOverride {
     )]
     pub price_override: Option<Option<i32>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl BranchAddonOverride {
@@ -37,7 +37,7 @@ impl BranchAddonOverride {
         addon_item_id: uuid::Uuid,
         branch_id: uuid::Uuid,
         is_available: bool,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> BranchAddonOverride {
         BranchAddonOverride {
             addon_item_id,

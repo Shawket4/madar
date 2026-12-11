@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**archived_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**archived_at** | Option<**String**> |  | [optional]
 **ingredient_id** | **uuid::Uuid** |  | 
 **name** | **String** |  | 
 **needs_confirmation** | **bool** | `usages` or `stock` is non-empty: an archive must send `confirm: true`. | 

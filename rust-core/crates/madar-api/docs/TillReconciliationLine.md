@@ -12,7 +12,7 @@ Name | Type | Description | Notes
 **note** | Option<**String**> |  | [optional]
 **order_count** | **i32** |  | 
 **payment_method_id** | Option<**uuid::Uuid**> |  | [optional]
-**reconciled_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**reconciled_at** | **String** |  | 
 **reconciled_by** | Option<**uuid::Uuid**> |  | [optional]
 **status** | **String** | `checked` | `disagreed` | `unreviewed` | 
 **system_total** | **i32** |  | 

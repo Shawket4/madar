@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **employee_id** | **uuid::Uuid** |  | 
 **end_time** | Option<**String**> |  | [optional]
-**on_date** | **chrono::NaiveDate** |  | 
+**on_date** | **String** |  | 
 **start_time** | Option<**String**> | Both, or neither to go back to the block's own times. | [optional]
 **work_shift_id** | **uuid::Uuid** |  | 
 

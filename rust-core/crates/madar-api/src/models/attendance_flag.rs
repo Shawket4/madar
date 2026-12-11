@@ -43,7 +43,7 @@ pub struct AttendanceFlag {
     )]
     pub deduction_status: Option<Option<String>>,
     #[serde(rename = "detected_at")]
-    pub detected_at: chrono::DateTime<chrono::FixedOffset>,
+    pub detected_at: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "employee_name")]
@@ -68,7 +68,7 @@ pub struct AttendanceFlag {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub resolved_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub resolved_at: Option<Option<String>>,
     /// Time away × the person's minute rate, rounded to the nearest 5 EGP (CL-7).
     #[serde(rename = "suggested_deduction_piastres")]
     pub suggested_deduction_piastres: i64,
@@ -76,7 +76,7 @@ pub struct AttendanceFlag {
 
 impl AttendanceFlag {
     pub fn new(
-        detected_at: chrono::DateTime<chrono::FixedOffset>,
+        detected_at: String,
         employee_id: uuid::Uuid,
         employee_name: String,
         id: uuid::Uuid,

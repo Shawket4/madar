@@ -17,16 +17,16 @@ pub struct TableBookingHint {
     #[serde(rename = "booking_id")]
     pub booking_id: uuid::Uuid,
     #[serde(rename = "ends_at")]
-    pub ends_at: chrono::DateTime<chrono::FixedOffset>,
+    pub ends_at: String,
     #[serde(rename = "guest_name")]
     pub guest_name: String,
     /// `starts_at - hold_minutes`: from here the table reads as held.
     #[serde(rename = "held_from")]
-    pub held_from: chrono::DateTime<chrono::FixedOffset>,
+    pub held_from: String,
     #[serde(rename = "party_size")]
     pub party_size: i32,
     #[serde(rename = "starts_at")]
-    pub starts_at: chrono::DateTime<chrono::FixedOffset>,
+    pub starts_at: String,
     /// `confirmed` | `seated`.
     #[serde(rename = "status")]
     pub status: String,
@@ -36,11 +36,11 @@ impl TableBookingHint {
     /// The slice of a booking the floor needs to show a held/reserved table.
     pub fn new(
         booking_id: uuid::Uuid,
-        ends_at: chrono::DateTime<chrono::FixedOffset>,
+        ends_at: String,
         guest_name: String,
-        held_from: chrono::DateTime<chrono::FixedOffset>,
+        held_from: String,
         party_size: i32,
-        starts_at: chrono::DateTime<chrono::FixedOffset>,
+        starts_at: String,
         status: String,
     ) -> TableBookingHint {
         TableBookingHint {

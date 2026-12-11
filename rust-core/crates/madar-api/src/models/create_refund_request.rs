@@ -39,7 +39,7 @@ pub struct CreateRefundRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub issued_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub issued_at: Option<Option<String>>,
     #[serde(rename = "lines", skip_serializing_if = "Option::is_none")]
     pub lines: Option<Vec<models::RefundLineInput>>,
     /// A manager's on-the-spot unlock for a refund over the issuer's own `max_amount` (the teller default is 0, so every refund asks). Additive.

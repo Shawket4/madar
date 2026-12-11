@@ -16,7 +16,7 @@ pub struct MyRosterView {
     #[serde(rename = "cant_work_days")]
     pub cant_work_days: Vec<i32>,
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// My claims on open shifts, decided ones included: those on dates in range, and every pending one wherever it falls (SC-9, S-162).
     #[serde(rename = "my_claims")]
     pub my_claims: Vec<models::MyClaim>,
@@ -42,24 +42,24 @@ pub struct MyRosterView {
     #[serde(rename = "team")]
     pub team: Vec<models::RosterShift>,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
     /// Weeks in range that are not published yet at my branch.
     #[serde(rename = "unpublished_weeks")]
-    pub unpublished_weeks: Vec<chrono::NaiveDate>,
+    pub unpublished_weeks: Vec<String>,
 }
 
 impl MyRosterView {
     pub fn new(
         cant_work_days: Vec<i32>,
-        from: chrono::NaiveDate,
+        from: String,
         my_claims: Vec<models::MyClaim>,
         open_shifts: Vec<models::OpenShift>,
         prefs_set_by: String,
         shifts: Vec<models::RosterShift>,
         swaps: Vec<models::Swap>,
         team: Vec<models::RosterShift>,
-        to: chrono::NaiveDate,
-        unpublished_weeks: Vec<chrono::NaiveDate>,
+        to: String,
+        unpublished_weeks: Vec<String>,
     ) -> MyRosterView {
         MyRosterView {
             cant_work_days,

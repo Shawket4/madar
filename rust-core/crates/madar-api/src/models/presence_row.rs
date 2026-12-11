@@ -27,14 +27,14 @@ pub struct PresenceRow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_in_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_in_at: Option<Option<String>>,
     #[serde(
         rename = "check_out_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_out_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_out_at: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "employee_name")]
@@ -55,7 +55,7 @@ pub struct PresenceRow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub punch_opens_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub punch_opens_at: Option<Option<String>>,
     /// Minutes this person is rostered for today — the denominator of the labour-vs-plan bar.
     #[serde(rename = "scheduled_minutes")]
     pub scheduled_minutes: i64,

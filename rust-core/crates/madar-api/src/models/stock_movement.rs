@@ -43,7 +43,7 @@ pub struct StockMovement {
     )]
     pub branch_stock_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by",
         default,
@@ -81,7 +81,7 @@ pub struct StockMovement {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ingredient_archived_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub ingredient_archived_at: Option<Option<String>>,
     #[serde(rename = "ingredient_name")]
     pub ingredient_name: String,
     /// inventory_movement_type: sale | void_restock | adjustment_add | adjustment_remove | waste | transfer_out | transfer_in | purchase_in | purchase_return | stock_count
@@ -101,7 +101,7 @@ pub struct StockMovement {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub occurred_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub occurred_at: Option<Option<String>>,
     #[serde(
         rename = "order_display_number",
         default,
@@ -136,7 +136,7 @@ pub struct StockMovement {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub received_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub received_at: Option<Option<String>>,
     /// A refund's waste: the refund it came from.
     #[serde(
         rename = "refund_id",
@@ -237,7 +237,7 @@ impl StockMovement {
         balance_after: f64,
         below_zero: bool,
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         ingredient_name: String,
         movement_type: String,

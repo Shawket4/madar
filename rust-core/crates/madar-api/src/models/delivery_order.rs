@@ -20,7 +20,7 @@ pub struct DeliveryOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub accepted_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub accepted_at: Option<Option<String>>,
     /// The saved address it was sent to, when it was saved.
     #[serde(
         rename = "address_id",
@@ -58,7 +58,7 @@ pub struct DeliveryOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cancelled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub cancelled_at: Option<Option<String>>,
     /// The frozen priced line snapshot the POS renders before finalize.
     #[serde(rename = "cart")]
     pub cart: serde_json::Value,
@@ -70,12 +70,12 @@ pub struct DeliveryOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub confirmed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub confirmed_at: Option<Option<String>>,
     /// \"Ordered by X for Y\": the snapshot phone is not the customer's own.
     #[serde(rename = "contact_override", skip_serializing_if = "Option::is_none")]
     pub contact_override: Option<bool>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// The customer this order belongs to (design §2.5). `customer_name` and `customer_phone` beside it are the SNAPSHOT — what was typed, what the driver calls — and stay as they were whatever happens to the customer. `None` for an order from before customers existed whose phone is not a valid number.
     #[serde(
         rename = "customer_id",
@@ -108,7 +108,7 @@ pub struct DeliveryOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub delivered_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub delivered_at: Option<Option<String>>,
     #[serde(rename = "delivery_fee")]
     pub delivery_fee: i32,
     #[serde(
@@ -199,7 +199,7 @@ pub struct DeliveryOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub out_for_delivery_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub out_for_delivery_at: Option<Option<String>>,
     /// What was actually taken at the door. Set at finalize and only then; `Some` exactly when the order is `delivered`.
     #[serde(
         rename = "payment_method",
@@ -229,28 +229,28 @@ pub struct DeliveryOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub preparing_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub preparing_at: Option<Option<String>>,
     #[serde(
         rename = "ready_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ready_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub ready_at: Option<Option<String>>,
     #[serde(
         rename = "receipt_printed_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub receipt_printed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub receipt_printed_at: Option<Option<String>>,
     #[serde(
         rename = "rejected_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub rejected_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub rejected_at: Option<Option<String>>,
     #[serde(
         rename = "road_distance_meters",
         default,
@@ -293,7 +293,7 @@ pub struct DeliveryOrder {
     )]
     pub unit_number: Option<Option<String>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl DeliveryOrder {
@@ -301,7 +301,7 @@ impl DeliveryOrder {
         branch_id: uuid::Uuid,
         cart: serde_json::Value,
         channel: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         customer_name: String,
         customer_phone: String,
         delivery_fee: i32,
@@ -312,7 +312,7 @@ impl DeliveryOrder {
         status: String,
         subtotal: i32,
         total: i32,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> DeliveryOrder {
         DeliveryOrder {
             accepted_at: None,

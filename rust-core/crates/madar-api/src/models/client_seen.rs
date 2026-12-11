@@ -60,14 +60,14 @@ pub struct ClientSeen {
     )]
     pub device_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "first_seen_at")]
-    pub first_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub first_seen_at: String,
     #[serde(
         rename = "last_legacy_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_legacy_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_legacy_at: Option<Option<String>>,
     /// The latest legacy path kind (`legacy_shifts_route`, `replay_shift_id_field`, …).
     #[serde(
         rename = "last_legacy_kind",
@@ -84,7 +84,7 @@ pub struct ClientSeen {
     )]
     pub last_legacy_path: Option<Option<String>>,
     #[serde(rename = "last_seen_at")]
-    pub last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_seen_at: String,
     /// Every legacy kind this client has hit.
     #[serde(rename = "legacy_kinds")]
     pub legacy_kinds: Vec<String>,
@@ -93,8 +93,8 @@ pub struct ClientSeen {
 impl ClientSeen {
     /// One device (or device-less client) as last seen.
     pub fn new(
-        first_seen_at: chrono::DateTime<chrono::FixedOffset>,
-        last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        first_seen_at: String,
+        last_seen_at: String,
         legacy_kinds: Vec<String>,
     ) -> ClientSeen {
         ClientSeen {

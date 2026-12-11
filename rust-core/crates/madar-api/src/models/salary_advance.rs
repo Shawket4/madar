@@ -24,14 +24,14 @@ pub struct SalaryAdvance {
     )]
     pub cap_piastres: Option<Option<i64>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "decided_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub decided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub decided_at: Option<Option<String>>,
     #[serde(
         rename = "decided_by",
         default,
@@ -79,7 +79,7 @@ pub struct SalaryAdvance {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// What is owed (pending ones counted) is within the cap: what a manager sees instead of the cap (D7). False = over it: only the owner can approve more.
     #[serde(rename = "within_cap")]
     pub within_cap: bool,
@@ -88,7 +88,7 @@ pub struct SalaryAdvance {
 impl SalaryAdvance {
     pub fn new(
         amount_piastres: i64,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employee_id: uuid::Uuid,
         id: uuid::Uuid,
         installments: i32,
@@ -97,7 +97,7 @@ impl SalaryAdvance {
         outstanding_piastres: i64,
         remaining_piastres: i64,
         status: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         within_cap: bool,
     ) -> SalaryAdvance {
         SalaryAdvance {

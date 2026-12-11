@@ -36,7 +36,7 @@ pub struct PlanRegisteredDevice {
     )]
     pub label: Option<Option<String>>,
     #[serde(rename = "last_seen_at")]
-    pub last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_seen_at: String,
     #[serde(
         rename = "platform",
         default,
@@ -52,7 +52,7 @@ impl PlanRegisteredDevice {
         code: String,
         id: uuid::Uuid,
         kind: String,
-        last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        last_seen_at: String,
     ) -> PlanRegisteredDevice {
         PlanRegisteredDevice {
             app_version: None,

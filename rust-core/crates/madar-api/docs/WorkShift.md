@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **branch_id** | Option<**uuid::Uuid**> | `None` = an org-wide template usable at any branch. | [optional]
 **break_minutes** | **i32** |  | 
 **checkin_window_minutes** | **i32** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **crosses_midnight** | **bool** | Derived by the database from `end_time <= start_time`. | 
 **day_times** | Option<[**Vec<models::DayTime>**](DayTime.md)> | Its own times on some weekdays; other valid days use the default. | [optional]
 **end_time** | **String** |  | 
@@ -24,7 +24,7 @@ Name | Type | Description | Notes
 **overtime_threshold_minutes** | **i32** |  | 
 **paid_break** | **bool** |  | 
 **start_time** | **String** |  | 
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 **valid_days** | **Vec<i32>** | The weekdays the block may be rostered on (0 = Sunday … 6 = Saturday). | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

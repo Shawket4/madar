@@ -21,10 +21,10 @@ pub struct AnalyticsResponse {
     #[serde(rename = "branch_name")]
     pub branch_name: String,
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     /// The exact half-open instant window `[from_utc, to_utc)` the figures cover, echoed so there is never a question about what was included.
     #[serde(rename = "from_utc")]
-    pub from_utc: chrono::DateTime<chrono::FixedOffset>,
+    pub from_utc: String,
     /// Echo of the paging actually applied, and how many rows came back.
     #[serde(
         rename = "limit",
@@ -45,9 +45,9 @@ pub struct AnalyticsResponse {
     #[serde(rename = "timezone")]
     pub timezone: String,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
     #[serde(rename = "to_utc")]
-    pub to_utc: chrono::DateTime<chrono::FixedOffset>,
+    pub to_utc: String,
     #[serde(rename = "total_discount")]
     pub total_discount: i64,
     /// Orders in the window. Voided and fully refunded orders are excluded here and everywhere below, as are orders tendered with a payment method the merchant has hidden from partners — none are returned at all. An order voided AFTER it was pulled keeps its original day, so pulling that day again returns it no longer, and the totals drop by its value.
@@ -67,15 +67,15 @@ impl AnalyticsResponse {
         avg_order_total: i64,
         branch_id: uuid::Uuid,
         branch_name: String,
-        from: chrono::NaiveDate,
-        from_utc: chrono::DateTime<chrono::FixedOffset>,
+        from: String,
+        from_utc: String,
         offset: i64,
         orders: Vec<models::AnalyticsOrder>,
         returned: i64,
         subtotal: i64,
         timezone: String,
-        to: chrono::NaiveDate,
-        to_utc: chrono::DateTime<chrono::FixedOffset>,
+        to: String,
+        to_utc: String,
         total_discount: i64,
         total_orders: i64,
         total_revenue: i64,

@@ -17,7 +17,7 @@ pub struct ExportResponse {
     #[serde(rename = "data")]
     pub data: Vec<models::OrderExport>,
     #[serde(rename = "generated_at")]
-    pub generated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub generated_at: String,
     #[serde(rename = "ingredient_costs")]
     pub ingredient_costs: std::collections::HashMap<String, i32>,
     #[serde(rename = "summary")]
@@ -30,7 +30,7 @@ impl ExportResponse {
     /// The export's body. Documented here and written by `export_orders` as a stream in exactly this shape (`ExportTail` is everything after `data`).
     pub fn new(
         data: Vec<models::OrderExport>,
-        generated_at: chrono::DateTime<chrono::FixedOffset>,
+        generated_at: String,
         ingredient_costs: std::collections::HashMap<String, i32>,
         summary: models::OrderSummary,
         total: i64,

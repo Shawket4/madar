@@ -28,7 +28,7 @@ pub struct Customer {
     )]
     pub birth_month: Option<Option<i32>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// A live loyalty membership exists for this customer (same id).
@@ -40,7 +40,7 @@ pub struct Customer {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_order_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_order_at: Option<Option<String>>,
     /// `en` or `ar`; null when never asked.
     #[serde(
         rename = "locale",
@@ -92,7 +92,7 @@ pub struct Customer {
     #[serde(rename = "total_spent")]
     pub total_spent: i64,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// Null when not a member.
     #[serde(
         rename = "visits_balance",
@@ -105,12 +105,12 @@ pub struct Customer {
 
 impl Customer {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         name: String,
         orders_count: i64,
         total_spent: i64,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Customer {
         Customer {
             birth_day: None,

@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **employee_id** | **uuid::Uuid** |  | 
-**expires_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**expires_at** | **String** |  | 
 **org_id** | **uuid::Uuid** |  | 
 **token** | **String** | A fresh staff token for `/staff/_*`. | 
 

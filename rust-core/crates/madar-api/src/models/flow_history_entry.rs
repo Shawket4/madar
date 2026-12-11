@@ -21,7 +21,7 @@ pub struct FlowHistoryEntry {
     #[serde(rename = "applied")]
     pub applied: bool,
     #[serde(rename = "at")]
-    pub at: chrono::DateTime<chrono::FixedOffset>,
+    pub at: String,
     #[serde(
         rename = "by",
         default,
@@ -51,7 +51,7 @@ impl FlowHistoryEntry {
     pub fn new(
         action: String,
         applied: bool,
-        at: chrono::DateTime<chrono::FixedOffset>,
+        at: String,
         id: uuid::Uuid,
         source: String,
         step: String,

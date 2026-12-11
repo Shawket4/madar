@@ -41,7 +41,7 @@ pub struct OpenTillRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub opened_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub opened_at: Option<Option<String>>,
     #[serde(rename = "opening_cash")]
     pub opening_cash: i32,
     /// Ignored. The server decides whether the opening was an edit, from its own expected carryover — a stale device computes this against a figure that has since moved on. Kept so older tablets keep parsing.

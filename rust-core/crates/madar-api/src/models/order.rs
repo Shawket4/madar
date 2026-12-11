@@ -30,7 +30,7 @@ pub struct Order {
     )]
     pub change_given: Option<Option<i32>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// The customer this sale belongs to (design §2.5) — the same id the sync feed's order row carries. `customer_name` beside it is the snapshot of what was typed or printed; this is who it was. A soft reference: `None` for a walk-in, and it may name a customer since merged (resolve through `GET /customers/{id}`) or erased.
     #[serde(
         rename = "customer_id",
@@ -292,7 +292,7 @@ pub struct Order {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_waived_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub service_charge_waived_at: Option<Option<String>>,
     /// Who removed the service charge from this table's bill (a holder of `orders:waive_service`), or `null`. Additive.
     #[serde(
         rename = "service_charge_waived_by",
@@ -425,7 +425,7 @@ pub struct Order {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub voided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub voided_at: Option<Option<String>>,
     #[serde(
         rename = "voided_by",
         default,
@@ -453,7 +453,7 @@ pub struct Order {
 impl Order {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         delivery_fee: i32,
         discount_amount: i32,
         discount_value: i64,

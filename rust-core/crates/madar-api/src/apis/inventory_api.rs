@@ -160,8 +160,8 @@ pub struct ListMovementsParams {
     pub branch_id: String,
     pub org_ingredient_id: Option<String>,
     pub r#type: Option<String>,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
 }
@@ -227,9 +227,9 @@ pub struct TransferDifferencesParams {
     /// Organization ID
     pub org_id: String,
     /// Received on or after (inclusive).
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Received before (exclusive).
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`transfer_locations`]

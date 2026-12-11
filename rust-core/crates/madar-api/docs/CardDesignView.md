@@ -15,7 +15,7 @@ Name | Type | Description | Notes
 **programme_name** | **String** |  | 
 **programme_name_ar** | Option<**String**> |  | [optional]
 **published** | Option<[**models::CardDesign**](CardDesign.md)> | The design the passes wear; `None` = the classic look (or, with several tracks, the automatic one). | [optional]
-**published_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**published_at** | Option<**String**> |  | [optional]
 **revision** | **i32** |  | 
 **stamp_unit** | **String** | What a unit of the card counts: `points`, `order`, `item` or `stamp`. | 
 **tracks** | [**Vec<models::Track>**](Track.md) | The tracks, for labels and colours in the preview. | 

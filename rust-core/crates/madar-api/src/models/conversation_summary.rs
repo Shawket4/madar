@@ -18,7 +18,7 @@ pub struct ConversationSummary {
     #[serde(rename = "compacted")]
     pub compacted: bool,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(
@@ -27,7 +27,7 @@ pub struct ConversationSummary {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_turn_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_turn_at: Option<Option<String>>,
     #[serde(rename = "title")]
     pub title: String,
     #[serde(rename = "turn_count")]
@@ -38,7 +38,7 @@ impl ConversationSummary {
     /// A conversation without its turns, for the list view.
     pub fn new(
         compacted: bool,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         title: String,
         turn_count: i32,

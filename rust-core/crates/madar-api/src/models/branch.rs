@@ -29,7 +29,7 @@ pub struct Branch {
     )]
     pub code: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Radius in meters within which this branch is considered a match. Defaults to 200.
     #[serde(
         rename = "geo_radius_meters",
@@ -198,12 +198,12 @@ pub struct Branch {
     #[serde(rename = "timezone")]
     pub timezone: String,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl Branch {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_active: bool,
         kind: models::BranchKind,
@@ -211,7 +211,7 @@ impl Branch {
         old_bill_hours: u32,
         org_id: uuid::Uuid,
         timezone: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Branch {
         Branch {
             address: None,

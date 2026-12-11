@@ -18,7 +18,7 @@ pub struct TeamPresence {
     pub absent: i64,
     /// The branch's business date, in ITS timezone — not the manager's device.
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     #[serde(rename = "late")]
     pub late: i64,
     #[serde(rename = "on_leave")]
@@ -47,7 +47,7 @@ impl TeamPresence {
     /// The whole team's state right now, plus the day's labour against plan.
     pub fn new(
         absent: i64,
-        business_date: chrono::NaiveDate,
+        business_date: String,
         late: i64,
         on_leave: i64,
         planned_minutes: i64,

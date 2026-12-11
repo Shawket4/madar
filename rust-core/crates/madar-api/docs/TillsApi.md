@@ -437,8 +437,8 @@ Name | Type | Description  | Required | Notes
 **teller_id** | Option<**uuid::Uuid**> |  |  |
 **device_id** | Option<**uuid::Uuid**> |  |  |
 **flagged** | Option<**bool**> | Only tills opened while another was open, or with a disagreed reconciliation. |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **page** | Option<**i64**> |  |  |
 **per_page** | Option<**i64**> |  |  |
 

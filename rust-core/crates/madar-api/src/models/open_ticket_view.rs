@@ -82,7 +82,7 @@ pub struct OpenTicketView {
     )]
     pub notes: Option<Option<String>>,
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     #[serde(rename = "opened_by")]
     pub opened_by: uuid::Uuid,
     #[serde(
@@ -109,14 +109,14 @@ pub struct OpenTicketView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ready_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub ready_at: Option<Option<String>>,
     #[serde(
         rename = "settled_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub settled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub settled_at: Option<Option<String>>,
     /// The bill: `open`, `settled` or `voided`. Never `ready` — see [`Self::ready`].
     #[serde(rename = "status")]
     pub status: String,
@@ -165,7 +165,7 @@ pub struct OpenTicketView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub voided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub voided_at: Option<Option<String>>,
 }
 
 impl OpenTicketView {
@@ -173,7 +173,7 @@ impl OpenTicketView {
         branch_id: uuid::Uuid,
         id: uuid::Uuid,
         items: Vec<models::OpenTicketItemView>,
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
         opened_by: uuid::Uuid,
         status: String,
         subtotal: i32,

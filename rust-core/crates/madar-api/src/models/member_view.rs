@@ -21,7 +21,7 @@ pub struct MemberView {
     #[serde(rename = "can_redeem")]
     pub can_redeem: bool,
     #[serde(rename = "enrolled_at")]
-    pub enrolled_at: chrono::DateTime<chrono::FixedOffset>,
+    pub enrolled_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "lifetime_points")]
@@ -70,7 +70,7 @@ impl MemberView {
     pub fn new(
         balance: i32,
         can_redeem: bool,
-        enrolled_at: chrono::DateTime<chrono::FixedOffset>,
+        enrolled_at: String,
         id: uuid::Uuid,
         lifetime_points: i32,
         lifetime_visits: i32,

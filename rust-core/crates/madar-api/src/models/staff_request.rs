@@ -37,7 +37,7 @@ pub struct StaffRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cancelled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub cancelled_at: Option<Option<String>>,
     /// Who cancelled it (the person themselves or a manager), when and why.
     #[serde(
         rename = "cancelled_by",
@@ -55,14 +55,14 @@ pub struct StaffRequest {
     )]
     pub cancelled_by_name: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "decided_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub decided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub decided_at: Option<Option<String>>,
     /// Who approved or rejected it, when and why. A later cancellation keeps these (the approval stays on record) and fills `cancelled_*`.
     #[serde(
         rename = "decided_by",
@@ -102,7 +102,7 @@ pub struct StaffRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub end_date: Option<Option<chrono::NaiveDate>>,
+    pub end_date: Option<Option<String>>,
     /// Start of the excused window. `None` = open to the shift's start. For a `correction`: the proposed check-in, branch-local.
     #[serde(
         rename = "from_time",
@@ -163,7 +163,7 @@ pub struct StaffRequest {
     #[serde(rename = "month_closed", skip_serializing_if = "Option::is_none")]
     pub month_closed: Option<bool>,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     /// For a pending excuse or early departure: the business's (or branch's) rule, which the approve dialog starts from (RQ-7).
@@ -188,14 +188,14 @@ pub struct StaffRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub record_check_in_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub record_check_in_at: Option<Option<String>>,
     #[serde(
         rename = "record_check_out_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub record_check_out_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub record_check_out_at: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(
@@ -217,7 +217,7 @@ pub struct StaffRequest {
     )]
     pub to_time: Option<Option<String>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// The shift a late arrival, early departure or excuse is for (split days).
     #[serde(
         rename = "work_shift_id",
@@ -228,20 +228,20 @@ pub struct StaffRequest {
     pub work_shift_id: Option<Option<uuid::Uuid>>,
     /// For a leave or mission: the days it covers that the person already clocked in on. Approving turns those worked days into leave (the punches are kept), so the approver is warned first (minor default M16). Empty for every other kind.
     #[serde(rename = "worked_dates", skip_serializing_if = "Option::is_none")]
-    pub worked_dates: Option<Vec<chrono::NaiveDate>>,
+    pub worked_dates: Option<Vec<String>>,
 }
 
 impl StaffRequest {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employee_id: uuid::Uuid,
         id: uuid::Uuid,
         is_half_day: bool,
         kind: String,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         org_id: uuid::Uuid,
         status: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> StaffRequest {
         StaffRequest {
             attendance_record_id: None,

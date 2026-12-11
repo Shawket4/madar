@@ -16,7 +16,7 @@ pub struct OrgPaymentMethod {
     #[serde(rename = "color")]
     pub color: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "icon")]
     pub icon: String,
     #[serde(rename = "id")]
@@ -35,7 +35,7 @@ pub struct OrgPaymentMethod {
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// When false, orders tendered with this method are excluded entirely from the partner analytics API (`/integrations/analytics/orders`) — rows and aggregates alike. Defaults to true.
     #[serde(rename = "visible_in_integrations")]
     pub visible_in_integrations: bool,
@@ -44,7 +44,7 @@ pub struct OrgPaymentMethod {
 impl OrgPaymentMethod {
     pub fn new(
         color: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         icon: String,
         id: uuid::Uuid,
         is_active: bool,
@@ -52,7 +52,7 @@ impl OrgPaymentMethod {
         label_translations: Option<serde_json::Value>,
         name: String,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         visible_in_integrations: bool,
     ) -> OrgPaymentMethod {
         OrgPaymentMethod {

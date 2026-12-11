@@ -13,7 +13,7 @@ Name | Type | Description | Notes
 **employee_code** | Option<**String**> |  | [optional]
 **employment_status** | Option<**String**> | `active` | `suspended` | `terminated`. Defaults to `active`. Anything but `active` signs the phone out (RO-10). | [optional]
 **gender** | Option<**String**> | `m` · `f`; `null` or empty = not set; omitted keeps what is there. | [optional]
-**hire_date** | Option<**chrono::NaiveDate**> |  | [optional]
+**hire_date** | Option<**String**> |  | [optional]
 **job_title** | Option<**String**> |  | [optional]
 **name** | Option<**String**> |  | [optional]
 **national_id** | Option<**String**> |  | [optional]
@@ -23,7 +23,7 @@ Name | Type | Description | Notes
 **pay_method** | Option<**String**> | `cash` · `bank` · `wallet`; omitted keeps what is there. Cash clears the account. | [optional]
 **phone** | Option<**String**> | A new number signs the old phone out (RO-10). Empty clears it. | [optional]
 **photo_url** | Option<**String**> |  | [optional]
-**termination_date** | Option<**chrono::NaiveDate**> |  | [optional]
+**termination_date** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

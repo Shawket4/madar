@@ -23,7 +23,7 @@ pub struct MarginLedgerReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub from: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub from: Option<Option<String>>,
     #[serde(rename = "rows")]
     pub rows: Vec<models::MarginLedgerRow>,
     /// Rows whose cost is unknown under the chosen basis (they ARE in `rows`).
@@ -40,7 +40,7 @@ pub struct MarginLedgerReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub to: Option<Option<String>>,
     #[serde(rename = "totals")]
     pub totals: Box<models::LedgerTotals>,
 }

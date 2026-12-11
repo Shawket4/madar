@@ -28,7 +28,7 @@ pub struct CrmMember {
     )]
     pub birth_month: Option<Option<i32>>,
     #[serde(rename = "enrolled_at")]
-    pub enrolled_at: chrono::DateTime<chrono::FixedOffset>,
+    pub enrolled_at: String,
     /// A Google Wallet object was created for them.
     #[serde(rename = "google_card")]
     pub google_card: bool,
@@ -36,7 +36,7 @@ pub struct CrmMember {
     pub id: uuid::Uuid,
     /// Their latest stamp, point or reward (or when they joined).
     #[serde(rename = "last_visit_at")]
-    pub last_visit_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_visit_at: String,
     #[serde(rename = "lifetime")]
     pub lifetime: i32,
     #[serde(rename = "locale")]
@@ -65,10 +65,10 @@ impl CrmMember {
     pub fn new(
         apple_devices: i64,
         balance: i32,
-        enrolled_at: chrono::DateTime<chrono::FixedOffset>,
+        enrolled_at: String,
         google_card: bool,
         id: uuid::Uuid,
-        last_visit_at: chrono::DateTime<chrono::FixedOffset>,
+        last_visit_at: String,
         lifetime: i32,
         locale: String,
         marketing_opt_out: bool,

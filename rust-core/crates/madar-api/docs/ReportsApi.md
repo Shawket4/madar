@@ -65,8 +65,8 @@ Method | HTTP request | Description
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -96,8 +96,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -127,8 +127,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -158,8 +158,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -189,8 +189,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -220,8 +220,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -307,8 +307,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -338,8 +338,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -369,8 +369,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | **chrono::NaiveDate** | First branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
-**to** | **chrono::NaiveDate** | Last branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
+**from** | **String** | First branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
+**to** | **String** | Last branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
 
 ### Return type
 
@@ -399,8 +399,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 **exclude_items** | Option<**String**> | Comma-separated menu_item UUIDs left out of `total_line_items` (units sold) ONLY — revenue, top items, and categories are untouched. |  |
 
@@ -431,8 +431,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -462,8 +462,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -493,8 +493,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **granularity** | Option<**String**> |  |  |
 
 ### Return type
@@ -524,8 +524,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -583,8 +583,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -614,8 +614,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -645,8 +645,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Sessions OPENED at or after this instant. |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Sessions OPENED at or before this instant. |  |
+**from** | Option<**String**> | Sessions OPENED at or after this instant. |  |
+**to** | Option<**String**> | Sessions OPENED at or before this instant. |  |
 
 ### Return type
 
@@ -675,8 +675,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -706,8 +706,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -736,8 +736,8 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** | Business date, inclusive. | [required] |
-**to** | **chrono::NaiveDate** | Business date, inclusive. | [required] |
+**from** | **String** | Business date, inclusive. | [required] |
+**to** | **String** | Business date, inclusive. | [required] |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 **kind** | Option<**String**> | `combo` | `deal`; omitted = both. |  |
 
@@ -768,8 +768,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | The combo's menu item id | [required] |
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 
 ### Return type
@@ -799,8 +799,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -830,8 +830,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -861,8 +861,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -892,8 +892,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -922,8 +922,8 @@ How long orders take from paid to handed over, by branch, hour and person, and h
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** | First branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
-**to** | **chrono::NaiveDate** | Last branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
+**from** | **String** | First branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
+**to** | **String** | Last branch-local day, `YYYY-MM-DD` (inclusive). | [required] |
 **branch_id** | Option<**uuid::Uuid**> | One branch. Absent: every branch the caller may read. |  |
 
 ### Return type
@@ -953,8 +953,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -984,8 +984,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1071,8 +1071,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1102,8 +1102,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1133,8 +1133,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1164,8 +1164,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1195,8 +1195,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1226,8 +1226,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1257,8 +1257,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1288,8 +1288,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1431,8 +1431,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type
@@ -1462,8 +1462,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **limit** | Option<**i64**> |  |  |
 
 ### Return type

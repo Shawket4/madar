@@ -32,14 +32,14 @@ pub struct Stocktake {
     )]
     pub counted_items: Option<Option<i64>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "finalized_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub finalized_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub finalized_at: Option<Option<String>>,
     #[serde(
         rename = "finalized_by",
         default,
@@ -62,7 +62,7 @@ pub struct Stocktake {
     #[serde(rename = "scope")]
     pub scope: serde_json::Value,
     #[serde(rename = "started_at")]
-    pub started_at: chrono::DateTime<chrono::FixedOffset>,
+    pub started_at: String,
     #[serde(rename = "started_by")]
     pub started_by: uuid::Uuid,
     #[serde(
@@ -86,11 +86,11 @@ pub struct Stocktake {
 impl Stocktake {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         org_id: uuid::Uuid,
         scope: serde_json::Value,
-        started_at: chrono::DateTime<chrono::FixedOffset>,
+        started_at: String,
         started_by: uuid::Uuid,
         status: String,
     ) -> Stocktake {

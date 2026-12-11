@@ -16,17 +16,13 @@ pub struct PostOpenShift {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(rename = "work_shift_id")]
     pub work_shift_id: uuid::Uuid,
 }
 
 impl PostOpenShift {
-    pub fn new(
-        branch_id: uuid::Uuid,
-        on_date: chrono::NaiveDate,
-        work_shift_id: uuid::Uuid,
-    ) -> PostOpenShift {
+    pub fn new(branch_id: uuid::Uuid, on_date: String, work_shift_id: uuid::Uuid) -> PostOpenShift {
         PostOpenShift {
             branch_id,
             on_date,

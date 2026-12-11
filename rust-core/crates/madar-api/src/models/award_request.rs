@@ -52,7 +52,7 @@ pub struct AwardRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub requested_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub requested_at: Option<Option<String>>,
     /// Who. A scanned pass token, a typed phone, or an already-resolved member.
     #[serde(
         rename = "token",

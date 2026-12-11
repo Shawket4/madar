@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_name** | Option<**String**> | The branch each shift is worked at, when the employee has one assignment. | [optional]
-**date** | **chrono::NaiveDate** |  | 
+**date** | **String** |  | 
 **published** | Option<**bool**> | The week is published at the person's branch. Unpublished weeks are drafts: they come back empty (SC-3). | [optional]
 **shifts** | [**Vec<models::ResolvedShift>**](ResolvedShift.md) | Empty = a rest day, or a week not published yet. | 
 

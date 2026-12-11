@@ -32,7 +32,7 @@ pub struct NewExpenseAdvance {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub given_on: Option<Option<chrono::NaiveDate>>,
+    pub given_on: Option<Option<String>>,
     #[serde(rename = "purpose")]
     pub purpose: String,
     /// `safe` · `bank`. A till pay-out is tagged on the POS (AV-8), never logged here by hand (AV-10).

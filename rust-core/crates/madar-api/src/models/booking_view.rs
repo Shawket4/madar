@@ -28,7 +28,7 @@ pub struct BookingView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub cancelled_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub cancelled_at: Option<Option<String>>,
     #[serde(
         rename = "cancelled_by",
         default,
@@ -42,9 +42,9 @@ pub struct BookingView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub completed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub completed_at: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by",
         default,
@@ -61,14 +61,14 @@ pub struct BookingView {
     )]
     pub customer_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "ends_at")]
-    pub ends_at: chrono::DateTime<chrono::FixedOffset>,
+    pub ends_at: String,
     #[serde(rename = "guest_name")]
     pub guest_name: String,
     #[serde(rename = "guest_phone")]
     pub guest_phone: String,
     /// The floor shows the claimed tables as held from here (branch `hold_minutes` before the start). Clients compare with their clock.
     #[serde(rename = "held_from")]
-    pub held_from: chrono::DateTime<chrono::FixedOffset>,
+    pub held_from: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "locale")]
@@ -82,7 +82,7 @@ pub struct BookingView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub no_show_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub no_show_at: Option<Option<String>>,
     #[serde(
         rename = "notes",
         default,
@@ -108,14 +108,14 @@ pub struct BookingView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub reminder_sent_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub reminder_sent_at: Option<Option<String>>,
     #[serde(
         rename = "seated_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub seated_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub seated_at: Option<Option<String>>,
     #[serde(
         rename = "section_id",
         default,
@@ -127,7 +127,7 @@ pub struct BookingView {
     #[serde(rename = "source")]
     pub source: String,
     #[serde(rename = "starts_at")]
-    pub starts_at: chrono::DateTime<chrono::FixedOffset>,
+    pub starts_at: String,
     /// `confirmed` | `seated` | `completed` | `no_show` | `cancelled`.
     #[serde(rename = "status")]
     pub status: String,
@@ -136,28 +136,28 @@ pub struct BookingView {
     #[serde(rename = "table_labels")]
     pub table_labels: Vec<String>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl BookingView {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
-        ends_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
+        ends_at: String,
         guest_name: String,
         guest_phone: String,
-        held_from: chrono::DateTime<chrono::FixedOffset>,
+        held_from: String,
         id: uuid::Uuid,
         locale: String,
         needs_table: bool,
         party_size: i32,
         phone_verified: bool,
         source: String,
-        starts_at: chrono::DateTime<chrono::FixedOffset>,
+        starts_at: String,
         status: String,
         table_ids: Vec<uuid::Uuid>,
         table_labels: Vec<String>,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> BookingView {
         BookingView {
             branch_id,

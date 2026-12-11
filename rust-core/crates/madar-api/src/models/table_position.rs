@@ -21,7 +21,7 @@ pub struct TablePosition {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expected_updated_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub expected_updated_at: Option<Option<String>>,
     #[serde(rename = "height")]
     pub height: f64,
     #[serde(rename = "id")]

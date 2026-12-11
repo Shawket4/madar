@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **balance** | **i32** | The live balance, in `mode`'s currency. | 
 **can_redeem** | **bool** | The balance affords at least one reward on offer here. | 
-**enrolled_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**enrolled_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **lifetime_points** | **i32** |  | 
 **lifetime_visits** | **i32** |  | 

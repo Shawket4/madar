@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **amount** | **i32** |  | 
 **client_ref** | Option<**uuid::Uuid**> |  | [optional]
 **corrects_id** | Option<**uuid::Uuid**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
 **kind** | **String** |  | 

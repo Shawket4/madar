@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TransferStamp {
     #[serde(rename = "at")]
-    pub at: chrono::DateTime<chrono::FixedOffset>,
+    pub at: String,
     #[serde(rename = "by")]
     pub by: uuid::Uuid,
     #[serde(rename = "by_name")]
@@ -24,11 +24,7 @@ pub struct TransferStamp {
 
 impl TransferStamp {
     /// Who did a step and when.
-    pub fn new(
-        at: chrono::DateTime<chrono::FixedOffset>,
-        by: uuid::Uuid,
-        by_name: String,
-    ) -> TransferStamp {
+    pub fn new(at: String, by: uuid::Uuid, by_name: String) -> TransferStamp {
         TransferStamp { at, by, by_name }
     }
 }

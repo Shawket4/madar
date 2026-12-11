@@ -21,7 +21,7 @@ pub struct PayrollAdjustment {
     )]
     pub amount_piastres: Option<Option<i64>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by",
         default,
@@ -30,7 +30,7 @@ pub struct PayrollAdjustment {
     )]
     pub created_by: Option<Option<uuid::Uuid>>,
     #[serde(rename = "effective_date")]
-    pub effective_date: chrono::NaiveDate,
+    pub effective_date: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(
@@ -58,7 +58,7 @@ pub struct PayrollAdjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub overridden_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub overridden_at: Option<Option<String>>,
     #[serde(
         rename = "override_reason",
         default,
@@ -80,7 +80,7 @@ pub struct PayrollAdjustment {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(
         rename = "waive_reason",
         default,
@@ -95,20 +95,20 @@ pub struct PayrollAdjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub waived_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub waived_at: Option<Option<String>>,
 }
 
 impl PayrollAdjustment {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
-        effective_date: chrono::NaiveDate,
+        created_at: String,
+        effective_date: String,
         employee_id: uuid::Uuid,
         id: uuid::Uuid,
         org_id: uuid::Uuid,
         reason: String,
         source: String,
         status: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> PayrollAdjustment {
         PayrollAdjustment {
             amount_piastres: None,

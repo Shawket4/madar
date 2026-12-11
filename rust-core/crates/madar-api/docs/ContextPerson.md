@@ -10,10 +10,10 @@ Name | Type | Description | Notes
 **branch_ids** | **Vec<uuid::Uuid>** |  | 
 **cant_work_days** | **Vec<i32>** |  | 
 **device_model** | Option<**String**> |  | [optional]
-**device_since** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**device_since** | Option<**String**> |  | [optional]
 **employee_id** | **uuid::Uuid** |  | 
 **gender** | Option<**String**> |  | [optional]
-**hire_date** | Option<**chrono::NaiveDate**> |  | [optional]
+**hire_date** | Option<**String**> |  | [optional]
 **name** | **String** |  | 
 **pay_account** | Option<**String**> |  | [optional]
 **pay_method** | **String** |  | 

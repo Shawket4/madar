@@ -4,8 +4,8 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**business_date** | **chrono::NaiveDate** | Calendar day the order belongs to, in the branch's timezone. Derived from `created_at` — the SAME derivation the receipt's `order_ref` uses, so the date here always matches the date embedded in that reference. | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**business_date** | **String** | Calendar day the order belongs to, in the branch's timezone. Derived from `created_at` — the SAME derivation the receipt's `order_ref` uses, so the date here always matches the date embedded in that reference. | 
+**created_at** | **String** |  | 
 **delivery_fee** | **i32** | Delivery fee charged on this order, `0` for anything but delivery. Not part of `total_amount` or any total; here so `payments` can be reconciled. | 
 **discount_amount** | **i32** |  | 
 **order_id** | **uuid::Uuid** |  | 

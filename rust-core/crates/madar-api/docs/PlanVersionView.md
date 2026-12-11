@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **plan** | [**models::BranchPlan**](BranchPlan.md) |  | 
-**saved_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**saved_at** | **String** |  | 
 **saved_by_name** | Option<**String**> |  | [optional]
 **version** | **i32** |  | 
 

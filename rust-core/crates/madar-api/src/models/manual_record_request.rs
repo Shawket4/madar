@@ -16,21 +16,21 @@ pub struct ManualRecordRequest {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     #[serde(
         rename = "check_in_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_in_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_in_at: Option<Option<String>>,
     #[serde(
         rename = "check_out_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub check_out_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub check_out_at: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(
@@ -63,7 +63,7 @@ pub struct ManualRecordRequest {
 impl ManualRecordRequest {
     pub fn new(
         branch_id: uuid::Uuid,
-        business_date: chrono::NaiveDate,
+        business_date: String,
         employee_id: uuid::Uuid,
         reason: String,
     ) -> ManualRecordRequest {

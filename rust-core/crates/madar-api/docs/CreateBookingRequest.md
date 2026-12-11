@@ -14,7 +14,7 @@ Name | Type | Description | Notes
 **party_size** | **i32** |  | 
 **section_id** | Option<**uuid::Uuid**> | Seating preference for the auto-assigner. | [optional]
 **send_confirmation** | Option<**bool**> | Send the WhatsApp confirmation (default true). | [optional]
-**starts_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**starts_at** | **String** |  | 
 **table_ids** | Option<**Vec<uuid::Uuid>**> | Explicit tables (skips auto-assignment). Empty = deliberately none. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

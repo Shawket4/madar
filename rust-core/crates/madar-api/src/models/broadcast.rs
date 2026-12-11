@@ -20,7 +20,7 @@ pub struct Broadcast {
     #[serde(rename = "audience")]
     pub audience: Box<models::Audience>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by_name",
         default,
@@ -36,7 +36,7 @@ pub struct Broadcast {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub finished_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub finished_at: Option<Option<String>>,
     /// Accepted by Google (Google gives no delivery signal).
     #[serde(rename = "google")]
     pub google: i64,
@@ -51,7 +51,7 @@ pub struct Broadcast {
     #[serde(rename = "recipients")]
     pub recipients: i64,
     #[serde(rename = "scheduled_for")]
-    pub scheduled_for: chrono::DateTime<chrono::FixedOffset>,
+    pub scheduled_for: String,
     /// Apple devices that fetched the card after the push: delivered.
     #[serde(rename = "seen")]
     pub seen: i64,
@@ -67,7 +67,7 @@ pub struct Broadcast {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub started_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub started_at: Option<Option<String>>,
     /// `scheduled`, `sending`, `sent` or `cancelled`.
     #[serde(rename = "status")]
     pub status: String,
@@ -85,7 +85,7 @@ impl Broadcast {
     pub fn new(
         apple: i64,
         audience: models::Audience,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         failed: i64,
         google: i64,
         id: uuid::Uuid,
@@ -93,7 +93,7 @@ impl Broadcast {
         line_en: String,
         pending: i64,
         recipients: i64,
-        scheduled_for: chrono::DateTime<chrono::FixedOffset>,
+        scheduled_for: String,
         seen: i64,
         sent: i64,
         skipped_opted_out: i64,

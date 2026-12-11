@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct LastPrice {
     /// When the purchase order was raised.
     #[serde(rename = "ordered_at")]
-    pub ordered_at: chrono::DateTime<chrono::FixedOffset>,
+    pub ordered_at: String,
     #[serde(rename = "org_ingredient_id")]
     pub org_ingredient_id: uuid::Uuid,
     /// The purchase order the price comes from.
@@ -37,7 +37,7 @@ pub struct LastPrice {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub received_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub received_at: Option<Option<String>>,
     #[serde(rename = "source")]
     pub source: models::LastPriceSource,
     #[serde(
@@ -65,7 +65,7 @@ pub struct LastPrice {
 impl LastPrice {
     /// The last price paid for one ingredient, the default for a new PO line.
     pub fn new(
-        ordered_at: chrono::DateTime<chrono::FixedOffset>,
+        ordered_at: String,
         org_ingredient_id: uuid::Uuid,
         po_id: uuid::Uuid,
         po_status: String,

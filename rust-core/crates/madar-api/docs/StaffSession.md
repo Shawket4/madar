@@ -13,7 +13,7 @@ Name | Type | Description | Notes
 **orgs** | [**Vec<models::StaffOrgChoice>**](StaffOrgChoice.md) |  | 
 **role** | Option<[**models::UserRole**](UserRole.md)> | The linked account's role; null for an employee with no account. | [optional]
 **token** | Option<**String**> | The staff token: `Authorization: Bearer` on `/staff/_*` only. It lives an hour; refresh it with `POST /auth/staff/refresh`. | [optional]
-**token_expires_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**token_expires_at** | Option<**String**> |  | [optional]
 **user_id** | Option<**uuid::Uuid**> | Their Madar account when they have one (a manager, a cashier). Manager acts in the app go through it. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

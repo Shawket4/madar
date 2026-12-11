@@ -16,11 +16,11 @@ pub struct FairnessAudit {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "computed_at")]
-    pub computed_at: chrono::DateTime<chrono::FixedOffset>,
+    pub computed_at: String,
     #[serde(rename = "flagged")]
     pub flagged: bool,
     #[serde(rename = "month")]
-    pub month: chrono::NaiveDate,
+    pub month: String,
     #[serde(rename = "report")]
     pub report: Box<models::BranchFairness>,
 }
@@ -28,9 +28,9 @@ pub struct FairnessAudit {
 impl FairnessAudit {
     pub fn new(
         branch_id: uuid::Uuid,
-        computed_at: chrono::DateTime<chrono::FixedOffset>,
+        computed_at: String,
         flagged: bool,
-        month: chrono::NaiveDate,
+        month: String,
         report: models::BranchFairness,
     ) -> FairnessAudit {
         FairnessAudit {

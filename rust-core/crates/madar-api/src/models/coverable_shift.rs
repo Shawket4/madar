@@ -16,15 +16,15 @@ pub struct CoverableShift {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "employee_name")]
     pub employee_name: String,
     #[serde(rename = "scheduled_end_at")]
-    pub scheduled_end_at: chrono::DateTime<chrono::FixedOffset>,
+    pub scheduled_end_at: String,
     #[serde(rename = "scheduled_start_at")]
-    pub scheduled_start_at: chrono::DateTime<chrono::FixedOffset>,
+    pub scheduled_start_at: String,
     #[serde(rename = "shift_name")]
     pub shift_name: String,
     #[serde(rename = "work_shift_id")]
@@ -34,11 +34,11 @@ pub struct CoverableShift {
 impl CoverableShift {
     pub fn new(
         branch_id: uuid::Uuid,
-        business_date: chrono::NaiveDate,
+        business_date: String,
         employee_id: uuid::Uuid,
         employee_name: String,
-        scheduled_end_at: chrono::DateTime<chrono::FixedOffset>,
-        scheduled_start_at: chrono::DateTime<chrono::FixedOffset>,
+        scheduled_end_at: String,
+        scheduled_start_at: String,
         shift_name: String,
         work_shift_id: uuid::Uuid,
     ) -> CoverableShift {

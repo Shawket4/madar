@@ -41,7 +41,7 @@ pub struct DiagRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     #[serde(
         rename = "device_code",
         default,
@@ -65,7 +65,7 @@ pub struct DiagRequest {
     )]
     pub dump_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "expires_at")]
-    pub expires_at: chrono::DateTime<chrono::FixedOffset>,
+    pub expires_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// `device` | `branch` | `anyone`.
@@ -79,7 +79,7 @@ pub struct DiagRequest {
     )]
     pub note: Option<Option<String>>,
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "org_name")]
@@ -91,10 +91,10 @@ pub struct DiagRequest {
 
 impl DiagRequest {
     pub fn new(
-        expires_at: chrono::DateTime<chrono::FixedOffset>,
+        expires_at: String,
         id: uuid::Uuid,
         mode: String,
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
         org_id: uuid::Uuid,
         org_name: String,
         state: String,

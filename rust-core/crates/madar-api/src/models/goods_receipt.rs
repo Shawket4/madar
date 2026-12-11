@@ -37,7 +37,7 @@ pub struct GoodsReceipt {
     )]
     pub purchase_order_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "received_at")]
-    pub received_at: chrono::DateTime<chrono::FixedOffset>,
+    pub received_at: String,
     #[serde(rename = "received_by")]
     pub received_by: uuid::Uuid,
     #[serde(
@@ -76,7 +76,7 @@ impl GoodsReceipt {
         id: uuid::Uuid,
         is_return: bool,
         lines: Vec<models::GoodsReceiptLine>,
-        received_at: chrono::DateTime<chrono::FixedOffset>,
+        received_at: String,
         received_by: uuid::Uuid,
     ) -> GoodsReceipt {
         GoodsReceipt {

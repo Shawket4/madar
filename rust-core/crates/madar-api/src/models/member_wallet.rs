@@ -22,7 +22,7 @@ pub struct MemberWallet {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub apple_registered_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub apple_registered_at: Option<Option<String>>,
     /// Their birthday gift while open, or claimed and still in its window; absent otherwise (`gifts::current`).
     #[serde(
         rename = "birthday_gift",
@@ -51,7 +51,7 @@ pub struct MemberWallet {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub notice_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub notice_at: Option<Option<String>>,
     /// Apple's device fetched the pass after the push.
     #[serde(
         rename = "notice_seen_at",
@@ -59,7 +59,7 @@ pub struct MemberWallet {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub notice_seen_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub notice_seen_at: Option<Option<String>>,
     #[serde(
         rename = "notice_wallets",
         default,
@@ -74,7 +74,7 @@ pub struct MemberWallet {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub pass_updated_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub pass_updated_at: Option<Option<String>>,
 }
 
 impl MemberWallet {

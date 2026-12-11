@@ -29,8 +29,8 @@ pub struct ExportOrdersParams {
     pub waiter_name: Option<String>,
     pub payment_method: Option<String>,
     pub status: Option<String>,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list). The dashboards always sent the list's filter here; until 2026-12-04 it was ignored and a list filtered to delivery exported every order.
     pub order_type: Option<String>,
     /// Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list).
@@ -53,7 +53,7 @@ pub struct GetOrderParams {
 pub struct ListOrdersParams {
     pub branch_id: Option<String>,
     pub till_id: Option<String>,
-    pub updated_after: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub updated_after: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
     pub teller_name: Option<String>,
@@ -61,8 +61,8 @@ pub struct ListOrdersParams {
     pub waiter_name: Option<String>,
     pub payment_method: Option<String>,
     pub status: Option<String>,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// Filter by order origin: \"dine_in\" or \"delivery\".
     pub order_type: Option<String>,
     /// Filter delivery orders by channel: \"in_mall\" or \"outside\".

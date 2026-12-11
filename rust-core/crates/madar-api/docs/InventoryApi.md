@@ -541,8 +541,8 @@ Name | Type | Description  | Required | Notes
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
 **org_ingredient_id** | Option<**uuid::Uuid**> |  |  |
 **r#type** | Option<**String**> |  |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **page** | Option<**i64**> |  |  |
 **per_page** | Option<**i64**> |  |  |
 
@@ -751,8 +751,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Received on or after (inclusive). |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Received before (exclusive). |  |
+**from** | Option<**String**> | Received on or after (inclusive). |  |
+**to** | Option<**String**> | Received before (exclusive). |  |
 
 ### Return type
 

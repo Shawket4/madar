@@ -17,7 +17,7 @@ pub struct TapStand {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// The one till it rings; absent: every till at the branch.
     #[serde(
         rename = "device_id",
@@ -39,7 +39,7 @@ impl TapStand {
     /// One printed tag.
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         name: String,
         url: String,

@@ -35,7 +35,7 @@ pub struct CreateStaffRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub end_date: Option<Option<chrono::NaiveDate>>,
+    pub end_date: Option<Option<String>>,
     /// Branch-local wall clock.
     #[serde(
         rename = "from_time",
@@ -86,7 +86,7 @@ pub struct CreateStaffRequest {
     )]
     pub location: Option<Option<String>>,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(
         rename = "reason",
         default,
@@ -121,7 +121,7 @@ pub struct CreateStaffRequest {
 }
 
 impl CreateStaffRequest {
-    pub fn new(kind: String, on_date: chrono::NaiveDate) -> CreateStaffRequest {
+    pub fn new(kind: String, on_date: String) -> CreateStaffRequest {
         CreateStaffRequest {
             attendance_record_id: None,
             employee_id: None,

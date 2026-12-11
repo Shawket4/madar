@@ -14,14 +14,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Category {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "deleted_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub deleted_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub deleted_at: Option<Option<String>>,
     /// Drag-and-drop position (lower first); ties break on name. Set via `PUT /categories/order`.
     #[serde(rename = "display_order")]
     pub display_order: i32,
@@ -67,19 +67,19 @@ pub struct Category {
     )]
     pub resolved_image: Option<Option<Box<models::CategoryImage>>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl Category {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         display_order: i32,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         name_translations: serde_json::Value,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Category {
         Category {
             created_at,

@@ -17,11 +17,11 @@ pub struct PublishWeek {
     pub branch_id: uuid::Uuid,
     /// Any day of the week; it is rounded to its Saturday.
     #[serde(rename = "week_start")]
-    pub week_start: chrono::NaiveDate,
+    pub week_start: String,
 }
 
 impl PublishWeek {
-    pub fn new(branch_id: uuid::Uuid, week_start: chrono::NaiveDate) -> PublishWeek {
+    pub fn new(branch_id: uuid::Uuid, week_start: String) -> PublishWeek {
         PublishWeek {
             branch_id,
             week_start,
