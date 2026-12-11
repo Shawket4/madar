@@ -23,6 +23,7 @@ import 'order_lines.dart';
 import 'order_sheet.dart';
 import 'orders_parts.dart';
 import 'orders_providers.dart';
+import 'void_access.dart';
 import 'void_dialog.dart';
 
 /// `PAYMENT_METHODS` (`data/config/constants.ts`).
@@ -747,6 +748,17 @@ class _RowActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    // As far as the server would take it (FDASH-W2-6): not offered without
+    // `orders.void`, disabled with the reason beyond its limits.
+    final access = order.status != 'completed'
+        ? VoidAccess.none
+        : voidAccess(
+            ref.watch(authzProvider),
+            tellerId: order.tellerId,
+            createdAt: order.createdAt,
+            meId: ref.watch(currentSessionProvider.select((s) => s?.user.id)),
+            now: ref.read(clockProvider)(),
+          );
     return DashMenu(
       items: [
         DashMenuItem(
@@ -755,12 +767,16 @@ class _RowActions extends ConsumerWidget {
           onSelected: onDetails,
           onIntent: onDetailsIntent,
         ),
-        if (order.status == 'completed')
+        if (access != VoidAccess.none)
           DashMenuItem(
             label: t('orders.void'),
             icon: 'ban',
             destructive: true,
-            onSelected: onVoid,
+            enabled: access == VoidAccess.allowed,
+            description: access == VoidAccess.overLimit
+                ? t('orders.voidOverLimit')
+                : null,
+            onSelected: access == VoidAccess.allowed ? onVoid : null,
           ),
       ],
       builder: (context, ctl) => DashIconButton(
