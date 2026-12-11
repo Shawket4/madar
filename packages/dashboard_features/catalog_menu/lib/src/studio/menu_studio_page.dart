@@ -365,16 +365,27 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
         final idByLabel = {for (final z in agg.sizes) z.label: z.id};
         update(() {
           _pristine = _pristine.copyWith(sizes: sizesSig(blocks));
-          // New columns adopt their ids, so a retry treats them as saved.
+          // Every column adopts the id of its CURRENT label, so a retry
+          // treats it as saved: `putSizes` upserts by label, so a renamed
+          // size is a new row and the id it held is gone (or deactivated).
           _blocks = [
             for (final b in _blocks)
-              b.id != null ? b : b.copyWith(id: idByLabel[b.label.trim()]),
+              switch (idByLabel[b.label.trim()]) {
+                final id? when id != b.id => b.copyWith(id: id),
+                _ => b,
+              },
           ];
         });
 
-        // 3 · Recipes: each new or changed size's own lines.
+        // 3 · Recipes: each new, changed or RENAMED size's own lines. A
+        // renamed size (Small -> S, or the one-price row "Add size" names)
+        // is a new row with no recipe: skipped as unchanged, its recipe was
+        // dropped while the page said saved (FDASH-W2-1, the web's WEB-16).
         for (final b in blocks) {
-          if (b.id != null && !recipeDirty.contains(b.key)) continue;
+          final renamed = b.label.trim() != (b.seededLabel ?? '').trim();
+          if (b.id != null && !renamed && !recipeDirty.contains(b.key)) {
+            continue;
+          }
           final sizeId = idByLabel[b.label.trim()];
           if (sizeId == null) continue;
           // A linked copy's recipe belongs to its source (the server 409s).
