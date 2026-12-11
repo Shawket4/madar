@@ -10,7 +10,8 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show OrderDeal, OrderFull, OrderItemAddon, OrderItemFull;
-import 'package:dashboard_core/dashboard_core.dart' show Translator;
+import 'package:dashboard_core/dashboard_core.dart'
+    show Translator, orderNetRevenue;
 import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 // ── Names ────────────────────────────────────────────────────────────────
@@ -297,7 +298,11 @@ OrderCogs orderCogs(OrderFull o) {
     if (li.lineCost != null) known += li.lineCost!;
     if (li.costMissing || li.lineCost == null) missing = true;
   }
-  final net = o.totalAmount - o.taxAmount - o.deliveryFee;
+  final net = orderNetRevenue(
+    total: o.totalAmount,
+    tax: o.taxAmount,
+    deliveryFee: o.deliveryFee,
+  );
   return OrderCogs(
     known: known,
     anyMissing: missing,

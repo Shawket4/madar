@@ -19,6 +19,7 @@ export 'src/data/excluded_items.dart';
 export 'src/data/menu_order.dart';
 export 'src/data/models.dart';
 export 'src/data/offline.dart';
+export 'src/data/order_profit.dart';
 export 'src/data/order_seller.dart';
 export 'src/data/query_cache.dart';
 export 'src/data/refusal_words.dart';
