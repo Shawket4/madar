@@ -908,6 +908,9 @@ impl MadarCore {
         }
         let _ = cart::clear_empty(&self.store);
         let _ = till::set_active_user(&self.store, None);
+        // The staff app's picture of the person goes with them; their queued
+        // punches stay, parked under them (APPS-W2-4).
+        self.dawam_forget();
         if wipe_outbox {
             self.store.wipe_outbox()?;
         }
@@ -1224,6 +1227,11 @@ impl MadarCore {
             // close waits for its till's pending/inflight writes — never for a
             // dead one. Other tills and till-less ops never wait on this till.
             if self.store.must_wait(&item)? {
+                continue;
+            }
+            // A Dawam op goes to `/staff/*` under the signed-in person's token,
+            // not through /sync/replay: only its author sends it (APPS-W2-4).
+            if item.op_type.starts_with(dawam::OP_PREFIX) && !self.dawam_op_is_mine(&item) {
                 continue;
             }
             if matches!(item.op_type.as_str(), "close_till" | "close_shift") {

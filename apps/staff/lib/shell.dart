@@ -368,7 +368,21 @@ Future<void> _settings(BuildContext context) => showDawamSheet<void>(
           label: tr('staff.sign_out'),
           glyph: MadarGlyph.signOut,
           variant: MadarButtonVariant.ghost,
-          onTap: () {
+          onTap: () async {
+            // Punches still on the phone stay parked for this person and go
+            // the next time they sign in here; nobody else ever sends them
+            // (APPS-W2-4). Say so before signing out.
+            if (store.queued > 0 &&
+                !await showMadarConfirm(
+                  ctx,
+                  title: tr('staff.sign_out_unsent_title'),
+                  body: tr('staff.sign_out_unsent'),
+                  confirmLabel: tr('staff.sign_out'),
+                  cancelLabel: tr('common.cancel'),
+                )) {
+              return;
+            }
+            if (!ctx.mounted) return;
             Navigator.of(ctx).maybePop();
             ref.read(shellProvider.notifier).select(0);
             store.signOut();

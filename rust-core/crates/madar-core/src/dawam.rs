@@ -145,6 +145,18 @@ fn wall_ms() -> i64 {
     OffsetDateTime::now_utc().unix_millis()
 }
 
+/// May a queued op still go as live (dated by the server on arrival)? Only
+/// when the boot clock, which the person cannot set, says it was queued
+/// moments ago (STAFF-7). The wall clock is never asked: set back, it made a
+/// punch from hours ago look fresh. A reboot since (the boot clock went
+/// back) or an op from an older build (no boot time) goes with its stamp.
+fn sent_live(payload: &Value) -> bool {
+    payload
+        .get("queued_boot_ms")
+        .and_then(Value::as_i64)
+        .is_some_and(|queued| (0..=LIVE_MS).contains(&(boot_ms() - queued)))
+}
+
 // ── the phone's position ──────────────────────────────────────────────────
 
 /// A GPS reading from the host (the one thing the core can't read itself).
@@ -450,6 +462,10 @@ pub struct ShiftV {
     /// On the roster (not only a worked record): part of the date's set.
     #[serde(skip)]
     pub rostered: bool,
+    /// Where it is worked: the roster row's (or the record's) branch. A
+    /// business-wide block has none of its own, so the row is the only word
+    /// on where it is (APPS-W2-6). `None`: the block's own branch.
+    pub branch: Option<String>,
     pub cover_by: Option<String>,
     /// A cover's own row (`cover|<record>`, the coverer's): whose shift it
     /// covered. The covered person's shift never takes the cover's punches.
@@ -1660,6 +1676,35 @@ impl MadarCore {
             .ok_or_else(|| CoreError::Unauthenticated { detail: "sign in again".into() })
     }
 
+    /// Is this queued Dawam op the signed-in person's (APPS-W2-4)? Each goes
+    /// to `/staff/me/*` (or a punch for someone) under the token of whoever
+    /// is signed in, so only its author may send it: a phone handed to
+    /// someone else never sends the last person's punches as theirs. An op
+    /// from before ops named their author goes as it always did.
+    pub(crate) fn dawam_op_is_mine(&self, item: &store::OutboxItem) -> bool {
+        match item.user_id.as_deref() {
+            Some(author) => self.dawam_me().is_ok_and(|me| me == author),
+            None => true,
+        }
+    }
+
+    /// Forget the signed-out person's picture (APPS-W2-4): every mirror table,
+    /// its meta, the dates a screen asked for and the server time this phone
+    /// was given. The next person never sees it, even when their first fetch
+    /// fails. Their queued punches stay, parked under them.
+    pub(crate) fn dawam_forget(&self) {
+        let _ = self.store.with_conn(|c| {
+            for t in TABLES {
+                c.execute(&format!("DELETE FROM {t}"), [])?;
+            }
+            c.execute("DELETE FROM dawam_meta", [])?;
+            Ok(())
+        });
+        let _ = self.store.kv_delete(K_VIEW);
+        let _ = self.store.kv_delete(K_ANCHOR);
+        self.api.set_staff_anchor(None);
+    }
+
     /// Fetch everything this person can see into the mirror (one transaction).
     /// A view the server refuses them is simply left empty.
     async fn dawam_fetch(&self) -> Result<(), CoreError> {
@@ -2081,6 +2126,7 @@ impl MadarCore {
             "path": path, "body": body,
             "offline": stamp(self.dawam_anchor(), boot_ms(), wall, gps_time),
             "queued_ms": wall,
+            "queued_boot_ms": boot_ms(),
         });
         self.store.enqueue(&store::NewOutboxOp {
             id: id.clone(),
@@ -2101,12 +2147,12 @@ impl MadarCore {
     }
 
     /// The drain's send for a queued Dawam op: straight to its `/staff/*`
-    /// endpoint. Queued moments ago it goes as a live punch; later, with its
-    /// offline stamp so the server dates it (CL-11).
+    /// endpoint. Queued moments ago by the boot clock it goes as a live punch;
+    /// later, with its offline stamp so the server dates it (CL-11, STAFF-7).
     pub(crate) async fn dawam_send(&self, item: &store::OutboxItem) -> Result<Value, CoreError> {
         let p: Value = serde_json::from_str(&item.payload).map_err(|e| CoreError::Validation { field: "payload".into(), detail: e.to_string() })?;
         let mut body = p["body"].clone();
-        if wall_ms() - i(&p, "queued_ms") > LIVE_MS {
+        if !sent_live(&p) {
             body["offline"] = p["offline"].clone();
         }
         self.dawam_srv("POST", &s(&p, "path"), Some(body)).await
@@ -2120,7 +2166,12 @@ impl MadarCore {
         if matches!(act, Act::SignOut) {
             // Best effort and brief: signing out never waits on the network.
             // The host signs the core out after this, whatever it answers.
-            let call = self.dawam_srv("POST", "/staff/me/sign-out", None);
+            // The person's queued punches go first, while their token still
+            // works; what can't go stays parked under them (APPS-W2-4).
+            let call = async {
+                let _ = self.drain_outbox().await;
+                self.dawam_srv("POST", "/staff/me/sign-out", None).await
+            };
             return match tokio::time::timeout(std::time::Duration::from_secs(5), call).await {
                 Ok(Ok(_)) => Ok("{}".into()),
                 Ok(Err(e)) => Err(e),
@@ -2167,13 +2218,18 @@ impl MadarCore {
             let made = self.dawam_queue(act)?;
             // The punch just made is the one the person waits on (`LIVE_OP`).
             let drain = self.drain_outbox();
-            let _ = match made {
+            let _ = match made.clone() {
                 Some(id) => LIVE_OP.scope(id, drain).await,
                 None => drain.await,
             };
-            // Online, the server's answer (lateness, a refusal) shows at once.
+            // Online, the server's answer (lateness, a refusal) shows at once:
+            // this punch's own, never an older refusal still in the outbox
+            // (APPS-W2-8), which the refreshed picture says once.
             if online {
-                let dead = self.dawam_dead_since()?;
+                let dead = match made.as_deref() {
+                    Some(id) => self.dawam_dead_since(id)?,
+                    None => None,
+                };
                 if let Some(err) = dead {
                     let _ = self.dawam_snapshot(true).await;
                     return Err(CoreError::Server { status: 409, code: "refused".into(), detail: err });
@@ -2219,19 +2275,17 @@ impl MadarCore {
         online || self.probe_connectivity().await
     }
 
-    /// The last queued Dawam op the server refused in the pass just run, which
-    /// the host shows once and then drops.
-    fn dawam_dead_since(&self) -> Result<Option<String>, CoreError> {
+    /// The refusal of the punch just made (outbox `id`), if the server refused
+    /// it in the pass just run: shown once on the person's screen, then
+    /// dropped. Any other refused op stays for [`Self::dawam_take_refused`].
+    fn dawam_dead_since(&self, id: &str) -> Result<Option<String>, CoreError> {
         let rows = self.store.with_conn(|c| {
-            let mut st = c.prepare("SELECT id, last_error FROM outbox WHERE status = 'dead' AND op_type LIKE 'dawam_%' ORDER BY seq DESC")?;
-            let v = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))?.filter_map(Result::ok).collect::<Vec<_>>();
+            let mut st = c.prepare("SELECT last_error FROM outbox WHERE id = ?1 AND status = 'dead'")?;
+            let v = st.query_map([id], |r| r.get::<_, Option<String>>(0))?.filter_map(Result::ok).collect::<Vec<_>>();
             Ok(v)
         })?;
-        for (id, _) in rows.iter().skip(1) {
+        Ok(rows.into_iter().next().map(|e| {
             let _ = self.store.discard_dead(id);
-        }
-        Ok(rows.into_iter().next().map(|(id, e)| {
-            let _ = self.store.discard_dead(&id);
             e.unwrap_or_default()
         }))
     }
@@ -2364,7 +2418,12 @@ impl MadarCore {
     /// that queues nothing).
     fn dawam_queue(&self, act: Act) -> Result<Option<String>, CoreError> {
         let snap = self.dawam_build()?;
+        // Where the shift is worked: the roster's branch for it, else its
+        // block's (APPS-W2-6).
         let branch_of = |shift: &str| {
+            if let Some(b) = snap.shifts.iter().find(|x| x.id == shift).and_then(|x| x.branch.clone()) {
+                return b;
+            }
             let tpl = shift.rsplit('|').next().unwrap_or_default();
             snap.templates.iter().find(|t| t.id == tpl).map(|t| t.branch.clone()).unwrap_or_default()
         };
@@ -2854,9 +2913,10 @@ impl MadarCore {
             .map(|r| s(&r, "id"))
     }
 
-    /// Queued Dawam ops (pending or in flight).
+    /// The signed-in person's queued Dawam ops (pending or in flight); another
+    /// person's, parked on this phone, are never on this one's screen.
     fn dawam_queued(&self) -> Result<Vec<store::OutboxItem>, CoreError> {
-        Ok(self.store.pending()?.into_iter().filter(|o| o.op_type.starts_with(OP_PREFIX)).collect())
+        Ok(self.store.pending()?.into_iter().filter(|o| o.op_type.starts_with(OP_PREFIX) && self.dawam_op_is_mine(o)).collect())
     }
 
     /// Build the picture from the mirror plus the queue.
@@ -3026,12 +3086,14 @@ impl MadarCore {
             let (ds, de) = tp.times_on(d);
             let start = minute_of(&s(r, "start_time")).unwrap_or(ds);
             let end = minute_of(&s(r, "end_time")).unwrap_or(de);
+            let branch = so(r, "branch_id");
             shifts.push(ShiftV {
                 id: sid,
                 emp: so(r, "employee_id"),
                 tpl: id,
                 date: d.to_string(),
-                published: is_pub(&tp.branch, d),
+                published: is_pub(branch.as_deref().unwrap_or(&tp.branch), d),
+                branch,
                 changed: b(r, "changed"),
                 start,
                 end,
@@ -3049,7 +3111,9 @@ impl MadarCore {
             let (Some(d), id) = (date(o, "on_date"), s(o, "work_shift_id")) else { continue };
             let Some(tp) = tpl(&id) else { continue };
             let (start, end) = tp.times_on(d);
-            shifts.push(ShiftV { id: format!("open|{}", s(o, "id")), tpl: id, date: d.to_string(), published: is_pub(&tp.branch, d), start, end, next_day: end <= start, start_at: at(o, "start_at"), end_at: at(o, "end_at"), ..Default::default() });
+            let branch = so(o, "branch_id");
+            let published = is_pub(branch.as_deref().unwrap_or(&tp.branch), d);
+            shifts.push(ShiftV { id: format!("open|{}", s(o, "id")), tpl: id, date: d.to_string(), published, branch, start, end, next_day: end <= start, start_at: at(o, "start_at"), end_at: at(o, "end_at"), ..Default::default() });
             if s(o, "status") == "claimed" {
                 if let Some(by) = so(o, "claimed_by") {
                     // When it was claimed (B-H1-4); an older server says only
@@ -3118,6 +3182,7 @@ impl MadarCore {
                     emp: Some(user.clone()),
                     cover_of: Some(owner.clone()),
                     cover_status: so(r, "cover_status"),
+                    branch: so(r, "branch_id"),
                     tpl: wid.clone(),
                     date: d.to_string(),
                     published: true,
@@ -3161,6 +3226,8 @@ impl MadarCore {
                 }
             };
             let sh = &mut shifts[idx];
+            // Where it was worked: the record's branch, else the roster's.
+            sh.branch = so(r, "branch_id").or(sh.branch.take());
             // The record's scheduled instants, when the roster didn't send any.
             sh.start_at = sh.start_at.or_else(|| at(r, "scheduled_start_at"));
             sh.end_at = sh.end_at.or_else(|| at(r, "scheduled_end_at"));
@@ -3186,7 +3253,7 @@ impl MadarCore {
         for q in &queued {
             let p: Value = serde_json::from_str(&q.payload).unwrap_or_default();
             let when = q.event_at.clone();
-            let method = if wall_ms() - i(&p, "queued_ms") > LIVE_MS { "offline" } else { "app" };
+            let method = if sent_live(&p) { "app" } else { "offline" };
             match q.op_type.as_str() {
                 "dawam_check_in" => {
                     let sid = s(&p["body"], "shift");
@@ -3678,13 +3745,14 @@ impl MadarCore {
             out.fences.insert(s(br, "id"), fence);
         }
         // The fence to watch on shift (CL-4): the active shift's branch.
-        let active_branch = out.active_shift.as_ref().and_then(|sid| shifts.iter().find(|x| &x.id == sid)).and_then(|x| tpl(&x.tpl)).map(|t| t.branch.clone());
+        let worked_at = |x: &ShiftV| x.branch.clone().or_else(|| tpl(&x.tpl).map(|t| t.branch.clone()));
+        let active_branch = out.active_shift.as_ref().and_then(|sid| shifts.iter().find(|x| &x.id == sid)).and_then(worked_at);
         let tracking_fence = active_branch.and_then(|b| rows("dawam_branches").iter().find(|br| s(br, "id") == b)).and_then(|br| {
             let (lat, lng) = br.get("latitude").and_then(Value::as_f64).zip(br.get("longitude").and_then(Value::as_f64))?;
             Some(TrackingFenceV { latitude: lat, longitude: lng, radius: effective_radius(br) })
         });
         out.tracking_fence = tracking_fence;
-        let here_branch = out.my_now.first().and_then(|sid| shifts.iter().find(|x| &x.id == sid)).and_then(|x| tpl(&x.tpl)).map(|t| t.branch.clone());
+        let here_branch = out.my_now.first().and_then(|sid| shifts.iter().find(|x| &x.id == sid)).and_then(worked_at);
         if let Some(f) = here_branch.and_then(|b| out.fences.get(&b)).filter(|f| f.state != "unknown") {
             out.distance_m = f.distance_m.map(|d| d as f64);
             out.inside = Some(f.state == "inside");
@@ -4422,7 +4490,7 @@ mod tests {
         assert_eq!(snap["inside"], true);
 
         // Minutes later the connection is back: both go, in order, dated.
-        core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET payload = json_set(payload, '$.queued_ms', 0)", [])?)).unwrap();
+        core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET payload = json_set(payload, '$.queued_ms', 0, '$.queued_boot_ms', 0)", [])?)).unwrap();
         stub.seen.lock().unwrap().clear(); // it logs the attempts it hung up on
         up.store(true, Ordering::SeqCst);
         let snap: Value = serde_json::from_str(&core.dawam_sync().await.unwrap()).unwrap();
@@ -5123,7 +5191,7 @@ mod tests {
         assert!(!core.sync_status().auth_paused, "no signal is not a signed-out phone");
 
         // Back online: queued long ago, so each goes with its offline stamp.
-        core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET payload = json_set(payload, '$.queued_ms', 0)", [])?)).unwrap();
+        core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET payload = json_set(payload, '$.queued_ms', 0, '$.queued_boot_ms', 0)", [])?)).unwrap();
         stub.seen.lock().unwrap().clear();
         k.up.store(true, Ordering::SeqCst);
         let snap: Value = serde_json::from_str(&core.dawam_sync().await.unwrap()).unwrap();
@@ -8260,5 +8328,248 @@ mod tests {
         assert!(early("ar", 1).ends_with("قبلها بدقيقة."), "{}", early("ar", 1));
         assert!(early("ar", 10).ends_with("قبلها بـ10 دقايق."), "{}", early("ar", 10));
         assert!(early("ar", 30).ends_with("قبلها بـ30 دقيقة."), "{}", early("ar", 30));
+    }
+
+
+    // ── sweep fixes (2026-12): STAFF-7, APPS-W2-4/6/8 ─────────────────────
+
+    /// STAFF-7: live or offline is the boot clock's call, never the wall
+    /// clock's. Clocked in offline, then the person set the phone's date back
+    /// so the wall clock says ten seconds passed while the boot clock says ten
+    /// minutes: the punch still goes with its stamp. The other way round (the
+    /// wall clock jumped forward, the boot clock says moments ago) it is live.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn setting_the_phone_clock_back_never_makes_a_queued_punch_live() {
+        use crate::staff::session_tests::signed_in;
+        use crate::testkit::StubResponse;
+        use std::sync::atomic::Ordering;
+        let k = knobs();
+        let stub = staff_stub(k.clone(), || StubResponse::json(503, json!({}))).await;
+        let core = signed_in(&stub).await;
+        let snap: Value = serde_json::from_str(&core.dawam_snapshot(true).await.unwrap()).unwrap();
+        let shift = snap["my_now"][0].as_str().expect("today's shift is mine").to_string();
+
+        k.up.store(false, Ordering::SeqCst);
+        let fix = DawamFix { latitude: 30.0609, longitude: 31.2197, accuracy: Some(8.0), ..Default::default() };
+        core.dawam_do(json!({ "action": "clock_in", "shift": shift, "fix": fix }).to_string()).await.unwrap();
+        let set = |boot: i64, wall: i64| {
+            core.store
+                .with_conn(|c| {
+                    Ok(c.execute(
+                        "UPDATE outbox SET payload = json_set(payload, '$.queued_boot_ms', ?1, '$.queued_ms', ?2) \
+                          WHERE status IN ('pending', 'inflight')",
+                        rusqlite::params![boot, wall],
+                    )?)
+                })
+                .unwrap();
+        };
+        set(boot_ms() - 600_000, wall_ms() - 10_000);
+        stub.seen.lock().unwrap().clear();
+        k.up.store(true, Ordering::SeqCst);
+        core.dawam_sync().await.unwrap();
+        let sent = stub.requests("/staff/me/check-in");
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].json()["offline"].is_object(), "ten minutes on the boot clock: stamped: {}", sent[0].json());
+
+        k.up.store(false, Ordering::SeqCst);
+        core.dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({ "latitude": 30.0609, "longitude": 31.2197 }), None).unwrap();
+        set(boot_ms(), 0);
+        k.up.store(true, Ordering::SeqCst);
+        core.dawam_sync().await.unwrap();
+        let sent = stub.requests("/staff/me/check-out");
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].json().get("offline").is_none(), "moments ago on the boot clock: live: {}", sent[0].json());
+    }
+
+    /// APPS-W2-8: a punch that went through is never answered with an older
+    /// refusal still waiting in the outbox; that one is said once, on the next
+    /// refreshed picture.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_live_punch_answers_for_itself_not_for_an_older_refusal() {
+        use crate::staff::session_tests::signed_in;
+        use crate::testkit::StubResponse;
+        let stub = staff_stub(knobs(), || StubResponse::json(503, json!({}))).await;
+        let core = signed_in(&stub).await;
+        let snap: Value = serde_json::from_str(&core.dawam_snapshot(true).await.unwrap()).unwrap();
+        let shift = snap["my_now"][0].as_str().expect("today's shift is mine").to_string();
+        // Last night's queued clock-out, refused in the background.
+        let old = core.dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None).unwrap();
+        core.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET status = 'dead', last_error = 'You were already clocked out.' WHERE id = ?1", [&old])?))
+            .unwrap();
+
+        let fix = DawamFix { latitude: 30.0609, longitude: 31.2197, accuracy: Some(8.0), ..Default::default() };
+        let res = core.dawam_do(json!({ "action": "clock_in", "shift": shift, "fix": fix }).to_string()).await;
+        assert!(res.is_ok(), "the clock-in went through: {res:?}");
+        assert_eq!(stub.requests("/staff/me/check-in").len(), 1);
+        // The refreshed picture it answers with says the old refusal, once.
+        let v: Value = serde_json::from_str(&res.unwrap()).unwrap();
+        assert_eq!(v["refused"], json!(["You were already clocked out."]), "the old refusal, in its own words");
+        let v: Value = serde_json::from_str(&core.dawam_snapshot(true).await.unwrap()).unwrap();
+        assert_eq!(v["refused"], json!([]), "said once");
+    }
+
+    /// APPS-W2-6: a business-wide block is worked where the roster puts it.
+    /// Omar works at Downtown and Zamalek (Downtown is listed first); today's
+    /// Morning is on Zamalek's board: the clock-in, the fence line and the
+    /// fence the phone watches are all Zamalek's.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_business_wide_shift_is_punched_at_the_branch_the_roster_names() {
+        use crate::staff::session_tests::{later, session, signed_in, EMP};
+        use crate::testkit::{Stub, StubResponse, BRANCH};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        const DOWNTOWN: &str = "00000000-0000-0000-0000-0000000000d1";
+        let up = Arc::new(AtomicBool::new(true));
+        let flag = up.clone();
+        let exp = later();
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
+        let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
+        let stub = Stub::start(move |r| {
+            if !flag.load(Ordering::SeqCst) {
+                return Some(StubResponse::hangup());
+            }
+            let path = r.path.split('?').next().unwrap_or_default();
+            Some(match path {
+                "/auth/staff/otp/verify" => StubResponse::json(200, session(&exp)),
+                "/health" => StubResponse::text(200, "ok"),
+                "/staff/me/context" => StubResponse::json(200, json!({
+                    "role": "employee", "org_name": "Nile Café", "caps": [], "privacy_accepted_at": "2026-09-01T08:00:00Z",
+                    "branches": [
+                        { "id": DOWNTOWN, "name": "Downtown", "geo_radius_meters": 200, "latitude": 30.0444, "longitude": 31.2357, "timezone": "Africa/Cairo" },
+                        { "id": BRANCH, "name": "Zamalek", "geo_radius_meters": 200, "latitude": 30.0609, "longitude": 31.2197, "timezone": "Africa/Cairo" }],
+                    "work_shifts": [{ "id": "w1", "name": "Morning", "branch_id": null,
+                                      "start_time": start, "end_time": end, "grace_minutes": 10 }],
+                    "people": [{ "employee_id": EMP, "name": "Omar", "role": "employee", "branch_ids": [DOWNTOWN, BRANCH],
+                                 "base_salary_piastres": 900000, "pay_method": "cash", "cant_work_days": [] }],
+                    "settings": { "period_start_day": 26, "advance_cap_percent": "50" },
+                })),
+                "/staff/me/roster" => StubResponse::json(200, json!({
+                    "shifts": [{ "employee_id": EMP, "date": today, "work_shift_id": "w1", "branch_id": BRANCH }],
+                    "team": [], "open_shifts": [], "swaps": [], "unpublished_weeks": [],
+                })),
+                "/staff/me/check-in" => StubResponse::json(201, json!({ "id": "r1" })),
+                p if p.ends_with("estimate") => StubResponse::json(200, json!({})),
+                _ => StubResponse::json(200, json!([])),
+            })
+        })
+        .await;
+        let core = signed_in(&stub).await;
+        let snap: Value = serde_json::from_str(&core.dawam_snapshot(true).await.unwrap()).unwrap();
+        let shift = snap["my_now"][0].as_str().expect("today's shift is mine").to_string();
+
+        // Standing in Zamalek: the fence line measures Zamalek.
+        let here = DawamFix { latitude: 30.0609, longitude: 31.2197, accuracy: Some(8.0), ..Default::default() };
+        let v: Value = serde_json::from_str(&core.dawam_do(json!({ "action": "note_fix", "fix": here }).to_string()).await.unwrap()).unwrap();
+        assert_eq!((v["inside"].as_bool(), v["distance_m"].as_f64()), (Some(true), Some(0.0)), "{}", v["fences"]);
+
+        // Clocked in with no signal: the phone watches Zamalek's fence.
+        up.store(false, Ordering::SeqCst);
+        let v: Value = serde_json::from_str(
+            &core.dawam_do(json!({ "action": "clock_in", "shift": shift, "fix": here }).to_string()).await.unwrap(),
+        )
+        .unwrap();
+        assert_eq!(v["tracking_fence"]["latitude"].as_f64(), Some(30.0609), "{}", v["tracking_fence"]);
+
+        stub.seen.lock().unwrap().clear(); // it logs the attempt it hung up on
+        up.store(true, Ordering::SeqCst);
+        core.dawam_sync().await.unwrap();
+        let sent = stub.requests("/staff/me/check-in");
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].json()["branch_id"], BRANCH, "the roster's branch, not the first listed");
+    }
+
+    /// APPS-W2-4: signing out never hands the person's queued punches or
+    /// their picture to whoever signs in next. Sara's clock-out queued with no
+    /// signal stays hers: Omar's sign-in neither sends it nor shows it, and
+    /// neither sees Sara's picture; it goes the next time Sara signs in.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_next_person_never_sends_or_sees_the_last_persons_punches() {
+        use crate::staff::session_tests::{later, session, EMP, ORG};
+        use crate::testkit::{Stub, StubResponse, BRANCH};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        const OMAR: &str = "00000000-0000-0000-0000-0000000000e2";
+        let up = Arc::new(AtomicBool::new(true));
+        let omar = Arc::new(AtomicBool::new(false));
+        let (flag, who) = (up.clone(), omar.clone());
+        let exp = later();
+        let stub = Stub::start(move |r| {
+            if !flag.load(Ordering::SeqCst) {
+                return Some(StubResponse::hangup());
+            }
+            let as_omar = r.header("authorization").as_deref() == Some("Bearer t2");
+            let path = r.path.split('?').next().unwrap_or_default();
+            Some(match path {
+                "/auth/staff/otp/verify" if who.load(Ordering::SeqCst) => StubResponse::json(200, json!({
+                    "needs_org": false, "orgs": [], "new_phone": false,
+                    "token": "t2", "token_expires_at": exp, "device_token": "dev-2",
+                    "employee_id": OMAR, "user_id": null, "name": "Omar", "org_id": ORG,
+                })),
+                "/auth/staff/otp/verify" => StubResponse::json(200, session(&exp)),
+                "/health" => StubResponse::text(200, "ok"),
+                "/staff/me/context" => StubResponse::json(200, json!({
+                    "role": "employee", "org_name": "Nile Café", "caps": [], "privacy_accepted_at": "2026-09-01T08:00:00Z",
+                    "branches": [{ "id": BRANCH, "name": "Zamalek", "geo_radius_meters": 200, "latitude": 30.0609, "longitude": 31.2197, "timezone": "Africa/Cairo" }],
+                    "work_shifts": [],
+                    "people": [{ "employee_id": if as_omar { OMAR } else { EMP }, "name": if as_omar { "Omar" } else { "Sara" },
+                                 "role": "employee", "branch_ids": [BRANCH], "base_salary_piastres": 900000, "pay_method": "cash", "cant_work_days": [] }],
+                    "settings": { "period_start_day": 26, "advance_cap_percent": "50" },
+                })),
+                "/staff/me/roster" => StubResponse::json(200, json!({ "shifts": [], "team": [], "open_shifts": [], "swaps": [], "unpublished_weeks": [] })),
+                "/staff/me/check-out" => StubResponse::json(200, json!({ "id": "r1" })),
+                p if p.ends_with("estimate") => StubResponse::json(200, json!({})),
+                _ => StubResponse::json(200, json!([])),
+            })
+        })
+        .await;
+        let core = crate::staff::session_tests::signed_in(&stub).await;
+        let v = core.dawam_snapshot(true).await.unwrap();
+        assert!(v.contains("Sara"));
+
+        // No signal: Sara clocks out (queued), then signs out.
+        up.store(false, Ordering::SeqCst);
+        let fix = DawamFix { latitude: 30.0609, longitude: 31.2197, accuracy: Some(8.0), ..Default::default() };
+        core.dawam_do(json!({ "action": "clock_out", "fix": fix }).to_string()).await.unwrap();
+        core.logout(false).unwrap();
+        let mirror: i64 = core
+            .store
+            .with_conn(|c| Ok(c.query_row("SELECT (SELECT COUNT(*) FROM dawam_people) + (SELECT COUNT(*) FROM dawam_meta)", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(mirror, 0, "her picture leaves with her");
+        stub.seen.lock().unwrap().clear(); // it logs the attempt it hung up on
+
+        // Omar signs in on the same phone; his first fetch fails.
+        omar.store(true, Ordering::SeqCst);
+        up.store(true, Ordering::SeqCst);
+        core.staff_otp_verify("+201009999999".into(), "123456".into(), None, None, None).await.unwrap();
+        up.store(false, Ordering::SeqCst);
+        if let Ok(v) = core.dawam_snapshot(false).await {
+            assert!(!v.contains("Sara"), "never the last person's picture: {v}");
+        }
+        up.store(true, Ordering::SeqCst);
+        core.dawam_sync().await.unwrap();
+        assert!(
+            stub.requests("/staff/me/check-out").iter().all(|r| r.header("authorization").as_deref() != Some("Bearer t2")),
+            "Sara's clock-out is never sent as Omar"
+        );
+        assert!(core.dawam_queued().unwrap().is_empty(), "Omar sees none of it");
+        let parked: i64 = core
+            .store
+            .with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM outbox WHERE status = 'pending' AND op_type = 'dawam_check_out'", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(parked, 1, "kept for Sara");
+
+        // Sara signs in again: it goes, as hers.
+        core.logout(false).unwrap();
+        omar.store(false, Ordering::SeqCst);
+        core.staff_otp_verify("+201001234567".into(), "123456".into(), None, None, None).await.unwrap();
+        core.dawam_sync().await.unwrap();
+        let sent = stub.requests("/staff/me/check-out");
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent[0].header("authorization").as_deref(), Some("Bearer t1"));
+        assert!(core.dawam_queued().unwrap().is_empty());
     }
 }
