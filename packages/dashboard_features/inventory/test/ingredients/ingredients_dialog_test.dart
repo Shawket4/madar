@@ -252,6 +252,24 @@ void main() {
     expect(body['cost_per_unit'], isNull);
   });
 
+  testWidgets('FDASH-W2-2 a typed cost keeps six decimals of a piastre (the '
+      "web's rule); text that is not a cost is refused, never sent as "
+      'no cost', (tester) async {
+    final h = await pumpIngredients(tester);
+    await openCreate(h);
+    await h.enterText(inDialog(byKey('ingredient-name')), 'Sea Salt');
+    for (final bad in ['-5', '1.2.3']) {
+      await h.enterText(inDialog(byKey('ingredient-cost')), bad);
+      await h.tap(inDialog(byKey('ingredient-save')));
+      await h.expectToast('Enter a valid cost');
+      expect(h.server.callsTo(catalogRoute, method: 'POST'), isEmpty);
+    }
+    await h.enterText(inDialog(byKey('ingredient-cost')), '0.00456');
+    await h.tap(inDialog(byKey('ingredient-save')));
+    await h.expectToast('Changes saved');
+    expect(lastBody(h, catalogRoute, 'POST')['cost_per_unit'], 0.456);
+  });
+
   testWidgets('INV-ING-020 (divergence) saving an untouched 0.1-piastre cost '
       'leaves it as it is', (tester) async {
     final s = ingredientsServer();
