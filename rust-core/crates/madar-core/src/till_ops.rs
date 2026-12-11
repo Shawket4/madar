@@ -271,6 +271,46 @@ impl MadarCore {
         till::suggested_opening_cash(&self.store)
     }
 
+    /// The drawer's last declared close (including 0), or `None` when the
+    /// suggested opening is only the standard float (or nothing is known).
+    /// An opening that differs from THIS — and only this — needs a reason,
+    /// exactly as the server judges it.
+    pub fn opening_cash_carryover_minor(&self) -> Result<Option<i64>, CoreError> {
+        till::opening_carryover(&self.store)
+    }
+
+    /// Record a press of the till's own "Open drawer" button (sweep
+    /// 2026-12-11): who opened the cash drawer with no sale behind it, when,
+    /// on which till and device. Queued like any till op; the owner reads it on
+    /// the till's report. Call it before kicking the drawer.
+    pub fn record_drawer_open(&self) -> Result<(), CoreError> {
+        let t = self.open_till_or_err()?;
+        let id = uuid::Uuid::new_v4().to_string();
+        let at = self.corrected_now();
+        let dev = self.lan_device_id();
+        let cmd = serde_json::json!({
+            "till_id": t.id,
+            "device_id": dev,
+            "request": { "id": id, "opened_at": at.rfc3339(), "device_id": dev },
+        });
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        self.store.enqueue(&store::NewOutboxOp {
+            id: id.clone(),
+            op_type: "drawer_opened".into(),
+            idempotency_key: id.clone(),
+            payload: cmd.to_string(),
+            event_at: at.rfc3339(),
+            depends_on_seq: self.store.live_seq_of(&t.id)?,
+            user_id,
+            clock_offset_ms,
+            till_id: Some(t.id.clone()),
+            device_id: Some(dev),
+            ..Default::default()
+        })?;
+        self.send_in_background(vec![id]);
+        Ok(())
+    }
+
     /// Is the signed-in person's till open on ANOTHER device? The synced till
     /// rows, then live LAN peers; `None` when neither says so.
     pub async fn check_till_elsewhere(&self) -> Result<Option<till::TillElsewhereView>, CoreError> {
@@ -454,10 +494,12 @@ impl MadarCore {
             // — a genuine zero (the drawer emptied into the safe) has to clear
             // the last figure, and the old `if s > 0` guard left it standing.
             let dev = self.lan_device_id();
-            let s = till::last_close_declared_rows(&rows, Some(dev.as_str()))
+            let declared = till::last_close_declared_rows(&rows, Some(dev.as_str()));
+            let s = declared
                 .or_else(|| crate::sync_pull::standard_float(&self.store, &sp.branch_id))
                 .unwrap_or(0);
             till::cache_suggested_opening_cash(&self.store, s)?;
+            till::cache_opening_carryover(&self.store, declared)?;
         }
         let pending = |op: &[&str]| {
             local
@@ -701,6 +743,7 @@ impl MadarCore {
         // What this drawer was just closed at IS the next opening's carryover,
         // whoever opens it next.
         till::cache_suggested_opening_cash(&self.store, closing_cash_minor)?;
+        till::cache_opening_carryover(&self.store, Some(closing_cash_minor))?;
         let cmd = till::CloseTillCommand {
             till_id: t.id.clone(),
             device_id: Some(dev.clone()),

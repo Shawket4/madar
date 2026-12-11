@@ -90,6 +90,7 @@ pub mod api_cache;
 /// FFI, so this is the ONLY way they become visible. No DSN configured => fully
 /// disabled and the core behaves exactly as it did before.
 pub mod obs;
+mod offline_pin;
 /// Order history reads — synced + still-queued orders for the shift.
 pub mod orders;
 /// The order flow: paid, preparing, ready, handed over (rules: madar-flow).
@@ -139,6 +140,8 @@ mod feed_reads;
 mod branch_reads;
 #[cfg(test)]
 mod testkit;
+#[cfg(test)]
+mod trust_tests;
 #[cfg(test)]
 mod offline_b_tests;
 #[cfg(test)]
@@ -320,7 +323,51 @@ fn activation_code_invalid() -> CoreError {
 const K_HELD_CLEANUP_LOG: &str = "held:cleanup_log";
 
 /// Unix seconds until which the server refuses PINs on this tablet (§3.4).
-const K_PIN_BLOCKED_UNTIL: &str = "auth:pin_blocked_until";
+pub(crate) const K_PIN_BLOCKED_UNTIL: &str = "auth:pin_blocked_until";
+/// Voiding a bill or a bill line (TILL-6).
+pub(crate) const TICKETS_VOID: &str = "tickets.void";
+/// Throwing away a refused money record (CORE-W2-3): the review capability.
+pub(crate) const DISCARD_CAP: &str = "approvals.review";
+
+/// Is a dead op of this type a record of money (so throwing it away needs a
+/// manager and is reported)? A LAN mirror is judged by the op it carries.
+fn discard_is_money(op_type: &str, payload: &str) -> bool {
+    const MONEY: &[&str] = &[
+        "open_till", "open_shift", "close_till", "close_shift", "create_order", "refund_order",
+        "cash_movement", "settle_open_ticket", "record_waste", "record_staff_drink",
+        "award_loyalty_points", "spot_report_view", "drawer_opened", "record_discard",
+    ];
+    let op = if op_type == "lan_mirror" {
+        serde_json::from_str::<serde_json::Value>(payload)
+            .ok()
+            .and_then(|v| v.get("op").and_then(|o| o.as_str()).map(str::to_string))
+            .unwrap_or_default()
+    } else {
+        op_type.to_string()
+    };
+    MONEY.contains(&op.as_str())
+}
+
+/// The money a dead op was about, read off its payload, when it says.
+fn discard_amount(payload: &str) -> Option<i64> {
+    fn find(v: &serde_json::Value) -> Option<i64> {
+        match v {
+            serde_json::Value::Object(m) => {
+                for k in [
+                    "amount_minor", "total_minor", "amount", "total", "total_amount",
+                    "closing_cash_declared", "opening_cash", "value_minor",
+                ] {
+                    if let Some(n) = m.get(k).and_then(serde_json::Value::as_i64) {
+                        return Some(n);
+                    }
+                }
+                m.values().find_map(find)
+            }
+            _ => None,
+        }
+    }
+    serde_json::from_str::<serde_json::Value>(payload).ok().as_ref().and_then(find)
+}
 
 /// Whole seconds left before `until` (a stored unix timestamp), 0 when past,
 /// absent or unreadable. Capped at the server's longest step (300 s) plus a
@@ -812,7 +859,22 @@ impl MadarCore {
         branch_id: String,
     ) -> Result<session::SessionSnapshot, CoreError> {
         use std::sync::atomic::Ordering::Relaxed;
-        let mut state = session::unlock_from_bundle(&self.store, &name, &pin, &branch_id)?;
+        // Going offline no longer skips the wrong-PIN wait (CORE-W2-4): misses
+        // here count on this device with the server's curve, and a wait the
+        // server or this device set is honoured.
+        offline_pin::gate(&self.store)?;
+        let mut state = match session::unlock_from_bundle(&self.store, &name, &pin, &branch_id) {
+            Ok(s) => {
+                offline_pin::cleared(&self.store);
+                s
+            }
+            Err(e) => {
+                if matches!(&e, CoreError::Unauthenticated { detail } if !detail.contains("no offline bundle")) {
+                    offline_pin::missed(&self.store);
+                }
+                return Err(e);
+            }
+        };
         let teller_id = state.snapshot.user_id.clone();
         let now = self.corrected_now().unix_timestamp();
         // What to do with the prior session's cached JWT depends on WHO owns it.
@@ -2077,10 +2139,11 @@ impl MadarCore {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
-                (
-                    serde_json::json!({ "op": "void_open_ticket", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "request": cmd.request }),
-                    Idem::Yes(&[]),
-                )
+                let mut env = serde_json::json!({ "op": "void_open_ticket", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "request": cmd.request });
+                if let Some(a) = cmd.approval.filter(|a| !a.is_null()) {
+                    env["approval"] = a;
+                }
+                (env, Idem::Yes(&[]))
             }
             // Idempotent on the LINE, and that is load-bearing: the bill's
             // subtotal is a running column the server decrements, so a
@@ -2092,10 +2155,11 @@ impl MadarCore {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
-                (
-                    serde_json::json!({ "op": "void_ticket_line", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "item_id": cmd.item_id, "request": cmd.request }),
-                    Idem::Yes(conflict_acks("void_ticket_line")),
-                )
+                let mut env = serde_json::json!({ "op": "void_ticket_line", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "item_id": cmd.item_id, "request": cmd.request });
+                if let Some(a) = cmd.approval.filter(|a| !a.is_null()) {
+                    env["approval"] = a;
+                }
+                (env, Idem::Yes(conflict_acks("void_ticket_line")))
             }
             // ── KDS bump / unbump (Phase E §2) ────────────────────────────────
             // Idempotent on the line: a re-bump, or a bump of a line that is
@@ -2245,6 +2309,31 @@ impl MadarCore {
                 };
                 (order_flow::replay_envelope(&cmd, &teller_id, delta), Idem::Yes(&[]))
             }
+            // The record of a dead money op thrown away here (CORE-W2-3).
+            "record_discard" => {
+                let cmd: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                let mut env = serde_json::json!({ "op": "record_discard", "teller_id": teller_id,
+                    "branch_id": cmd["branch_id"], "request": cmd["request"] });
+                if !cmd["approval"].is_null() {
+                    env["approval"] = cmd["approval"].clone();
+                }
+                (env, Idem::Yes(&[]))
+            }
+            // The till's own "Open drawer" button: who, when, which till.
+            "drawer_opened" => {
+                let cmd: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                (
+                    serde_json::json!({ "op": "drawer_opened", "teller_id": teller_id,
+                        "till_id": cmd["till_id"], "device_id": cmd["device_id"], "request": cmd["request"] }),
+                    Idem::Yes(&[]),
+                )
+            }
             "lan_mirror" => {
                 let envelope: serde_json::Value = match serde_json::from_str(&item.payload) {
                     Ok(v) => v,
@@ -2259,7 +2348,7 @@ impl MadarCore {
 
     /// The server's id for a bill this device fired (`open_ticket` ack), else the
     /// id as given (a bill fired elsewhere already carries the server's id).
-    fn server_ticket_id(&self, ticket_id: &str) -> String {
+    pub(crate) fn server_ticket_id(&self, ticket_id: &str) -> String {
         self.store
             .id_map_get("open_ticket", ticket_id)
             .ok()
@@ -2327,7 +2416,12 @@ impl MadarCore {
             Err(outcome) => return outcome,
         };
 
-        match self.api.post_json_seq_raw("/sync/replay", &envelope).await {
+        let credential = self.device_credential();
+        let with: Vec<(&str, &str)> = credential
+            .as_deref()
+            .map(|c| vec![("X-Madar-Device-Token", c)])
+            .unwrap_or_default();
+        match self.api.post_json_seq_raw_with("/sync/replay", &envelope, &with).await {
             Ok((body, sync_seq)) => {
                 *seq_out = sync_seq;
                 // Bump/unbump reply 204 No Content. An EMPTY body is the real
@@ -2500,7 +2594,12 @@ impl MadarCore {
             Ok(e) => e,
             Err(outcome) => return outcome,
         };
-        match self.api.post_json_seq_raw("/sync/replay", &envelope).await {
+        let credential = self.device_credential();
+        let with: Vec<(&str, &str)> = credential
+            .as_deref()
+            .map(|c| vec![("X-Madar-Device-Token", c)])
+            .unwrap_or_default();
+        match self.api.post_json_seq_raw_with("/sync/replay", &envelope, &with).await {
             Ok((body, sync_seq)) => {
                 *seq_out = sync_seq;
                 if item.op_type == "lan_mirror" && body.trim().is_empty() {
@@ -4008,13 +4107,21 @@ impl MadarCore {
         id
     }
 
-    /// The org's LAN secret (hex) from the cached offline-auth bundle — the HMAC root.
-    fn lan_secret_hex(&self) -> Option<String> {
+    /// The branch's LAN key from the cached offline-auth bundle: the key the
+    /// server derived for this device's branch (`lan_branch_key`, sweep
+    /// 2026-12-11: the org-wide secret no longer leaves the server), else, from
+    /// a bundle an older server served, derived here from the org's secret —
+    /// the same `HMAC-SHA256(org secret, branch_id)`, so old and new tills of a
+    /// branch keep talking.
+    fn lan_key(&self, branch_id: &str) -> Option<Vec<u8>> {
         let raw = self.store.kv_get(session::BUNDLE_KEY).ok()??;
         let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
-        v.get("lan_secret")
-            .and_then(|x| x.as_str())
-            .map(|s| s.to_string())
+        let str_of = |k: &str| v.get(k).and_then(|x| x.as_str()).filter(|s| !s.is_empty());
+        let for_branch = str_of("branch_id").is_none_or(|b| b.eq_ignore_ascii_case(branch_id));
+        if let (Some(key), true) = (str_of("lan_branch_key"), for_branch) {
+            return lan::from_hex(key);
+        }
+        str_of("lan_secret").map(|s| lan::branch_key(s, branch_id))
     }
 
     /// Publish a write event over the LAN (instant cross-device delivery): `data` is
@@ -4186,7 +4293,7 @@ impl MadarCore {
                 field: "branch".into(),
                 detail: "no branch bound".into(),
             })?;
-        let secret = self.lan_secret_hex().ok_or_else(|| CoreError::Validation {
+        let key = self.lan_key(&branch_id).ok_or_else(|| CoreError::Validation {
             field: "lan_secret".into(),
             detail: "no LAN secret — sign in online once to fetch the bundle".into(),
         })?;
@@ -4196,7 +4303,7 @@ impl MadarCore {
             branch_id: branch_id.clone(),
             role: self.work_kind(),
             station_id: dev.station_id.clone(),
-            key: lan::branch_key(&secret, &branch_id),
+            key,
             tcp_port: lan::DEFAULT_TCP_PORT,
             beacon_port: lan::DEFAULT_BEACON_PORT,
         };
@@ -4236,7 +4343,7 @@ impl MadarCore {
             field: "branch".into(),
             detail: "no branch bound".into(),
         })?;
-        let secret = self.lan_secret_hex().ok_or_else(|| CoreError::Validation {
+        let key = self.lan_key(&branch_id).ok_or_else(|| CoreError::Validation {
             field: "lan_secret".into(),
             detail: "no LAN secret".into(),
         })?;
@@ -4245,7 +4352,7 @@ impl MadarCore {
             branch_id: branch_id.clone(),
             role: self.work_kind(),
             station_id: None,
-            key: lan::branch_key(&secret, &branch_id),
+            key,
             tcp_port: 0,
             beacon_port: 0,
         };
@@ -7007,13 +7114,131 @@ impl MadarCore {
             .collect())
     }
 
+    /// The owner's record of a discarded dead money op (`record_discard`).
+    fn discard_record(
+        &self,
+        dead: &store::OutboxItem,
+        approval: Option<&approvals::ApprovalView>,
+    ) -> Result<store::NewOutboxOp, CoreError> {
+        let branch_id = self
+            .current_session()
+            .and_then(|s| s.branch_id)
+            .or_else(|| device::load(&self.store).branch_id)
+            .unwrap_or_default();
+        // What it was, as it would have been sent (capped: this is a notice,
+        // not a second copy of the sale).
+        let envelope = match self.replay_envelope(dead) {
+            Ok((env, _)) if env.to_string().len() <= 8 * 1024 => env,
+            Ok(_) => serde_json::json!({ "truncated": true, "op_type": dead.op_type }),
+            Err(_) => serde_json::Value::Null,
+        };
+        let id = uuid::Uuid::new_v4().to_string();
+        let subject = dead
+            .entity_type
+            .as_deref()
+            .filter(|t| *t == ledger::T_ORDER)
+            .and(dead.server_id.clone().or_else(|| dead.entity_id.clone()))
+            .filter(|s| uuid::Uuid::parse_str(s).is_ok());
+        let cmd = serde_json::json!({
+            "branch_id": branch_id,
+            "approval": approval.map(approvals::approval_wire),
+            "request": {
+                "id": id,
+                "op_type": dead.op_type,
+                "capability": till_review::capability_for_op(&dead.op_type, &dead.payload),
+                "amount_minor": discard_amount(&dead.payload),
+                "last_error": dead.last_error,
+                "envelope": envelope,
+                "till_id": dead.till_id.clone().filter(|t| uuid::Uuid::parse_str(t).is_ok()),
+                "subject_id": subject,
+                "discarded_at": self.corrected_now().rfc3339(),
+            }
+        });
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        Ok(store::NewOutboxOp {
+            id: id.clone(),
+            op_type: "record_discard".into(),
+            idempotency_key: id,
+            payload: cmd.to_string(),
+            event_at: self.corrected_now().rfc3339(),
+            user_id,
+            clock_offset_ms,
+            device_id: Some(self.lan_device_id()),
+            ..Default::default()
+        })
+    }
+
+    /// Allowed / needs a manager / refused: may the signed-in person throw
+    /// away the dead op `id`? A refused sale, refund or cash record is money
+    /// the server never booked, so throwing it away is a manager's act
+    /// (`approvals.review`, CORE-W2-3); anything else is not gated.
+    pub fn decide_discard(&self, id: String) -> approvals::ActDecisionView {
+        let money = self
+            .store
+            .list_active()
+            .ok()
+            .and_then(|items| items.into_iter().find(|i| i.id == id && i.status == "dead"))
+            .is_some_and(|i| discard_is_money(&i.op_type, &i.payload));
+        if !money {
+            return approvals::decision_view(&madar_authz::Decision::Allow, &self.current_locale());
+        }
+        match self.decide_act(DISCARD_CAP.to_string(), None, None, None) {
+            d if d.outcome == "allow" => d,
+            // Not askable in the spec, but a manager's PIN is exactly what
+            // this needs: the sheet asks for one either way.
+            _ => approvals::ActDecisionView {
+                outcome: "needs_approval".into(),
+                reason: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
+            },
+        }
+    }
+
+    /// A manager approves throwing away a dead money op with their PIN.
+    pub fn approve_discard(&self, approver_pin: String) -> Result<approvals::ApprovalView, CoreError> {
+        self.approve_act(approver_pin, DISCARD_CAP.to_string(), None, None, None)
+    }
+
     /// Discard a single DEAD command (the teller gives up on it). Returns true
     /// if a dead command with that id was removed.
-    pub fn discard_outbox_item(&self, id: String) -> Result<bool, CoreError> {
+    ///
+    /// A dead MONEY op (a sale, a settle, a refund, a cash movement, a till's
+    /// open or close, a waste, a staff drink, points, a drawer opening) is
+    /// money the server never booked: it needs `approvals.review` or a
+    /// manager's approval for it, and the discard is reported to the owner (a
+    /// `record_discard` op queued in the same transaction: what, the amount,
+    /// who, whose approval). It used to vanish with no gate and no trace
+    /// (sweep 2026-12-11, CORE-W2-3).
+    pub fn discard_outbox_item(
+        &self,
+        id: String,
+        approval: Option<approvals::ApprovalView>,
+    ) -> Result<bool, CoreError> {
+        let Some(dead) = self
+            .store
+            .list_active()?
+            .into_iter()
+            .find(|i| i.id == id && i.status == "dead")
+        else {
+            return Ok(false);
+        };
+        let money = discard_is_money(&dead.op_type, &dead.payload);
+        let record = if money {
+            let held = self.decide_act(DISCARD_CAP.to_string(), None, None, None).outcome == "allow";
+            let approved = approval.as_ref().filter(|a| a.capability == DISCARD_CAP);
+            if !held && approved.is_none() {
+                return Err(CoreError::Forbidden {
+                    resource: "approval".into(),
+                    action: i18n::tr(&self.current_locale(), "sync.discard_needs_manager"),
+                });
+            }
+            Some(self.discard_record(&dead, approved)?)
+        } else {
+            None
+        };
         // The op and the row it held go together: a rejected sale that never
         // reached the server leaves the till, a rejected void puts the sale back
         // as the server has it (offline plan B §5 "Dead letters").
-        self.store.with_tx_touch(|tx, touched| {
+        let removed = self.store.with_tx_touch(|tx, touched| {
             use rusqlite::OptionalExtension;
             let op: Option<(String, Option<String>, Option<String>)> = tx
                 .query_row(
@@ -7024,6 +7249,11 @@ impl MadarCore {
                 .optional()?;
             let Some((op_type, ty, key)) = op else { return Ok(false) };
             tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
+            // The owner's record goes with it, in the same transaction.
+            if let Some(rec) = &record {
+                store::enqueue_on(tx, rec)?;
+                touched.extend(changes::tables_for_op("record_discard"));
+            }
             if let (Some(ty), Some(key)) = (ty, key) {
                 if ledger::is_ledger_type(&ty) {
                     ledger::local::discard(tx, &ty, &key)?;
@@ -7047,7 +7277,11 @@ impl MadarCore {
             }
             touched.extend(changes::tables_for_op(&op_type));
             Ok(true)
-        })
+        })?;
+        if let (true, Some(rec)) = (removed, &record) {
+            self.send_in_background(vec![rec.id.clone()]);
+        }
+        Ok(removed)
     }
 
     /// Subscribe to logical-table change batches (coalesced over `window_ms`),
@@ -7396,6 +7630,7 @@ impl MadarCore {
         let body = match body {
             Ok(b) => {
                 let _ = self.store.kv_delete(K_PIN_BLOCKED_UNTIL);
+                offline_pin::cleared(&self.store);
                 b
             }
             Err(e) => {
@@ -7421,7 +7656,7 @@ impl MadarCore {
         body: &str,
         branch_id: Option<String>,
     ) -> Result<session::SessionSnapshot, CoreError> {
-        use madar_api::apis::{auth_api, orgs_api};
+        use madar_api::apis::auth_api;
         let resp: madar_api::models::LoginResponse =
             serde_json::from_str(body).map_err(|e| CoreError::Internal {
                 detail: format!("decode: {e}"),
@@ -7459,18 +7694,6 @@ impl MadarCore {
             Err(_) => Vec::new(),
         };
 
-        // Cache the org's offline-auth bundle so any org teller can unlock offline
-        // later (best-effort — failure just means no offline unlock until next login).
-        if let Some(org_id) = snapshot.org_id.clone() {
-            if let Ok(bundle) = orgs_api::offline_auth_bundle(
-                &self.api.config(),
-                orgs_api::OfflineAuthBundleParams { id: org_id },
-            )
-            .await
-            {
-                session::cache_bundle(&self.store, &bundle, &snapshot);
-            }
-        }
         // Which modules the org has on: the till hides Dawam's punch and
         // expense-advance tag when it is off (minor #40). Best-effort.
         if let Some(org_id) = snapshot.org_id.as_deref() {
@@ -7494,6 +7717,17 @@ impl MadarCore {
             authz,
         };
         self.persist_and_set(state);
+
+        // Cache this branch's offline-auth bundle so its people can unlock
+        // offline later (best-effort — failure just means no offline unlock
+        // until next login). The server serves it only to a device proving
+        // its credential (sweep 2026-12-11); a tablet bound the old way gets
+        // one when a manager signs in on it (`key_this_device`), which reads
+        // the grants just installed — and before the drain, so the backlog
+        // goes out with the till's word on who signed in on it.
+        if let Some(org_id) = snapshot.org_id.clone() {
+            self.refresh_offline_bundle(&org_id, &snapshot).await;
+        }
 
         // Drain BEFORE the host reconciles the shift. On a shared till the device
         // may hold a previous teller's backlog (e.g. the close of an online shift
@@ -7752,6 +7986,51 @@ impl MadarCore {
             is_active: true,
             org_logo_url: None,
         })
+    }
+
+    /// Fetch and cache the offline bundle, keying this tablet first when it
+    /// holds no credential and the person signed in may give it one.
+    async fn refresh_offline_bundle(&self, org_id: &str, snapshot: &session::SessionSnapshot) {
+        if self.device_credential().is_none() {
+            self.key_this_device().await;
+        }
+        let credential = self.device_credential();
+        let answer = session::fetch_bundle(&self.api.config(), org_id, credential.as_deref()).await;
+        session::note_bundle_answer(&self.store, &answer);
+        if let Ok(bundle) = answer {
+            session::cache_bundle(&self.store, &bundle, snapshot);
+        }
+    }
+
+    /// A tablet bound the old way has no credential, so the server serves it
+    /// no offline bundle and takes no word from it on who signed in. A
+    /// manager signed in on it online keys it (`POST /devices/me/credential`,
+    /// sweep 2026-12-11; the server checks `branches.edit` at the device's
+    /// branch). Best-effort: a teller's sign-in is refused, and that is fine.
+    async fn key_this_device(&self) {
+        if !self.can("branches.edit".to_string()) {
+            return;
+        }
+        let Ok(body) = self.api.post_json("/devices/me/credential", &serde_json::json!({})).await else {
+            return;
+        };
+        if let Some(token) = serde_json::from_str::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|v| v["device_token"].as_str().map(str::to_string))
+        {
+            let _ = self.store.kv_put(K_DEVICE_CREDENTIAL, &token);
+        }
+    }
+
+    /// Is offline sign-in off on this tablet until a manager signs in on it
+    /// once (the server refused its bundle for want of a device credential)?
+    pub fn offline_sign_in_needs_manager(&self) -> bool {
+        self.store
+            .kv_get(session::K_BUNDLE_NEEDS_SETUP)
+            .ok()
+            .flatten()
+            .is_some()
+            && self.device_credential().is_none()
     }
 
     /// A kitchen screen's sign-in, with no person (owner, 2026-10-11): the
@@ -10083,12 +10362,38 @@ impl MadarCore {
         })
     }
 
+    /// Allowed, needs a manager, or refused: may the signed-in person void a
+    /// bill or one of its lines (`tickets.void`, TILL-6)? Offline.
+    pub fn decide_ticket_void(&self) -> approvals::ActDecisionView {
+        self.decide_act(TICKETS_VOID.to_string(), None, None, None)
+    }
+
+    /// `tickets.void` held, or a manager's approval for it: else refused and
+    /// nothing is queued (TILL-6). Both acts were offered to everyone, applied
+    /// on the till at once, and refused by the server for good when the
+    /// person did not hold it — the bill came off on one tablet only.
+    fn ticket_void_allowed(&self, approval: Option<&approvals::ApprovalView>) -> Result<(), CoreError> {
+        let d = self.decide_ticket_void();
+        if d.outcome == "allow" {
+            return Ok(());
+        }
+        match approval {
+            Some(a) if a.capability == TICKETS_VOID => Ok(()),
+            _ => Err(CoreError::Forbidden {
+                resource: if d.outcome == "needs_approval" { "approval".into() } else { "tickets".into() },
+                action: d.reason,
+            }),
+        }
+    }
+
     /// VOID an open ticket (and pull its kitchen tickets off the KDS). Offline-first.
     pub async fn void_ticket(
         &self,
         ticket_id: String,
         reason: Option<String>,
+        approval: Option<approvals::ApprovalView>,
     ) -> Result<bool, CoreError> {
+        self.ticket_void_allowed(approval.as_ref())?;
         let mut request = madar_api::models::VoidOpenTicketRequest::new();
         // The wire takes the backend's enum now; the host's friendlier keys go
         // through the same map as an order void. A key that maps to `other`
@@ -10104,6 +10409,7 @@ impl MadarCore {
         let cmd = tickets::VoidTicketCommand {
             ticket_id: ticket_id.clone(),
             request,
+            approval: approval.as_ref().map(approvals::approval_wire),
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{ticket_id}:void");
@@ -10141,7 +10447,9 @@ impl MadarCore {
         ticket_id: String,
         item_id: String,
         reason: Option<String>,
+        approval: Option<approvals::ApprovalView>,
     ) -> Result<bool, CoreError> {
+        self.ticket_void_allowed(approval.as_ref())?;
         let mut request = madar_api::models::VoidOpenTicketRequest::new();
         // Same mapping as a ticket void: a host key that lands on `other`
         // keeps its wording as the note, because `other` on its own tells a
@@ -10157,6 +10465,7 @@ impl MadarCore {
             ticket_id: ticket_id.clone(),
             item_id: item_id.clone(),
             request,
+            approval: approval.as_ref().map(approvals::approval_wire),
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{item_id}:void_line");
@@ -15639,6 +15948,7 @@ mod lifecycle_tests {
                 ser(&tickets::VoidTicketCommand {
                     ticket_id: u(13),
                     request: void_ticket.clone(),
+                    approval: None,
                 }),
             ),
             (
@@ -15647,6 +15957,7 @@ mod lifecycle_tests {
                     ticket_id: u(13),
                     item_id: u(20),
                     request: void_ticket,
+                    approval: None,
                 }),
             ),
             ("bump_kitchen", ser(&kds::BumpCommand { item_id: u(21) })),

@@ -1011,7 +1011,10 @@ async fn discarding_a_dead_sale_takes_its_row_with_it() {
     assert_eq!(core.till_report().await.unwrap().expected_cash_minor, r.total_minor);
     core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE op_type='create_order'", [])?)).unwrap();
     assert_eq!(core.list_till_orders().await.unwrap()[0].status, "failed");
-    assert!(core.discard_outbox_item(r.local_order_id.clone()).unwrap());
+    // A manager's act (CORE-W2-3).
+    assert!(core
+        .discard_outbox_item(r.local_order_id.clone(), Some(crate::trust_tests::approval("approvals.review")))
+        .unwrap());
     assert!(core.list_till_orders().await.unwrap().is_empty());
     assert_eq!(core.till_report().await.unwrap().expected_cash_minor, 0);
 }
@@ -1298,7 +1301,8 @@ async fn a_peers_money_ops_become_held_rows_here() {
     // A dead backup that the teller discards takes its row with it.
     b.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE op_type='lan_mirror' AND entity_type='cash_movement'", [])?)).unwrap();
     let dead = b.store.list_active().unwrap().into_iter().find(|i| i.status == "dead").unwrap();
-    b.discard_outbox_item(dead.id.clone()).unwrap();
+    b.discard_outbox_item(dead.id.clone(), Some(crate::trust_tests::approval("approvals.review")))
+        .unwrap();
     assert_eq!(one(&b, "SELECT COUNT(*) FROM ledger_cash"), 0);
 }
 
@@ -2708,7 +2712,7 @@ async fn without_the_grant_the_till_counts_blind_and_one_pin_unlocks_one_look() 
     let fake = crate::approvals::ApprovalView {
         id: "nope".into(), capability: crate::cash_spot::CAP_CASH_SPOT.into(),
         approver_id: "m".into(), approver_name: "M".into(), amount_minor: None,
-        percent_bps: None, value_minor: None,
+        percent_bps: None, value_minor: None, token: None,
     };
     assert!(core.cash_spot_view(Some(fake.clone())).await.is_err(), "a made-up approval unlocks nothing");
     let till_id = core.current_till().unwrap().unwrap().id;
@@ -2824,6 +2828,7 @@ async fn without_the_grant_the_shift_totals_are_hidden_but_past_orders_are_not()
         amount_minor: None,
         percent_bps: None,
         value_minor: None,
+        token: None,
     };
     core.store.kv_put("cash_spot:approval:ok", &serde_json::to_string(&a).unwrap()).unwrap();
     let figures = core.close_figures(Some(a)).await.unwrap();

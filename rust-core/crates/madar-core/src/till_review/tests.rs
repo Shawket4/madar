@@ -72,6 +72,10 @@ fn cache_flag(core: &crate::MadarCore, id: i64, cap: &str, reason: &str) {
 fn the_capability_of_a_refused_op_comes_from_its_type_and_its_discount_kind() {
     use super::capability_for_op;
     assert_eq!(capability_for_op("void_order", "{}"), Some("orders.void"));
+    // A bill or a line comes off under the ticket's own capability (TILL-6):
+    // an `orders.void` approval never lifted the server's `open_tickets:delete`.
+    assert_eq!(capability_for_op("void_ticket", "{}"), Some("tickets.void"));
+    assert_eq!(capability_for_op("void_ticket_line", "{}"), Some("tickets.void"));
     assert_eq!(capability_for_op("refund_order", "{}"), Some("refunds.create"));
     assert_eq!(capability_for_op("record_waste", "{}"), Some("inventory.waste.record"));
     // The payloads' flat `discount_*` fields (real payloads built through the

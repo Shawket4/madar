@@ -8,6 +8,14 @@
 //! feed's teller row), runs `can_approve`, and mints an approval the host
 //! passes to the act. The act's queued op carries it; the server re-checks the
 //! approver at replay and keeps the record.
+//!
+//! Online, the approval is the SERVER's (sweep 2026-12-11, AUTH-8): the till
+//! sends the act with the PIN to `POST /auth/approver`, and the server checks
+//! the PIN and the approver's grants and answers with a signed token bound to
+//! the act (`ApprovalView::token`). That is what a clean replay and every live
+//! route need. Offline (or from a server that predates tokens) the till's own
+//! list still decides; the server then books the act and flags it for the
+//! owner as approved without a server check.
 
 use madar_authz::{can_approve, decide, Cap, CapSet, Decision, EffectiveSet, Request, Why};
 use serde::{Deserialize, Serialize};
@@ -41,18 +49,26 @@ pub struct ApprovalView {
     /// Basis points, for an act capped by a percentage (a discount).
     #[serde(default)]
     pub percent_bps: Option<i64>,
+    /// The server's signed approval (online only). Opaque: the till carries it
+    /// on the act and never reads it. `None` = checked on this till only.
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 /// The wire form a queued op carries (`approval` on the replay envelope).
 pub(crate) fn approval_wire(a: &ApprovalView) -> serde_json::Value {
-    serde_json::json!({
+    let mut v = serde_json::json!({
         "id": a.id,
         "capability": a.capability,
         "approver_id": a.approver_id,
         "amount_minor": a.amount_minor,
         "value_minor": a.value_minor,
         "percent_bps": a.percent_bps,
-    })
+    });
+    if let Some(t) = a.token.as_deref().filter(|t| !t.is_empty()) {
+        v["token"] = serde_json::Value::String(t.to_string());
+    }
+    v
 }
 
 pub(crate) fn effective_from(g: &AuthzGrants) -> EffectiveSet {
@@ -205,7 +221,8 @@ impl MadarCore {
         self.decide_act(cap_key, amount_minor, age, own)
     }
 
-    /// [`Self::approve_act`] for an act on one sale.
+    /// [`Self::approve_act`] for an act on one sale (the server's approval is
+    /// bound to that sale).
     pub fn approve_order_act(
         &self,
         approver_pin: String,
@@ -214,7 +231,45 @@ impl MadarCore {
         amount_minor: Option<i64>,
     ) -> Result<ApprovalView, CoreError> {
         let (own, age) = self.order_facts(&order_id);
-        self.approve_act(approver_pin, cap_key, amount_minor, age, own)
+        let cap = Cap::from_key(&cap_key).ok_or_else(|| CoreError::Validation {
+            field: "capability".into(),
+            detail: "unknown capability".into(),
+        })?;
+        let act = self.order_server_id(&order_id).map(|id| format!("order:{id}"));
+        self.approve_request_on(approver_pin, &request(cap, amount_minor, age, own), None, act)
+    }
+
+    /// The server's id of a sale this till holds (by its own key or the
+    /// server's), when the server has it.
+    pub(crate) fn order_server_id(&self, order_id: &str) -> Option<String> {
+        self.store
+            .with_conn(|c| {
+                use rusqlite::OptionalExtension;
+                Ok(c.query_row(
+                    "SELECT server_id FROM ledger_orders WHERE (okey = ?1 OR server_id = ?1) AND server_id IS NOT NULL",
+                    [order_id],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?)
+            })
+            .ok()
+            .flatten()
+            .filter(|s| !s.is_empty())
+    }
+
+    /// A manager approves voiding a bill (`item_id = None`) or one of its lines,
+    /// bound to that bill or line (TILL-6).
+    pub fn approve_ticket_void(
+        &self,
+        approver_pin: String,
+        ticket_id: String,
+        item_id: Option<String>,
+    ) -> Result<ApprovalView, CoreError> {
+        let act = match item_id.filter(|i| !i.is_empty()) {
+            Some(item) => format!("line:{item}"),
+            None => format!("ticket:{}", self.server_ticket_id(&ticket_id)),
+        };
+        self.approve_request_on(approver_pin, &Request::of(Cap::TicketsVoid), None, Some(act))
     }
 
     /// A manager approves `cap_key` for the signed-in person by typing their
@@ -254,6 +309,19 @@ impl MadarCore {
         req: &Request,
         actor: Option<&str>,
     ) -> Result<ApprovalView, CoreError> {
+        self.approve_request_on(approver_pin, req, actor, None)
+    }
+
+    /// [`Self::approve_request_for`] for one act the server can bind the
+    /// approval to (`order:<id>`, `ticket:<id>`, `line:<id>`, `till:<id>`,
+    /// `flags:<branch>`).
+    pub(crate) fn approve_request_on(
+        &self,
+        approver_pin: String,
+        req: &Request,
+        actor: Option<&str>,
+        act: Option<String>,
+    ) -> Result<ApprovalView, CoreError> {
         let cap = Cap::from_id(req.cap).ok_or_else(|| CoreError::Validation {
             field: "capability".into(),
             detail: "unknown capability".into(),
@@ -272,15 +340,44 @@ impl MadarCore {
         // Only when it gives no answer (no internet, a timeout, a server
         // error, an older server) does the till's own list decide, which is
         // also all there is offline.
+        //
+        // The act goes with the PIN (sweep 2026-12-11): the server decides
+        // whether this person may approve it here and signs its answer. A
+        // signed answer is the approval; the till's own grants check below is
+        // for an answer without one (an older server, or offline).
         let asked = if self.online() {
-            self.ask_server_whose_pin(approver_pin.trim(), &branch)
+            self.ask_server_whose_pin(approver_pin.trim(), &branch, Some((req, &subject, act.as_deref())))
         } else {
             ServerSays::NoAnswer
         };
         let (approver_id, approver_name) = match asked {
+            ServerSays::Approved { id, name, approval_id, token } => {
+                return Ok(ApprovalView {
+                    id: approval_id,
+                    capability: cap.key().to_string(),
+                    approver_id: id,
+                    approver_name: name,
+                    amount_minor: req.amount,
+                    value_minor: req.value,
+                    percent_bps: req.percent,
+                    token: Some(token),
+                });
+            }
             ServerSays::Known(id, name) => (id, name),
             ServerSays::Refused(detail) => return Err(CoreError::Unauthenticated { detail }),
-            ServerSays::NoAnswer => crate::session::bundle_person_by_pin(&self.store, approver_pin.trim())?,
+            ServerSays::NoAnswer => {
+                crate::session::offline_pin_gate(&self.store)?;
+                match crate::session::bundle_person_by_pin(&self.store, approver_pin.trim()) {
+                    Ok(found) => {
+                        crate::session::offline_pin_ok(&self.store);
+                        found
+                    }
+                    Err(e) => {
+                        crate::session::offline_pin_missed(&self.store);
+                        return Err(e);
+                    }
+                }
+            }
         };
         let grants = self
             .verified_snapshot(&branch)
@@ -313,6 +410,7 @@ impl MadarCore {
             amount_minor: req.amount,
             value_minor: req.value,
             percent_bps: req.percent,
+            token: None,
         })
     }
 }
@@ -322,7 +420,10 @@ const ASK_SERVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4
 
 /// What the server said about an approver's PIN.
 enum ServerSays {
-    /// Whose PIN it is: (user id, name).
+    /// The server checked the PIN AND that this person may approve the act,
+    /// and signed it.
+    Approved { id: String, name: String, approval_id: String, token: String },
+    /// Whose PIN it is: (user id, name) — an older server that only identifies.
     Known(String, String),
     /// It answered, and the answer is no. The reason, for the sheet.
     Refused(String),
@@ -337,22 +438,34 @@ impl MadarCore {
     ///
     /// The approval functions are synchronous and may be called from inside an
     /// async runtime or outside one, so the call runs on its own thread.
-    fn ask_server_whose_pin(&self, pin: &str, branch: &str) -> ServerSays {
-        use madar_api::apis::{auth_api, orgs_api, Error};
+    fn ask_server_whose_pin(
+        &self,
+        pin: &str,
+        branch: &str,
+        act: Option<(&Request, &str, Option<&str>)>,
+    ) -> ServerSays {
+        use madar_api::apis::{auth_api, Error};
         let Ok(branch_id) = uuid::Uuid::parse_str(branch) else { return ServerSays::NoAnswer };
         let cfg = self.api.config();
-        let pin = pin.to_string();
+        let mut body = madar_api::models::ApproverRequest::new(branch_id, pin.to_string());
+        if let Some((req, subject, act)) = act {
+            if let Some(cap) = Cap::from_id(req.cap) {
+                body.capability = Some(Some(cap.key().to_string()));
+                body.subject_user_id = uuid::Uuid::parse_str(subject).ok().map(Some);
+                body.amount_minor = req.amount.map(Some);
+                body.value_minor = req.value.map(Some);
+                body.percent_bps = req.percent.map(Some);
+                body.age_minutes = req.age_minutes.map(Some);
+                body.own = req.own.map(Some);
+                body.act = act.map(|a| Some(a.to_string()));
+            }
+        }
         let answer = std::thread::spawn(move || {
             let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().ok()?;
             rt.block_on(async {
                 tokio::time::timeout(
                     ASK_SERVER_TIMEOUT,
-                    auth_api::auth_approver(
-                        &cfg,
-                        auth_api::AuthApproverParams {
-                            approver_request: madar_api::models::ApproverRequest::new(branch_id, pin),
-                        },
-                    ),
+                    auth_api::auth_approver(&cfg, auth_api::AuthApproverParams { approver_request: body }),
                 )
                 .await
                 .ok()
@@ -389,23 +502,35 @@ impl MadarCore {
         let org = self.current_session().and_then(|s| s.org_id);
         if let Some(org_id) = org {
             let (cfg, store) = (self.api.config(), self.store.clone());
+            let credential = self.device_credential();
             std::thread::spawn(move || {
                 let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
                 let got = rt.block_on(async {
                     tokio::time::timeout(
                         std::time::Duration::from_secs(10),
-                        orgs_api::offline_auth_bundle(&cfg, orgs_api::OfflineAuthBundleParams { id: org_id }),
+                        crate::session::fetch_bundle(&cfg, &org_id, credential.as_deref()),
                     )
                     .await
                 });
-                if let Ok(Ok(bundle)) = got {
-                    if let Ok(json) = serde_json::to_string(&bundle) {
-                        let _ = store.kv_put(crate::session::BUNDLE_KEY, &json);
+                if let Ok(answer) = got {
+                    crate::session::note_bundle_answer(&store, &answer);
+                    if let Ok(bundle) = answer {
+                        if let Ok(json) = serde_json::to_string(&bundle) {
+                            let _ = store.kv_put(crate::session::BUNDLE_KEY, &json);
+                        }
                     }
                 }
             });
         }
-        ServerSays::Known(found.user_id.to_string(), found.name)
+        match (found.approval_id.flatten(), found.approval_token.flatten()) {
+            (Some(approval_id), Some(token)) => ServerSays::Approved {
+                id: found.user_id.to_string(),
+                name: found.name,
+                approval_id: approval_id.to_string(),
+                token,
+            },
+            _ => ServerSays::Known(found.user_id.to_string(), found.name),
+        }
     }
 }
 

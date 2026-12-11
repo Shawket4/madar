@@ -410,8 +410,22 @@ impl ApiClient {
     }
 
     pub async fn get_text(&self, path: &str, query: &[(&str, String)]) -> CoreResult<String> {
+        self.get_text_with(path, query, &[]).await
+    }
+
+    /// [`Self::get_text`] with extra headers (the device credential, for a
+    /// read only a registered device may make).
+    pub async fn get_text_with(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, &str)],
+    ) -> CoreResult<String> {
         let url = format!("{}{}", self.base_url, path);
         let mut rb = self.http().request(reqwest::Method::GET, &url).query(query);
+        for (name, value) in headers {
+            rb = rb.header(*name, *value);
+        }
         if let Some(token) = self
             .bearer
             .read()
@@ -481,8 +495,23 @@ impl ApiClient {
         path: &str,
         body: &B,
     ) -> Result<(String, Option<i64>), (CoreError, Option<(u16, String)>)> {
+        self.post_json_seq_raw_with(path, body, &[]).await
+    }
+
+    /// [`Self::post_json_seq_raw`] with extra headers: a replay carries this
+    /// device's credential, so the server takes its word on who signed in on
+    /// it (sweep 2026-12-11, AUTH-9).
+    pub(crate) async fn post_json_seq_raw_with<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        headers: &[(&str, &str)],
+    ) -> Result<(String, Option<i64>), (CoreError, Option<(u16, String)>)> {
         let url = format!("{}{}", self.base_url, path);
         let mut rb = self.http().request(reqwest::Method::POST, &url).json(body);
+        for (name, value) in headers {
+            rb = rb.header(*name, *value);
+        }
         if let Some(token) = self
             .bearer
             .read()

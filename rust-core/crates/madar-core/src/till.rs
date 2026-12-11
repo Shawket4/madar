@@ -603,6 +603,27 @@ pub(crate) fn cache_suggested_opening_cash(store: &Store, minor: i64) -> CoreRes
     store.kv_put(SUGGESTED_OPEN_CASH_KEY, &minor.max(0).to_string())
 }
 
+/// The drawer's last DECLARED close, when there is one — what the server
+/// compares an opening with (including 0), and the only figure a different
+/// opening needs a reason against. `None` when the suggestion is only the
+/// standard float, or nothing is known (sweep 2026-12-11: the till asked for a
+/// reason whenever the suggestion was above zero, the server whenever a close
+/// existed, so a float-only suggestion asked and a closed-at-0 drawer did not).
+const OPEN_CARRYOVER_KEY: &str = "shift:open_carryover";
+
+pub(crate) fn cache_opening_carryover(store: &Store, declared: Option<i64>) -> CoreResult<()> {
+    match declared {
+        Some(minor) => store.kv_put(OPEN_CARRYOVER_KEY, &minor.max(0).to_string()),
+        None => store.kv_put(OPEN_CARRYOVER_KEY, "none"),
+    }
+}
+
+pub(crate) fn opening_carryover(store: &Store) -> CoreResult<Option<i64>> {
+    Ok(store
+        .kv_get(OPEN_CARRYOVER_KEY)?
+        .and_then(|s| s.trim().parse::<i64>().ok()))
+}
+
 /// The suggested opening cash for the next till (0 when none is known).
 pub(crate) fn suggested_opening_cash(store: &Store) -> CoreResult<i64> {
     Ok(store

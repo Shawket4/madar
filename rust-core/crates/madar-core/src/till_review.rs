@@ -115,7 +115,10 @@ pub struct BatchAuthorizeView {
 /// problem and does not belong in this list.
 pub(crate) fn capability_for_op(op_type: &str, payload: &str) -> Option<&'static str> {
     Some(match op_type {
-        "void_order" | "void_ticket" | "void_ticket_line" => "orders.void",
+        "void_order" => "orders.void",
+        // A bill's void is the ticket's own capability (`tickets.void`, the
+        // server's `open_tickets:delete`), never the sale's (TILL-6).
+        "void_ticket" | "void_ticket_line" => "tickets.void",
         "refund_order" => "refunds.create",
         "record_waste" => "inventory.waste.record",
         "record_staff_drink" => "orders.staff_drink.record",
@@ -182,7 +185,7 @@ fn amount_in(v: &Value) -> Option<i64> {
 /// same.
 fn what_key(capability: &str, op: &str) -> &'static str {
     match capability {
-        "orders.void" => "review.what_void",
+        "orders.void" | "tickets.void" => "review.what_void",
         "refunds.create" => "review.what_refund",
         "inventory.waste.record" => "review.what_waste",
         "till.cash_spot_check" => "review.what_cash_spot",
@@ -200,6 +203,11 @@ fn why_key(kind: &str, reason: &str) -> &'static str {
     match (kind, reason) {
         (_, "stale_snapshot") => "review.why_stale",
         (_, "pin_wrong_branch") => "review.why_wrong_branch",
+        (_, "approved_offline") => "review.why_approved_offline",
+        (_, "author_not_on_device") => "review.why_author_not_on_device",
+        (_, "discarded") => "review.why_discarded",
+        (_, "bill_mismatch") => "review.why_bill_mismatch",
+        (_, "settled_twice") => "review.why_settled_twice",
         ("flagged", _) => "review.why_flagged",
         _ => "review.why_refused",
     }
@@ -334,20 +342,38 @@ impl MadarCore {
                 detail: tr("review.needs_connection"),
             });
         }
-        // A wrong PIN is one error for the batch, not a per-item refusal.
+        // A wrong PIN is one error for the batch, not a per-item refusal. It
+        // counts toward this device's wrong-PIN wait like any other (CORE-W2-4).
+        crate::session::offline_pin_gate(&self.store)?;
         let (approver_id, approver_name) =
-            crate::session::bundle_person_by_pin(&self.store, approver_pin.trim())?;
+            match crate::session::bundle_person_by_pin(&self.store, approver_pin.trim()) {
+                Ok(found) => {
+                    crate::session::offline_pin_ok(&self.store);
+                    found
+                }
+                Err(e) => {
+                    crate::session::offline_pin_missed(&self.store);
+                    return Err(e);
+                }
+            };
 
         // One approval for the flag half, minted from the SAME PIN: it is what
         // lets a till signed in as a teller both pull and clear its own flags.
         // `None` here is not an error — a manager signed in at the till holds
         // `approvals.review` outright (and cannot approve for themselves), so
         // the calls below simply go out plain, exactly as they used to.
+        // Bound to this branch's flag queue: the server's token covers the
+        // list and the review below, and nothing else.
+        let flags_act = self
+            .current_session()
+            .and_then(|s| s.branch_id)
+            .map(|b| format!("flags:{b}"));
         let review_approval = self
-            .approve_request_for(
+            .approve_request_on(
                 approver_pin.clone(),
                 &request(Cap::ApprovalsReview, None, None, Some(false)),
                 None,
+                flags_act,
             )
             .ok();
         if let Some(a) = review_approval.as_ref() {
