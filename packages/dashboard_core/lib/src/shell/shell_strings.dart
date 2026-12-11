@@ -33,6 +33,14 @@ const Map<String, Map<String, String>> shellSupplement = {
     // again (FDASH-W2-11). The code words it in every area's error text.
     'shell.saveUnconfirmed': "Couldn't confirm the save — checking…",
     'errors.codes.SAVE_UNCONFIRMED': "Couldn't confirm the save — checking…",
+    // The same save again before anyone checked (no client key): asked
+    // once.
+    'shell.saveMaybeSaved':
+        'This may already be saved. Check the list, then press Save again to save it once more.',
+    'errors.codes.SAVE_MAYBE_SAVED':
+        'This may already be saved. Check the list, then press Save again to save it once more.',
+    // A dialog found its record in the re-read list.
+    'shell.saveFoundSaved': 'It was saved.',
   },
   'ar': {
     'nav.showMoreCount_zero': 'لا مزيد',
@@ -50,6 +58,11 @@ const Map<String, Map<String, String>> shellSupplement = {
         'أنت غير متصل بالإنترنت. تُعرض بيانات محفوظة في {{time}}، وقد لا تكون محدّثة.',
     'shell.saveUnconfirmed': 'تعذّر التأكد من الحفظ — جارٍ التحقق…',
     'errors.codes.SAVE_UNCONFIRMED': 'تعذّر التأكد من الحفظ — جارٍ التحقق…',
+    'shell.saveMaybeSaved':
+        'ربما حُفظ هذا بالفعل. راجع القائمة، ثم اضغط حفظ مرة أخرى لحفظه مرة ثانية.',
+    'errors.codes.SAVE_MAYBE_SAVED':
+        'ربما حُفظ هذا بالفعل. راجع القائمة، ثم اضغط حفظ مرة أخرى لحفظه مرة ثانية.',
+    'shell.saveFoundSaved': 'تم الحفظ.',
   },
 };
 

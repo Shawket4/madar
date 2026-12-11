@@ -32,6 +32,7 @@ ApiTransport dashTransport(Ref ref, ApiTransport network) {
     network,
     cache: offlineCache,
     host: RefOfflineHost(ref),
+    saves: ref.read(unconfirmedSavesProvider),
   );
   if (offlineCache != null) {
     // A realtime nudge: what was read live may have changed.

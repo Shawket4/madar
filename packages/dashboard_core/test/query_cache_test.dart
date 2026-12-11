@@ -184,6 +184,26 @@ void main() {
     },
   );
 
+  // Review N3: a refresh by hand while another runs (a re-read after a
+  // save with no answer) shares it, so a failing read is reported to both.
+  test('a refresh while one runs shares it, failure included', () async {
+    final server = _SlowServer()..fail = true;
+    final cache = c.read(queryCacheProvider);
+    final transport = cache.track(server);
+    final remote = FutureProvider.autoDispose<int>((ref) async {
+      ref.webCache();
+      await transport.send(const ApiRequest(method: 'GET', path: '/x'));
+      return server.answered;
+    });
+    final shown = c.listen(remote, (_, _) {});
+    await c.read(remote.future).then<void>((_) {}, onError: (Object _) {});
+    final first = cache.refetchActive();
+    final second = cache.refetchActive();
+    expect(await second, isA<ApiException>());
+    expect(await first, isA<ApiException>());
+    shown.close();
+  });
+
   test('REP-BAS-002/004 a page\'s own refresh runs with a refresh by hand, '
       'with nothing cached, and is gone with the page', () async {
     final cache = c.read(queryCacheProvider);
