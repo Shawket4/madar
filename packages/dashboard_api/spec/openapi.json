@@ -108767,7 +108767,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "`stale_snapshot` — they held it when they acted and the device had not\nheard the revocation yet. `unauthorized_offline` — nothing explains it.\n`pin_wrong_branch` — their correct PIN was typed at a branch they may\nnot sign in at (`op` = `PinSignIn`, `details.attempts` counts the tries)."
+            "description": "`stale_snapshot` — they held it when they acted and the device had not\nheard the revocation yet. `unauthorized_offline` — nothing explains it.\n`pin_wrong_branch` — their correct PIN was typed at a branch they may\nnot sign in at (`op` = `PinSignIn`, `details.attempts` counts the tries).\nAbout a BILL, not a permission: `bill_mismatch` — a queued sale or\nsettle whose total differed from the server's bill, booked at what the\ntill took (`details`: both totals and why); `settled_twice` — one bill\npaid on two tills offline (`details`: both tills and the amount)."
           },
           "reviewed_at": {
             "type": [

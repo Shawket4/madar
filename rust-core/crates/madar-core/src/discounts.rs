@@ -64,7 +64,7 @@ pub(crate) fn figures(
 }
 
 impl MadarCore {
-    fn preset_by_id(&self, id: &str) -> Option<models::Discount> {
+    pub(crate) fn preset_by_id(&self, id: &str) -> Option<models::Discount> {
         let raw: Vec<models::Discount> = self
             .store
             .kv_get(crate::menu::K_DISCOUNTS)

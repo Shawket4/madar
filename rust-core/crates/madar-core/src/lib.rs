@@ -6806,6 +6806,20 @@ impl MadarCore {
             .unwrap_or_default())
     }
 
+    /// The waiter's discount on a bill as the SERVER reads it: a preset id
+    /// wins over the typed fields, priced at the preset's own value, and a
+    /// preset this till no longer holds as active prices as no discount (the
+    /// server's `price_bill_under`).
+    fn waiter_discount_of(&self, v: &madar_api::models::OpenTicketView) -> (Option<String>, Option<f64>) {
+        match v.discount_id.flatten() {
+            Some(id) => self
+                .preset_by_id(&id.to_string())
+                .map(|d| (Some(d.dtype.clone()), Some(cart::discount_rate(&d))))
+                .unwrap_or((None, None)),
+            None => tickets::waiter_discount(v),
+        }
+    }
+
     /// A bill re-priced with rewards on it (none is fine), under the discount
     /// the settle will carry (the cashier's pick, `"none"`, or — absent — the
     /// waiter's), and without its service charge when `waive_service`. This is
@@ -6825,6 +6839,13 @@ impl MadarCore {
         let Some(bill) = view.bill.clone() else {
             return Ok(None);
         };
+        // Nothing the cashier changed: the bill IS the server's bill (the one
+        // the Charge sheet opened on). Re-pricing it here read the waiter's
+        // discount from its typed fields only, so a bill carrying a preset id
+        // came out different and the Charge check refused it every time (N2).
+        if redemptions.is_empty() && discount_type.is_none() && !waive_service {
+            return Ok(Some(bill));
+        }
         let lines = loyalty::reward_lines_from_ticket(&view.lines);
         let covered: i64 = loyalty::picks_from_redemptions(&lines, &redemptions)
             .iter()
@@ -6840,7 +6861,7 @@ impl MadarCore {
         let (dtype, dvalue) = match discount_type.as_deref() {
             Some("none") => (None, None),
             Some(_) => (discount_type.clone(), discount_value),
-            None => raw.as_ref().map(tickets::waiter_discount).unwrap_or((None, None)),
+            None => raw.as_ref().map(|v| self.waiter_discount_of(v)).unwrap_or((None, None)),
         };
         Ok(Some(tickets::reprice_with(
             &bill,
@@ -10157,27 +10178,6 @@ impl MadarCore {
         Ok(self.store.pending()?.iter().any(|i| i.id == op_id))
     }
 
-    /// The latest round or line void of `ticket_id` still waiting to be sent
-    /// (pending or in flight), for a settle to wait behind. A DEAD one is not
-    /// waited for: it lands only if a manager re-sends it, and the paid bill
-    /// is not held hostage to that — the server books what the till took and
-    /// flags the difference.
-    fn last_bill_edit_seq(&self, ticket_id: &str) -> Result<Option<i64>, CoreError> {
-        Ok(self
-            .store
-            .list_active_of_types(&["ticket_add_round", "void_ticket_line"])?
-            .into_iter()
-            .filter(|i| i.status != "dead")
-            .filter(|i| {
-                serde_json::from_str::<serde_json::Value>(&i.payload)
-                    .ok()
-                    .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(|t| t == ticket_id))
-                    .unwrap_or(false)
-            })
-            .map(|i| i.seq)
-            .max())
-    }
-
     /// SETTLE an open ticket into a paid order in the cashier's shift (a till
     /// action). Offline-first: the order is materialized server-side at replay,
     /// deduped on the ticket id. Returns true when still queued (offline). The
@@ -10530,9 +10530,11 @@ impl MadarCore {
             }
         }
         // The till's figure goes through the server's drift check, as a counter
-        // sale's does — only for a bill the server priced, and never with
-        // rewards (the server prices those itself and ignores the figure).
-        if let Some(b) = priced_bill.as_ref().filter(|_| loyalty_redemptions.is_empty()) {
+        // sale's does — for a bill the server priced, rewards or not (S2): a
+        // reward settle whose bill moved meanwhile is then booked at what the
+        // drawer took and flagged, instead of at the server's figure in silence
+        // (or a dead-lettered split). An older server ignores it with rewards.
+        if let Some(b) = priced_bill.as_ref() {
             request.total_amount = Some(Some(checkout::wire_i32(b.total_minor, "total_amount")?));
         }
         // The legs must cover the bill the drawer collects, exactly — the
@@ -10580,7 +10582,7 @@ impl MadarCore {
                 Some(_) => (discount_type_for_row.clone(), discount_value),
                 None => self
                     .cached_ticket(&ticket_id)
-                    .and_then(|(raw, _)| raw.as_ref().map(tickets::waiter_discount))
+                    .and_then(|(raw, _)| raw.as_ref().map(|v| self.waiter_discount_of(v)))
                     .unwrap_or((None, None)),
             };
             tickets::reprice_with(&unpriced, subtotal, dtype.as_deref(), dvalue, waive_service)
@@ -10691,16 +10693,12 @@ impl MadarCore {
             // whichever is enqueued later (its ack implies the earlier one drained
             // first under FIFO). When the fire was rung on another device it isn't in
             // this outbox (live_seq_of → None) and is already server-side, so the
-            // shift gate alone applies.
+            // shift gate alone applies. The bill's own queued rounds and line voids
+            // are waited for by `Store::must_wait` (SYNC-5), and only while they can
+            // still land.
             depends_on_seq: [
                 self.store.live_seq_of(&ticket_id)?,
                 self.store.live_seq_of(&till_id)?,
-                // … and every round and line void of THIS bill still on its
-                // way (SYNC-5): they carry no till, so nothing else orders
-                // them before the settle. A settle that overtook its own round
-                // (one in a 5xx backoff) booked a bill without it, and the
-                // round was then refused against a settled ticket.
-                self.last_bill_edit_seq(&ticket_id)?,
                 // … and a customer added on this till must reach the server
                 // before the settle that names them.
                 match &bill_customer {
@@ -15974,6 +15972,52 @@ mod lifecycle_tests {
         assert_eq!(cmd.request.total_amount.flatten(), Some(25_000));
     }
 
+    /// N2: a bill whose discount is a PRESET (an id, no typed fields) is the
+    /// server's bill at Charge; the "bill changed" check used to re-price it
+    /// without the discount and refuse it on every tap.
+    #[tokio::test]
+    async fn a_bill_with_a_preset_discount_is_not_refused_as_changed() {
+        let core = signed_in_offline_core().await;
+        seed_priced_bill(&core, 18_000);
+        let preset = "00000000-0000-0000-0000-0000000000d5";
+        core.store
+            .kv_put(
+                menu::K_DISCOUNTS,
+                &serde_json::json!([{
+                    "id": preset, "org_id": "00000000-0000-0000-0000-0000000000aa",
+                    "name": "Ten off", "dtype": "percentage", "value": 10, "is_active": true,
+                    "name_translations": {}, "value_rate": 0.10,
+                    "created_at": "2026-09-01T00:00:00Z", "updated_at": "2026-09-01T00:00:00Z"
+                }])
+                .to_string(),
+            )
+            .unwrap();
+        let branch = core.session_branch_id().unwrap();
+        core.store
+            .with_conn(|c| {
+                let data: String =
+                    c.query_row("SELECT data FROM sync_rows WHERE id=?1", [S_BILL], |r| r.get(0))?;
+                let mut v: serde_json::Value = serde_json::from_str(&data)?;
+                v["discount_id"] = serde_json::json!(preset);
+                v["subtotal"] = serde_json::json!(20_000);
+                v["bill"]["subtotal"] = serde_json::json!(20_000);
+                v["bill"]["discount_amount"] = serde_json::json!(2_000);
+                c.execute(
+                    "UPDATE sync_rows SET data=?1 WHERE id=?2 AND branch_id=?3",
+                    rusqlite::params![v.to_string(), S_BILL, branch],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        // What the Charge check compares with the sheet: the server's 180.00,
+        // as is, and — re-priced (here: waiving a service charge of nothing) —
+        // under the PRESET's 10%, not as an undiscounted 200.00.
+        let as_is = core.bill_with_rewards(S_BILL.into(), vec![], None, None, false).unwrap().unwrap();
+        assert_eq!(as_is.total_minor, 18_000);
+        let repriced = core.bill_with_rewards(S_BILL.into(), vec![], None, None, true).unwrap().unwrap();
+        assert_eq!((repriced.discount_minor, repriced.total_minor), (2_000, 18_000));
+    }
+
     /// SYNC-1: a settle says when the bill was paid, and the drain re-bases it
     /// for clock skew like a sale's `created_at` — it is not booked at the
     /// moment the queue happens to drain.
@@ -16029,7 +16073,10 @@ mod lifecycle_tests {
             .unwrap();
         settle_cash(&core, Some(20_000), None).await;
         let (item, _) = queued_settle(&core);
-        assert_eq!(item.depends_on_seq, Some(round_seq));
+        assert!(core.store.must_wait(&item).unwrap(), "behind its own round");
+        // The round dies after the settle was queued (B1): the settle goes.
+        core.store.mark_dead(round_seq, "409").unwrap();
+        assert!(!core.store.must_wait(&item).unwrap(), "a dead round holds nothing");
     }
 
     /// TILL-5: a sale that has given money back is not voided here (the server
