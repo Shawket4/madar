@@ -17,6 +17,7 @@ class _Host implements OfflineHost {
   DateTime clock = DateTime.utc(2026, 10, 8, 7);
   final List<DateTime> shown = [];
   int reached = 0;
+  int rechecks = 0;
 
   @override
   DateTime now() => clock;
@@ -25,7 +26,10 @@ class _Host implements OfflineHost {
   String? zoneFor(String? branchId) => 'Africa/Cairo';
 
   @override
-  String get cantSaveWords => "You're offline, so this can't be saved.";
+  String get unconfirmedWords => "Couldn't confirm the save — checking…";
+
+  @override
+  void recheck() => rechecks++;
 
   @override
   void showedSaved(DateTime savedAt) => shown.add(savedAt);
@@ -164,21 +168,71 @@ void main() {
       },
     );
 
-    test('a write offline fails at once, in words that say so', () async {
+    // FDASH-W2-11: a write that got no answer may have been done (a
+    // timeout, a dropped connection after it was sent: the core cannot tell
+    // these from "never sent", all are status 0). It is never called "not
+    // saved", which invites the retry that records it twice; the pages on
+    // screen are read again so the person sees whether it landed.
+    test('a write whose answer is lost: not confirmed, and checked', () async {
+      server.loseAnswer('POST', '/probe');
+      await expectLater(
+        t.send(const ApiRequest(method: 'POST', path: '/probe')),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.status, 'status', 0)
+              .having((e) => e.code, 'code', saveUnconfirmedCode)
+              .having(
+                (e) => e.message,
+                'message',
+                "Couldn't confirm the save — checking…",
+              ),
+        ),
+      );
+      // The server did it.
+      expect(server.callsTo('/probe'), hasLength(1));
+      expect(host.rechecks, 1);
+    });
+
+    test('a write with no network says the same: it cannot be told apart, '
+        'and nothing claims it was not saved', () async {
       server.offline = true;
       await expectLater(
         t.send(const ApiRequest(method: 'POST', path: '/probe')),
         throwsA(
           isA<ApiException>()
               .having((e) => e.status, 'status', 0)
-              .having(
-                (e) => e.message,
-                'message',
-                "You're offline, so this can't be saved.",
-              ),
+              .having((e) => e.code, 'code', saveUnconfirmedCode)
+              .having((e) => e.message, 'message', isNot(contains("can't"))),
         ),
       );
       expect(server.calls, isEmpty);
+      expect(host.rechecks, 1);
+    });
+
+    test('with no saved answers kept, a write is still checked', () async {
+      final plain = OfflineTransport(server, cache: null, host: host);
+      server.loseAnswer('PUT', '/probe');
+      server.on('PUT', '/probe', (req) => MockResponse.ok(items));
+      await expectLater(
+        plain.send(const ApiRequest(method: 'PUT', path: '/probe')),
+        throwsA(
+          isA<ApiException>().having(
+            (e) => e.code,
+            'code',
+            saveUnconfirmedCode,
+          ),
+        ),
+      );
+      expect(host.rechecks, 1);
+    });
+
+    test('a refusal is the server\'s answer: no check', () async {
+      server.fail('POST', '/probe', MockResponse.forbidden('No'));
+      await expectLater(
+        t.send(const ApiRequest(method: 'POST', path: '/probe')),
+        throwsA(isA<ApiException>().having((e) => e.status, 'status', 403)),
+      );
+      expect(host.rechecks, 0);
     });
 
     group('a narrower range', () {

@@ -26,10 +26,13 @@ const Map<String, Map<String, String>> shellSupplement = {
     'shell.pendingTitle': 'This page is on its way',
     'shell.pendingBody':
         "It hasn't reached the app yet. Until it does, open it on the web dashboard.",
-    // Offline: data saved on this device is on screen; a write cannot go.
+    // Offline: data saved on this device is on screen.
     'shell.offlineBanner':
         "You're offline. Showing data saved at {{time}}; it may be out of date.",
-    'shell.offlineCantSave': "You're offline, so this can't be saved.",
+    // A save that got no answer may have been done: the pages are read
+    // again (FDASH-W2-11). The code words it in every area's error text.
+    'shell.saveUnconfirmed': "Couldn't confirm the save — checking…",
+    'errors.codes.SAVE_UNCONFIRMED': "Couldn't confirm the save — checking…",
   },
   'ar': {
     'nav.showMoreCount_zero': 'لا مزيد',
@@ -45,7 +48,8 @@ const Map<String, Map<String, String>> shellSupplement = {
         'لم تصل إلى التطبيق بعد. إلى أن تصل، افتحها من لوحة التحكم على الويب.',
     'shell.offlineBanner':
         'أنت غير متصل بالإنترنت. تُعرض بيانات محفوظة في {{time}}، وقد لا تكون محدّثة.',
-    'shell.offlineCantSave': 'أنت غير متصل بالإنترنت، لذا لا يمكن حفظ هذا.',
+    'shell.saveUnconfirmed': 'تعذّر التأكد من الحفظ — جارٍ التحقق…',
+    'errors.codes.SAVE_UNCONFIRMED': 'تعذّر التأكد من الحفظ — جارٍ التحقق…',
   },
 };
 

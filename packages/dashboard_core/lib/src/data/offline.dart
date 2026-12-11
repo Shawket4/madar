@@ -18,15 +18,25 @@
 ///   saved body for that request, or one derived from a saved wider range,
 ///   whichever was saved later, answers it, and the shell's banner shows
 ///   ([offlineProvider]); with nothing saved the offline error stands;
-/// - a write offline fails at once, in words that say so; nothing is queued;
+/// - a write that got no answer (status 0: no network, a timeout, a dropped
+///   connection; the core cannot tell "never sent" from "sent, answer lost")
+///   may have been done: it is never called "not saved", which invites the
+///   retry that records it twice. It fails with [saveUnconfirmedCode] in
+///   words that say so ("Couldn't confirm the save — checking…"), and the
+///   open pages are read again so the person sees whether it landed. Nothing
+///   is queued. A save that moves money or creates a record sends one key
+///   per attempt where the server takes one (`AttemptKeys`), so pressing
+///   Save again is the same save;
 /// - the next answer from the server clears the banner and reads again
 ///   everything that was built on saved data.
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dashboard_api/dashboard_api.dart';
-import 'package:dashboard_core/src/data/query_cache.dart' show kQueryStaleTime;
+import 'package:dashboard_core/src/data/query_cache.dart'
+    show kQueryStaleTime, queryCacheProvider;
 import 'package:dashboard_core/src/i18n/i18n_providers.dart';
 import 'package:dashboard_core/src/scope/scope.dart';
 import 'package:dashboard_core/src/session/session.dart';
@@ -102,8 +112,11 @@ abstract interface class OfflineHost {
   /// the org's); null when not known for certain.
   String? zoneFor(String? branchId);
 
-  /// "You're offline, so this can't be saved."
-  String get cantSaveWords;
+  /// "Couldn't confirm the save — checking…"
+  String get unconfirmedWords;
+
+  /// Read again what the open pages show.
+  void recheck();
 
   void showedSaved(DateTime savedAt);
 
@@ -147,8 +160,12 @@ class RefOfflineHost implements OfflineHost {
   }
 
   @override
-  String get cantSaveWords =>
-      ref.container.read(tProvider)('shell.offlineCantSave');
+  String get unconfirmedWords =>
+      ref.container.read(tProvider)('shell.saveUnconfirmed');
+
+  @override
+  void recheck() =>
+      unawaited(ref.container.read(queryCacheProvider).refetchActive());
 
   @override
   void showedSaved(DateTime savedAt) =>
@@ -158,6 +175,11 @@ class RefOfflineHost implements OfflineHost {
   void reachedServer() =>
       ref.container.read(offlineProvider.notifier).reachedServer();
 }
+
+/// The code of a write that got no answer: it may have been done
+/// (FDASH-W2-11). `errors.codes.SAVE_UNCONFIRMED` words it for every area's
+/// error text.
+const String saveUnconfirmedCode = 'SAVE_UNCONFIRMED';
 
 /// A failure that never reached the Madar server: no network (the core's
 /// `Offline`, status 0), a captive portal, or a 403 without the backend's
@@ -188,11 +210,11 @@ class OfflineTransport implements ApiTransport {
 
   @override
   Future<ApiResponse> send(ApiRequest request) async {
-    final cache = this.cache;
-    if (cache == null) return inner.send(request);
     // Never inside a provider's synchronous build: the host reads providers.
     await null;
     if (request.method.toUpperCase() != 'GET') return _write(request);
+    final cache = this.cache;
+    if (cache == null) return inner.send(request);
     final scope = host.scope;
     if (scope == null) return _plain(request);
     final call = _call(request);
@@ -265,10 +287,11 @@ class OfflineTransport implements ApiTransport {
         host.reachedServer();
         rethrow;
       }
+      host.recheck();
       throw ApiException(
         status: 0,
-        code: e.code ?? 'offline',
-        message: host.cantSaveWords,
+        code: saveUnconfirmedCode,
+        message: host.unconfirmedWords,
         details: e.details,
       );
     }

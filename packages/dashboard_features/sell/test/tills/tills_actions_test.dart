@@ -436,7 +436,11 @@ void main() {
           .callsTo('/tills/{tillId}/cash-movements', method: 'POST')
           .single;
       expect(post.path, '/tills/${TillIds.helioMorning}/cash-movements');
-      expect(post.body, {'amount': -5000, 'note': 'Bank run'});
+      expect(post.body, {
+        'amount': -5000,
+        'note': 'Bank run',
+        'client_ref': isA<String>(),
+      });
       await h.expectToast('Cash movement recorded');
       expect(find.byType(CashMovementDialog), findsNothing);
       expect(pageReads(h).length, lists + 1);
@@ -460,6 +464,72 @@ void main() {
       await h.tap(inSurface(find.text('Save')));
       await h.expectToast("You don't have permission to perform this action.");
       expect(find.byType(CashMovementDialog), findsOneWidget);
+    });
+
+    testWidgets('FDASH-W2-11 a movement whose answer is lost: not called '
+        'unsaved, the page read again, and Save again is the same movement', (
+      tester,
+    ) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final movements = s.db[TillTables.movements].rows.length;
+      s.server.loseAnswer('POST', '/tills/{tillId}/cash-movements');
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      final lists = pageReads(h).length;
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '2000');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Supplier');
+      await h.tap(inSurface(find.text('Save')));
+      await h.expectToast("Couldn't confirm the save — checking…");
+      expect(find.byType(CashMovementDialog), findsOneWidget);
+      // The page behind is read again, so the person can see it landed.
+      expect(pageReads(h).length, greaterThan(lists));
+      // The server did it once.
+      expect(s.db[TillTables.movements].rows.length, movements + 1);
+      await h.tap(inSurface(find.text('Save')));
+      await h.expectToast('Cash movement recorded');
+      final posts = h.server.callsTo(
+        '/tills/{tillId}/cash-movements',
+        method: 'POST',
+      );
+      expect(posts, hasLength(2));
+      final ref = (posts.first.body! as Map)['client_ref'];
+      expect(ref, isA<String>());
+      expect((posts.last.body! as Map)['client_ref'], ref);
+      // Still once.
+      expect(s.db[TillTables.movements].rows.length, movements + 1);
+    });
+
+    testWidgets('FDASH-W2-11 another amount after a failure is another '
+        'movement: a new key', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      s.server.fail(
+        'POST',
+        '/tills/{tillId}/cash-movements',
+        MockResponse.error(500, 'Database error: down'),
+      );
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '20');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Change');
+      await h.tap(inSurface(find.text('Save')));
+      await h.settle();
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '25');
+      await h.tap(inSurface(find.text('Save')));
+      await h.expectToast('Cash movement recorded');
+      final posts = h.server.callsTo(
+        '/tills/{tillId}/cash-movements',
+        method: 'POST',
+      );
+      expect(posts, hasLength(2));
+      expect(
+        (posts.last.body! as Map)['client_ref'],
+        isNot((posts.first.body! as Map)['client_ref']),
+      );
     });
   });
 
