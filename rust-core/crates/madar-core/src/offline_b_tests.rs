@@ -1,6 +1,8 @@
 //! Offline plan B scenario tests (OFFLINE_B_DESIGN), phase by phase. Each one
 //! drives the real `MadarCore` against the `testkit` stub server.
 
+use madar_time::ext::*;
+use crate::time_compat::OwnOffset;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -79,7 +81,7 @@ async fn a_gated_backlog_does_not_hold_the_online_flag_up() {
         .unwrap();
     let seq = core.store.list_active().unwrap()[0].seq;
     core.store
-        .mark_retry_no_count(seq, chrono::Utc::now().timestamp_millis() + 3_600_000)
+        .mark_retry_no_count(seq, madar_time::OffsetDateTime::now_utc().unix_millis() + 3_600_000)
         .unwrap();
 
     assert!(core.refresh_connectivity().await, "one blip is tolerated");
@@ -409,12 +411,12 @@ fn uid(label: &str) -> String {
 #[tokio::test]
 async fn the_boards_read_offline_from_the_synced_rows() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
-    let now = chrono::Utc::now();
+    let now = madar_time::OffsetDateTime::now_utc();
     let bill = madar_api::models::OpenTicketView {
         id: uuid::Uuid::parse_str(&uid("bill-1")).unwrap(),
         status: "open".into(),
         subtotal: 4_200,
-        opened_at: now.fixed_offset(),
+        opened_at: now.rfc3339_z(),
         ..Default::default()
     };
     let mut settled_here = bill.clone();
@@ -430,31 +432,31 @@ async fn the_boards_read_offline_from_the_synced_rows() {
     let kt = madar_api::models::KitchenTicketView {
         id: uuid::Uuid::parse_str(&uid("kt-1")).unwrap(),
         status: "open".into(),
-        created_at: now.fixed_offset(),
+        created_at: now.rfc3339_z(),
         items: vec![line],
         ..Default::default()
     };
     let mut closed_kt = kt.clone();
     closed_kt.id = uuid::Uuid::parse_str(&uid("kt-2")).unwrap();
-    closed_kt.closed_at = Some(Some(now.fixed_offset()));
+    closed_kt.closed_at = Some(Some(now.rfc3339_z()));
 
     let delivery = |label: &str, status: &str| {
         serde_json::json!({"id": uid(label), "branch_id": testkit::BRANCH, "status": status, "channel": "pickup",
-            "cart": {"lines": []}, "customer_name": "C", "customer_phone": "0100", "created_at": now.to_rfc3339(),
+            "cart": {"lines": []}, "customer_name": "C", "customer_phone": "0100", "created_at": now.rfc3339(),
             "delivery_fee": 0, "extra_prep_minutes": 0, "otp_verified": true, "subtotal": 1000, "total": 1000})
     };
-    let booking = |label: &str, status: &str, starts: chrono::DateTime<chrono::Utc>| {
+    let booking = |label: &str, status: &str, starts: madar_time::OffsetDateTime| {
         serde_json::json!({"id": uid(label), "branch_id": testkit::BRANCH, "status": status, "party_size": 2,
-            "starts_at": starts.to_rfc3339(), "ends_at": (starts + chrono::Duration::hours(1)).to_rfc3339(),
-            "held_from": (starts - chrono::Duration::minutes(15)).to_rfc3339(), "guest_name": "G", "guest_phone": "0101",
-            "created_at": now.to_rfc3339(), "updated_at": now.to_rfc3339(), "locale": "en", "needs_table": false,
+            "starts_at": starts.rfc3339(), "ends_at": (starts + madar_time::Duration::hours(1)).rfc3339(),
+            "held_from": (starts - madar_time::Duration::minutes(15)).rfc3339(), "guest_name": "G", "guest_phone": "0101",
+            "created_at": now.rfc3339(), "updated_at": now.rfc3339(), "locale": "en", "needs_table": false,
             "phone_verified": true, "source": "host", "table_ids": [], "table_labels": []})
     };
     core.store.kv_put(crate::checkout::KEY_BRANCH_TZ, "UTC").unwrap();
     // Bookings at fixed hours of the branch's day, so the test reads the same
     // at any time of day (an offset from now crosses midnight late at night).
-    let today = madar_time::today_in(chrono_tz::UTC, now);
-    let at = |day: chrono::NaiveDate, hm: &str| madar_time::testing::wall(chrono_tz::UTC, day, hm);
+    let today = madar_time::today_in(crate::time_compat::testing::zone("UTC"), now);
+    let at = |day: madar_time::Date, hm: &str| madar_time::testing::wall(crate::time_compat::testing::zone("UTC"), day, hm);
     seed_rows(
         &core,
         &[
@@ -466,7 +468,7 @@ async fn the_boards_read_offline_from_the_synced_rows() {
             ("delivery", delivery("d-done", "delivered")),
             ("booking", booking("b-today", "confirmed", at(today, "12:00"))),
             ("booking", booking("b-no-show", "confirmed", at(today, "12:30"))),
-            ("booking", booking("b-tomorrow", "confirmed", at(today.succ_opt().unwrap(), "12:00"))),
+            ("booking", booking("b-tomorrow", "confirmed", at(today.next_day().unwrap(), "12:00"))),
             ("branch_settings", serde_json::json!({"id": testkit::BRANCH, "delivery_prep_minutes": 35})),
         ],
     );
@@ -477,7 +479,7 @@ async fn the_boards_read_offline_from_the_synced_rows() {
             op_type: "settle_open_ticket".into(),
             idempotency_key: "s".into(),
             payload: serde_json::json!({"ticket_id": uid("bill-2"), "request": {}}).to_string(),
-            event_at: now.to_rfc3339(),
+            event_at: now.rfc3339(),
             user_id: Some(testkit::TELLER.into()),
             ..Default::default()
         })
@@ -515,15 +517,15 @@ async fn arrivals_are_todays_on_the_corrected_clock_not_the_devices() {
     let tz = madar_time::DEFAULT_ZONE;
     core.store.kv_put(crate::checkout::KEY_BRANCH_TZ, madar_time::DEFAULT_ZONE_NAME).unwrap();
     core.clock_skew_secs.store(2 * 86_400, Ordering::Relaxed);
-    let device_day = madar_time::today_in(tz, chrono::Utc::now());
-    let branch_day = madar_time::today_in(tz, chrono::Utc::now() + chrono::Duration::days(2));
+    let device_day = madar_time::today_in(tz, madar_time::OffsetDateTime::now_utc());
+    let branch_day = madar_time::today_in(tz, madar_time::OffsetDateTime::now_utc() + madar_time::Duration::days(2));
     assert_ne!(device_day, branch_day);
-    let booking = |label: &str, day: chrono::NaiveDate| {
+    let booking = |label: &str, day: madar_time::Date| {
         let starts = madar_time::testing::wall(tz, day, "12:00");
         serde_json::json!({"id": uid(label), "branch_id": testkit::BRANCH, "status": "confirmed", "party_size": 2,
-            "starts_at": starts.to_rfc3339(), "ends_at": (starts + chrono::Duration::hours(1)).to_rfc3339(),
-            "held_from": (starts - chrono::Duration::minutes(15)).to_rfc3339(), "guest_name": "G", "guest_phone": "0101",
-            "created_at": starts.to_rfc3339(), "updated_at": starts.to_rfc3339(), "locale": "en", "needs_table": false,
+            "starts_at": starts.rfc3339(), "ends_at": (starts + madar_time::Duration::hours(1)).rfc3339(),
+            "held_from": (starts - madar_time::Duration::minutes(15)).rfc3339(), "guest_name": "G", "guest_phone": "0101",
+            "created_at": starts.rfc3339(), "updated_at": starts.rfc3339(), "locale": "en", "needs_table": false,
             "phone_verified": true, "source": "host", "table_ids": [], "table_labels": []})
     };
     seed_rows(&core, &[("booking", booking("b-branch-day", branch_day)), ("booking", booking("b-device-day", device_day))]);
@@ -543,8 +545,8 @@ async fn metrics_today_is_the_branch_day_on_the_corrected_clock() {
     let tz = madar_time::DEFAULT_ZONE;
     core.store.kv_put(crate::checkout::KEY_BRANCH_TZ, madar_time::DEFAULT_ZONE_NAME).unwrap();
     core.clock_skew_secs.store(2 * 86_400, Ordering::Relaxed);
-    let device_day = madar_time::today_in(tz, chrono::Utc::now());
-    let branch_day = madar_time::today_in(tz, chrono::Utc::now() + chrono::Duration::days(2)).to_string();
+    let device_day = madar_time::today_in(tz, madar_time::OffsetDateTime::now_utc());
+    let branch_day = madar_time::today_in(tz, madar_time::OffsetDateTime::now_utc() + madar_time::Duration::days(2)).to_string();
     assert_ne!(device_day.to_string(), branch_day);
 
     let online = core.pos_metrics("today".into(), None, None).await.unwrap();
@@ -955,13 +957,13 @@ async fn the_parity_guard_compares_every_field_and_closed_unreviewed_tills() {
         .with_tx(|tx| {
             for (id, status, recon, closed) in [
                 ("open", "open", None, None),
-                ("closed-unreviewed", "closed", Some("unreviewed"), Some(chrono::Utc::now().to_rfc3339())),
-                ("closed-disagreed", "closed", Some("disagreed"), Some(chrono::Utc::now().to_rfc3339())),
-                ("closed-clean", "closed", Some("clean"), Some(chrono::Utc::now().to_rfc3339())),
-                ("closed-old", "closed", Some("unreviewed"), Some((chrono::Utc::now() - chrono::Duration::days(5)).to_rfc3339())),
+                ("closed-unreviewed", "closed", Some("unreviewed"), Some(madar_time::OffsetDateTime::now_utc().rfc3339())),
+                ("closed-disagreed", "closed", Some("disagreed"), Some(madar_time::OffsetDateTime::now_utc().rfc3339())),
+                ("closed-clean", "closed", Some("clean"), Some(madar_time::OffsetDateTime::now_utc().rfc3339())),
+                ("closed-old", "closed", Some("unreviewed"), Some((madar_time::OffsetDateTime::now_utc() - madar_time::Duration::days(5)).rfc3339())),
             ] {
                 crate::ledger::write_row(tx, crate::ledger::T_TILL, id, &serde_json::json!({"id": id, "branch_id": "B", "status": status,
-                    "opened_at": (chrono::Utc::now() - chrono::Duration::days(6)).to_rfc3339(), "closed_at": closed,
+                    "opened_at": (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::days(6)).rfc3339(), "closed_at": closed,
                     "reconciliation_status": recon}), crate::ledger::Origin::Feed(1), None)?;
             }
             tx.execute("UPDATE ledger_tills SET complete=1", [])?;
@@ -1061,13 +1063,13 @@ async fn a_close_never_predates_its_open() {
         .with_conn(|c| Ok(c.query_row("SELECT payload FROM outbox WHERE op_type='close_till'", [], |r| r.get(0))?))
         .unwrap();
     let v: serde_json::Value = serde_json::from_str(&payload).unwrap();
-    let closed = chrono::DateTime::parse_from_rfc3339(v["request"]["closed_at"].as_str().unwrap()).unwrap();
-    let opened = chrono::DateTime::parse_from_rfc3339(&till.opened_at).unwrap();
-    assert!(closed >= opened, "closed {closed} before opened {opened}");
+    let closed = madar_time::wire::parse_rfc3339(v["request"]["closed_at"].as_str().unwrap()).unwrap();
+    let opened = madar_time::wire::parse_rfc3339(&till.opened_at).unwrap();
+    assert!(closed >= opened, "closed {closed:?} before opened {opened:?}");
 
     // At replay the skew is re-estimated again and the till's open has been
     // confirmed a moment LATER by the server: the close still never predates it.
-    let later = (opened + chrono::Duration::milliseconds(700)).to_rfc3339();
+    let later = (opened + madar_time::Duration::milliseconds(700)).rfc3339_own();
     core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='acked' WHERE op_type='open_till'", [])?)).unwrap();
     let mut rec = crate::till::record(&core.store, &till.id).unwrap();
     rec.opened_at = later.clone();
@@ -1075,9 +1077,9 @@ async fn a_close_never_predates_its_open() {
     core.clock_skew_secs.store(-120, Ordering::Relaxed);
     let item = core.store.list_active().unwrap().into_iter().find(|i| i.op_type == "close_till").unwrap();
     let (env, _) = core.replay_envelope(&item).ok().unwrap();
-    let sent = chrono::DateTime::parse_from_rfc3339(env["request"]["closed_at"].as_str().unwrap()).unwrap();
-    let confirmed = chrono::DateTime::parse_from_rfc3339(&later).unwrap();
-    assert!(sent >= confirmed, "replayed close {sent} before the confirmed open {confirmed}");
+    let sent = madar_time::wire::parse_rfc3339(env["request"]["closed_at"].as_str().unwrap()).unwrap();
+    let confirmed = madar_time::wire::parse_rfc3339(&later).unwrap();
+    assert!(sent >= confirmed, "replayed close {sent:?} before the confirmed open {confirmed:?}");
 }
 
 /// A paged full snapshot: page one brings state and the first ledger rows, the
@@ -1096,10 +1098,10 @@ async fn a_paged_snapshot_sweeps_and_moves_the_cursor_only_after_its_last_page()
     let order = move |label: &str, seq: i64| {
         serde_json::json!({"id": uid(label), "idempotency_key": uid(&format!("k-{label}")), "order_ref": format!("REF-{label}"),
             "branch_id": testkit::BRANCH, "till_id": t1, "status": "completed", "payment_method": "cash", "total_amount": 100,
-            "created_at": chrono::Utc::now().to_rfc3339(), "payment_legs": [], "seq": seq})
+            "created_at": madar_time::OffsetDateTime::now_utc().rfc3339(), "payment_legs": [], "seq": seq})
     };
     let o2 = order.clone();
-    let window = (chrono::Utc::now() - chrono::Duration::hours(48)).to_rfc3339();
+    let window = (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::hours(48)).rfc3339();
     let stub = Stub::start(move |r| {
         if !r.path.starts_with("/sync/pull") {
             return None;
@@ -1116,7 +1118,7 @@ async fn a_paged_snapshot_sweeps_and_moves_the_cursor_only_after_its_last_page()
                 data.insert(t.to_string(), serde_json::json!([]));
             }
             data.insert("till".into(), serde_json::json!([{"id": t2, "branch_id": testkit::BRANCH, "teller_id": "u", "status": "open",
-                "opening_cash": 0, "opened_at": chrono::Utc::now().to_rfc3339(), "seq": 10}]));
+                "opening_cash": 0, "opened_at": madar_time::OffsetDateTime::now_utc().rfc3339(), "seq": 10}]));
             data.insert("order".into(), serde_json::json!([order("a", 60)]));
             for t in ["cash_movement", "refund"] {
                 data.insert(t.into(), serde_json::json!([]));
@@ -1141,7 +1143,7 @@ async fn a_paged_snapshot_sweeps_and_moves_the_cursor_only_after_its_last_page()
         .with_tx(|tx| {
             crate::ledger::write_row(tx, crate::ledger::T_ORDER, "stale", &serde_json::json!({"id": "stale", "idempotency_key": "stale",
                 "order_ref": "REF-stale", "branch_id": testkit::BRANCH, "till_id": till, "status": "completed", "payment_method": "cash",
-                "total_amount": 100, "created_at": chrono::Utc::now().to_rfc3339(), "payment_legs": []}), crate::ledger::Origin::Feed(3), None)?;
+                "total_amount": 100, "created_at": madar_time::OffsetDateTime::now_utc().rfc3339(), "payment_legs": []}), crate::ledger::Origin::Feed(3), None)?;
             Ok(())
         })
         .unwrap();
@@ -1348,7 +1350,7 @@ async fn a_peers_rounds_and_line_voids_overlay_the_bill() {
     };
     core.store
         .enqueue(&store::NewOutboxOp { id: uid("round-3"), op_type: "ticket_add_round".into(), idempotency_key: uid("round-3"),
-            payload: serde_json::to_string(&own).unwrap(), event_at: chrono::Utc::now().to_rfc3339(), ..Default::default() })
+            payload: serde_json::to_string(&own).unwrap(), event_at: madar_time::OffsetDateTime::now_utc().rfc3339(), ..Default::default() })
         .unwrap();
     let b = core.list_open_tickets().await.unwrap().into_iter().find(|t| t.id == ticket).unwrap();
     assert_eq!(b.lines.len(), 3);
@@ -1360,7 +1362,7 @@ async fn a_peers_rounds_and_line_voids_overlay_the_bill() {
         "opened_by": testkit::TELLER, "items": [
             {"id": line, "line": {"name": "Tea", "qty": 1}, "line_total": 800, "round_number": 1, "round_fired_at": "2026-09-13T09:00:00Z", "voided": false},
             {"id": uid("line-2"), "line": {"name": "Latte", "qty": 2}, "line_total": 1_000, "round_number": 2,
-             "round_fired_at": chrono::Utc::now().to_rfc3339(), "voided": false}]});
+             "round_fired_at": madar_time::OffsetDateTime::now_utc().rfc3339(), "voided": false}]});
     seed_rows(&core, &[("open_ticket", fed)]);
     let b = core.list_open_tickets().await.unwrap().into_iter().find(|t| t.id == ticket).unwrap();
     assert_eq!(b.lines.len(), 2, "the listed round is not overlaid again");

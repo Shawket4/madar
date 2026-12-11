@@ -10,7 +10,7 @@
 //! server that knows Dawam, `on_shift_since`) and the branch's settings row.
 //! [`pick`] is the whole rule, pure over those inputs.
 
-use chrono::{DateTime, Utc};
+use madar_time::OffsetDateTime;
 use serde_json::Value;
 
 use crate::error::CoreError;
@@ -147,9 +147,9 @@ pub fn eligible(rows: &[Value]) -> Vec<PickPerson> {
 
 /// The clock-ins are worth trusting: the stream is live, or the last
 /// successful pull was under [`FRESH_FEED_MINUTES`] ago. Never pulled is stale.
-pub fn feed_fresh(realtime_live: bool, last_ok: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+pub fn feed_fresh(realtime_live: bool, last_ok: Option<OffsetDateTime>, now: OffsetDateTime) -> bool {
     realtime_live
-        || last_ok.is_some_and(|at| now - at < chrono::Duration::minutes(FRESH_FEED_MINUTES))
+        || last_ok.is_some_and(|at| now - at < madar_time::Duration::minutes(FRESH_FEED_MINUTES))
 }
 
 /// The picker for a branch (`required`), from the teller rows, whether Dawam
@@ -253,9 +253,9 @@ impl MadarCore {
                     .ok()
                     .flatten()
             })
-            .and_then(|t| DateTime::parse_from_rfc3339(&t).ok())
-            .map(|t| t.with_timezone(&Utc));
-        feed_fresh(self.realtime_live(), last_ok, Utc::now())
+            .and_then(|t| madar_time::wire::parse_rfc3339(&t))
+            .map(crate::time_compat::utc);
+        feed_fresh(self.realtime_live(), last_ok, OffsetDateTime::now_utc())
     }
 
     pub(crate) fn teller_rows(&self) -> Vec<Value> {
@@ -339,7 +339,7 @@ impl MadarCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
+    use madar_time::Duration;
     use serde_json::json;
 
     fn person(id: &str, name: &str, caps: &[&str], on_shift: Option<&str>) -> Value {
@@ -492,7 +492,7 @@ mod tests {
 
     #[test]
     fn the_feed_is_fresh_while_the_stream_is_live_or_a_pull_landed_under_ten_minutes_ago() {
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         assert!(
             feed_fresh(true, None, now),
             "the stream hears every clock-in"
@@ -512,6 +512,7 @@ mod tests {
 mod core_tests {
     use super::*;
     use crate::checkout::{CheckoutCommand, CheckoutInput};
+    use madar_time::ext::InstantExt;
     use crate::testkit::{self, Stub, StubResponse, BRANCH, TELLER};
     use serde_json::json;
 
@@ -689,7 +690,7 @@ mod core_tests {
         core.store
             .kv_put(
                 &last_ok,
-                &(Utc::now() - chrono::Duration::minutes(1)).to_rfc3339(),
+                &(OffsetDateTime::now_utc() - madar_time::Duration::minutes(1)).rfc3339(),
             )
             .unwrap();
         let p = core.teller_pick();
@@ -709,7 +710,7 @@ mod core_tests {
         core.store
             .kv_put(
                 &last_ok,
-                &(Utc::now() - chrono::Duration::minutes(11)).to_rfc3339(),
+                &(OffsetDateTime::now_utc() - madar_time::Duration::minutes(11)).rfc3339(),
             )
             .unwrap();
         assert_eq!(core.teller_pick().mode, PickMode::All);

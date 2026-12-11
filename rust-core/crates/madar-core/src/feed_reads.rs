@@ -20,7 +20,8 @@ pub(crate) fn open_ticket_rows(store: &crate::store::Store, branch: &str) -> Vec
         .filter_map(|v| serde_json::from_value(v).ok())
         .filter(|t: &madar_api::models::OpenTicketView| t.status == "open")
         .collect();
-    bills.sort_by_key(|t| t.opened_at);
+    // By the instant, as the typed field sorted (never by its text).
+    bills.sort_by_key(|t| crate::time_compat::api_instant(&t.opened_at));
     bills
 }
 
@@ -165,7 +166,7 @@ impl MadarCore {
         }
         let names: std::collections::HashMap<String, String> =
             self.list_menu_items().unwrap_or_default().into_iter().map(|m| (m.id, m.name)).collect();
-        let instant = |t: &str| chrono::DateTime::parse_from_rfc3339(t).ok();
+        let instant = |t: &str| madar_time::wire::parse_rfc3339(t);
         for (ticket, _, req, at) in rounds {
             let Some(bill) = out.iter_mut().find(|t| t.id == ticket) else { continue };
             let queued_at = instant(&at);
@@ -269,7 +270,7 @@ impl MadarCore {
                 })
             })
             .collect();
-        rows.sort_by_key(|t| t.created_at);
+        rows.sort_by_key(|t| crate::time_compat::api_instant(&t.created_at));
         let mut out: Vec<kds::KdsTicketView> = rows.iter().map(kds::ticket_view).collect();
         let mut lan = crate::lan_kds_read(&self.store);
         let before = lan.len();
@@ -321,7 +322,7 @@ impl MadarCore {
             .filter_map(delivery_model)
             .filter(|o| wanted.as_ref().is_none_or(|w| w.iter().any(|s| s == &o.status)))
             .collect();
-        rows.sort_by_key(|o| std::cmp::Reverse(o.created_at));
+        rows.sort_by_key(|o| std::cmp::Reverse(crate::time_compat::api_instant(&o.created_at)));
         let new: Vec<delivery::DeliveryOrderView> = rows
             .iter()
             .map(|o| self.localize_payment_hint(delivery::order_view(o, &loc, prep)))
@@ -340,7 +341,10 @@ impl MadarCore {
         let mut list: Vec<bookings::BookingView> = sync_pull::rows_of_type(&self.store, &branch, "booking")
             .into_iter()
             .filter_map(|v| serde_json::from_value::<madar_api::models::BookingView>(v).ok())
-            .filter(|b| b.starts_at < to && b.ends_at > from)
+            .filter(|b| {
+                let at = |s: &str| crate::time_compat::api_instant(s);
+                at(&b.starts_at).is_some_and(|s| s < to) && at(&b.ends_at).is_some_and(|e| e > from)
+            })
             .map(bookings::BookingView::from)
             .collect();
         for item in self.store.pending()? {

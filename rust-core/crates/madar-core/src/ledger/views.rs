@@ -7,6 +7,7 @@
 //! pending/inflight op holds is `queued`, a row a dead op holds is `failed`.
 
 
+use madar_time::ext::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
@@ -103,8 +104,8 @@ fn order_summary(conn: &Connection, okey: &str, server_id: Option<String>, v: &V
 
 fn sort_newest_first(rows: &mut [OrderSummaryView]) {
     rows.sort_by(|a, b| {
-        let ta = chrono::DateTime::parse_from_rfc3339(&a.created_at).ok();
-        let tb = chrono::DateTime::parse_from_rfc3339(&b.created_at).ok();
+        let ta = madar_time::wire::parse_rfc3339(&a.created_at);
+        let tb = madar_time::wire::parse_rfc3339(&b.created_at);
         tb.cmp(&ta).then_with(|| b.id.cmp(&a.id))
     });
 }
@@ -179,8 +180,8 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
             })
             .collect();
         out.sort_by(|a, b| {
-            let ta = chrono::DateTime::parse_from_rfc3339(&a.created_at).ok();
-            let tb = chrono::DateTime::parse_from_rfc3339(&b.created_at).ok();
+            let ta = madar_time::wire::parse_rfc3339(&a.created_at);
+            let tb = madar_time::wire::parse_rfc3339(&b.created_at);
             ta.cmp(&tb).then_with(|| a.id.cmp(&b.id))
         });
         Ok(out)
@@ -256,7 +257,7 @@ pub(crate) fn till_report_rows(store: &Store, till_id: &str, label: &dyn Fn(&str
         teller_name: s(t, "teller_name").unwrap_or("").to_string(),
         opened_at: s(t, "opened_at").unwrap_or("").to_string(),
         closed_at: s(t, "closed_at").map(str::to_string),
-        printed_at: chrono::Utc::now().to_rfc3339(),
+        printed_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
         is_open: s(t, "status") == Some("open"),
         expected_cash_minor: f.expected_cash,
         opening_cash_minor: i(t, "opening_cash"),
@@ -372,8 +373,8 @@ pub(crate) fn tills(store: &Store, branch: &str) -> CoreResult<Vec<TillSummaryVi
             .map(|t| till::till_summary_view(&t))
             .collect();
         out.sort_by(|a, b| {
-            let ta = chrono::DateTime::parse_from_rfc3339(&a.opened_at).ok();
-            let tb = chrono::DateTime::parse_from_rfc3339(&b.opened_at).ok();
+            let ta = madar_time::wire::parse_rfc3339(&a.opened_at);
+            let tb = madar_time::wire::parse_rfc3339(&b.opened_at);
             tb.cmp(&ta).then_with(|| b.id.cmp(&a.id))
         });
         Ok(out)
@@ -427,7 +428,10 @@ fn refunds_where(conn: &Connection, clause: &str, arg: &str) -> CoreResult<Vec<R
 
 /// Everything given back from a till's drawer.
 fn issued_instant(r: &RefundView) -> i64 {
-    chrono::DateTime::parse_from_rfc3339(&r.issued_at).map(|d| d.timestamp_micros()).unwrap_or(i64::MIN)
+    // chrono's `timestamp_micros()`: whole microseconds, rounded down.
+    madar_time::wire::parse_rfc3339(&r.issued_at)
+        .and_then(|d| i64::try_from(d.unix_timestamp_nanos().div_euclid(1000)).ok())
+        .unwrap_or(i64::MIN)
 }
 
 pub(crate) fn till_refunds(store: &Store, till_id: &str) -> CoreResult<TillRefundsView> {
@@ -577,7 +581,7 @@ pub(crate) fn store_fetched_orders(store: &Store, rows: &[Value]) -> CoreResult<
 /// closed till of the last two days whose reconciliation is not clean (awaiting
 /// review or disagreed) — newest first, at most 20.
 pub(crate) fn tills_to_check(store: &Store) -> CoreResult<Vec<String>> {
-    let since = (chrono::Utc::now() - chrono::Duration::hours(48)).to_rfc3339();
+    let since = (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::hours(48)).rfc3339();
     store.with_conn(|c| {
         let mut st = c.prepare(
             "SELECT id FROM ledger_tills
@@ -642,7 +646,7 @@ pub(crate) fn server_authority(store: &Store, till_id: &str) -> CoreResult<Optio
 
 /// The server's Z report for a till the device does not hold completely.
 pub(crate) fn put_till_report(store: &Store, till_id: &str, report: &madar_api::models::TillReportResponse) -> CoreResult<()> {
-    let raw = serde_json::to_string(report)?;
+    let raw = serde_json::to_string(&crate::api_compat::till_report(report.clone()))?;
     store.with_conn(|c| {
         c.execute(
             "INSERT INTO till_reports(till_id, raw, fetched_at) VALUES(?1, ?2, ?3)

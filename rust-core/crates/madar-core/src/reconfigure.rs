@@ -27,6 +27,7 @@
 //! wipe before anything reads the store. The store half is one transaction, the
 //! file half idempotent, so an interrupted wipe never leaves a half state.
 
+use madar_time::ext::*;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -275,7 +276,7 @@ impl MadarCore {
             &self.unsent_rows()?,
             &self.open_tills_here(),
             check,
-            chrono::Utc::now().timestamp_millis(),
+            madar_time::OffsetDateTime::now_utc().unix_millis(),
         ))
     }
 }
@@ -333,7 +334,7 @@ impl MadarCore {
         self.set_reconfigure_check(Some(PushCheck {
             online,
             pulled,
-            at_ms: chrono::Utc::now().timestamp_millis(),
+            at_ms: madar_time::OffsetDateTime::now_utc().unix_millis(),
         }));
         self.reconfigure_readiness()
     }
@@ -406,7 +407,7 @@ mod tests {
     }
 
     fn confirmed() -> Option<PushCheck> {
-        Some(PushCheck { online: true, pulled: true, at_ms: chrono::Utc::now().timestamp_millis() })
+        Some(PushCheck { online: true, pulled: true, at_ms: madar_time::OffsetDateTime::now_utc().unix_millis() })
     }
 
     fn enqueue(core: &MadarCore, op: &str) -> i64 {

@@ -291,8 +291,8 @@ struct FullItem {
     #[serde(default)]
     image_url: Option<String>,
     is_active: bool,
-    #[serde(default)]
-    deleted_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    #[serde(default, with = "madar_time::ser::at_offset_opt")]
+    deleted_at: Option<madar_time::OffsetDateTime>,
     #[serde(default)]
     default_milk_addon_id: Option<String>,
     #[serde(default)]

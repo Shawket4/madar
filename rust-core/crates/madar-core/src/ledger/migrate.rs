@@ -12,6 +12,7 @@
 //! 4. every still-live outbox op, as the local row it stands for, including the
 //!    ops an older build queued with `open_shift` / `shift_id`.
 
+use madar_time::ext::*;
 use std::collections::HashMap;
 
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -83,15 +84,15 @@ fn teller_names(tx: &Connection) -> CoreResult<HashMap<String, String>> {
 fn from_sync_rows(tx: &Connection) -> CoreResult<()> {
     // The last complete snapshot's window, approximated from when it ran (the
     // server windows 48 h back from its own clock).
-    let mut windows: HashMap<String, chrono::DateTime<chrono::Utc>> = HashMap::new();
+    let mut windows: HashMap<String, madar_time::OffsetDateTime> = HashMap::new();
     for (k, v) in kv_prefix(tx, crate::sync_pull::K_LAST_FULL)? {
         let branch = k.trim_start_matches(crate::sync_pull::K_LAST_FULL).to_string();
-        if let Ok(at) = chrono::DateTime::parse_from_rfc3339(&v) {
-            let from = at.with_timezone(&chrono::Utc) - chrono::Duration::hours(48);
+        if let Some(at) = madar_time::wire::parse_rfc3339(&v) {
+            let from = at.to_offset(madar_time::UtcOffset::UTC) - madar_time::Duration::hours(48);
             tx.execute(
                 "INSERT INTO sync_streams(stream, scope_key, window_from) VALUES(?1, ?2, ?3)
                  ON CONFLICT(stream) DO UPDATE SET window_from=excluded.window_from",
-                params![format!("branch:{branch}"), branch, from.to_rfc3339()],
+                params![format!("branch:{branch}"), branch, from.rfc3339()],
             )?;
             windows.insert(branch, from);
         }
@@ -111,8 +112,8 @@ fn from_sync_rows(tx: &Connection) -> CoreResult<()> {
             if ty == T_TILL {
                 let open = s(&v, "status") == Some("open");
                 let opened = s(&v, "opened_at")
-                    .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-                    .map(|d| d.with_timezone(&chrono::Utc));
+                    .and_then(|t| madar_time::wire::parse_rfc3339(t))
+                    .map(|d| d.to_offset(madar_time::UtcOffset::UTC));
                 let inside = matches!((opened, windows.get(&branch)), (Some(o), Some(w)) if o >= *w);
                 if open || inside {
                     tx.execute("UPDATE ledger_tills SET complete=1 WHERE id=?1", [&key])?;

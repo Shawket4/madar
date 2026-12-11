@@ -22,6 +22,8 @@
 //! later refuses is a stuck row with the server's reason (see
 //! `AWARD_REFUSAL_CODES`), never a silent drop.
 
+use madar_time::ext::*;
+use crate::time_compat::OwnOffset;
 use serde::{Deserialize, Serialize};
 
 /// A member as the scan screen shows them.
@@ -346,13 +348,13 @@ pub use madar_loyalty::award::AWARD_WINDOW_HOURS;
 /// button that is missing, because the first one takes points from a customer
 /// and tells them it worked.
 pub fn award_window_open(order_created_at: &str, now: &str) -> bool {
-    let (Ok(created), Ok(now)) = (
-        chrono::DateTime::parse_from_rfc3339(order_created_at),
-        chrono::DateTime::parse_from_rfc3339(now),
+    let (Some(created), Some(now)) = (
+        madar_time::wire::parse_rfc3339(order_created_at),
+        madar_time::wire::parse_rfc3339(now),
     ) else {
         return false;
     };
-    madar_loyalty::award::window_open(created.timestamp_millis(), now.timestamp_millis())
+    madar_loyalty::award::window_open(created.unix_millis(), now.unix_millis())
 }
 
 /// The moment a press is stamped: the corrected clock, but never before the
@@ -361,11 +363,11 @@ pub fn award_window_open(order_created_at: &str, now: &str) -> bool {
 /// and the server refuses that ("dated before the sale") — as it once refused
 /// a quick till close (`a_close_never_predates_its_open`).
 pub fn award_pressed_at(
-    now: chrono::DateTime<chrono::Utc>,
+    now: madar_time::OffsetDateTime,
     order_created_at: &str,
-) -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::parse_from_rfc3339(order_created_at)
-        .map(|c| now.max(c.with_timezone(&chrono::Utc)))
+) -> madar_time::OffsetDateTime {
+    madar_time::wire::parse_rfc3339(order_created_at)
+        .map(|c| now.max(c.to_offset(madar_time::UtcOffset::UTC)))
         .unwrap_or(now)
 }
 
@@ -628,7 +630,7 @@ pub fn scan_view(s: &madar_api::models::ScanResult, locale: &str) -> LoyaltyScan
             .birthday_gift
             .clone()
             .flatten()
-            .map(|g| gift_view(&g, chrono::Utc::now().fixed_offset(), locale)),
+            .map(|g| gift_view(&g, madar_time::OffsetDateTime::now_utc(), locale)),
         any_item: s.any_item,
         any_item_cost: s.any_item_cost as i64,
         max_rewards_per_order: s.max_rewards_per_order.flatten().map(i64::from),
@@ -642,7 +644,7 @@ pub fn scan_view(s: &madar_api::models::ScanResult, locale: &str) -> LoyaltyScan
                 currency: e.currency.clone(),
                 branch_name: e.branch_name.clone().flatten(),
                 reward_name: e.reward_name.clone().flatten(),
-                created_at: e.created_at.to_rfc3339(),
+                created_at: e.created_at.rfc3339_own(),
             })
             .collect(),
     }
@@ -655,21 +657,26 @@ pub fn scan_view(s: &madar_api::models::ScanResult, locale: &str) -> LoyaltyScan
 /// day shows it used up rather than offering what the server will refuse).
 pub fn gift_view(
     g: &madar_api::models::BirthdayGiftView,
-    now: chrono::DateTime<chrono::FixedOffset>,
+    now: madar_time::OffsetDateTime,
     locale: &str,
 ) -> LoyaltyGiftView {
     // The last day: the instant it ends, minus a second (an end at midnight
-    // is the day before), in the offset the server wrote.
-    let last = g.valid_until - chrono::Duration::seconds(1);
-    use chrono::Datelike;
+    // is the day before), in the offset the server wrote (`api_instant` keeps
+    // it, as the old typed field did).
+    let until = crate::time_compat::api_instant(&g.valid_until);
+    let last = until.map(|u| u - madar_time::Duration::seconds(1));
     LoyaltyGiftView {
-        open: g.status == "open" && g.valid_until > now,
-        valid_until: g.valid_until.to_rfc3339(),
-        until_label: format!(
-            "{} {}",
-            last.day(),
-            crate::i18n::tr(locale, &format!("staff.month_{}", last.month()))
-        ),
+        open: g.status == "open" && until.is_some_and(|u| u > now),
+        valid_until: g.valid_until.rfc3339_own(),
+        until_label: last
+            .map(|last| {
+                format!(
+                    "{} {}",
+                    last.day(),
+                    crate::i18n::tr(locale, &format!("staff.month_{}", u8::from(last.month())))
+                )
+            })
+            .unwrap_or_default(),
         any_item: g.any_item.flatten(),
         reward_item_ids: g
             .reward_item_ids
@@ -2192,12 +2199,12 @@ mod tests {
     // ── the birthday gift ────────────────────────────────────────────────────
 
     fn api_gift(status: &str, until: &str) -> madar_api::models::BirthdayGiftView {
-        madar_api::models::BirthdayGiftView::new(status.into(), until.parse().unwrap())
+        madar_api::models::BirthdayGiftView::new(status.into(), until.into())
     }
 
     #[test]
     fn a_gift_is_open_until_its_last_day_and_names_it() {
-        let now = "2026-11-10T12:00:00+02:00".parse().unwrap();
+        let now = crate::time_compat::api_instant("2026-11-10T12:00:00+02:00").unwrap();
         // Ends at midnight (shop time) after 21 Nov: the last day is the 21st.
         let g = gift_view(&api_gift("open", "2026-11-22T00:00:00+02:00"), now, "en");
         assert!(g.open);
@@ -2292,7 +2299,7 @@ mod tests {
         .unwrap();
         let g = gift_view(
             gift.birthday_gift.clone().flatten().as_deref().unwrap(),
-            "2026-11-01T10:00:00+02:00".parse().unwrap(),
+            crate::time_compat::api_instant("2026-11-01T10:00:00+02:00").unwrap(),
             "en",
         );
         // Valid until 22:00Z on the 22nd = midnight in Cairo: the 22nd is the last day.
@@ -2384,9 +2391,9 @@ mod tests {
     fn a_press_is_never_stamped_before_its_sale() {
         let sale = "2026-10-24T10:00:00.700+00:00";
         // The corrected clock reads a second slow: the sale's own time.
-        let slow = "2026-10-24T10:00:00.200+00:00".parse().unwrap();
-        assert_eq!(award_pressed_at(slow, sale).to_rfc3339(), "2026-10-24T10:00:00.700+00:00");
-        let later = "2026-10-24T10:05:00+00:00".parse().unwrap();
+        let slow = madar_time::wire::parse_instant("2026-10-24T10:00:00.200+00:00").unwrap();
+        assert_eq!(award_pressed_at(slow, sale).rfc3339(), "2026-10-24T10:00:00.700+00:00");
+        let later = madar_time::wire::parse_instant("2026-10-24T10:05:00+00:00").unwrap();
         assert_eq!(award_pressed_at(later, sale), later);
         assert_eq!(award_pressed_at(later, "not a date"), later);
     }

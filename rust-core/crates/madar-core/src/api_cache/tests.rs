@@ -1,3 +1,4 @@
+use madar_time::ext::*;
 use serde_json::{Value, json};
 
 use super::*;
@@ -165,14 +166,14 @@ fn offline_the_later_saved_wins() {
 /// The period picker's bounds for the Cairo days `first..=last`: madar-time's
 /// day bounds at Cairo's real offset on those days (+03 in summer, +02 in winter).
 fn cairo(first: &str, last: &str) -> [(&'static str, String); 2] {
-    let day = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+    let day = |s: &str| madar_time::wire::parse_date_ymd(s).unwrap();
     let (start, _) = madar_time::day_bounds(madar_time::DEFAULT_ZONE, day(first));
     [("from", iso_ms(start)), ("to", iso_ms(madar_time::last_instant_of_day(madar_time::DEFAULT_ZONE, day(last))))]
 }
 
 /// `2026-10-01T21:00:00.000Z`, the shape the period picker sends.
-fn iso_ms(at: chrono::DateTime<chrono::Utc>) -> String {
-    at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+fn iso_ms(at: madar_time::OffsetDateTime) -> String {
+    at.rfc3339_opts(madar_time::wire::SecondsFormat::Millis, true)
 }
 
 fn series_req(id: &str, g: &str, from: &str, to: &str) -> CacheRequest {
@@ -205,7 +206,7 @@ fn timeseries_points_of_whole_local_days_in_the_named_zone() {
     assert_eq!(saved(&c, "u1", &sub, Some("UTC")), None, "not whole days there");
     let mut late = sub.clone();
     // 01:00 on 2 Oct in Cairo.
-    let second = chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();
+    let second = crate::time_compat::testing::date("2026-10-02");
     let one_am = madar_time::testing::wall(madar_time::DEFAULT_ZONE, second, "01:00");
     late.query[1].1 = iso_ms(one_am);
     assert_eq!(saved(&c, "u1", &late, Some("Africa/Cairo")), None, "a range must start at a local midnight");

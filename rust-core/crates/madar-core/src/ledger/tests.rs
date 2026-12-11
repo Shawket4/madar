@@ -8,7 +8,7 @@ use crate::store::{enqueue_on, NewOutboxOp, Store};
 fn ctx_full(window_from: &str) -> PageCtx {
     PageCtx {
         full: true,
-        window_from: chrono::DateTime::parse_from_rfc3339(window_from).ok().map(|d| d.with_timezone(&chrono::Utc)),
+        window_from: madar_time::wire::parse_rfc3339(window_from).map(|d| d.to_offset(madar_time::UtcOffset::UTC)),
         stream_window_from: None,
         now_ms: now_ms(),
         horizon: None,
@@ -125,9 +125,9 @@ fn check_till_vectors(raw: &str, at_least: usize) {
                 .spot_views
                 .iter()
                 .map(|v| {
-                    let at = chrono::DateTime::parse_from_rfc3339(&v.viewed_at).unwrap().with_timezone(&chrono::Utc);
+                    let at = madar_time::wire::parse_rfc3339(&v.viewed_at).unwrap().to_offset(madar_time::UtcOffset::UTC);
                     json!({"id": v.id, "printed": v.printed, "viewed_by_name": v.viewed_by_name,
-                           "approved_by_name": v.approved_by_name, "viewed_at": at})
+                           "approved_by_name": v.approved_by_name, "viewed_at": at.rfc3339_z()})
                 })
                 .collect();
             assert_eq!(Value::Array(views), want["spot_views"], "{ctxs}: spot views");
@@ -981,7 +981,7 @@ fn the_feeds_order_row_refreshes_the_kept_detail() {
             quantity: 1,
             is_reward: Some(true),
             reward_units: Some(1),
-            reward_track: track,
+            reward_track: track.map(Some),
             ..Default::default()
         };
         it.reward_source = source.map(|s| Some(s.to_string()));
@@ -995,7 +995,7 @@ fn the_feeds_order_row_refreshes_the_kept_detail() {
         .with_tx(|tx| apply::upsert(tx, T_ORDER, &order(Some(2), Some("reward")), 50, &ctx_incr()))
         .unwrap();
     let full = views::order_full(&store, id).unwrap().expect("the sale");
-    assert_eq!(full.items[0].reward_track, Some(2));
+    assert_eq!(full.items[0].reward_track, Some(Some(2)));
     assert_eq!(full.items[0].reward_source, Some(Some("reward".into())));
 }
 

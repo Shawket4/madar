@@ -37,6 +37,8 @@
 //! refused here — the drink was made and the sale was rung — it is recorded
 //! with its flag and the server re-counts and keeps its own verdict.
 
+use madar_time::ext::*;
+use crate::time_compat::OwnOffset;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -150,9 +152,9 @@ pub(crate) fn replay_envelope(payload: &str, teller_id: &str, delta_ms: i64) -> 
         if let Some(at) = request
             .get("recorded_at")
             .and_then(Value::as_str)
-            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .and_then(|s| madar_time::wire::parse_rfc3339(s))
         {
-            request["recorded_at"] = json!((at + chrono::Duration::milliseconds(delta_ms)).to_rfc3339());
+            request["recorded_at"] = json!((at + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own());
         }
     }
     let mut env = json!({ "op": T_STAFF_DRINK, "teller_id": teller_id, "request": request });
@@ -302,7 +304,7 @@ impl MadarCore {
         }
 
         let id = uuid::Uuid::new_v4().to_string();
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let device_id = self.lan_device_id();
         let till_id = self.current_till().ok().flatten().filter(|t| t.is_open).map(|t| t.id);
         // Frozen here, so a rename or a retirement later never rewrites what

@@ -127,7 +127,7 @@ pub struct ReceiptLabels {
     /// The language the labels are in — the date's AM/PM follows it.
     pub locale: String,
     /// The zone every printed time is shown in (the branch's effective zone).
-    pub tz: chrono_tz::Tz,
+    pub tz: madar_time::Tz,
 }
 
 /// The printed word for an order's service mode: `dine_in` is Dine in,
@@ -477,7 +477,7 @@ pub struct TillReportLabels {
     /// The language the labels are in — dates' AM/PM follow it.
     pub locale: String,
     /// The zone every printed time is shown in (the branch's effective zone).
-    pub tz: chrono_tz::Tz,
+    pub tz: madar_time::Tz,
 }
 
 /// Render the shift report (Z-report) to ESC/POS bytes.
@@ -1129,7 +1129,7 @@ mod tests {
                 track_caption: "Track your order".into(),
                 track_url: None,
                 locale: "en".into(),
-                tz: chrono_tz::UTC,
+                tz: crate::time_compat::testing::zone("UTC"),
             },
         }
     }
@@ -2052,7 +2052,7 @@ mod tests {
             cash_moves: "Cash moves".into(),
             by_method: "By method".into(),
             locale: "en".into(),
-            tz: chrono_tz::UTC,
+            tz: crate::time_compat::testing::zone("UTC"),
         }
     }
 

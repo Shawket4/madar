@@ -95,7 +95,7 @@ mod tests {
     fn table_view_flattens_optional_section() {
         // section_id arrives as Option<Option<Uuid>>; None and Some(None) ⇒ None.
         let id = uuid::Uuid::nil();
-        let now = chrono::DateTime::parse_from_rfc3339("2026-06-30T12:00:00Z").unwrap();
+        let now = "2026-06-30T12:00:00Z".to_string();
         let model = models::FloorTable {
             next_booking: None,
             id,
@@ -112,7 +112,7 @@ mod tests {
             height: 80.0,
             rotation: 0.0,
             is_active: true,
-            created_at: now,
+            created_at: now.clone(),
             updated_at: now,
             seated_at: None,
             party_size: None,

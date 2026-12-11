@@ -19,6 +19,7 @@
 //! * Nothing is counted in a spot. Every look is recorded (who, when, printed,
 //!   whose PIN): a ledger row plus a `spot_report_view` outbox op, offline.
 
+use madar_time::ext::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -217,7 +218,7 @@ impl MadarCore {
         // adopted till that does. Failure is not fatal: the local rows answer.
         if let Some(a) = approval.as_ref().filter(|_| self.online()) {
             if let Ok(r) = self.fetch_till_report(&preview.till.id, Some(a)).await {
-                crate::timefmt::remember_payload_tz(&self.store, &Some(r.timezone.clone()));
+                crate::timefmt::remember_payload_tz(&self.store, &r.timezone);
                 if crate::ledger::views::put_till_report(&self.store, &preview.till.id, &r).is_ok() {
                     self.store.emit_changes([crate::changes::TILLS]);
                 }
@@ -227,7 +228,7 @@ impl MadarCore {
         self.spot_unlock(approval.as_ref())?;
         let t = preview.till.clone();
         let view_id = uuid::Uuid::new_v4().to_string();
-        let viewed_at = self.corrected_now().to_rfc3339();
+        let viewed_at = self.corrected_now().rfc3339();
         let session = self.current_session();
         let dev = self.lan_device_id();
         let row = json!({
@@ -266,7 +267,7 @@ impl MadarCore {
             return Err(self.spot_denied());
         }
         let till_id = row.get("till_id").and_then(Value::as_str).unwrap_or("").to_string();
-        let printed_at = self.corrected_now().to_rfc3339();
+        let printed_at = self.corrected_now().rfc3339();
         if let Value::Object(m) = &mut row {
             m.insert("printed".into(), json!(true));
             m.insert("printed_at".into(), json!(printed_at));
@@ -303,7 +304,7 @@ impl MadarCore {
             op_type: T_SPOT.into(),
             idempotency_key: op_id.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             depends_on_seq: self.store.live_seq_of(till_id)?,
             user_id,
             clock_offset_ms,

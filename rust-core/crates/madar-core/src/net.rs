@@ -12,6 +12,7 @@
 //! lands with the cart/checkout module that needs it — the header name is
 //! verified against the backend there, not guessed here.
 
+use madar_time::ext::*;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -156,7 +157,7 @@ impl ApiClient {
             *self.staff_anchor.write().unwrap_or_else(|e| e.into_inner()) = Some(StaffAnchor {
                 signed: signed.to_string(),
                 boot_ms: crate::dawam::boot_ms(),
-                wall_ms: chrono::Utc::now().timestamp_millis(),
+                wall_ms: madar_time::OffsetDateTime::now_utc().unix_millis(),
             });
         }
         if let Some(server_epoch) = resp
@@ -165,7 +166,7 @@ impl ApiClient {
             .and_then(|v| v.to_str().ok())
             .and_then(parse_http_date)
         {
-            let skew = server_epoch.saturating_sub(chrono::Utc::now().timestamp());
+            let skew = server_epoch.saturating_sub(madar_time::OffsetDateTime::now_utc().unix_timestamp());
             // Clamp so one bogus/proxy `Date` header can't poison the shared skew
             // (or overflow the ×1000 ms math that re-bases queued timestamps).
             self.clock_skew
@@ -228,8 +229,8 @@ impl ApiClient {
     /// When the staff token expires (RFC 3339, from sign-in or a refresh).
     pub(crate) fn set_staff_expiry(&self, expires_at: Option<&str>) {
         let ms = expires_at
-            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-            .map(|t| t.timestamp_millis());
+            .and_then(|t| madar_time::wire::parse_rfc3339(t))
+            .map(|t| t.unix_millis());
         *self.staff_expires_ms.write().unwrap_or_else(|e| e.into_inner()) = ms;
     }
 
@@ -239,7 +240,7 @@ impl ApiClient {
 
     fn staff_token_due(&self) -> bool {
         let at = *self.staff_expires_ms.read().unwrap_or_else(|e| e.into_inner());
-        self.is_staff() && at.is_some_and(|at| chrono::Utc::now().timestamp_millis() + STAFF_REFRESH_EARLY_MS >= at)
+        self.is_staff() && at.is_some_and(|at| madar_time::OffsetDateTime::now_utc().unix_millis() + STAFF_REFRESH_EARLY_MS >= at)
     }
 
     /// A fresh staff token for this phone (`POST /auth/staff/refresh`; the
@@ -566,7 +567,7 @@ impl ApiClient {
             .and_then(|v| v.to_str().ok())
             .and_then(parse_http_date)
             .map(|server_epoch| {
-                clamp_skew(server_epoch.saturating_sub(chrono::Utc::now().timestamp()))
+                clamp_skew(server_epoch.saturating_sub(madar_time::OffsetDateTime::now_utc().unix_timestamp()))
             });
         Ok(skew)
     }
@@ -1071,10 +1072,86 @@ pub(crate) fn clamp_skew(secs: i64) -> i64 {
 
 /// Parse an HTTP `Date` header (RFC 7231 IMF-fixdate, e.g.
 /// "Tue, 21 Jun 2026 10:00:00 GMT") to a UTC epoch second.
+///
+/// Exactly what chrono's `NaiveDateTime::parse_from_str(s.trim(),
+/// "%a, %d %b %Y %H:%M:%S GMT")` accepted (pinned by vectors recorded from
+/// chrono 0.4.45): three-letter day and month names in any case; any run of
+/// whitespace, or none, where the pattern has a space; whitespace before a
+/// number; 1–2 digit fields and a 1–4 digit (or signed) year; a leap second
+/// `:60` read as `:59`; the weekday checked against the date.
 fn parse_http_date(s: &str) -> Option<i64> {
-    chrono::NaiveDateTime::parse_from_str(s.trim(), "%a, %d %b %Y %H:%M:%S GMT")
-        .ok()
-        .map(|dt| dt.and_utc().timestamp())
+    const DAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    const MONTHS: [&str; 12] = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    // Three letters naming one of `names`, any case: its index.
+    fn name<'a>(s: &'a str, names: &[&str]) -> Option<(usize, &'a str)> {
+        let head = s.get(..3)?;
+        let i = names.iter().position(|n| head.eq_ignore_ascii_case(n))?;
+        Some((i, &s[3..]))
+    }
+    // 1..=`max` digits after any whitespace.
+    fn number(s: &str, max: usize) -> Option<(i64, &str)> {
+        let s = s.trim_start();
+        let len = s.bytes().take(max).take_while(u8::is_ascii_digit).count();
+        if len == 0 {
+            return None;
+        }
+        Some((s[..len].parse().ok()?, &s[len..]))
+    }
+    fn year(s: &str) -> Option<(i64, &str)> {
+        fn signed(rest: &str, neg: bool) -> Option<(i64, &str)> {
+            let len = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let v: i64 = rest.get(..len).filter(|d| !d.is_empty())?.parse().ok()?;
+            Some((if neg { -v } else { v }, &rest[len..]))
+        }
+        let s = s.trim_start();
+        match s.as_bytes().first()? {
+            b'+' => signed(&s[1..], false),
+            b'-' => signed(&s[1..], true),
+            _ => number(s, 4),
+        }
+    }
+    fn lit<'a>(s: &'a str, l: &str) -> Option<&'a str> {
+        s.strip_prefix(l)
+    }
+    let s = s.trim();
+    let (weekday, s) = name(s, &DAYS)?;
+    let s = lit(s, ",")?.trim_start();
+    let (day, s) = number(s, 2)?;
+    let (month, s) = name(s.trim_start(), &MONTHS)?;
+    let (y, s) = year(s.trim_start())?;
+    let (h, s) = number(s.trim_start(), 2)?;
+    let (m, s) = number(lit(s, ":")?, 2)?;
+    let (sec, s) = number(lit(s, ":")?, 2)?;
+    if !lit(s.trim_start(), "GMT")?.is_empty() || h > 23 || m > 59 || sec > 60 {
+        return None;
+    }
+    // chrono's calendar: proleptic Gregorian, years -262143..=262142.
+    if !(-262_143..=262_142).contains(&y) {
+        return None;
+    }
+    let month = month as i64 + 1;
+    let leap = y.rem_euclid(4) == 0 && (y.rem_euclid(100) != 0 || y.rem_euclid(400) == 0);
+    let len = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1..=len).contains(&day) {
+        return None;
+    }
+    // Days since 1970-01-01 (Howard Hinnant's days_from_civil).
+    let (yy, mm) = if month <= 2 { (y - 1, month + 9) } else { (y, month - 3) };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * mm + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    // 1970-01-01 was a Thursday (index 4 from Sunday).
+    if (days + 4).rem_euclid(7) != weekday as i64 {
+        return None;
+    }
+    Some(days * 86_400 + h * 3600 + m * 60 + sec.min(59))
 }
 
 fn reason(status: u16) -> &'static str {
@@ -1569,19 +1646,82 @@ mod tests {
 
     #[test]
     fn parse_http_date_known_imf_fixdate() {
-        // 2026-06-21T10:00:00Z. Epoch = 1_771_668_000 (deterministic, recomputed
-        // via chrono below to avoid a magic constant drifting).
-        let expected = chrono::NaiveDate::from_ymd_opt(2026, 6, 21)
-            .unwrap()
-            .and_hms_opt(10, 0, 0)
-            .unwrap()
-            .and_utc()
-            .timestamp();
-        // chrono validates the %a weekday against the date — 2026-06-21 is a Sunday.
+        // 2026-06-21T10:00:00Z is a Sunday; the weekday is checked against the date.
+        let expected = madar_time::wire::parse_rfc3339("2026-06-21T10:00:00Z").unwrap().unix_timestamp();
         assert_eq!(
             parse_http_date("Sun, 21 Jun 2026 10:00:00 GMT"),
             Some(expected)
         );
+    }
+
+    /// What chrono 0.4.45's `NaiveDateTime::parse_from_str(s.trim(),
+    /// "%a, %d %b %Y %H:%M:%S GMT")` gave (`.and_utc().timestamp()`), recorded
+    /// from chrono itself before it left the tree.
+    #[test]
+    fn parse_http_date_reads_exactly_what_chrono_read() {
+        const CHRONO: &[(&str, Option<i64>)] = &[
+            ("Sun, 21 Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("  Sun, 21 Jun 2026 10:00:00 GMT  ", Some(1782036000)),
+            ("sun, 21 jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("SUN, 21 JUN 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sunday, 21 June 2026 10:00:00 GMT", None),
+            ("Sun, 1 Jun 2026 10:00:00 GMT", None),
+            ("Mon, 01 Jun 2026 10:00:00 GMT", Some(1780308000)),
+            ("Mon, 1 Jun 2026 1:2:3 GMT", Some(1780275723)),
+            ("Sun,21 Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun,  21 Jun  2026 10:00:00  GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00 UTC", None),
+            ("Sun, 21 Jun 2026 10:00:00 gmt", None),
+            ("Sun, 21 Jun 2026 10:00:00 GMTx", None),
+            ("Mon, 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 26 10:00:00 GMT", Some(-61331868000)),
+            ("Sun, 21 Jun 2026 10:00:60 GMT", Some(1782036059)),
+            ("Sun, 21 Jun 2026 24:00:00 GMT", None),
+            ("Sun, 31 Jun 2026 10:00:00 GMT", None),
+            ("Sun , 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 02026 10:00:00 GMT", None),
+            ("Sun, 21 Jun +2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 021 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00 GMT", None),
+            ("Sun, 21 Jun 2026T10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10 :00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10: 00:00 GMT", Some(1782036000)),
+            ("Thu, 01 Jan 1970 00:00:00 GMT", Some(0)),
+            ("Fri, 31 Dec 1999 23:59:59 GMT", Some(946684799)),
+            ("Sun\t, 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun,\t21\tJun\t2026\t10:00:00\tGMT", Some(1782036000)),
+            ("Sund, 21 Jun 2026 10:00:00 GMT", None),
+            ("Su, 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Junee 2026 10:00:00 GMT", None),
+            ("", None),
+            ("Sun, 21 Jun -2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00 GMT\n", Some(1782036000)),
+            ("Sun, 21 June 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00.5 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00 +0000", None),
+            ("Sun,\u{a0}21 Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00\u{a0}GMT", Some(1782036000)),
+            ("Sun, 21Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00 GMT GMT", None),
+            ("Sun, 21 Jun 2026  10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:0 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00: 0 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00 GM", None),
+            ("Sat, 01 Jan 0000 00:00:00 GMT", Some(-62167219200)),
+            ("Sat, 1 Jan 2000 00:00:00 GMT", Some(946684800)),
+            ("Fri, 31 Dec 9999 23:59:59 GMT", Some(253402300799)),
+            ("Sat, 01 Jan +10000 00:00:00 GMT", Some(253402300800)),
+            ("Tue, 29 Feb 2028 12:00:00 GMT", Some(1835438400)),
+            ("Sun, 21 Jun 2026 10:60:00 GMT", None),
+            ("Sun, 21 Jun 2026 1:00:00 GMT", Some(1782003600)),
+            ("Sun, 21 Jun 2026 10:00:00 \tGMT", Some(1782036000)),
+            ("Sun,21Jun2026 10:00:00GMT", Some(1782036000)),
+        ];
+        for (input, want) in CHRONO {
+            assert_eq!(parse_http_date(input), *want, "{input:?}");
+        }
     }
 
     #[test]

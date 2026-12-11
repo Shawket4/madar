@@ -103,8 +103,8 @@ pub(crate) fn for_till(conn: &Connection, till_id: &str) -> CoreResult<Vec<SpotR
         })
         .collect();
     out.sort_by(|a, b| {
-        let ta = chrono::DateTime::parse_from_rfc3339(&a.viewed_at).ok();
-        let tb = chrono::DateTime::parse_from_rfc3339(&b.viewed_at).ok();
+        let ta = madar_time::wire::parse_rfc3339(&a.viewed_at);
+        let tb = madar_time::wire::parse_rfc3339(&b.viewed_at);
         ta.cmp(&tb).then_with(|| a.id.cmp(&b.id))
     });
     Ok(out)

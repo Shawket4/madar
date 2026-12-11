@@ -5504,9 +5504,9 @@ mod tests {
     /// through `discount_rate`.
     #[test]
     fn a_discount_reads_its_rate_and_not_the_spelling_kept_for_old_tills() {
-        let now = chrono::Utc::now().fixed_offset();
+        let now = madar_time::ext::InstantExt::rfc3339_z(madar_time::OffsetDateTime::now_utc());
         let mut d = models::Discount::new(
-            now,
+            now.clone(),
             "percentage".into(),
             uuid::Uuid::nil(),
             true,

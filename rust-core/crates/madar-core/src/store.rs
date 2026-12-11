@@ -9,6 +9,7 @@
 //! A single writer behind a `Mutex` (FFI calls serialize here); WAL gives
 //! snapshot-consistent reads. `db_path == ""` opens in-memory (tests / first boot).
 
+use madar_time::ext::*;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -1256,13 +1257,13 @@ fn migrate_tills_v1(conn: &Connection) -> CoreResult<()> {
 }
 
 fn now_iso() -> String {
-    chrono::Utc::now().to_rfc3339()
+    madar_time::OffsetDateTime::now_utc().rfc3339()
 }
 
 /// Epoch milliseconds — the unit of `next_attempt_at` / `synced_at` (matches the
 /// Flutter outbox so backoff/retention windows are identical).
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    madar_time::OffsetDateTime::now_utc().unix_millis()
 }
 
 #[cfg(test)]

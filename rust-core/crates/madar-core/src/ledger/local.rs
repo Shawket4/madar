@@ -7,6 +7,7 @@
 //! (history, drawer, Z report) handles a queued sale and a synced one with the
 //! same code.
 
+use crate::time_compat::OwnOffset;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
@@ -115,7 +116,7 @@ pub(crate) fn order_json(cmd: &CheckoutCommand, okey: &str, who: &Ringer<'_>, me
         "customer_id": flat(&r.customer_id),
         "notes": flat(&r.notes),
         "price_flagged": false,
-        "created_at": flat(&r.created_at).map(|d| d.to_rfc3339()),
+        "created_at": flat(&r.created_at).map(|d| d.rfc3339_own()),
         "items": [],
         // The lines as rung (ids, size, add-ons), until the feed's named
         // `items` supersede them: see [`LOCAL_ITEMS`].

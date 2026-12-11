@@ -18,6 +18,7 @@
 //!   partial, so it stays an explicit support action (decision log, "Implementation
 //!   status").
 
+use madar_time::ext::*;
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -181,7 +182,7 @@ impl crate::MadarCore {
         let _ = std::thread::Builder::new().name("madar-integrity".into()).spawn(move || {
             std::thread::sleep(CHECK_DELAY);
             let Some(core) = weak.upgrade() else { return };
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = madar_time::OffsetDateTime::now_utc().unix_millis();
             if let Outcome::Damaged { problems, exported } = run(&core.store, &core.config.db_path, now) {
                 let msg = format!(
                     "local store failed its integrity check: {}; live outbox exported to {}",

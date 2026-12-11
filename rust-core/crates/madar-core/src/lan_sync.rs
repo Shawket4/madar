@@ -27,6 +27,7 @@
 //! and branch id before anything here runs) and bounded: the log by age and count,
 //! tombstones by age, every frame by size and item count.
 
+use madar_time::ext::*;
 use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -813,7 +814,7 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                         tx.execute(
                             "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
                              ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-                            params![format!("{K_COMPLETE}{branch}"), until.to_string(), chrono::Utc::now().to_rfc3339()],
+                            params![format!("{K_COMPLETE}{branch}"), until.to_string(), madar_time::OffsetDateTime::now_utc().rfc3339()],
                         )?;
                     }
                 } else if *next_since > *since && *next_since < *until {

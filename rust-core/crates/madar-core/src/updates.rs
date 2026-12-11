@@ -27,6 +27,7 @@
 //! arguments**: the build installed today reads them for every later update.
 //! New fields are fine (unknown fields are ignored on both sides).
 
+use madar_time::ext::*;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
@@ -393,7 +394,7 @@ fn sha256_file(path: &Path) -> std::io::Result<String> {
 }
 
 fn now_iso() -> String {
-    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    madar_time::OffsetDateTime::now_utc().rfc3339_opts(madar_time::wire::SecondsFormat::Secs, true)
 }
 
 /// Write `text` to `path` through a temp file and a rename.

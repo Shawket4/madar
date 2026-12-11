@@ -26,6 +26,7 @@
 //! With no DSN configured, [`init`] does nothing at all: no client, no thread, no
 //! table writes, no behaviour change anywhere. Sentry is opt-in per build/deploy.
 
+use madar_time::ext::*;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -97,7 +98,7 @@ pub fn is_enabled() -> bool {
 }
 
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    madar_time::OffsetDateTime::now_utc().unix_millis()
 }
 
 // ── DSN resolution ────────────────────────────────────────────────────────────

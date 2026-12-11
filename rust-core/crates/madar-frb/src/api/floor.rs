@@ -3,6 +3,7 @@
 //! move ticket). One-line delegation to `madar-core`; view-type mirrors for
 //! `reservations.rs` live here.
 use flutter_rust_bridge::frb;
+use madar_core::time_compat::OwnOffset;
 
 pub use madar_core::held::{
     FloorLayoutView, FloorSectionInfo, FloorTableStateView, TransferQueueView,
@@ -239,7 +240,7 @@ pub struct _TransferQueueView {
 /// One sitting at a table: the bill opened on it and what it came to.
 ///
 /// A plain FRB struct rather than a mirror of the generated API model — the
-/// wire type carries `chrono` instants and optionals FRB cannot cross, and a
+/// wire type carries double optionals FRB cannot cross, and a
 /// host wants strings it can format in the branch's own zone anyway.
 pub struct TableSittingView {
     pub ticket_id: String,
@@ -316,9 +317,10 @@ impl MadarBridge {
                     },
                     ticket_id: s.open_ticket_id.to_string(),
                     ticket_ref: s.ticket_ref.flatten(),
-                    opened_at: s.opened_at.to_rfc3339(),
-                    seated_at: s.seated_at.to_rfc3339(),
-                    closed_at: s.closed_at.flatten().map(|d| d.to_rfc3339()),
+                    // As the old typed fields' `to_rfc3339()` wrote them (`+00:00`).
+                    opened_at: s.opened_at.rfc3339_own(),
+                    seated_at: s.seated_at.rfc3339_own(),
+                    closed_at: s.closed_at.flatten().map(|d| d.rfc3339_own()),
                     minutes: s.minutes,
                     status: s.status,
                     customer_name: s.customer_name.flatten(),

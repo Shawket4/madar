@@ -16,9 +16,10 @@
 //! numbers through and only derives what is a pure reading of them (who is
 //! on now, what waits on me, which days are absent past their end).
 
+use madar_time::ext::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
+use madar_time::{wire, Date, Duration, OffsetDateTime, Time};
 use madar_authz::Cap;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -137,11 +138,11 @@ fn stamp_unsigned(a: &Anchor, boot: i64, wall: i64, gps_time: Option<&str>) -> V
 }
 
 fn ms_rfc3339(ms: i64) -> String {
-    Utc.timestamp_millis_opt(ms).single().unwrap_or_else(Utc::now).to_rfc3339()
+    wire::from_unix_millis(ms).unwrap_or_else(OffsetDateTime::now_utc).rfc3339()
 }
 
 fn wall_ms() -> i64 {
-    Utc::now().timestamp_millis()
+    OffsetDateTime::now_utc().unix_millis()
 }
 
 // ── the phone's position ──────────────────────────────────────────────────
@@ -392,7 +393,7 @@ pub struct DayTimeV {
 
 impl TplV {
     /// The block's times on `d`: that weekday's own, else its default.
-    fn times_on(&self, d: NaiveDate) -> (i64, i64) {
+    fn times_on(&self, d: Date) -> (i64, i64) {
         let dow = i64::from(d.weekday().number_from_monday());
         self.day_times.iter().find(|t| t.day == dow).map_or((self.start, self.end), |t| (t.start, t.end))
     }
@@ -439,9 +440,9 @@ pub struct ShiftV {
     /// The server's own instants for it (DW1): read as sent, never rebuilt
     /// from the wall-clock times, so a DST day can't lose or move a shift.
     #[serde(skip)]
-    pub start_at: Option<DateTime<Utc>>,
+    pub start_at: Option<OffsetDateTime>,
     #[serde(skip)]
-    pub end_at: Option<DateTime<Utc>>,
+    pub end_at: Option<OffsetDateTime>,
     /// This assignment has its own from/to: show it as edited.
     pub edited: bool,
     /// The date holds its own set of shifts (not the standing pattern).
@@ -912,7 +913,7 @@ pub(crate) fn money_words(locale: &str, code: &str, body: &str) -> String {
 /// A punch refusal in `locale`, from the server's body (`{error, code,
 /// vars}`): the core's words with the server's figures, an instant shown at
 /// the branch's time; the server's own `error` when the body can't be read.
-pub(crate) fn punch_words(locale: &str, code: &str, body: &str, tz: chrono_tz::Tz) -> String {
+pub(crate) fn punch_words(locale: &str, code: &str, body: &str, tz: madar_time::Tz) -> String {
     let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let args: BTreeMap<String, String> = v.get("vars").and_then(Value::as_object).into_iter().flatten()
         .map(|(k, x)| {
@@ -1320,21 +1321,21 @@ fn b(v: &Value, k: &str) -> bool {
 fn arr<'a>(v: &'a Value, k: &str) -> &'a [Value] {
     v.get(k).and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
-fn date(v: &Value, k: &str) -> Option<NaiveDate> {
-    v.get(k).and_then(Value::as_str).and_then(|x| NaiveDate::parse_from_str(&x[..x.len().min(10)], "%Y-%m-%d").ok())
+fn date(v: &Value, k: &str) -> Option<Date> {
+    v.get(k).and_then(Value::as_str).and_then(|x| wire::parse_date_ymd(&x[..x.len().min(10)]))
 }
-fn at(v: &Value, k: &str) -> Option<DateTime<Utc>> {
-    v.get(k).and_then(Value::as_str).and_then(|x| DateTime::parse_from_rfc3339(x).ok()).map(|d| d.with_timezone(&Utc))
+fn at(v: &Value, k: &str) -> Option<OffsetDateTime> {
+    v.get(k).and_then(Value::as_str).and_then(wire::parse_rfc3339).map(crate::time_compat::utc)
 }
 /// Every instant the screens get is written in the branch's zone (AT-1):
 /// `2026-09-23T09:02:00+03:00`, never the server's `Z` or the phone's zone.
 /// The app shows the wall-clock part as it is, so a phone set to another
 /// zone still reads the branch's time. Plain dates are left alone.
-pub(crate) fn in_branch_zone(v: &mut Value, tz: &chrono_tz::Tz) {
+pub(crate) fn in_branch_zone(v: &mut Value, tz: &madar_time::Tz) {
     match v {
         Value::String(x) if x.len() >= 20 && x.as_bytes().get(10) == Some(&b'T') => {
-            if let Ok(d) = DateTime::parse_from_rfc3339(x) {
-                *x = madar_time::to_rfc3339_in(*tz, d.with_timezone(&Utc));
+            if let Some(d) = wire::parse_rfc3339(x) {
+                *x = madar_time::to_rfc3339_in(*tz, d);
             }
         }
         Value::Array(a) => a.iter_mut().for_each(|x| in_branch_zone(x, tz)),
@@ -1359,7 +1360,7 @@ fn hhmm(m: i64) -> String {
 /// The part of `[a, z]` outside the usual window `[from, to]`, if any: a
 /// span reaching into the window keeps only its dates past it, so nothing is
 /// read (or warned about) twice.
-fn beyond(a: NaiveDate, z: NaiveDate, from: NaiveDate, to: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+fn beyond(a: Date, z: Date, from: Date, to: Date) -> Option<(Date, Date)> {
     if z < a || (a >= from && z <= to) {
         return None;
     }
@@ -1376,23 +1377,23 @@ fn beyond(a: NaiveDate, z: NaiveDate, from: NaiveDate, to: NaiveDate) -> Option<
 /// What the core fetches by itself: four weeks back and this week plus three
 /// ahead, reaching back to the start of the pay period the Timesheet lists
 /// (H2-10: on a Saturday late in a 31-day period it began before that).
-fn fetch_window(today: NaiveDate, period_start_day: i64) -> (NaiveDate, NaiveDate) {
+fn fetch_window(today: Date, period_start_day: i64) -> (Date, Date) {
     let ws = week_start(today);
     let from = (ws - Duration::days(28)).min(period_around(today, period_start_day).0);
     (from, ws + Duration::days(27))
 }
 
 /// [d] lies in one of the spans the picture holds in full (H2-01).
-fn holds_day(loaded: &[[String; 2]], d: NaiveDate) -> bool {
-    let d = d.to_string();
+fn holds_day(loaded: &[[String; 2]], d: Date) -> bool {
+    let d = d.ymd();
     loaded.iter().any(|[a, z]| *a <= d && d <= *z)
 }
 
-pub(crate) fn week_start(d: NaiveDate) -> NaiveDate {
-    d - Duration::days((d.weekday().num_days_from_monday() as i64 + 2) % 7)
+pub(crate) fn week_start(d: Date) -> Date {
+    d - Duration::days((i64::from(d.weekday().number_days_from_monday()) + 2) % 7)
 }
-fn shift_id(user: &str, d: NaiveDate, tpl: &str) -> String {
-    format!("{user}|{d}|{tpl}")
+fn shift_id(user: &str, d: Date, tpl: &str) -> String {
+    format!("{user}|{}|{tpl}", d.ymd())
 }
 fn tail(id: &str) -> &str {
     id.rsplit('|').next().unwrap_or(id)
@@ -1614,16 +1615,16 @@ impl MadarCore {
     }
 
     /// The dates a screen shows past the usual window (H2-01), if any.
-    fn dawam_view(&self) -> Option<(NaiveDate, NaiveDate)> {
+    fn dawam_view(&self) -> Option<(Date, Date)> {
         let v: Value = self.store.kv_get(K_VIEW).ok().flatten().and_then(|j| serde_json::from_str(&j).ok())?;
         Some((date(&v, "from")?, date(&v, "to")?))
     }
 
     /// Show `[a, z]`: whole weeks, at most what one roster read may span.
-    fn dawam_set_view(&self, a: NaiveDate, z: NaiveDate) -> Result<(), CoreError> {
+    fn dawam_set_view(&self, a: Date, z: Date) -> Result<(), CoreError> {
         let a = week_start(a);
         let z = (week_start(z.max(a)) + Duration::days(6)).min(a + Duration::days(RANGE_MAX_DAYS));
-        self.store.kv_put(K_VIEW, &json!({ "from": a, "to": z }).to_string())
+        self.store.kv_put(K_VIEW, &json!({ "from": a.ymd(), "to": z.ymd() }).to_string())
     }
 
     /// The picture, holding all of [d]'s day (H2-01). A board edit builds the
@@ -1634,7 +1635,7 @@ impl MadarCore {
     async fn dawam_day_known(&self, snap: Snapshot, d: &str) -> Result<Snapshot, CoreError> {
         let locale = self.current_locale();
         let not_loaded = || CoreError::Validation { field: String::new(), detail: i18n::tr(&locale, "staff.week_not_loaded") };
-        let Ok(day) = NaiveDate::parse_from_str(d, "%Y-%m-%d") else { return Err(not_loaded()) };
+        let Some(day) = wire::parse_date_ymd(d) else { return Err(not_loaded()) };
         if holds_day(&snap.loaded, day) {
             return Ok(snap);
         }
@@ -1678,7 +1679,7 @@ impl MadarCore {
         };
         let today = self.dawam_today();
         let (from, to) = fetch_window(today, i(&ctx["settings"], "period_start_day").clamp(1, 28));
-        let range = format!("from={from}&to={to}");
+        let range = format!("from={}&to={}", from.ymd(), to.ymd());
         let weeks = [week_start(today), week_start(today) + Duration::days(7)];
         // The dates a screen shows past that window (H2-01: the board paged to
         // a week never fetched, empty and "Draft"), read like the window.
@@ -1687,16 +1688,17 @@ impl MadarCore {
         // Shifts list reaches three months ahead; a manager reads only their
         // own claims there, and the claims waiting on them.
         let ahead_span = (to + Duration::days(1), to + Duration::days(RANGE_MAX_DAYS));
-        let ahead = format!("from={}&to={}", ahead_span.0, ahead_span.1);
+        let ahead = format!("from={}&to={}", ahead_span.0.ymd(), ahead_span.1.ymd());
         let reach = if manager { to } else { ahead_span.1 };
         let view = self.dawam_view().and_then(|(a, z)| beyond(a, z, from, reach));
-        let spans: Vec<(NaiveDate, NaiveDate, String)> = std::iter::once((from, to))
+        let spans: Vec<(Date, Date, String)> = std::iter::once((from, to))
             .chain(view)
-            .map(|(a, z)| (a, z, format!("from={a}&to={z}")))
+            .map(|(a, z)| (a, z, format!("from={}&to={}", a.ymd(), z.ymd())))
             .collect();
-        let my_spans: Vec<(NaiveDate, NaiveDate, String)> =
+        let my_spans: Vec<(Date, Date, String)> =
             spans.iter().cloned().chain((!manager).then(|| (ahead_span.0, ahead_span.1, ahead.clone()))).collect();
-        let claims_ahead = format!("/staff/open-shifts?from={}&to={}", to + Duration::days(1), today + Duration::days(366));
+        let claims_ahead =
+            format!("/staff/open-shifts?from={}&to={}", (to + Duration::days(1)).ymd(), (today + Duration::days(366)).ymd());
 
         let mut paths: Vec<String> = vec![
             "/staff/me/notifications".into(),
@@ -1977,8 +1979,8 @@ impl MadarCore {
     }
 
     /// Today in the branch's time zone (AT-1), from the server's clock.
-    fn dawam_today(&self) -> NaiveDate {
-        let now = Utc.timestamp_millis_opt(self.corrected_now_ms()).single().unwrap_or_else(Utc::now);
+    fn dawam_today(&self) -> Date {
+        let now = wire::from_unix_millis(self.corrected_now_ms()).unwrap_or_else(OffsetDateTime::now_utc);
         madar_time::today_in(self.dawam_tz(), now)
     }
 
@@ -1986,7 +1988,7 @@ impl MadarCore {
     /// first branch, not whichever branch the mirror happens to list first
     /// (an owner or a manager sees every branch). No branch of mine known
     /// yet: the first one, then madar-time's default zone (Cairo), said once.
-    fn dawam_tz(&self) -> chrono_tz::Tz {
+    fn dawam_tz(&self) -> madar_time::Tz {
         let me = self.dawam_me().unwrap_or_default();
         let (branches, people) = self
             .store
@@ -2146,7 +2148,8 @@ impl MadarCore {
         // and keep them for the refreshes after. Held already: nothing to do.
         if let Act::ViewRange { from, to } = &act {
             let day = |x: &str| {
-                NaiveDate::parse_from_str(x, "%Y-%m-%d").map_err(|e| CoreError::Validation { field: "from".into(), detail: e.to_string() })
+                wire::parse_date_ymd(x)
+                    .ok_or_else(|| CoreError::Validation { field: "from".into(), detail: "expected yyyy-mm-dd".into() })
             };
             let (a, z) = (day(from)?, day(to)?);
             let held = self.dawam_build()?.loaded;
@@ -2738,7 +2741,7 @@ impl MadarCore {
                         // SHIFT_STARTED, B-H1-2): refused before its day is
                         // touched, or the day would lose it with no open shift
                         // in its place.
-                        let now = Utc.timestamp_millis_opt(self.corrected_now_ms()).single().unwrap_or_else(Utc::now);
+                        let now = wire::from_unix_millis(self.corrected_now_ms()).unwrap_or_else(OffsetDateTime::now_utc);
                         let tz = self.dawam_tz();
                         if snap.shifts.iter().find(|x| x.id == shift).and_then(|x| shift_start(x, &tz)).is_some_and(|s| s <= now) {
                             return Err(invalid("staff.err_shift_started"));
@@ -2860,7 +2863,7 @@ impl MadarCore {
     fn dawam_build(&self) -> Result<Snapshot, CoreError> {
         let me = self.dawam_me()?;
         let locale = self.current_locale();
-        let now = Utc.timestamp_millis_opt(self.corrected_now_ms()).single().unwrap_or_else(Utc::now);
+        let now = wire::from_unix_millis(self.corrected_now_ms()).unwrap_or_else(OffsetDateTime::now_utc);
         let tz = self.dawam_tz();
         let today = madar_time::today_in(tz, now);
         let queued = self.dawam_queued()?;
@@ -2890,7 +2893,7 @@ impl MadarCore {
         let mut out = Snapshot {
             me: me.clone(),
             org_name: s(&ctx, "org_name"),
-            now: now.to_rfc3339(),
+            now: now.rfc3339(),
             online,
             queued: queued.len() as u32,
             stuck,
@@ -3011,7 +3014,7 @@ impl MadarCore {
 
         // Shifts: the roster, open shifts, then what happened on them.
         let mut shifts: Vec<ShiftV> = Vec::new();
-        let is_pub = |branch: &str, d: NaiveDate| published.contains(&format!("{branch}|{}", week_start(d)));
+        let is_pub = |branch: &str, d: Date| published.contains(&format!("{branch}|{}", week_start(d).ymd()));
         for r in rows("dawam_roster") {
             let (Some(d), id) = (date(r, "date"), s(r, "work_shift_id")) else { continue };
             let Some(tp) = tpl(&id) else { continue };
@@ -3051,7 +3054,7 @@ impl MadarCore {
                 if let Some(by) = so(o, "claimed_by") {
                     // When it was claimed (B-H1-4); an older server says only
                     // that it is.
-                    let created = so(o, "claimed_at").unwrap_or_else(|| now.to_rfc3339());
+                    let created = so(o, "claimed_at").unwrap_or_else(|| now.rfc3339());
                     out.requests.push(ReqV { id: format!("o|{}", s(o, "id")), kind: "openShift".into(), emp: by, created, status: "pending".into(), from: Some(d.to_string()), shift: Some(format!("open|{}", s(o, "id"))), installments: 1, ..Default::default() });
                 }
             }
@@ -3070,7 +3073,7 @@ impl MadarCore {
                 _ => continue,
             };
             let os = s(c, "open_shift_id");
-            let created = so(c, "claimed_at").unwrap_or_else(|| now.to_rfc3339());
+            let created = so(c, "claimed_at").unwrap_or_else(|| now.rfc3339());
             let id = if status == "pending" { format!("o|{os}") } else { format!("oc|{}", s(c, "id")) };
             if let Some(r) = out.requests.iter_mut().find(|r| r.id == id) {
                 r.created = created;
@@ -3105,7 +3108,7 @@ impl MadarCore {
                 }
                 // The cover's own window: the record's scheduled instants at
                 // the branch's time, else the covered shift's, else the block's.
-                let wall = |x: Option<DateTime<Utc>>| x.map(|t| i64::from(madar_time::minutes_of_day(tz, t)));
+                let wall = |x: Option<OffsetDateTime>| x.map(|t| i64::from(madar_time::minutes_of_day(tz, t)));
                 let (start, end) = match (wall(at(r, "scheduled_start_at")), wall(at(r, "scheduled_end_at"))) {
                     (Some(a), Some(z)) => (a, z),
                     _ => owner_ix.map_or_else(|| tp.times_on(d), |ix| (shifts[ix].start, shifts[ix].end)),
@@ -3123,8 +3126,8 @@ impl MadarCore {
                     next_day: end <= start,
                     start_at: at(r, "scheduled_start_at").or_else(|| owner_ix.and_then(|ix| shifts[ix].start_at)),
                     end_at: at(r, "scheduled_end_at").or_else(|| owner_ix.and_then(|ix| shifts[ix].end_at)),
-                    in_at: at(r, "check_in_at").map(|x| x.to_rfc3339()),
-                    out_at: at(r, "check_out_at").map(|x| x.to_rfc3339()),
+                    in_at: at(r, "check_in_at").map(|x| x.rfc3339()),
+                    out_at: at(r, "check_out_at").map(|x| x.rfc3339()),
                     in_method: method_of(&s(r, "check_in_method")),
                     out_method: method_of(&s(r, "check_out_method")),
                     punch_reason: so(r, "punch_reason"),
@@ -3135,11 +3138,11 @@ impl MadarCore {
                 });
                 record_of.insert(rid.clone(), cid.clone());
                 if s(r, "cover_status") == "pending" {
-                    let created = at(r, "check_in_at").map_or_else(|| now.to_rfc3339(), |x| x.to_rfc3339());
+                    let created = at(r, "check_in_at").map_or_else(|| now.rfc3339(), |x| x.rfc3339());
                     out.requests.push(ReqV { id: format!("c|{rid}"), kind: "cover".into(), emp: user.clone(), created, status: "pending".into(), from: Some(d.to_string()), shift: Some(cid.clone()), installments: 1, ..Default::default() });
                 }
                 if s(r, "overtime_status") == "pending" {
-                    let created = at(r, "check_out_at").map_or_else(|| now.to_rfc3339(), |x| x.to_rfc3339());
+                    let created = at(r, "check_out_at").map_or_else(|| now.rfc3339(), |x| x.rfc3339());
                     out.requests.push(ReqV { id: format!("t|{rid}"), kind: "overtime".into(), emp: user.clone(), created, status: "pending".into(), from: Some(d.to_string()), shift: Some(cid), minutes: i(r, "overtime_minutes"), installments: 1, ..Default::default() });
                 }
                 continue;
@@ -3161,8 +3164,8 @@ impl MadarCore {
             // The record's scheduled instants, when the roster didn't send any.
             sh.start_at = sh.start_at.or_else(|| at(r, "scheduled_start_at"));
             sh.end_at = sh.end_at.or_else(|| at(r, "scheduled_end_at"));
-            sh.in_at = at(r, "check_in_at").map(|x| x.to_rfc3339());
-            sh.out_at = at(r, "check_out_at").map(|x| x.to_rfc3339());
+            sh.in_at = at(r, "check_in_at").map(|x| x.rfc3339());
+            sh.out_at = at(r, "check_out_at").map(|x| x.rfc3339());
             sh.in_method = method_of(&s(r, "check_in_method"));
             sh.out_method = method_of(&s(r, "check_out_method"));
             sh.punch_reason = so(r, "punch_reason");
@@ -3172,7 +3175,7 @@ impl MadarCore {
             sh.absent = s(r, "status") == "absent";
             record_of.insert(s(r, "id"), sid.clone());
             if s(r, "overtime_status") == "pending" {
-                out.requests.push(ReqV { id: format!("t|{}", s(r, "id")), kind: "overtime".into(), emp: user.clone(), created: sh.out_at.clone().unwrap_or_else(|| now.to_rfc3339()), status: "pending".into(), from: Some(d.to_string()), shift: Some(sid.clone()), minutes: i(r, "overtime_minutes"), installments: 1, ..Default::default() });
+                out.requests.push(ReqV { id: format!("t|{}", s(r, "id")), kind: "overtime".into(), emp: user.clone(), created: sh.out_at.clone().unwrap_or_else(|| now.rfc3339()), status: "pending".into(), from: Some(d.to_string()), shift: Some(sid.clone()), minutes: i(r, "overtime_minutes"), installments: 1, ..Default::default() });
             }
         }
 
@@ -3396,7 +3399,7 @@ impl MadarCore {
             match st.get("rules_saved_at") {
                 None => true,
                 Some(v) => {
-                    let saved = v.as_str().and_then(|x| DateTime::parse_from_rfc3339(x).ok()).map(|d| d.with_timezone(&Utc));
+                    let saved = v.as_str().and_then(wire::parse_rfc3339).map(crate::time_compat::utc);
                     saved.zip(shift_start(sh, &tz)).is_some_and(|(saved, start)| start >= saved)
                 }
             }
@@ -3702,13 +3705,13 @@ impl MadarCore {
         // today while this month is open, else the next open month's start.
         let mut lands = today;
         for _ in 0..24 {
-            if open_span(&lands.to_string(), &lands.to_string()) {
+            if open_span(&lands.ymd(), &lands.ymd()) {
                 break;
             }
             lands = period_around(lands, out.settings.period_start_day).1 + Duration::days(1);
         }
         let (a, z) = period_around(lands, out.settings.period_start_day);
-        out.lines_land = LandsV { date: lands.to_string(), start: a.to_string(), end: z.to_string(), later: lands != today };
+        out.lines_land = LandsV { date: lands.ymd(), start: a.ymd(), end: z.ymd(), later: lands != today };
         for r in out.requests.iter_mut() {
             r.month_open = match (r.from.as_deref(), r.to.as_deref()) {
                 (Some(a), z) => open_span(a, z.unwrap_or(a).max(a)),
@@ -3740,13 +3743,13 @@ fn parts(id: &str) -> (&str, &str, &str) {
 
 /// A shift's start: the server's instant (DW1). Only a shift the server sent
 /// no instant for is placed here, by the server's own rule.
-fn shift_start(sh: &ShiftV, tz: &chrono_tz::Tz) -> Option<DateTime<Utc>> {
+fn shift_start(sh: &ShiftV, tz: &madar_time::Tz) -> Option<OffsetDateTime> {
     sh.start_at.or_else(|| placed(sh, tz).map(|(a, _)| a))
 }
 
 /// Its end: the server's instant, else on the next date when it crosses
 /// midnight.
-fn shift_end(sh: &ShiftV, tz: &chrono_tz::Tz) -> Option<DateTime<Utc>> {
+fn shift_end(sh: &ShiftV, tz: &madar_time::Tz) -> Option<OffsetDateTime> {
     sh.end_at.or_else(|| placed(sh, tz).map(|(_, z)| z))
 }
 
@@ -3755,9 +3758,12 @@ fn shift_end(sh: &ShiftV, tz: &chrono_tz::Tz) -> Option<DateTime<Utc>> {
 /// a spring-gap time moves forward by the gap, an autumn time that happens
 /// twice is the later one, the end is on the next date when it does not come
 /// after the start). chrono's `.earliest()` gave `None` and one hour early.
-fn placed(sh: &ShiftV, tz: &chrono_tz::Tz) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
-    let d = NaiveDate::parse_from_str(&sh.date, "%Y-%m-%d").ok()?;
-    let t = |m: i64| NaiveTime::from_num_seconds_from_midnight_opt((m.rem_euclid(1440) * 60) as u32, 0);
+fn placed(sh: &ShiftV, tz: &madar_time::Tz) -> Option<(OffsetDateTime, OffsetDateTime)> {
+    let d = wire::parse_date_ymd(&sh.date)?;
+    let t = |m: i64| {
+        let m = m.rem_euclid(1440);
+        Time::from_hms(u8::try_from(m / 60).ok()?, u8::try_from(m % 60).ok()?, 0).ok()
+    };
     madar_dawam::shift::instants(*tz, d, t(sh.start)?, t(sh.end)?)
 }
 
@@ -3783,7 +3789,7 @@ fn effective_radius(br: &Value) -> i64 {
 
 /// The pay period `d` falls in, for a business starting on `start_day` (PAY-1):
 /// madar-shared's `madar_dawam::pay::period_window`, the server's.
-fn period_around(d: NaiveDate, start_day: i64) -> (NaiveDate, NaiveDate) {
+fn period_around(d: Date, start_day: i64) -> (Date, Date) {
     madar_dawam::pay::period_window(d, start_day)
 }
 
@@ -3872,9 +3878,9 @@ fn manages(ctx: &Value) -> bool {
 fn notice_text(locale: &str, key: &str, args: &Value) -> String {
     let ar = i18n::is_arabic(locale);
     let day = |x: &str| {
-        NaiveDate::parse_from_str(&x[..x.len().min(10)], "%Y-%m-%d")
-            .map(|d| format!("{} {}", d.day(), i18n::tr(locale, &format!("staff.month_{}", d.month()))))
-            .unwrap_or_else(|_| x.to_string())
+        wire::parse_date_ymd(&x[..x.len().min(10)])
+            .map(|d| format!("{} {}", d.day(), i18n::tr(locale, &format!("staff.month_{}", u8::from(d.month())))))
+            .unwrap_or_else(|| x.to_string())
     };
     // One "shift changed" for several days (M22): it names them all.
     let days: Vec<String> = args.get("dates").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).map(day).collect();
@@ -3890,13 +3896,13 @@ fn notice_text(locale: &str, key: &str, args: &Value) -> String {
                 let w = i18n::tr(locale, &format!("staff.kind_{x}"));
                 if w.starts_with("staff.") { x.clone() } else { w }
             }
-            ("date", Value::String(x)) => NaiveDate::parse_from_str(&x[..x.len().min(10)], "%Y-%m-%d")
-                .map(|d| format!("{} {}", d.day(), i18n::tr(locale, &format!("staff.month_{}", d.month()))))
-                .unwrap_or_else(|_| x.clone()),
+            ("date", Value::String(x)) => wire::parse_date_ymd(&x[..x.len().min(10)])
+                .map(|d| format!("{} {}", d.day(), i18n::tr(locale, &format!("staff.month_{}", u8::from(d.month())))))
+                .unwrap_or_else(|| x.clone()),
             // An audited month (the fairness check): "Aug 2026", like the calendar's range.
-            ("month", Value::String(x)) => NaiveDate::parse_from_str(&x[..x.len().min(10)], "%Y-%m-%d")
-                .map(|d| format!("{} {}", i18n::tr(locale, &format!("staff.month_{}", d.month())), d.year()))
-                .unwrap_or_else(|_| x.clone()),
+            ("month", Value::String(x)) => wire::parse_date_ymd(&x[..x.len().min(10)])
+                .map(|d| format!("{} {}", i18n::tr(locale, &format!("staff.month_{}", u8::from(d.month()))), d.year()))
+                .unwrap_or_else(|| x.clone()),
             (_, Value::String(x)) => x.clone(),
             (_, x) => x.to_string(),
         };
@@ -4030,7 +4036,7 @@ fn labour_warnings(rows: &[Value]) -> BTreeMap<String, Vec<(String, Value)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Timelike;
+    use crate::time_compat::testing::{date, instant, zone};
 
     #[test]
     fn presence_is_the_servers_board_by_person() {
@@ -4053,11 +4059,11 @@ mod tests {
     /// days' shifts and absences were never on the phone.
     #[test]
     fn the_fetch_window_holds_this_pay_period_and_three_weeks_ahead() {
-        let day = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let day = |s: &str| date(s);
         let (from, to) = fetch_window(day("2026-10-31"), 1);
         assert!(from <= day("2026-10-01"), "the period's first day: {from}");
         assert_eq!(to, day("2026-11-27"), "this week and three ahead");
-        assert!((to - from).num_days() <= RANGE_MAX_DAYS, "one roster read: {from}..{to}");
+        assert!((to - from).whole_days() <= RANGE_MAX_DAYS, "one roster read: {from}..{to}");
         // A mid-week day keeps four weeks back and three ahead.
         let (from, to) = fetch_window(day("2026-09-22"), 26);
         assert_eq!((from, to), (day("2026-08-22"), day("2026-10-16")));
@@ -4067,7 +4073,7 @@ mod tests {
             for start in [1, 15, 26, 28] {
                 let (from, to) = fetch_window(d, start);
                 assert!(from <= period_around(d, start).0 && to >= week_start(d) + Duration::days(27), "{d} {start}");
-                assert!((to - from).num_days() <= RANGE_MAX_DAYS, "{d} {start}: {from}..{to}");
+                assert!((to - from).whole_days() <= RANGE_MAX_DAYS, "{d} {start}: {from}..{to}");
             }
             d += Duration::days(1);
         }
@@ -4075,12 +4081,12 @@ mod tests {
 
     #[test]
     fn weeks_start_on_saturday_and_periods_on_the_start_day() {
-        let d = NaiveDate::from_ymd_opt(2026, 9, 22).unwrap(); // a Tuesday
-        assert_eq!(week_start(d), NaiveDate::from_ymd_opt(2026, 9, 19).unwrap());
-        assert_eq!(week_start(NaiveDate::from_ymd_opt(2026, 9, 19).unwrap()), NaiveDate::from_ymd_opt(2026, 9, 19).unwrap());
+        let d = date("2026-09-22"); // a Tuesday
+        assert_eq!(week_start(d), date("2026-09-19"));
+        assert_eq!(week_start(date("2026-09-19")), date("2026-09-19"));
         let (a, z) = period_around(d, 26);
         assert_eq!((a.to_string(), z.to_string()), ("2026-08-26".into(), "2026-09-25".into()));
-        let (a, _) = period_around(NaiveDate::from_ymd_opt(2026, 9, 26).unwrap(), 26);
+        let (a, _) = period_around(date("2026-09-26"), 26);
         assert_eq!(a.to_string(), "2026-09-26");
     }
 
@@ -4126,7 +4132,7 @@ mod tests {
             "notices": [{ "at": "2026-01-15T22:30:00Z", "text": "not a time: 2026-09-23T06:02:00Z" }],
             "odd": "2026-09-23T25:99:00Z",
         });
-        in_branch_zone(&mut v, &chrono_tz::Africa::Cairo);
+        in_branch_zone(&mut v, &zone("Africa/Cairo"));
         assert_eq!(v["now"], "2026-09-23T09:02:00+03:00", "summer time in Cairo");
         assert_eq!(v["shifts"][0]["in_at"], "2026-09-23T09:02:00.123456+03:00");
         assert_eq!(v["shifts"][0]["date"], "2026-09-23");
@@ -4135,7 +4141,7 @@ mod tests {
         assert_eq!(v["odd"], "2026-09-23T25:99:00Z", "unparseable text stays as it came");
         // Another zone moves the wall clock, never the instant.
         let mut w = json!("2026-09-23T06:02:00Z");
-        in_branch_zone(&mut w, &chrono_tz::Asia::Dubai);
+        in_branch_zone(&mut w, &zone("Asia/Dubai"));
         assert_eq!(w, "2026-09-23T10:02:00+04:00");
     }
 
@@ -4192,8 +4198,8 @@ mod tests {
     /// hour early (2026-10-29 23:30 happens twice).
     #[test]
     fn shift_instants_are_the_servers_on_dst_days() {
-        let tz: chrono_tz::Tz = "Africa/Cairo".parse().unwrap();
-        let utc = |x: &str| DateTime::parse_from_rfc3339(x).unwrap().with_timezone(&Utc);
+        let tz: madar_time::Tz = "Africa/Cairo".parse().unwrap();
+        let utc = instant;
         // Postgres: 00:30 in the gap is 01:30 +03; 08:30 is +03.
         let gap = ShiftV { date: "2026-04-24".into(), start: 30, end: 510, start_at: Some(utc("2026-04-23T22:30:00Z")), end_at: Some(utc("2026-04-24T05:30:00Z")), ..Default::default() };
         assert_eq!(shift_start(&gap, &tz), Some(utc("2026-04-23T22:30:00Z")), "the gap shift exists and starts at the server's instant");
@@ -4221,9 +4227,9 @@ mod tests {
         use crate::staff::session_tests::{later, session, signed_in, EMP};
         use crate::testkit::{Stub, StubResponse, BRANCH};
         let exp = later();
-        let now = Utc::now();
-        let yesterday = (now.with_timezone(&chrono_tz::Africa::Cairo).date_naive() - Duration::days(1)).to_string();
-        let (a, z) = ((now - Duration::hours(1)).to_rfc3339(), (now + Duration::hours(3)).to_rfc3339());
+        let now = OffsetDateTime::now_utc();
+        let yesterday = (madar_time::in_zone(zone("Africa/Cairo"), now).date() - Duration::days(1)).to_string();
+        let (a, z) = ((now - Duration::hours(1)).rfc3339(), (now + Duration::hours(3)).rfc3339());
         let stub = Stub::start(move |r| {
             let path = r.path.split('?').next().unwrap_or_default();
             let res = match path {
@@ -4254,7 +4260,7 @@ mod tests {
         .await;
         let core = signed_in(&stub).await;
         let v: Value = serde_json::from_str(&core.dawam_snapshot(true).await.unwrap()).unwrap();
-        let id = format!("{EMP}|{}|w1", (Utc::now().with_timezone(&chrono_tz::Africa::Cairo).date_naive() - Duration::days(1)));
+        let id = format!("{EMP}|{}|w1", (madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc()).date() - Duration::days(1)));
         assert!(v["shifts"].as_array().unwrap().iter().any(|x| x["id"] == id.as_str()), "{v:#}");
         assert_eq!(v["my_now"], json!([id]), "running by the server's instants (was rebuilt from 00:30–04:30)");
         let sh = v["shifts"].as_array().unwrap().iter().find(|x| x["id"] == id.as_str()).unwrap();
@@ -4360,9 +4366,9 @@ mod tests {
 
         let up = Arc::new(AtomicBool::new(true));
         let flag = up.clone();
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
         let stub = Stub::start(move |r| {
             if !flag.load(Ordering::SeqCst) {
@@ -4407,7 +4413,7 @@ mod tests {
         let sh = snap["shifts"].as_array().unwrap().iter().find(|x| x["id"] == json!(shift)).unwrap();
         assert!(sh["queued"].as_bool().unwrap() && sh["in_at"].is_string());
         // AT-1: the queued punch and the clock read in the branch's zone.
-        let secs = chrono::Offset::fix(cairo.offset()).local_minus_utc();
+        let secs = cairo.offset().whole_seconds();
         let off = format!("{}{:02}:{:02}", if secs < 0 { '-' } else { '+' }, secs.abs() / 3600, secs.abs() % 3600 / 60);
         assert!(sh["in_at"].as_str().unwrap().ends_with(&off), "{} in {off}", sh["in_at"]);
         assert!(snap["now"].as_str().unwrap().ends_with(&off), "{} in {off}", snap["now"]);
@@ -4442,9 +4448,9 @@ mod tests {
 
         let up = Arc::new(AtomicBool::new(true));
         let flag = up.clone();
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
         let stub = Stub::start(move |r| {
             if !flag.load(Ordering::SeqCst) {
@@ -4505,9 +4511,9 @@ mod tests {
             "code": "RULES_NOT_SET",
         }))));
         let answer = check_in.clone();
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
         let stub = Stub::start(move |r| {
             let path = r.path.split('?').next().unwrap_or_default();
@@ -4597,11 +4603,11 @@ mod tests {
         });
         let check_out = Arc::new(Mutex::new((409_u16, closed.clone())));
         let (out_answer, ping_closed) = (check_out.clone(), closed.clone());
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
-        let in_at = (Utc::now() - Duration::minutes(30)).to_rfc3339();
+        let in_at = (OffsetDateTime::now_utc() - Duration::minutes(30)).rfc3339();
         let stub = Stub::start(move |r| {
             let path = r.path.split('?').next().unwrap_or_default();
             Some(match path {
@@ -4687,9 +4693,9 @@ mod tests {
         const FENCE: &str = r#"{"error":"You are 1201 m from the branch — you must be within 200 m to clock in","code":"OUTSIDE_FENCE","vars":{"distance_m":1201.4,"radius_m":200}}"#;
         let up = Arc::new(AtomicBool::new(true));
         let flag = up.clone();
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
         let stub = Stub::start(move |r| {
             if !flag.load(Ordering::SeqCst) {
@@ -4736,7 +4742,7 @@ mod tests {
         let snap: Value = serde_json::from_str(&core.dawam_sync().await.unwrap()).unwrap();
         assert_eq!(stub.requests("/staff/me/check-in").len(), 1, "sent once");
         assert_eq!(snap["queued"], 0, "it left the queue");
-        let said = punch_words("en", "OUTSIDE_FENCE", FENCE, chrono_tz::Africa::Cairo);
+        let said = punch_words("en", "OUTSIDE_FENCE", FENCE, zone("Africa/Cairo"));
         assert_eq!(snap["refused"], json!([said]), "said once, in the phone's words");
         assert_eq!(snap["stuck"], json!([]), "not parked where no screen looks");
         assert!(snap["active_shift"].is_null(), "the refused punch no longer shows as made");
@@ -4776,9 +4782,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn an_uncoded_live_punch_refusal_reads_in_arabic_too() {
         use crate::testkit::{online_core, Stub, StubResponse, BRANCH, TELLER};
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
         let stub = Stub::start(move |r| {
             let path = r.path.split('?').next().unwrap_or_default();
@@ -4830,8 +4836,8 @@ mod tests {
     async fn every_refused_queued_punch_is_said_in_the_phones_language() {
         use crate::testkit::{online_core, Stub, StubResponse, BRANCH, TELLER};
 
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
         let stub = Stub::start(move |r| {
             let path = r.path.split('?').next().unwrap_or_default();
             let case = r.json()["case"].as_str().unwrap_or_default().to_string();
@@ -4997,9 +5003,9 @@ mod tests {
         use crate::testkit::{Stub, StubResponse, BRANCH};
         use std::sync::atomic::Ordering;
         let exp = later();
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
         Stub::start(move |r| {
             if !k.up.load(Ordering::SeqCst) {
@@ -5044,7 +5050,7 @@ mod tests {
                 _ => StubResponse::json(200, json!([])),
             };
             // Every staff answer carries the server's signed time (CL-11).
-            Some(res.with_header("x-dawam-time", &signed_at(Utc::now().timestamp_millis())))
+            Some(res.with_header("x-dawam-time", &signed_at(OffsetDateTime::now_utc().unix_millis())))
         })
         .await
     }
@@ -5052,7 +5058,7 @@ mod tests {
     /// Hours without a signal (the anchor was received that long ago).
     fn age_the_anchor(core: &MadarCore, by: Duration) -> Anchor {
         let a: Anchor = serde_json::from_str(&core.store.kv_get(K_ANCHOR).unwrap().unwrap()).unwrap();
-        let ms = by.num_milliseconds();
+        let ms = i64::try_from(by.whole_milliseconds()).unwrap();
         let old = Anchor {
             server_ms: a.server_ms - ms,
             boot_ms: a.boot_ms - ms,
@@ -5103,7 +5109,7 @@ mod tests {
         k.up.store(false, Ordering::SeqCst);
         let three_h = Duration::hours(3);
         let old = age_the_anchor(&core, three_h);
-        core.api.set_staff_expiry(Some(&(Utc::now() - Duration::hours(2)).to_rfc3339()));
+        core.api.set_staff_expiry(Some(&(OffsetDateTime::now_utc() - Duration::hours(2)).rfc3339()));
         k.t1_expired.store(true, Ordering::SeqCst);
 
         let fix = DawamFix { latitude: 30.0609, longitude: 31.2197, accuracy: Some(9.0), ..Default::default() };
@@ -5140,7 +5146,7 @@ mod tests {
             assert_eq!(off["server_time"], json!(ms_rfc3339(old.server_ms)));
             assert_eq!(off["rebooted"], false);
             let el = off["elapsed_ms"].as_i64().unwrap();
-            assert!(el >= three_h.num_milliseconds() && el < (three_h + Duration::minutes(5)).num_milliseconds(), "{el}");
+            assert!(i128::from(el) >= three_h.whole_milliseconds() && i128::from(el) < (three_h + Duration::minutes(5)).whole_milliseconds(), "{el}");
             assert!(el >= last, "dated in order");
             last = el;
         }
@@ -5171,7 +5177,7 @@ mod tests {
         core.dawam_snapshot(true).await.unwrap();
         broken.store(true, Ordering::SeqCst);
         k.t1_expired.store(true, Ordering::SeqCst);
-        core.api.set_staff_expiry(Some(&(Utc::now() - Duration::hours(1)).to_rfc3339()));
+        core.api.set_staff_expiry(Some(&(OffsetDateTime::now_utc() - Duration::hours(1)).rfc3339()));
         core.dawam_enqueue("dawam_ping", "/staff/me/pings", json!({ "latitude": 30.06, "longitude": 31.21 }), None).unwrap();
         for round in 0..12 {
             // However long it has been failing, it is due again.
@@ -5213,7 +5219,7 @@ mod tests {
         core.dawam_snapshot(true).await.unwrap();
         revoked.store(true, Ordering::SeqCst);
         k.t1_expired.store(true, Ordering::SeqCst);
-        core.api.set_staff_expiry(Some(&(Utc::now() - Duration::hours(1)).to_rfc3339()));
+        core.api.set_staff_expiry(Some(&(OffsetDateTime::now_utc() - Duration::hours(1)).rfc3339()));
         core.dawam_enqueue("dawam_ping", "/staff/me/pings", json!({ "latitude": 30.06, "longitude": 31.21 }), None).unwrap();
         let err = core.dawam_sync().await.unwrap_err();
         assert!(matches!(err, CoreError::Unauthenticated { .. }), "{err:?}");
@@ -5393,9 +5399,9 @@ mod tests {
         core.set_online(true);
         core.dawam_snapshot(true).await.unwrap();
         // UTC−10 and UTC+14 are always on different days.
-        let kiritimati = Utc::now().with_timezone(&chrono_tz::Pacific::Kiritimati).date_naive();
+        let kiritimati = madar_time::in_zone(zone("Pacific/Kiritimati"), OffsetDateTime::now_utc()).date();
         assert_eq!(core.dawam_today(), kiritimati);
-        assert_eq!(core.dawam_tz(), chrono_tz::Pacific::Kiritimati);
+        assert_eq!(core.dawam_tz(), zone("Pacific/Kiritimati"));
     }
 
     #[test]
@@ -5411,7 +5417,7 @@ mod tests {
     async fn a_late_arrival_keeps_its_time_in_to_time_both_ways() {
         use crate::testkit::{online_core, Stub, StubResponse, BRANCH, TELLER};
 
-        let today = Utc::now().with_timezone(&chrono_tz::Africa::Cairo).date_naive().to_string();
+        let today = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc()).date().to_string();
         let day = today.clone();
         let stub = Stub::start(move |r| {
             let path = r.path.split('?').next().unwrap_or_default();
@@ -5547,8 +5553,8 @@ mod tests {
 
     fn the_day() -> String {
         // A Thursday, so the Evening's Thursday times apply.
-        let mut d = Utc::now().date_naive() + Duration::days(2);
-        while d.weekday() != chrono::Weekday::Thu {
+        let mut d = OffsetDateTime::now_utc().utc_date() + Duration::days(2);
+        while d.weekday() != madar_time::Weekday::Thursday {
             d += Duration::days(1);
         }
         d.to_string()
@@ -5659,7 +5665,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_refused_move_to_another_day_loses_nothing() {
         let day = the_day();
-        let next = (NaiveDate::parse_from_str(&day, "%Y-%m-%d").unwrap() + Duration::days(1)).to_string();
+        let next = (date(&day) + Duration::days(1)).to_string();
         let stub = roster_stub_refusing(day.clone(), Some(next.clone())).await;
         let core = crate::testkit::online_core(&stub.base, "").await;
         core.set_online(true);
@@ -5902,7 +5908,7 @@ mod tests {
     /// server's figures — never "Forbidden: You are 1201 m…" in Arabic.
     #[test]
     fn punch_refusals_are_worded_with_the_servers_figures() {
-        let tz: chrono_tz::Tz = "Africa/Cairo".parse().unwrap();
+        let tz: madar_time::Tz = "Africa/Cairo".parse().unwrap();
         let fence = r#"{"error":"You are 1201 m from the branch — you must be within 200 m to clock in","code":"OUTSIDE_FENCE","vars":{"distance_m":1201.4,"radius_m":200}}"#;
         assert_eq!(punch_words("en", "OUTSIDE_FENCE", fence, tz), "You're 1201 m from the branch. Clock in within 200 m.");
         assert_eq!(punch_words("ar", "OUTSIDE_FENCE", fence, tz), "إنت على بُعد 1201 م من الفرع. لازم تكون في حدود 200 م عشان تسجّل حضور.");
@@ -5935,7 +5941,7 @@ mod tests {
     /// the coverer's name, and it is a refusal, never "already held".
     #[test]
     fn a_covered_shift_is_refused_with_the_coverers_name() {
-        let tz: chrono_tz::Tz = "Africa/Cairo".parse().unwrap();
+        let tz: madar_time::Tz = "Africa/Cairo".parse().unwrap();
         let body = r#"{"error":"Bassem is covering this shift. A manager ends or rejects the cover first.","code":"SHIFT_COVERED","vars":{"coverer_name":"Bassem"}}"#;
         let en = punch_words("en", "SHIFT_COVERED", body, tz);
         let ar = punch_words("ar", "SHIFT_COVERED", body, tz);
@@ -6031,8 +6037,8 @@ mod tests {
     }
 
     /// Today in the fixtures' branch zone (Cairo), on the real clock.
-    fn today_cairo() -> NaiveDate {
-        madar_time::today_in(madar_time::DEFAULT_ZONE, Utc::now())
+    fn today_cairo() -> Date {
+        madar_time::today_in(madar_time::DEFAULT_ZONE, OffsetDateTime::now_utc())
     }
 
     fn posted(stub: &crate::testkit::Stub, path: &str) -> Value {
@@ -6323,7 +6329,7 @@ mod tests {
             ("GET", "/staff/me/attendance") => Some(StubResponse::json(200, json!([
                 { "id": "cov2", "employee_id": TELLER, "covered_employee_id": "e4", "business_date": d2, "work_shift_id": "w2",
                   "branch_id": BRANCH, "status": "present", "cover_status": "pending", "check_in_method": "cover",
-                  "check_in_at": (Utc::now() - Duration::minutes(20)).to_rfc3339() }
+                  "check_in_at": (OffsetDateTime::now_utc() - Duration::minutes(20)).rfc3339() }
             ]))),
             _ => None,
         })
@@ -7012,9 +7018,9 @@ mod tests {
         const FENCE: &str = r#"{"error":"That punch is more than 7 days old; ask your manager to add it.","code":"PUNCH_TOO_OLD","vars":{"at":"2026-09-10T08:00:00Z","max_days":7}}"#;
         let up = Arc::new(AtomicBool::new(true));
         let flag = up.clone();
-        let cairo = Utc::now().with_timezone(&chrono_tz::Africa::Cairo);
-        let today = cairo.date_naive().to_string();
-        let hms = |t: NaiveTime| format!("{}:00", hhmm((t.hour() * 60 + t.minute()) as i64));
+        let cairo = madar_time::in_zone(zone("Africa/Cairo"), OffsetDateTime::now_utc());
+        let today = cairo.date().to_string();
+        let hms = |t: Time| format!("{}:00", hhmm(i64::from(t.hour()) * 60 + i64::from(t.minute())));
         let (start, end) = (hms(cairo.time() - Duration::hours(1)), hms(cairo.time() + Duration::hours(3)));
         let stub = Stub::start(move |r| {
             if !flag.load(Ordering::SeqCst) {
@@ -7266,8 +7272,8 @@ mod tests {
         use crate::testkit::{StubResponse, TELLER};
         let today = today_cairo();
         let (start, _) = period_around(today, 26);
-        let prev = start - chrono::Months::new(1);
-        let older = prev - chrono::Months::new(1);
+        let prev = madar_time::add_months(start, -1).unwrap();
+        let older = madar_time::add_months(prev, -1).unwrap();
         let (d_prev, d_older, d_now) = ((prev + Duration::days(2)).to_string(), (older + Duration::days(2)).to_string(), today.to_string());
         let (a, b, c) = (d_prev.clone(), d_older.clone(), d_now.clone());
         let (s0, s1, s2) = (start.to_string(), prev.to_string(), older.to_string());
@@ -7277,7 +7283,7 @@ mod tests {
                 { "employee_id": TELLER, "date": a, "work_shift_id": "w1" },
                 { "employee_id": TELLER, "date": b, "work_shift_id": "w1" }
             ], "team": [], "unpublished_weeks": [] }))),
-            ("GET", "/staff/me/pay/estimate") => Some(StubResponse::json(200, json!({ "period_start": s0, "period_end": (start + chrono::Months::new(1) - Duration::days(1)).to_string() }))),
+            ("GET", "/staff/me/pay/estimate") => Some(StubResponse::json(200, json!({ "period_start": s0, "period_end": (madar_time::add_months(start, 1).unwrap() - Duration::days(1)).to_string() }))),
             // Only the month before last has a frozen payslip: last month is still a draft.
             ("GET", "/staff/me/payslips") => Some(StubResponse::json(200, json!([
                 { "employee_id": TELLER, "period_start": s2, "period_end": (prev - Duration::days(1)).to_string(), "net_piastres": 1 }
@@ -7574,34 +7580,34 @@ mod tests {
     const MGR: &[&str] = &["hr.schedule.read", "hr.schedule.edit"];
 
     /// The dates a read asks for (`from`/`to`).
-    fn asked(r: &crate::testkit::SeenRequest) -> Option<(NaiveDate, NaiveDate)> {
+    fn asked(r: &crate::testkit::SeenRequest) -> Option<(Date, Date)> {
         let q = r.path.split_once('?')?.1;
         let get = |k: &str| {
-            q.split('&').find_map(|kv| kv.strip_prefix(k)).and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
+            q.split('&').find_map(|kv| kv.strip_prefix(k)).and_then(madar_time::wire::parse_date_ymd)
         };
         Some((get("from=")?, get("to=")?))
     }
 
     /// A Saturday five weeks out: past what the core fetches by itself.
-    fn far_week() -> NaiveDate {
+    fn far_week() -> Date {
         week_start(today_cairo()) + Duration::days(35)
     }
 
     /// The branch roster as the server answers the dates asked: Youssef
     /// (`e4`) works the morning on [far], a week published with that shift.
-    fn far_roster(r: &crate::testkit::SeenRequest, far: NaiveDate) -> Value {
+    fn far_roster(r: &crate::testkit::SeenRequest, far: Date) -> Value {
         let inside = asked(r).is_some_and(|(a, z)| a <= far && far <= z);
         json!({
             "published_weeks": if inside { vec![far.to_string()] } else { vec![] },
             "shifts": if inside {
-                vec![json!({ "employee_id": "e4", "date": far, "work_shift_id": "w1", "start_time": "08:00:00", "end_time": "12:00:00" })]
+                vec![json!({ "employee_id": "e4", "date": far.ymd(), "work_shift_id": "w1", "start_time": "08:00:00", "end_time": "12:00:00" })]
             } else { vec![] },
             "open_shifts": [], "date_sets": [],
         })
     }
 
     /// The picture holds every date of [d]'s day: `loaded` covers it.
-    fn loaded_on(snap: &Value, d: NaiveDate) -> bool {
+    fn loaded_on(snap: &Value, d: Date) -> bool {
         let d = d.to_string();
         snap["loaded"].as_array().into_iter().flatten().any(|r| r[0].as_str() <= Some(d.as_str()) && Some(d.as_str()) <= r[1].as_str())
     }
@@ -7628,7 +7634,7 @@ mod tests {
         assert!(!has(&snap), "five weeks out is past the usual window");
         assert!(loaded_on(&snap, today_cairo()) && !loaded_on(&snap, far), "the picture says what it holds: {}", snap["loaded"]);
 
-        let seen = core.dawam_do(json!({ "action": "view_range", "from": far, "to": far + Duration::days(6) }).to_string()).await.unwrap();
+        let seen = core.dawam_do(json!({ "action": "view_range", "from": far.ymd(), "to": (far + Duration::days(6)).ymd() }).to_string()).await.unwrap();
         let snap = snap_of(&seen);
         assert!(has(&snap), "the week on show is fetched");
         assert!(loaded_on(&snap, far) && loaded_on(&snap, today_cairo()), "and the usual window stays: {}", snap["loaded"]);
@@ -7653,7 +7659,7 @@ mod tests {
         })
         .await;
         core.dawam_snapshot(true).await.unwrap();
-        core.dawam_do(json!({ "action": "add_block", "emp": "e4", "date": far, "tpl": "w2" }).to_string()).await.unwrap();
+        core.dawam_do(json!({ "action": "add_block", "emp": "e4", "date": far.ymd(), "tpl": "w2" }).to_string()).await.unwrap();
         let body = posted(&stub, "/staff/schedules/days");
         let ids: Vec<&str> = body["shifts"].as_array().unwrap().iter().filter_map(|b| b["work_shift_id"].as_str()).collect();
         assert_eq!(ids, ["w1", "w2"], "the morning already on that day stays");
@@ -7677,9 +7683,9 @@ mod tests {
         for lang in ["en", "ar"] {
             core.set_locale(lang.into());
             for act in [
-                json!({ "action": "add_block", "emp": "e4", "date": far, "tpl": "w2" }),
+                json!({ "action": "add_block", "emp": "e4", "date": far.ymd(), "tpl": "w2" }),
                 json!({ "action": "remove_block", "shift": format!("e4|{far}|w1") }),
-                json!({ "action": "move_shift", "shift": format!("e4|{far}|w1"), "day": far + Duration::days(1), "tpl": "w1" }),
+                json!({ "action": "move_shift", "shift": format!("e4|{far}|w1"), "day": (far + Duration::days(1)).ymd(), "tpl": "w1" }),
                 json!({ "action": "assign", "shift": format!("e4|{far}|w1"), "emp": null }),
             ] {
                 match core.dawam_do(act.to_string()).await {
@@ -7705,8 +7711,8 @@ mod tests {
                     "shifts": [], "team": [], "swaps": [], "unpublished_weeks": [],
                     "open_shifts": if inside {
                         vec![
-                            json!({ "id": "o8", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": far, "status": "claimed", "claimed_by": TELLER }),
-                            json!({ "id": "o7", "branch_id": BRANCH, "work_shift_id": "w2", "on_date": far, "status": "open" }),
+                            json!({ "id": "o8", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": far.ymd(), "status": "claimed", "claimed_by": TELLER }),
+                            json!({ "id": "o7", "branch_id": BRANCH, "work_shift_id": "w2", "on_date": far.ymd(), "status": "open" }),
                         ]
                     } else { vec![] },
                 })))
@@ -7733,7 +7739,7 @@ mod tests {
         let far = far_week() + Duration::days(21);
         let (_stub, core) = cafe(MGR, move |m, p, r| match (m, p) {
             ("GET", "/staff/open-shifts") if asked(r).is_some_and(|(a, z)| a <= far && far <= z) => Some(StubResponse::json(200, json!([
-                { "id": "o9", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": far, "status": "claimed", "claimed_by": "e4" }
+                { "id": "o9", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": far.ymd(), "status": "claimed", "claimed_by": "e4" }
             ]))),
             _ => None,
         })
@@ -7751,7 +7757,7 @@ mod tests {
         let (stub, core) = cafe(MGR, move |m, p, _| match (m, p) {
             ("GET", "/staff/roster") => Some(StubResponse::json(200, json!({
                 "published_weeks": [], "shifts": [], "date_sets": [],
-                "open_shifts": [{ "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day, "status": "open" }],
+                "open_shifts": [{ "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day.ymd(), "status": "open" }],
             }))),
             _ => None,
         })
@@ -7759,7 +7765,7 @@ mod tests {
         core.dawam_snapshot(true).await.unwrap();
         for lang in ["en", "ar"] {
             core.set_locale(lang.into());
-            let act = json!({ "action": "move_shift", "shift": "open|o1", "day": day + Duration::days(1), "tpl": "w1" });
+            let act = json!({ "action": "move_shift", "shift": "open|o1", "day": (day + Duration::days(1)).ymd(), "tpl": "w1" });
             match core.dawam_do(act.to_string()).await {
                 Err(CoreError::Validation { detail, .. }) => assert_eq!(detail, i18n::tr(lang, "staff.open_shift_cant_move")),
                 other => panic!("expected the refusal, got {other:?}"),
@@ -7869,8 +7875,8 @@ mod tests {
         let (stub, core) = cafe(MGR, move |m, p, r| match (m, p) {
             ("GET", "/staff/roster") => Some(StubResponse::json(200, json!({
                 "published_weeks": [], "date_sets": [],
-                "shifts": [{ "employee_id": "e4", "date": day, "work_shift_id": "w1", "start_time": "08:00:00", "end_time": "12:00:00" }],
-                "open_shifts": [{ "id": "o1", "branch_id": BRANCH, "work_shift_id": "w2", "on_date": day, "status": "open" }],
+                "shifts": [{ "employee_id": "e4", "date": day.ymd(), "work_shift_id": "w1", "start_time": "08:00:00", "end_time": "12:00:00" }],
+                "open_shifts": [{ "id": "o1", "branch_id": BRANCH, "work_shift_id": "w2", "on_date": day.ymd(), "status": "open" }],
             }))),
             ("PUT", "/staff/schedules/days") if r.json()["employee_id"] == "m2" => Some(StubResponse::json(400, json!({
                 "error": "Bad request: Omar doesn't work at that branch.", "code": "EMPLOYEE_NOT_AT_BRANCH" }))),
@@ -7881,11 +7887,11 @@ mod tests {
         core.dawam_snapshot(true).await.unwrap();
         let sid = format!("e4|{day}|w1");
         for act in [
-            json!({ "action": "add_block", "emp": "e4", "date": day, "tpl": "w2", "branch": BRANCH }),
+            json!({ "action": "add_block", "emp": "e4", "date": day.ymd(), "tpl": "w2", "branch": BRANCH }),
             json!({ "action": "remove_block", "shift": sid, "branch": BRANCH }),
-            json!({ "action": "set_day", "emp": "e4", "date": day, "tpl": "w1", "branch": BRANCH }),
-            json!({ "action": "set_shifts", "emp": "e4", "date": day, "blocks": [{ "tpl": "w1" }], "branch": BRANCH }),
-            json!({ "action": "move_shift", "shift": sid, "day": day, "tpl": "w2", "branch": BRANCH }),
+            json!({ "action": "set_day", "emp": "e4", "date": day.ymd(), "tpl": "w1", "branch": BRANCH }),
+            json!({ "action": "set_shifts", "emp": "e4", "date": day.ymd(), "blocks": [{ "tpl": "w1" }], "branch": BRANCH }),
+            json!({ "action": "move_shift", "shift": sid, "day": day.ymd(), "tpl": "w2", "branch": BRANCH }),
             json!({ "action": "assign", "shift": "open|o1", "emp": "e4", "branch": BRANCH }),
         ] {
             core.dawam_do(act.to_string()).await.unwrap_or_else(|e| panic!("{act}: {e:?}"));
@@ -7896,11 +7902,11 @@ mod tests {
         assert_eq!(posted(&stub, "/staff/open-shifts")["branch_id"], "b2");
         // A caller that names no branch sends none: the server keeps each
         // block where the date had it.
-        core.dawam_do(json!({ "action": "add_block", "emp": "e4", "date": day, "tpl": "w2" }).to_string()).await.unwrap();
+        core.dawam_do(json!({ "action": "add_block", "emp": "e4", "date": day.ymd(), "tpl": "w2" }).to_string()).await.unwrap();
         assert!(posted(&stub, "/staff/schedules/days").get("branch_id").is_none());
         for lang in ["en", "ar"] {
             core.set_locale(lang.into());
-            match core.dawam_do(json!({ "action": "add_block", "emp": "m2", "date": day, "tpl": "w2", "branch": BRANCH }).to_string()).await {
+            match core.dawam_do(json!({ "action": "add_block", "emp": "m2", "date": day.ymd(), "tpl": "w2", "branch": BRANCH }).to_string()).await {
                 Err(CoreError::Server { code, detail, .. }) => {
                     assert_eq!(code, "EMPLOYEE_NOT_AT_BRANCH");
                     assert_eq!(detail, i18n::tr(lang, "staff.err_employee_not_at_branch"));
@@ -7986,11 +7992,11 @@ mod tests {
     /// My roster with my claims, as the server answers it: `o1` waits on the
     /// manager (claimed on the board too), an earlier claim on `o1` I took
     /// back, `o2` approved (filled now), `o3` declined (open again).
-    fn roster_with_my_claims(day: NaiveDate) -> Value {
+    fn roster_with_my_claims(day: Date) -> Value {
         use crate::testkit::{BRANCH, TELLER};
         let claim = |id: &str, o: &str, w: &str, status: &str, at: &str, decided: Option<&str>| {
             json!({
-                "id": id, "open_shift_id": o, "branch_id": BRANCH, "on_date": day, "work_shift_id": w,
+                "id": id, "open_shift_id": o, "branch_id": BRANCH, "on_date": day.ymd(), "work_shift_id": w,
                 "shift_name": if w == "w1" { "Morning" } else { "Evening" },
                 "status": status, "claimed_at": at, "decided_at": decided,
             })
@@ -7998,8 +8004,8 @@ mod tests {
         json!({
             "shifts": [], "team": [], "swaps": [], "unpublished_weeks": [],
             "open_shifts": [
-                { "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day, "status": "claimed", "claimed_by": TELLER, "claimed_at": "2026-09-24T07:30:00Z" },
-                { "id": "o3", "branch_id": BRANCH, "work_shift_id": "w2", "on_date": day, "status": "open", "claimed_at": null },
+                { "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day.ymd(), "status": "claimed", "claimed_by": TELLER, "claimed_at": "2026-09-24T07:30:00Z" },
+                { "id": "o3", "branch_id": BRANCH, "work_shift_id": "w2", "on_date": day.ymd(), "status": "open", "claimed_at": null },
             ],
             "my_claims": [
                 claim("c1", "o1", "w1", "pending", "2026-09-24T07:30:00Z", None),
@@ -8012,7 +8018,7 @@ mod tests {
 
     /// My open-shift requests in the picture: (id, status, when made). The
     /// picture words times in the branch's zone: compared as instants.
-    fn my_claim_rows(snap: &Value, me: &str, day: NaiveDate) -> Vec<(String, String, DateTime<Utc>)> {
+    fn my_claim_rows(snap: &Value, me: &str, day: Date) -> Vec<(String, String, OffsetDateTime)> {
         let mut rows: Vec<_> = snap["requests"]
             .as_array()
             .unwrap()
@@ -8020,8 +8026,8 @@ mod tests {
             .filter(|q| q["kind"] == "openShift" && q["emp"] == me)
             .map(|q| {
                 assert_eq!(q["from"], json!(day.to_string()), "{q}");
-                let at = DateTime::parse_from_rfc3339(&s(q, "created")).unwrap_or_else(|e| panic!("{q}: {e}"));
-                (s(q, "id"), s(q, "status"), at.with_timezone(&Utc))
+                let at = madar_time::wire::parse_rfc3339(&s(q, "created")).unwrap_or_else(|| panic!("{q}"));
+                (s(q, "id"), s(q, "status"), at.to_offset(madar_time::UtcOffset::UTC))
             })
             .collect();
         rows.sort();
@@ -8041,7 +8047,7 @@ mod tests {
         })
         .await;
         let snap = snap_of(&core.dawam_snapshot(true).await.unwrap());
-        let row = |id: &str, st: &str, at: &str| (id.to_string(), st.to_string(), at.parse::<DateTime<Utc>>().unwrap());
+        let row = |id: &str, st: &str, at: &str| (id.to_string(), st.to_string(), instant(at));
         let mut want = vec![
                 // The waiting one is the open shift's own row: cancel and the
                 // manager's decision name the shift.
@@ -8065,7 +8071,7 @@ mod tests {
         let (_stub, core) = cafe(&[], move |m, p, _| match (m, p) {
             ("GET", "/staff/me/roster") => Some(StubResponse::json(200, json!({
                 "shifts": [], "team": [], "swaps": [], "unpublished_weeks": [], "open_shifts": [],
-                "my_claims": [{ "id": "c9", "open_shift_id": "o9", "branch_id": BRANCH, "on_date": day, "work_shift_id": "w1",
+                "my_claims": [{ "id": "c9", "open_shift_id": "o9", "branch_id": BRANCH, "on_date": day.ymd(), "work_shift_id": "w1",
                                 "shift_name": "Morning", "status": "pending", "claimed_at": "2026-09-24T07:30:00Z", "decided_at": null }],
             }))),
             _ => None,
@@ -8074,7 +8080,7 @@ mod tests {
         let snap = snap_of(&core.dawam_snapshot(true).await.unwrap());
         assert_eq!(
             my_claim_rows(&snap, TELLER, day),
-            vec![("o|o9".to_string(), "pending".to_string(), "2026-09-24T07:30:00Z".parse::<DateTime<Utc>>().unwrap())],
+            vec![("o|o9".to_string(), "pending".to_string(), instant("2026-09-24T07:30:00Z"))],
         );
     }
 
@@ -8087,7 +8093,7 @@ mod tests {
         let (_stub, core) = cafe(MGR, move |m, p, _| match (m, p) {
             ("GET", "/staff/roster") => Some(StubResponse::json(200, json!({
                 "published_weeks": [], "shifts": [], "date_sets": [],
-                "open_shifts": [{ "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day, "status": "claimed",
+                "open_shifts": [{ "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day.ymd(), "status": "claimed",
                                   "claimed_by": "e4", "claimed_at": "2026-09-24T07:30:00Z" }],
             }))),
             _ => None,
@@ -8096,8 +8102,8 @@ mod tests {
         let snap = snap_of(&core.dawam_snapshot(true).await.unwrap());
         assert!(snap["inbox"].as_array().unwrap().contains(&json!("o|o1")), "{}", snap["inbox"]);
         let claim = snap["requests"].as_array().unwrap().iter().find(|q| q["id"] == "o|o1").cloned().unwrap();
-        let at = DateTime::parse_from_rfc3339(&s(&claim, "created")).unwrap();
-        assert_eq!(at.with_timezone(&Utc), "2026-09-24T07:30:00Z".parse::<DateTime<Utc>>().unwrap(), "{claim}");
+        let at = madar_time::wire::parse_rfc3339(&s(&claim, "created")).unwrap();
+        assert_eq!(at.to_offset(madar_time::UtcOffset::UTC), instant("2026-09-24T07:30:00Z"), "{claim}");
     }
 
     /// B-H1-5: "Cancel this request" on a waiting claim said "Ask your
@@ -8109,7 +8115,7 @@ mod tests {
         let (stub, core) = cafe(&[], move |m, p, _| match (m, p) {
             ("GET", "/staff/me/roster") => Some(StubResponse::json(200, roster_with_my_claims(day))),
             ("POST", "/staff/open-shifts/o1/withdraw") => Some(StubResponse::json(200, json!({
-                "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day, "shift_name": "Morning", "status": "open", "claimed_at": null,
+                "id": "o1", "branch_id": BRANCH, "work_shift_id": "w1", "on_date": day.ymd(), "shift_name": "Morning", "status": "open", "claimed_at": null,
             }))),
             _ => None,
         })
@@ -8150,7 +8156,7 @@ mod tests {
                 (json!({ "action": "cancel", "req": "o|o7" }), "staff.err_no_pending_claim"),
                 (json!({ "action": "cancel", "req": "o|o8" }), "staff.err_claim_already_decided"),
                 (json!({ "action": "claim", "shift": "open|o9" }), "staff.err_shift_started"),
-                (json!({ "action": "post_open", "branch": BRANCH, "date": day, "tpl": "w1" }), "staff.err_shift_started"),
+                (json!({ "action": "post_open", "branch": BRANCH, "date": day.ymd(), "tpl": "w1" }), "staff.err_shift_started"),
             ] {
                 match core.dawam_do(act.to_string()).await {
                     Err(CoreError::Server { status: 409, detail, .. }) => assert_eq!(detail, i18n::tr(lang, key), "{act}"),
@@ -8177,7 +8183,7 @@ mod tests {
         let (stub, core) = cafe(MGR, move |m, p, _| match (m, p) {
             ("GET", "/staff/roster") => Some(StubResponse::json(200, json!({
                 "published_weeks": [week_start(yesterday).to_string()], "date_sets": [], "open_shifts": [],
-                "shifts": [{ "employee_id": "e4", "date": yesterday, "work_shift_id": "w1", "start_time": "08:00:00", "end_time": "12:00:00",
+                "shifts": [{ "employee_id": "e4", "date": yesterday.ymd(), "work_shift_id": "w1", "start_time": "08:00:00", "end_time": "12:00:00",
                              "start_at": wall("08:00"), "end_at": wall("12:00") }],
             }))),
             _ => None,
@@ -8248,7 +8254,7 @@ mod tests {
         assert_eq!(late("ar", 5), "تأخير 5 دقايق");
         assert_eq!(late("ar", 55), "تأخير 55 دقيقة");
 
-        let tz: chrono_tz::Tz = "Africa/Cairo".parse().unwrap();
+        let tz: madar_time::Tz = "Africa/Cairo".parse().unwrap();
         let early = |lang: &str, m: i64| punch_words(lang, "CHECKIN_TOO_EARLY", &body("CHECKIN_TOO_EARLY", json!({ "shift": "Evening", "minutes": m, "opens_at": "2026-09-24T11:00:00Z" })), tz);
         assert!(early("en", 1).ends_with(", 1 min before it starts."), "{}", early("en", 1));
         assert!(early("ar", 1).ends_with("قبلها بدقيقة."), "{}", early("ar", 1));

@@ -4,6 +4,7 @@
 //! is the till PK (so replay never needs a remap). Several people can each hold an
 //! open till on one device; `current` is the SIGNED-IN person's till here.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -154,9 +155,9 @@ impl TillRecord {
             closing_cash_declared: t.closing_cash_declared.flatten().map(i64::from),
             closing_cash_system: t.closing_cash_system.flatten().map(i64::from),
             cash_discrepancy: t.cash_discrepancy.flatten().map(i64::from),
-            opened_at: t.opened_at.to_rfc3339(),
-            closed_at: t.closed_at.flatten().map(|d| d.to_rfc3339()),
-            force_closed_at: t.force_closed_at.flatten().map(|d| d.to_rfc3339()),
+            opened_at: t.opened_at.rfc3339_own(),
+            closed_at: t.closed_at.clone().flatten().map(|d| d.rfc3339_own()),
+            force_closed_at: t.force_closed_at.clone().flatten().map(|d| d.rfc3339_own()),
             timezone: t.timezone.clone().flatten(),
             device_id: t.device_id.flatten().map(|u| u.to_string()),
             device_code: t.device_code.clone().flatten(),
@@ -440,9 +441,9 @@ pub(crate) fn report_view(
     let shift = &report.till;
     TillReportView {
         teller_name: shift.teller_name.clone(),
-        opened_at: shift.opened_at.to_rfc3339(),
-        closed_at: shift.closed_at.flatten().map(|d| d.to_rfc3339()),
-        printed_at: report.printed_at.to_rfc3339(),
+        opened_at: shift.opened_at.rfc3339_own(),
+        closed_at: shift.closed_at.clone().flatten().map(|d| d.rfc3339_own()),
+        printed_at: report.printed_at.rfc3339_own(),
         is_open: shift.status == models::TillStatus::Open,
         opening_cash_was_edited: shift.opening_cash_was_edited,
         opening_cash_original_minor: shift.opening_cash_original.flatten().map(|v| v as i64),
@@ -487,7 +488,7 @@ pub(crate) fn report_view(
                 amount_minor: m.amount as i64,
                 note: m.note.clone(),
                 moved_by_name: m.moved_by_name.clone(),
-                created_at: m.created_at.to_rfc3339(),
+                created_at: m.created_at.rfc3339_own(),
             })
             .collect(),
         from_server: true,
@@ -513,7 +514,7 @@ pub(crate) fn report_view(
                 id: v.id.to_string(),
                 viewed_by_name: v.viewed_by_name.clone(),
                 approved_by_name: v.approved_by_name.clone().flatten(),
-                viewed_at: v.viewed_at.to_rfc3339(),
+                viewed_at: v.viewed_at.rfc3339_own(),
                 printed: v.printed,
                 queued: false,
             })
@@ -839,7 +840,7 @@ pub(crate) fn decide_open(
                 till_id: b.id.to_string(),
                 device_code: b.device_code.clone().flatten(),
                 device_label: b.device_label.clone().flatten(),
-                opened_at: b.opened_at.to_rfc3339(),
+                opened_at: b.opened_at.rfc3339_own(),
                 source: "server".into(),
             });
         }
@@ -909,7 +910,8 @@ pub(crate) const LOGIN_OPEN_TILL_TTL_SECS: i64 = 300;
 
 #[derive(Serialize, Deserialize)]
 struct LoginOpenTill {
-    at: chrono::DateTime<chrono::Utc>,
+    #[serde(with = "madar_time::ser::instant")]
+    at: madar_time::OffsetDateTime,
     till: Option<models::TillBrief>,
 }
 
@@ -918,7 +920,7 @@ pub(crate) fn remember_login_open_till(
     store: &Store,
     user_id: &str,
     till: Option<models::TillBrief>,
-    now: chrono::DateTime<chrono::Utc>,
+    now: madar_time::OffsetDateTime,
 ) {
     if let Ok(raw) = serde_json::to_string(&LoginOpenTill { at: now, till }) {
         let _ = store.kv_put(&login_open_till_key(user_id), &raw);
@@ -933,11 +935,11 @@ pub(crate) fn login_prefill(
     store: &Store,
     user_id: &str,
     this_device_id: &str,
-    now: chrono::DateTime<chrono::Utc>,
+    now: madar_time::OffsetDateTime,
 ) -> Option<models::TillPreFill> {
     let raw = store.kv_get(&login_open_till_key(user_id)).ok()??;
     let said: LoginOpenTill = serde_json::from_str(&raw).ok()?;
-    if (now - said.at).num_seconds() > LOGIN_OPEN_TILL_TTL_SECS {
+    if (now - said.at).whole_seconds() > LOGIN_OPEN_TILL_TTL_SECS {
         return None;
     }
     let mut pf = models::TillPreFill::default();
@@ -994,8 +996,8 @@ pub(crate) fn branch_records(store: &Store, branch: &str) -> Vec<TillRecord> {
 }
 
 /// A row's opening instant, for ordering (unparseable sorts first).
-fn opened_instant(t: &TillRecord) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-    chrono::DateTime::parse_from_rfc3339(&t.opened_at).ok()
+fn opened_instant(t: &TillRecord) -> Option<madar_time::OffsetDateTime> {
+    madar_time::wire::parse_rfc3339(&t.opened_at)
 }
 
 /// Does a till row name THIS device (or no device: a legacy till)?
@@ -1108,16 +1110,14 @@ pub(crate) fn local_open_bills_notice(
     seated_tables: i64,
     old_bill_hours: i64,
     since: Option<String>,
-    now: chrono::DateTime<chrono::Utc>,
+    now: madar_time::OffsetDateTime,
 ) -> Option<OpenBillsNoticeView> {
     if bills.is_empty() {
         return None;
     }
-    let cutoff = now - chrono::Duration::hours(old_bill_hours.max(1));
+    let cutoff = now - madar_time::Duration::hours(old_bill_hours.max(1));
     let parse = |s: &str| {
-        chrono::DateTime::parse_from_rfc3339(s)
-            .ok()
-            .map(|d| d.with_timezone(&chrono::Utc))
+        madar_time::wire::parse_rfc3339(s).map(crate::time_compat::utc)
     };
     let oldest = bills
         .iter()
@@ -1406,7 +1406,7 @@ mod tests {
             teller_name: format!("name-{teller}"),
             status: serde_json::from_value(serde_json::Value::String(status.into())).unwrap(),
             opening_cash: 500,
-            opened_at: chrono::DateTime::parse_from_rfc3339("2026-09-13T09:00:00Z").unwrap(),
+            opened_at: "2026-09-13T09:00:00Z".into(),
             device_id: Some(Some(uuid::Uuid::parse_str(device).unwrap())),
             verification: models::TillVerification::Server,
             ..Default::default()
@@ -1439,7 +1439,7 @@ mod tests {
                 id: uid("T9"),
                 device_id: Some(Some(uuid::Uuid::parse_str(OTHER_DEV).unwrap())),
                 device_code: Some(Some("36B".into())),
-                opened_at: chrono::DateTime::parse_from_rfc3339("2026-09-13T08:00:00Z").unwrap(),
+                opened_at: "2026-09-13T08:00:00Z".into(),
                 status: models::TillStatus::Open,
                 ..Default::default()
             }],
@@ -1729,9 +1729,9 @@ mod tests {
 
     #[test]
     fn open_bills_notice_counts_old_bills() {
-        let now = chrono::DateTime::parse_from_rfc3339("2026-09-13T12:00:00Z")
+        let now = madar_time::wire::parse_rfc3339("2026-09-13T12:00:00Z")
             .unwrap()
-            .with_timezone(&chrono::Utc);
+            .to_offset(madar_time::UtcOffset::UTC);
         let bills = vec![
             LocalBill {
                 opened_at: "2026-09-13T11:00:00Z".into(),
@@ -1753,14 +1753,14 @@ mod tests {
     #[test]
     fn sign_in_answer_stands_in_for_a_failed_current_call() {
         let store = Store::open("").unwrap();
-        let now = chrono::Utc::now();
+        let now = madar_time::OffsetDateTime::now_utc();
         let brief = |device: &str| models::TillBrief {
             id: uid("T5"),
             branch_id: uid("B1"),
             teller_id: uid("U1"),
             teller_name: "Sara".into(),
             status: models::TillStatus::Open,
-            opened_at: chrono::DateTime::parse_from_rfc3339("2026-09-13T08:00:00Z").unwrap(),
+            opened_at: "2026-09-13T08:00:00Z".into(),
             device_id: Some(Some(uuid::Uuid::parse_str(device).unwrap())),
             device_code: Some(Some("36B".into())),
             verification: models::TillVerification::Server,
@@ -1773,7 +1773,7 @@ mod tests {
         let pf = login_prefill(&store, "U1", DEV, now).unwrap();
         assert!(matches!(decide_open(Some(&pf), DEV, None, false), OpenDecision::Blocked(e) if e.source == "server"));
         // Stale after the window: LAN / unverified decide again.
-        let later = now + chrono::Duration::seconds(LOGIN_OPEN_TILL_TTL_SECS + 1);
+        let later = now + madar_time::Duration::seconds(LOGIN_OPEN_TILL_TTL_SECS + 1);
         assert!(login_prefill(&store, "U1", DEV, later).is_none());
         // No open till at sign-in: a clean, server-verified open.
         remember_login_open_till(&store, "U1", None, now);

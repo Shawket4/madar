@@ -27,7 +27,9 @@ madar-authz = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.22.0
 # reward cover, POS-metrics average): one copy, in madar-shared, same tag.
 madar-money = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.22.0" }
 # Business-day rules the server runs too (week start, business date, YYMMDD,
-# day bounds with the DST-gap rule), same tag.
+# day bounds with the DST-gap rule), same tag. Also every date and instant the
+# core holds (`time`'s types, re-exported) and how each is written and read,
+# byte for byte as chrono did (`madar_time::wire` / `ser`); zones are its `Tz`.
 madar-time = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.22.0" }
 # /sync/pull contract pieces the server runs too (type lists, ledger
 # classification, the R-checksum, kitchen UUIDv5 ids), same tag.
@@ -142,11 +144,6 @@ serde = { version = "1", features = ["derive"] }
 rust_decimal = { version = "1", default-features = false, features = ["serde"] }
 serde_json = { version = "1", features = ["raw_value"] }
 uuid = { version = "1", features = ["serde", "v4", "v5"] }
-chrono = { version = "0.4", features = ["serde"] }
-# IANA timezone math so the client derives an order's BUSINESS DATE in the branch
-# zone exactly as Postgres `AT TIME ZONE` does — the order_ref must be byte-identical
-# whether minted on the server or predicted offline on the device.
-chrono-tz = "0.10"
 # Time since boot for offline punches (Dawam CL-11).
 libc = "0.2"
 thiserror = "2"

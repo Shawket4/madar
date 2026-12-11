@@ -9,6 +9,7 @@
 //! PDPL: the phone is shown only to `customers.view` holders. Anyone who may
 //! attach may still FIND a customer by typing their phone.
 
+use madar_time::ext::*;
 use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
@@ -152,7 +153,7 @@ fn row_key(row: &serde_json::Value) -> Option<String> {
 /// exactly a server that predates the field — so only THAT is asked of the raw
 /// row, as is a row the model cannot decode (a sale rung here, not yet synced).
 fn server_customer(row: &serde_json::Value) -> Option<Option<String>> {
-    match crate::ledger::views::decode_order_full(row).and_then(|full| full.customer_id) {
+    match crate::ledger::views::decode_order_full(row).and_then(|full| full.customer_id.flatten()) {
         Some(id) => Some(Some(id.to_string())),
         None => row.get("customer_id").map(|c| c.as_str().map(str::to_string)),
     }
@@ -433,7 +434,7 @@ impl MadarCore {
             op_type: "attach_customer".into(),
             idempotency_key: op_id.clone(),
             payload: serde_json::json!({ "order_id": okey, "customer_id": customer_id }).to_string(),
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             depends_on_seq: gates.into_iter().flatten().max(),
             user_id,
             clock_offset_ms,
@@ -533,7 +534,7 @@ impl MadarCore {
             Some(c) => self.store.live_seq_of(&format!("customer:{c}"))?,
             None => None,
         };
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         // The server's bill is known to name nobody: taking the customer off
         // is then just forgetting this device's choice, not an act to send.
         let server_names_nobody = self
@@ -661,7 +662,7 @@ impl MadarCore {
                 rusqlite::params![
                     format!("{TICKET_CUSTOMER_KV}{server_id}"),
                     serde_json::json!({ "customer_id": choice, "sent_seq": horizon.unwrap_or(0) }).to_string(),
-                    chrono::Utc::now().to_rfc3339()
+                    madar_time::OffsetDateTime::now_utc().rfc3339()
                 ],
             )?;
             Ok(())
@@ -843,7 +844,7 @@ impl MadarCore {
         }
         let branch = self.session_branch_id()?;
         let id = uuid::Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = madar_time::OffsetDateTime::now_utc().rfc3339();
         let row = serde_json::json!({
             "id": id,
             "name": name,

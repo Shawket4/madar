@@ -5,6 +5,7 @@
 //! needed, deleted only after a round saved its new files, never while a
 //! protected row (one with an active outbox op) still references it.
 
+use madar_time::ext::*;
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -178,7 +179,7 @@ pub(crate) fn save_verified(
         c.execute(
             "INSERT INTO asset_files(hash, ext, bytes, verified_at) VALUES(?1,?2,?3,?4)
              ON CONFLICT(hash) DO UPDATE SET ext=excluded.ext, bytes=excluded.bytes, verified_at=excluded.verified_at",
-            params![hash, ext, bytes.len() as i64, chrono::Utc::now().to_rfc3339()],
+            params![hash, ext, bytes.len() as i64, madar_time::OffsetDateTime::now_utc().rfc3339()],
         )?;
         Ok(())
     })?;
@@ -444,7 +445,7 @@ impl MadarCore {
             .and_then(|v| serde_json::from_str::<BTreeMap<String, i64>>(&v).ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|(_, at)| *at > chrono::Utc::now().timestamp())
+            .filter(|(_, at)| *at > madar_time::OffsetDateTime::now_utc().unix_timestamp())
             .map(|(h, _)| h)
             .collect();
         let want: Vec<String> = want.into_iter().filter(|h| !skip.contains(h)).collect();
@@ -453,7 +454,7 @@ impl MadarCore {
             let tar = self.post_topup(branch, chunk).await?;
             let (_, _, server_missing) = unpack_tar(&self.store, dir, &tar)?;
             for h in server_missing {
-                later.insert(h, chrono::Utc::now().timestamp() + 3600);
+                later.insert(h, madar_time::OffsetDateTime::now_utc().unix_timestamp() + 3600);
             }
         }
         if !later.is_empty() {

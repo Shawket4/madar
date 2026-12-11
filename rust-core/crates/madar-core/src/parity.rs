@@ -6,6 +6,7 @@
 //! local rows are the only read path. What stays is the production guard that
 //! checks the device's figures against the server's.
 
+use madar_time::ext::*;
 use std::collections::BTreeMap;
 
 /// Compare two keyed listings: `(key → comparable value)`. Returns one line per
@@ -35,9 +36,9 @@ pub(crate) fn diff_keyed<V: PartialEq + std::fmt::Debug>(
 /// are left out — they differ by definition.
 pub(crate) fn report_keyed(r: &crate::till::TillReportView) -> BTreeMap<String, String> {
     fn instant(t: &str) -> String {
-        chrono::DateTime::parse_from_rfc3339(t)
-            .map(|d| d.timestamp_millis().to_string())
-            .unwrap_or_else(|_| t.to_string())
+        madar_time::wire::parse_rfc3339(t)
+            .map(|d| d.unix_millis().to_string())
+            .unwrap_or_else(|| t.to_string())
     }
     let mut m = BTreeMap::new();
     let mut put = |k: &str, v: String| {

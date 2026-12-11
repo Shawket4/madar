@@ -11,6 +11,7 @@
 //! still opens (the outbox is the one irreplaceable thing and its shape is
 //! stable), flags `future_schema`, and reports it.
 
+use madar_time::ext::*;
 use rusqlite::{Connection, Transaction};
 
 use crate::error::CoreResult;
@@ -364,7 +365,7 @@ fn step5_drop_legacy_read_caches(tx: &Transaction<'_>) -> CoreResult<()> {
             tx.execute(
                 "INSERT INTO till_reports(till_id, raw, fetched_at) VALUES(?1, ?2, ?3)
                  ON CONFLICT(till_id) DO UPDATE SET raw=excluded.raw",
-                rusqlite::params![id, serde_json::to_string(&report)?, chrono::Utc::now().timestamp_millis()],
+                rusqlite::params![id, serde_json::to_string(&report)?, madar_time::OffsetDateTime::now_utc().unix_millis()],
             )?;
         }
     }
