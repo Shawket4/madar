@@ -270,7 +270,12 @@ String? discountAttribution(Translator t, OrderFull o) {
 
 /// The known cost of the lines, whether any line's cost is missing (then the
 /// COGS is a lower bound and the profit an upper one), the profit and its
-/// share of the total (null when the total is not positive).
+/// share of the net revenue (null when that is not positive).
+///
+/// The server's profit measure (analytics `profit` / `margin_pct`): net
+/// revenue is the total less the tax (the state's) and the delivery fee (the
+/// courier's); the service charge stays in; refunds are not on the sheet
+/// (FDASH-W2-7, the web's WEB-13).
 class OrderCogs {
   const OrderCogs({
     required this.known,
@@ -292,12 +297,12 @@ OrderCogs orderCogs(OrderFull o) {
     if (li.lineCost != null) known += li.lineCost!;
     if (li.costMissing || li.lineCost == null) missing = true;
   }
-  final profit = o.totalAmount - known;
+  final net = o.totalAmount - o.taxAmount - o.deliveryFee;
   return OrderCogs(
     known: known,
     anyMissing: missing,
-    profit: profit,
-    profitShare: rules.margin(price: o.totalAmount, cost: known),
+    profit: net - known,
+    profitShare: rules.margin(price: net, cost: known),
   );
 }
 
