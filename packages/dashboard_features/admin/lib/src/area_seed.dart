@@ -517,6 +517,7 @@ abstract final class AdminSeed {
     op: op,
     capability: capability,
     reason: reason,
+    details: const {},
     occurredAt: occurred,
     createdAt: occurred.add(offline),
     reviewedAt: reviewedAt,
