@@ -3,7 +3,6 @@
 // with its recipe (or is deactivated when it has sales). The save must write
 // the recipe of every renamed size to the id the server returns for its new
 // label, or the size stops deducting stock while the page says saved.
-import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
