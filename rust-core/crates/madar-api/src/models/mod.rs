@@ -292,6 +292,8 @@ pub mod channel_override_out;
 pub use self::channel_override_out::ChannelOverrideOut;
 pub mod channel_toggles;
 pub use self::channel_toggles::ChannelToggles;
+pub mod charged_optional;
+pub use self::charged_optional::ChargedOptional;
 pub mod chat_frame;
 pub use self::chat_frame::ChatFrame;
 pub mod chat_frame_one_of;

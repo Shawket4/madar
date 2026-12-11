@@ -159,6 +159,7 @@ docs/ChannelOverride.md
 docs/ChannelOverrideInput.md
 docs/ChannelOverrideOut.md
 docs/ChannelToggles.md
+docs/ChargedOptional.md
 docs/ChatFrame.md
 docs/ChatFrameOneOf.md
 docs/ChatFrameOneOf1.md
@@ -1289,6 +1290,7 @@ src/models/channel_override.rs
 src/models/channel_override_input.rs
 src/models/channel_override_out.rs
 src/models/channel_toggles.rs
+src/models/charged_optional.rs
 src/models/chat_frame.rs
 src/models/chat_frame_one_of.rs
 src/models/chat_frame_one_of_1.rs

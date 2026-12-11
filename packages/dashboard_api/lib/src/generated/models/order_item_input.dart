@@ -10,6 +10,7 @@ class OrderItemInput {
     this.menuItemId,
     this.notes,
     this.optionalFieldIds,
+    this.optionalPrices,
     required this.quantity,
     this.serviceMode,
     this.sizeLabel,
@@ -36,6 +37,15 @@ class OrderItemInput {
       'OrderItemInput.optional_field_ids',
       (e) => decString(e, 'OrderItemInput.optional_field_ids[]'),
     ),
+    optionalPrices: decListN<ChargedOptional>(
+      json['optional_prices'],
+      'OrderItemInput.optional_prices',
+      (e) => decObject(
+        e,
+        'OrderItemInput.optional_prices[]',
+        ChargedOptional.fromJson,
+      ),
+    ),
     quantity: decInt(json['quantity'], 'OrderItemInput.quantity'),
     serviceMode: decStringN(
       json['service_mode'],
@@ -59,6 +69,14 @@ class OrderItemInput {
   final String? notes;
 
   final List<String>? optionalFieldIds;
+
+  /// What each optional field on `optional_field_ids` was CHARGED (MONEY-7),
+  /// read only where the line's prices are the till's — a replay, a table
+  /// bill's frozen line — as `unit_price` and the add-ons' prices are. A
+  /// table line freezes them when it is fired, so a price changed (or a
+  /// field switched off) before the settle no longer moves the bill.
+  /// Additive: absent, today's catalogue price stands, as before.
+  final List<ChargedOptional>? optionalPrices;
 
   final int quantity;
 
@@ -95,6 +113,8 @@ class OrderItemInput {
     if (optionalFieldIds != null ||
         explicitNulls.contains('optional_field_ids'))
       'optional_field_ids': optionalFieldIds,
+    if (optionalPrices != null || explicitNulls.contains('optional_prices'))
+      'optional_prices': optionalPrices?.map((e) => e.toJson()).toList(),
     'quantity': quantity,
     if (serviceMode != null || explicitNulls.contains('service_mode'))
       'service_mode': serviceMode,

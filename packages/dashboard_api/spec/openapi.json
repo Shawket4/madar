@@ -81598,6 +81598,24 @@
           }
         }
       },
+      "ChargedOptional": {
+        "type": "object",
+        "description": "An optional field AS CHARGED (MONEY-7): its id and the unit price the till\nput on the bill, in piastres. Read only where a line's prices are the\ntill's (a replay, a table bill's frozen line), exactly like an add-on's\n`unit_price`.",
+        "required": [
+          "optional_field_id",
+          "unit_price"
+        ],
+        "properties": {
+          "optional_field_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit_price": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ChatFrame": {
         "oneOf": [
           {
@@ -99555,6 +99573,13 @@
               "format": "uuid"
             }
           },
+          "optional_prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChargedOptional"
+            },
+            "description": "What each optional field on `optional_field_ids` was CHARGED (MONEY-7),\nread only where the line's prices are the till's — a replay, a table\nbill's frozen line — as `unit_price` and the add-ons' prices are. A\ntable line freezes them when it is fired, so a price changed (or a\nfield switched off) before the settle no longer moves the bill.\nAdditive: absent, today's catalogue price stands, as before."
+          },
           "quantity": {
             "type": "integer",
             "format": "int32"
@@ -114580,6 +114605,14 @@
             "type": "string",
             "format": "uuid"
           },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The till's own id for this swap (its outbox op id). A swap already\napplied under this id answers again without moving anything, so a\nresend after a lost answer cannot swap the parties back. Additive:\nabsent, every call swaps, as before."
+          },
           "table_a": {
             "type": "string",
             "format": "uuid"
@@ -115656,6 +115689,11 @@
           "service_charge_rate"
         ],
         "properties": {
+          "deals_amount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What the deals a QR table's bill takes by itself come to (§11.2, the\nsettle's `deals::order::auto` on the QR channel). `subtotal` is\nalready net of them, so `total` is what the customer's page quoted and\nwhat the settle books (MONEY-2). 0 on every other bill. Additive."
+          },
           "discount_amount": {
             "type": "integer",
             "format": "int32",
