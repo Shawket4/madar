@@ -24,6 +24,8 @@ pub struct _ApprovalView {
     pub amount_minor: Option<i64>,
     pub value_minor: Option<i64>,
     pub percent_bps: Option<i64>,
+    /// The server's signed approval (online only); opaque to the host.
+    pub token: Option<String>,
 }
 
 pub use madar_core::discounts::{BillDiscountView, CartDiscountView};
@@ -204,6 +206,38 @@ impl MadarBridge {
         self.inner
             .approve_draft_act(approver_pin, act, id)
             .map_err(MadarError::from)
+    }
+
+    /// Allowed / needs a manager / refused for voiding a bill or one of its
+    /// lines (`tickets.void`). Offline.
+    #[frb(sync)]
+    pub fn decide_ticket_void(&self) -> ActDecisionView {
+        self.inner.decide_ticket_void()
+    }
+
+    /// A manager approves voiding a bill (`item_id` none) or one of its
+    /// lines with their PIN; online the server binds it to that bill or line.
+    pub fn approve_ticket_void(
+        &self,
+        approver_pin: String,
+        ticket_id: String,
+        item_id: Option<String>,
+    ) -> Result<ApprovalView, MadarError> {
+        self.inner
+            .approve_ticket_void(approver_pin, ticket_id, item_id)
+            .map_err(MadarError::from)
+    }
+
+    /// Allowed / needs a manager for throwing away the dead op `id` (a
+    /// refused money record needs `approvals.review` or a manager).
+    #[frb(sync)]
+    pub fn decide_discard(&self, id: String) -> ActDecisionView {
+        self.inner.decide_discard(id)
+    }
+
+    /// A manager approves throwing away a refused money record with their PIN.
+    pub fn approve_discard(&self, approver_pin: String) -> Result<ApprovalView, MadarError> {
+        self.inner.approve_discard(approver_pin).map_err(MadarError::from)
     }
 
     /// A manager approves an act on one sale with their PIN.
