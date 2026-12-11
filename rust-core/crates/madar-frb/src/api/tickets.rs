@@ -206,6 +206,11 @@ impl MadarBridge {
         // The bill split across the people who served it ("Split by item"),
         // over `serve_lines_ticket`. `None`: the bill is `sold_by`'s.
         serve_split: Option<crate::api::orders::ServeDraft>,
+        // The bill total the Charge sheet showed and collected. A bill that
+        // moved under the sheet (a round, a line voided elsewhere) is refused
+        // with `Validation { field: "bill_changed" }` and nothing is queued;
+        // re-read the ticket and show the new total.
+        expected_total_minor: Option<i64>,
     ) -> Result<Option<String>, MadarError> {
         self.inner
             .settle_ticket_split(
@@ -226,6 +231,7 @@ impl MadarBridge {
                 customer_id,
                 sold_by,
                 serve_split,
+                expected_total_minor,
             )
             .await
             .map_err(MadarError::from)

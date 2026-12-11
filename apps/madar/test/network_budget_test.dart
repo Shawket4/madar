@@ -175,6 +175,7 @@ class _CountingBridge implements MadarBridge {
           nextRewardCost: 5,
           rewardsReady: 0,
           secondsLeft: 60,
+          waitedMs: 6000,
         ),
       ];
     }

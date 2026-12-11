@@ -29,6 +29,9 @@ pub struct _DeliveryOrderView {
     pub subtotal_minor: i64,
     pub discount_minor: i64,
     pub delivery_fee_minor: i64,
+    /// The tax as priced at intake: added to the bill unless `tax_inclusive`.
+    pub tax_minor: i64,
+    pub tax_inclusive: bool,
     pub total_minor: i64,
     pub item_count: i64,
     /// The order's actual priced lines, projected from the frozen `cart.lines`

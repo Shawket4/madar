@@ -85,6 +85,8 @@ DeliveryOrderView _order({
     subtotalMinor: subtotal,
     discountMinor: 0,
     deliveryFeeMinor: fee,
+    taxMinor: 0,
+    taxInclusive: false,
     totalMinor: subtotal + fee,
     itemCount: lines.fold<int>(0, (s, l) => s + l.qty),
     lines: lines,

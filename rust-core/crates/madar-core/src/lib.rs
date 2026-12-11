@@ -1903,6 +1903,43 @@ impl MadarCore {
                 // sends a `requested_at` in the server's future and the server
                 // correctly refuses it — punishing the customer for the till.
                 rebase_dopt(&mut cmd.request.requested_at, delta);
+                // A press queued against a sale by its key on THIS device
+                // (SYNC-6). For a counter sale that key is the server's
+                // `idempotency_key` too; for a table bill fired and settled
+                // offline it is the device's ticket id, which the server never
+                // stores (the paid order is keyed by ITS ticket id), so the
+                // press 404'd forever. The press waited behind that sale's
+                // settle, so by now its row knows the server's order id.
+                if cmd.request.order_id.flatten().is_none() {
+                    if let Some(key) = cmd.request.order_key.flatten().map(|k| k.to_string()) {
+                        let server_id = self
+                            .store
+                            .with_conn(|c| {
+                                use rusqlite::OptionalExtension;
+                                Ok(c.query_row(
+                                    "SELECT server_id FROM ledger_orders WHERE okey=?1 AND server_id IS NOT NULL",
+                                    [&key],
+                                    |r| r.get::<_, String>(0),
+                                )
+                                .optional()?)
+                            })
+                            .ok()
+                            .flatten()
+                            .and_then(|id| uuid::Uuid::parse_str(&id).ok());
+                        // The row may have been re-keyed to the server's key
+                        // when it folded; the bill's server ticket id IS the
+                        // paid order's key on the server.
+                        let server_key = uuid::Uuid::parse_str(&self.server_ticket_id(&key))
+                            .ok()
+                            .filter(|k| k.to_string() != key);
+                        if let Some(id) = server_id {
+                            cmd.request.order_id = Some(Some(id));
+                            cmd.request.order_key = None;
+                        } else if let Some(k) = server_key {
+                            cmd.request.order_key = Some(Some(k));
+                        }
+                    }
+                }
                 (
                     serde_json::json!({ "op": "award_loyalty_points", "teller_id": teller_id, "request": cmd.request }),
                     // NOT `Idem::Yes`. The server answers a duplicate award with
@@ -1919,10 +1956,15 @@ impl MadarCore {
             // this refund did not apply, and the cash it handed back is on no
             // record until someone acts on the stuck row.
             "refund_order" => {
-                let cmd: orders::RefundOrderCommand = match serde_json::from_str(&item.payload) {
+                let mut cmd: orders::RefundOrderCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                // Re-based onto server time like every other queued stamp
+                // (orders, voids, movements, closes, awards): it was the one
+                // that was not, so a refund stamped under a stale skew landed
+                // at the wrong time or was refused as from the future.
+                rebase_dopt(&mut cmd.request.issued_at, delta);
                 (
                     with_approval(
                         serde_json::json!({ "op": "refund_order", "teller_id": teller_id, "request": cmd.request }),
@@ -1995,10 +2037,27 @@ impl MadarCore {
                 )
             }
             "settle_open_ticket" => {
-                let cmd: tickets::SettleTicketCommand = match serde_json::from_str(&item.payload) {
+                let mut cmd: tickets::SettleTicketCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                // When the bill was paid (SYNC-1), re-based for clock skew like
+                // a sale's `created_at`, never across the branch day it was
+                // paid on (unless that stamp is in the server's future, which
+                // the server would refuse). A settle queued by an older build
+                // carries none and is stamped at the drain, as before: adding
+                // one here would change the envelope shape madar-shared pins.
+                let original = cmd.request.settled_at.clone();
+                rebase_dopt(&mut cmd.request.settled_at, delta);
+                let original_is_future = original
+                    .clone()
+                    .flatten()
+                    .and_then(|s| time_compat::api_instant(&s))
+                    .map(|dt| dt > self.corrected_now() + madar_time::Duration::minutes(4))
+                    .unwrap_or(false);
+                if !original_is_future && self.crosses_branch_day(&original, &cmd.request.settled_at) {
+                    cmd.request.settled_at = original;
+                }
                 let mut envelope = serde_json::json!({ "op": "settle_open_ticket", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "request": cmd.request });
                 if let (Some(a), Some(obj)) = (&cmd.approval, envelope.as_object_mut()) {
                     obj.insert("approval".into(), a.clone());
@@ -2067,10 +2126,18 @@ impl MadarCore {
             // asked for it is told in the stuck list rather than left with a
             // till showing a floor the server never had.
             "swap_tables" => {
-                let cmd: held::SwapCommand = match serde_json::from_str(&item.payload) {
+                let mut cmd: held::SwapCommand = match serde_json::from_str(&item.payload) {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                // A swap queued before the request carried its id: the outbox
+                // row's own (`swap:<uuid>`) is that id (SYNC-2).
+                if let (Some(obj), Some(id)) = (
+                    cmd.request.as_object_mut(),
+                    item.id.strip_prefix("swap:").filter(|s| uuid::Uuid::parse_str(s).is_ok()),
+                ) {
+                    obj.entry("id").or_insert_with(|| serde_json::json!(id));
+                }
                 // Not idempotent-on-409: a refused move (TABLE_DIRTY, TABLE_HELD)
                 // is something a person asked for and must be TOLD failed —
                 // acking it left the till showing a move that never happened.
@@ -6187,12 +6254,16 @@ impl MadarCore {
         .collect();
         held::swap_tables_local(&self.store, &table_a, &table_b, occ_a, occ_b, &now)?;
         self.swap_cached_ticket_tables(&table_a, &table_b);
+        // The swap's own id rides the request (SYNC-2): a resend after a lost
+        // answer is then recognised by the server and moves nobody, instead of
+        // swapping the two parties back.
+        let swap_id = uuid::Uuid::new_v4();
         let cmd = held::SwapCommand {
             request: serde_json::json!({
-                "branch_id": branch, "table_a": table_a, "table_b": table_b
+                "branch_id": branch, "table_a": table_a, "table_b": table_b, "id": swap_id
             }),
         };
-        let op_id = format!("swap:{}", uuid::Uuid::new_v4());
+        let op_id = format!("swap:{swap_id}");
         self.enqueue_held_op("swap_tables", op_id.clone(), &serde_json::to_string(&cmd)?)?;
         let _ = self.drain_outbox().await;
         let refused = self.surface_refused_floor_op(&op_id).await;
@@ -9017,8 +9088,16 @@ impl MadarCore {
         // `order_key` this award names, so the two are linked with no new
         // bookkeeping. Without this the award could reach the server first and
         // be refused for an order that had not arrived yet.
+        // A table bill's sale is its SETTLE (`{ticket}:settle`), not the fire
+        // the key also names (SYNC-6): the press waits for the money to land.
         let depends_on_seq = match order_key.as_deref() {
-            Some(key) => self.store.live_seq_of(key)?,
+            Some(key) => [
+                self.store.live_seq_of(key)?,
+                self.store.live_seq_of(&format!("{key}:settle"))?,
+            ]
+            .into_iter()
+            .flatten()
+            .max(),
             None => None,
         };
         let cmd = loyalty::AwardCommand { request };
@@ -9213,6 +9292,28 @@ impl MadarCore {
     }
 
     /// [`Self::void_order`] carrying a manager's approval (phase 5).
+    /// What this till holds as refunded against a sale, named by its server id
+    /// or its client key: every refund row, queued or synced.
+    fn refunded_on(&self, order_id: &str) -> Result<i64, CoreError> {
+        self.store.with_conn(|c| {
+            use rusqlite::OptionalExtension;
+            let server_id: Option<String> = c
+                .query_row(
+                    "SELECT server_id FROM ledger_orders WHERE (okey=?1 OR server_id=?1) \
+                       AND server_id IS NOT NULL LIMIT 1",
+                    [order_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let sid = server_id.unwrap_or_else(|| order_id.to_string());
+            Ok(c.query_row(
+                "SELECT COALESCE(SUM(amount), 0) FROM ledger_refunds WHERE order_id IN (?1, ?2)",
+                [order_id, sid.as_str()],
+                |r| r.get::<_, i64>(0),
+            )?)
+        })
+    }
+
     pub async fn void_order_approved(
         &self,
         order_id: String,
@@ -9225,6 +9326,18 @@ impl MadarCore {
         if !self.is_authenticated() {
             return Err(CoreError::Unauthenticated {
                 detail: "not signed in".into(),
+            });
+        }
+        // A sale that has given money back demonstrably happened (TILL-5): the
+        // server refuses its void (`ORDER_REFUNDED`), so voiding it here took
+        // it off this till's drawer and history at once and left a stuck row
+        // the counter could not understand, hours later. Any refund this till
+        // holds for it — queued or synced — refuses the void now, in the
+        // server's own words.
+        if self.refunded_on(&order_id)? > 0 {
+            return Err(CoreError::Validation {
+                field: "order_id".into(),
+                detail: i18n::tr(&self.current_locale(), "sync.err_order_refunded"),
             });
         }
         let voided_at = self.corrected_now();
@@ -10044,6 +10157,27 @@ impl MadarCore {
         Ok(self.store.pending()?.iter().any(|i| i.id == op_id))
     }
 
+    /// The latest round or line void of `ticket_id` still waiting to be sent
+    /// (pending or in flight), for a settle to wait behind. A DEAD one is not
+    /// waited for: it lands only if a manager re-sends it, and the paid bill
+    /// is not held hostage to that — the server books what the till took and
+    /// flags the difference.
+    fn last_bill_edit_seq(&self, ticket_id: &str) -> Result<Option<i64>, CoreError> {
+        Ok(self
+            .store
+            .list_active_of_types(&["ticket_add_round", "void_ticket_line"])?
+            .into_iter()
+            .filter(|i| i.status != "dead")
+            .filter(|i| {
+                serde_json::from_str::<serde_json::Value>(&i.payload)
+                    .ok()
+                    .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(|t| t == ticket_id))
+                    .unwrap_or(false)
+            })
+            .map(|i| i.seq)
+            .max())
+    }
+
     /// SETTLE an open ticket into a paid order in the cashier's shift (a till
     /// action). Offline-first: the order is materialized server-side at replay,
     /// deduped on the ticket id. Returns true when still queued (offline). The
@@ -10112,12 +10246,13 @@ impl MadarCore {
             customer_id,
             sold_by,
             None,
+            None,
         )
         .await
     }
 
     /// [`Self::settle_ticket`], with the bill split across the people who
-    /// served it (`serve_split`).
+    /// served it (`serve_split`), and the total the Charge sheet showed.
     #[allow(clippy::too_many_arguments)]
     pub async fn settle_ticket_split(
         &self,
@@ -10167,6 +10302,14 @@ impl MadarCore {
         // the teller's answer over [`Self::serve_lines_ticket`]. `None`, or a
         // split with nothing given: the bill is `sold_by`'s.
         serve_split: Option<serve_split::ServeDraft>,
+        // The bill total the Charge sheet SHOWED and collected (TILL-1). The
+        // sheet froze the bill when it opened; a round fired or a line voided
+        // on another device while it was up moved the bill under it, and the
+        // settle used to send the moved figure as what the drawer took. A
+        // different figure now refuses the settle (nothing is queued) so the
+        // sheet can show the new bill before the money is taken. `None` (older
+        // hosts): not checked, as before.
+        expected_total_minor: Option<i64>,
     ) -> Result<Option<String>, CoreError> {
         // A branch that asks at the handover names each round when it is
         // handed over (`serve_pick`); the settle names nobody.
@@ -10378,6 +10521,14 @@ impl MadarCore {
             )
             .ok()
             .flatten();
+        if let (Some(expected), Some(b)) = (expected_total_minor, priced_bill.as_ref()) {
+            if b.total_minor != expected {
+                return Err(CoreError::Validation {
+                    field: "bill_changed".into(),
+                    detail: i18n::tr(&self.current_locale(), "checkout.bill_changed"),
+                });
+            }
+        }
         // The till's figure goes through the server's drift check, as a counter
         // sale's does — only for a bill the server priced, and never with
         // rewards (the server prices those itself and ignores the figure).
@@ -10398,6 +10549,12 @@ impl MadarCore {
         if waive_service {
             request.waive_service_charge = Some(true);
         }
+        // When the bill was paid (SYNC-1): an offline settle replayed hours
+        // later keeps its real time on the order and the ticket, instead of
+        // the moment the queue drained — tomorrow's books, after the till's
+        // own close. The same instant stamps the local row below.
+        let paid_at = self.corrected_now();
+        request.settled_at = Some(Some(time_compat::serde_text(paid_at)));
         // A ticket fired offline has no server price yet. Its local row is
         // priced under the session's policy as a dine-in bill — tax and service
         // charge included — rather than at the bare subtotal, so the drawer and
@@ -10428,6 +10585,25 @@ impl MadarCore {
             };
             tickets::reprice_with(&unpriced, subtotal, dtype.as_deref(), dvalue, waive_service)
         });
+        // The tip is the shop's money, not change (TILL-7): with no change
+        // figure the server derived `tendered − total`, which handed a cash tip
+        // back as "change" on the Done card and the receipt. The change the
+        // teller gave is sent, as a counter sale sends it.
+        if let Some(tendered) = amount_tendered_minor.filter(|t| *t > 0) {
+            let tip_is_cash = match tip_payment_method_id.as_deref().filter(|s| !s.is_empty()) {
+                Some(id) => checkout::raw_payment_method(&self.store, id)?
+                    .map(|p| p.is_cash)
+                    .unwrap_or(false),
+                None => checkout::raw_payment_method(&self.store, &payment_method_id)?
+                    .map(|p| p.is_cash)
+                    .unwrap_or(false),
+            };
+            let cash_tip = if tip_is_cash { tip_minor.unwrap_or(0).max(0) } else { 0 };
+            // The bill this drawer collected: the server's priced bill, or
+            // this till's own estimate for a bill fired offline.
+            let change = madar_money::bill::change_due(Some(tendered), settle_bill.total_minor, cash_tip);
+            request.change_given = Some(Some(checkout::wire_i32(change, "change_given")?));
+        }
         let (settle_user, _) = self.outbox_meta();
         let teller_name = self.current_session().map(|s| s.display_name).unwrap_or_default();
         let picked_id = picked.as_ref().map(teller_pick::Picked::id_string);
@@ -10455,7 +10631,7 @@ impl MadarCore {
             waive_service.then_some(settle_user.as_deref().unwrap_or("")),
             request.tip_amount.flatten().unwrap_or(0) as i64,
             request.tip_payment_method.clone().flatten().as_deref(),
-            &self.corrected_now().rfc3339(),
+            &paid_at.rfc3339(),
             &methods,
         );
         // A split bill's row carries each person's part, as the feed's will.
@@ -10519,6 +10695,12 @@ impl MadarCore {
             depends_on_seq: [
                 self.store.live_seq_of(&ticket_id)?,
                 self.store.live_seq_of(&till_id)?,
+                // … and every round and line void of THIS bill still on its
+                // way (SYNC-5): they carry no till, so nothing else orders
+                // them before the settle. A settle that overtook its own round
+                // (one in a 5xx backoff) booked a bill without it, and the
+                // round was then refused against a settled ticket.
+                self.last_bill_edit_seq(&ticket_id)?,
                 // … and a customer added on this till must reach the server
                 // before the settle that names them.
                 match &bill_customer {
@@ -15615,6 +15797,328 @@ mod lifecycle_tests {
             by_op(&doc),
             "this release's replay envelopes changed shape: regenerate madar-shared's replay_current.json"
         );
+    }
+
+    // ── Sweep 2026-12-11, settle track: what a queued settle says ──────────
+
+    const S_BILL: &str = "00000000-0000-0000-0000-0000000005f1";
+    const S_TILL: &str = "00000000-0000-0000-0000-0000000005c0";
+    const S_CASH: &str = "00000000-0000-0000-0000-00000000c001";
+    const S_CARD: &str = "00000000-0000-0000-0000-00000000c002";
+
+    /// A table bill the server priced at `total` (no tax, no service), and a
+    /// cash and a card method on this till.
+    fn seed_priced_bill(core: &MadarCore, total: i64) {
+        core.store
+            .kv_put(
+                menu::K_PAYMENT_METHODS,
+                &serde_json::json!([
+                    {"id": S_CASH, "name": "Cash", "is_cash": true, "is_active": true},
+                    {"id": S_CARD, "name": "Card", "is_cash": false, "is_active": true}
+                ])
+                .to_string(),
+            )
+            .unwrap();
+        let bill: madar_api::models::OpenTicketView = serde_json::from_value(serde_json::json!({
+            "id": S_BILL,
+            "branch_id": "00000000-0000-0000-0000-000000000001",
+            "status": "open", "ready": false,
+            "opened_by": "00000000-0000-0000-0000-0000000000bb",
+            "subtotal": total, "opened_at": "2026-09-13T18:05:00+00:00", "items": [],
+            "bill": {
+                "subtotal": total, "discount_amount": 0, "service_charge_amount": 0,
+                "tax_amount": 0, "tax_inclusive": false, "total": total,
+                "tax_rate": 0.0, "service_charge_rate": 0.0, "service_charge_taxable": true
+            }
+        }))
+        .unwrap();
+        let branch = core.session_branch_id().unwrap();
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT OR REPLACE INTO sync_rows(type,id,branch_id,seq,data) VALUES('open_ticket',?1,?2,1,?3)",
+                    rusqlite::params![S_BILL, branch, serde_json::to_string(&bill)?],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    async fn settle_cash(core: &MadarCore, tendered: Option<i64>, tip: Option<i64>) {
+        core.settle_ticket(
+            S_BILL.into(),
+            S_TILL.into(),
+            S_CASH.into(),
+            tendered,
+            tip,
+            tip.map(|_| S_CASH.to_string()),
+            None,
+            None,
+            None,
+            None,
+            vec![],
+            vec![],
+            false,
+            None,
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    }
+
+    fn queued_settle(core: &MadarCore) -> (store::OutboxItem, tickets::SettleTicketCommand) {
+        let item = core
+            .store
+            .pending()
+            .unwrap()
+            .into_iter()
+            .find(|i| i.op_type == "settle_open_ticket")
+            .expect("a queued settle");
+        let cmd = serde_json::from_str(&item.payload).unwrap();
+        (item, cmd)
+    }
+
+    /// A queued refund's `issued_at` is re-based for clock skew like every
+    /// other queued stamp (sweep sync, unconfirmed item): it was the one left out.
+    #[tokio::test]
+    async fn a_queued_refund_is_rebased_like_every_other_stamp() {
+        let core = signed_in_offline_core().await;
+        let mut request = madar_api::models::CreateRefundRequest::new(
+            1000,
+            "Cash".into(),
+            uuid::Uuid::nil(),
+            madar_api::models::RefundReason::CustomerRequest,
+        );
+        request.issued_at = Some(Some("2026-09-13T18:00:00Z".into()));
+        let item = store::OutboxItem {
+            seq: 1,
+            id: "refund-1".into(),
+            op_type: "refund_order".into(),
+            idempotency_key: "refund-1".into(),
+            payload: serde_json::to_string(&orders::RefundOrderCommand { request, approval: None }).unwrap(),
+            event_at: "2026-09-13T18:00:00Z".into(),
+            status: "pending".into(),
+            attempts: 0,
+            last_error: None,
+            server_id: None,
+            depends_on_seq: None,
+            next_attempt_at: 0,
+            user_id: Some("00000000-0000-0000-0000-0000000000bb".into()),
+            // Stamped when the till was an hour behind the server; it now knows.
+            clock_offset_ms: Some(-3_600_000),
+            till_id: None,
+            device_id: None,
+            entity_type: None,
+            entity_id: None,
+        };
+        let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
+        assert_eq!(
+            env["request"]["issued_at"].as_str().and_then(time_compat::api_instant),
+            time_compat::api_instant("2026-09-13T19:00:00Z")
+        );
+    }
+
+    /// TILL-7: a cash tip on a table bill is a tip, not change. 200.00 bill,
+    /// 20.00 cash tip, 250.00 handed over: 30.00 back, and the settle says so
+    /// (the server used to derive `tendered − total` = 50.00 "change").
+    #[tokio::test]
+    async fn a_cash_tip_on_a_bill_is_not_sent_as_change() {
+        let core = signed_in_offline_core().await;
+        seed_priced_bill(&core, 20_000);
+        settle_cash(&core, Some(25_000), Some(2_000)).await;
+        let (_, cmd) = queued_settle(&core);
+        assert_eq!(cmd.request.amount_tendered.flatten(), Some(25_000));
+        assert_eq!(cmd.request.total_amount.flatten(), Some(20_000));
+        assert_eq!(cmd.request.change_given.flatten(), Some(3_000));
+    }
+
+    /// TILL-1: the Charge sheet froze the bill at 200.00; a round fired on
+    /// another device moved it to 250.00 before the tap. The settle is
+    /// refused (nothing queued) instead of booking 250.00 against the 200.00
+    /// the drawer took; at the figure the bill really is, it goes through.
+    #[tokio::test]
+    async fn a_bill_that_moved_under_the_charge_sheet_is_not_settled_blind() {
+        let core = signed_in_offline_core().await;
+        seed_priced_bill(&core, 25_000);
+        let settle = |expected: i64| {
+            core.settle_ticket_split(
+                S_BILL.into(),
+                S_TILL.into(),
+                S_CASH.into(),
+                Some(expected),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                vec![],
+                vec![],
+                false,
+                None,
+                None,
+                None,
+                None,
+                Some(expected),
+            )
+        };
+        let err = settle(20_000).await.unwrap_err();
+        assert!(
+            matches!(&err, CoreError::Validation { field, .. } if field == "bill_changed"),
+            "{err:?}"
+        );
+        assert!(core.store.pending().unwrap().is_empty(), "nothing queued");
+        settle(25_000).await.unwrap();
+        let (_, cmd) = queued_settle(&core);
+        assert_eq!(cmd.request.total_amount.flatten(), Some(25_000));
+    }
+
+    /// SYNC-1: a settle says when the bill was paid, and the drain re-bases it
+    /// for clock skew like a sale's `created_at` — it is not booked at the
+    /// moment the queue happens to drain.
+    #[tokio::test]
+    async fn an_offline_settle_carries_the_moment_it_was_paid() {
+        let core = signed_in_offline_core().await;
+        seed_priced_bill(&core, 20_000);
+        let before = core.corrected_now();
+        settle_cash(&core, Some(20_000), None).await;
+        let (item, cmd) = queued_settle(&core);
+        let paid = cmd
+            .request
+            .settled_at
+            .clone()
+            .flatten()
+            .and_then(|t| time_compat::api_instant(&t))
+            .expect("settled_at sent");
+        assert!(paid >= before - madar_time::Duration::seconds(1) && paid <= core.corrected_now());
+        let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
+        let sent = env["request"]["settled_at"].as_str().and_then(time_compat::api_instant);
+        assert_eq!(sent, Some(paid), "no skew to re-base: the same instant");
+    }
+
+    /// SYNC-5: a settle waits for its own bill's rounds and line voids still
+    /// on their way; overtaking one booked a bill without it.
+    #[tokio::test]
+    async fn a_settle_waits_behind_its_bills_queued_round() {
+        let core = signed_in_offline_core().await;
+        seed_priced_bill(&core, 20_000);
+        let round_seq = core
+            .store
+            .enqueue(&store::NewOutboxOp {
+                id: "round-1".into(),
+                op_type: "ticket_add_round".into(),
+                idempotency_key: "round-1".into(),
+                payload: serde_json::json!({ "ticket_id": S_BILL, "round_id": "round-1", "request": { "items": [] } })
+                    .to_string(),
+                event_at: core.corrected_now().rfc3339(),
+                ..Default::default()
+            })
+            .unwrap();
+        // Another bill's round is no reason to wait.
+        core.store
+            .enqueue(&store::NewOutboxOp {
+                id: "round-2".into(),
+                op_type: "ticket_add_round".into(),
+                idempotency_key: "round-2".into(),
+                payload: serde_json::json!({ "ticket_id": "other", "round_id": "round-2", "request": { "items": [] } })
+                    .to_string(),
+                event_at: core.corrected_now().rfc3339(),
+                ..Default::default()
+            })
+            .unwrap();
+        settle_cash(&core, Some(20_000), None).await;
+        let (item, _) = queued_settle(&core);
+        assert_eq!(item.depends_on_seq, Some(round_seq));
+    }
+
+    /// TILL-5: a sale that has given money back is not voided here (the server
+    /// refuses it with ORDER_REFUNDED); nothing is queued or taken off.
+    #[tokio::test]
+    async fn a_refunded_sale_is_not_voided() {
+        let core = signed_in_offline_core().await;
+        let order = "00000000-0000-0000-0000-0000000000d1";
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO ledger_refunds(rkey, order_id, till_id, amount, method, is_cash, issued_at, raw, origin, local_updated_at) \
+                     VALUES('r-1', ?1, ?2, 3000, 'Cash', 1, '2026-09-13T18:05:00+00:00', '{}', 'local', 0)",
+                    rusqlite::params![order, S_TILL],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let err = core
+            .void_order_approved(order.into(), "customer_request".into(), None, true, None)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, CoreError::Validation { detail, .. } if detail.contains("refund")),
+            "{err:?}"
+        );
+        assert!(core.store.pending().unwrap().is_empty(), "nothing queued");
+    }
+
+    /// SYNC-2: a swap names itself, so a resend after a lost answer cannot
+    /// swap the parties back; one queued before carries its outbox id.
+    #[tokio::test]
+    async fn a_swap_carries_its_own_id() {
+        let core = signed_in_offline_core().await;
+        seed_party_on_a(&core, "free");
+        core.swap_tables(TA.into(), TB.into()).await.unwrap();
+        let item = core
+            .store
+            .pending()
+            .unwrap()
+            .into_iter()
+            .find(|i| i.op_type == "swap_tables")
+            .unwrap();
+        let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
+        assert_eq!(
+            Some(format!("swap:{}", env["request"]["id"].as_str().unwrap())),
+            Some(item.id.clone())
+        );
+        // An older queued swap: the id comes from its outbox row.
+        let mut old = item.clone();
+        old.payload = serde_json::json!({ "request": { "branch_id": "b", "table_a": TA, "table_b": TB } }).to_string();
+        let (env, _) = core.replay_envelope(&old).unwrap_or_else(|_| panic!("envelope"));
+        assert_eq!(format!("swap:{}", env["request"]["id"].as_str().unwrap()), item.id);
+    }
+
+    /// SYNC-6: "Add points" on a table bill fired and settled offline names
+    /// the bill by this device's ticket id, which the server never stores; the
+    /// press is sent under the server's key for that bill.
+    #[tokio::test]
+    async fn an_award_on_an_offline_bill_names_the_servers_sale() {
+        let core = signed_in_offline_core().await;
+        let local = "00000000-0000-0000-0000-00000000aaa1";
+        let server = "00000000-0000-0000-0000-00000000bbb1";
+        core.store.id_map_put("open_ticket", local, server).unwrap();
+        let mut request = madar_api::models::AwardRequest::new(uuid::Uuid::nil());
+        request.order_key = Some(Some(uuid::Uuid::parse_str(local).unwrap()));
+        request.customer_id = Some(Some(uuid::Uuid::nil()));
+        let item = store::OutboxItem {
+            seq: 1,
+            id: "award-1".into(),
+            op_type: "award_loyalty_points".into(),
+            idempotency_key: "award-1".into(),
+            payload: serde_json::to_string(&loyalty::AwardCommand { request }).unwrap(),
+            event_at: core.corrected_now().rfc3339(),
+            status: "pending".into(),
+            attempts: 0,
+            last_error: None,
+            server_id: None,
+            depends_on_seq: None,
+            next_attempt_at: 0,
+            user_id: Some("00000000-0000-0000-0000-0000000000bb".into()),
+            clock_offset_ms: None,
+            till_id: None,
+            device_id: None,
+            entity_type: None,
+            entity_id: None,
+        };
+        let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
+        assert_eq!(env["request"]["order_key"].as_str(), Some(server));
     }
 
     /// `to_json` for any serializable payload (a boxed trait object keeps the

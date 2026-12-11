@@ -80,6 +80,8 @@ const _online = DeliveryOrderView(
   subtotalMinor: 10000,
   discountMinor: 0,
   deliveryFeeMinor: 0,
+  taxMinor: 0,
+  taxInclusive: false,
   totalMinor: 10000,
   itemCount: 1,
   lines: [],

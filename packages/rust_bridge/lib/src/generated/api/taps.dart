@@ -51,6 +51,9 @@ class TapView {
   /// Whole seconds until it stops waiting (at least 1 while it is listed).
   final PlatformInt64 secondsLeft;
 
+  /// How long ago the tap was made, in ms (this till's corrected clock).
+  final PlatformInt64 waitedMs;
+
   const TapView({
     required this.tapId,
     required this.standName,
@@ -62,6 +65,7 @@ class TapView {
     required this.nextRewardCost,
     required this.rewardsReady,
     required this.secondsLeft,
+    required this.waitedMs,
   });
 
   @override
@@ -75,7 +79,8 @@ class TapView {
       balance.hashCode ^
       nextRewardCost.hashCode ^
       rewardsReady.hashCode ^
-      secondsLeft.hashCode;
+      secondsLeft.hashCode ^
+      waitedMs.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -91,5 +96,6 @@ class TapView {
           balance == other.balance &&
           nextRewardCost == other.nextRewardCost &&
           rewardsReady == other.rewardsReady &&
-          secondsLeft == other.secondsLeft;
+          secondsLeft == other.secondsLeft &&
+          waitedMs == other.waitedMs;
 }

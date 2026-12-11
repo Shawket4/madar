@@ -17112,6 +17112,7 @@ fn wire__crate__api__bridge__MadarBridge_settle_ticket_impl(
             let api_sold_by = <Option<String>>::sse_decode(&mut deserializer);
             let api_serve_split =
                 <Option<crate::api::orders::ServeDraft>>::sse_decode(&mut deserializer);
+            let api_expected_total_minor = <Option<i64>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, crate::api::error::MadarError>(
@@ -17152,6 +17153,7 @@ fn wire__crate__api__bridge__MadarBridge_settle_ticket_impl(
                             api_customer_id,
                             api_sold_by,
                             api_serve_split,
+                            api_expected_total_minor,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -21402,6 +21404,8 @@ const _: fn() = || {
         let _: i64 = DeliveryOrderView.subtotal_minor;
         let _: i64 = DeliveryOrderView.discount_minor;
         let _: i64 = DeliveryOrderView.delivery_fee_minor;
+        let _: i64 = DeliveryOrderView.tax_minor;
+        let _: bool = DeliveryOrderView.tax_inclusive;
         let _: i64 = DeliveryOrderView.total_minor;
         let _: i64 = DeliveryOrderView.item_count;
         let _: Vec<crate::api::tickets::TicketLineView> = DeliveryOrderView.lines;
@@ -22563,6 +22567,7 @@ const _: fn() = || {
         let _: i64 = TapView.next_reward_cost;
         let _: i64 = TapView.rewards_ready;
         let _: i64 = TapView.seconds_left;
+        let _: i64 = TapView.waited_ms;
     }
     {
         let TellerPick = None::<crate::api::orders::TellerPick>.unwrap();
@@ -24146,6 +24151,8 @@ impl SseDecode for crate::api::delivery::DeliveryOrderView {
         let mut var_subtotalMinor = <i64>::sse_decode(deserializer);
         let mut var_discountMinor = <i64>::sse_decode(deserializer);
         let mut var_deliveryFeeMinor = <i64>::sse_decode(deserializer);
+        let mut var_taxMinor = <i64>::sse_decode(deserializer);
+        let mut var_taxInclusive = <bool>::sse_decode(deserializer);
         let mut var_totalMinor = <i64>::sse_decode(deserializer);
         let mut var_itemCount = <i64>::sse_decode(deserializer);
         let mut var_lines = <Vec<crate::api::tickets::TicketLineView>>::sse_decode(deserializer);
@@ -24171,6 +24178,8 @@ impl SseDecode for crate::api::delivery::DeliveryOrderView {
             subtotal_minor: var_subtotalMinor,
             discount_minor: var_discountMinor,
             delivery_fee_minor: var_deliveryFeeMinor,
+            tax_minor: var_taxMinor,
+            tax_inclusive: var_taxInclusive,
             total_minor: var_totalMinor,
             item_count: var_itemCount,
             lines: var_lines,
@@ -29063,6 +29072,7 @@ impl SseDecode for crate::api::taps::TapView {
         let mut var_nextRewardCost = <i64>::sse_decode(deserializer);
         let mut var_rewardsReady = <i64>::sse_decode(deserializer);
         let mut var_secondsLeft = <i64>::sse_decode(deserializer);
+        let mut var_waitedMs = <i64>::sse_decode(deserializer);
         return crate::api::taps::TapView {
             tap_id: var_tapId,
             stand_name: var_standName,
@@ -29074,6 +29084,7 @@ impl SseDecode for crate::api::taps::TapView {
             next_reward_cost: var_nextRewardCost,
             rewards_ready: var_rewardsReady,
             seconds_left: var_secondsLeft,
+            waited_ms: var_waitedMs,
         };
     }
 }
@@ -33103,6 +33114,8 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::delivery::Delivery
             self.0.subtotal_minor.into_into_dart().into_dart(),
             self.0.discount_minor.into_into_dart().into_dart(),
             self.0.delivery_fee_minor.into_into_dart().into_dart(),
+            self.0.tax_minor.into_into_dart().into_dart(),
+            self.0.tax_inclusive.into_into_dart().into_dart(),
             self.0.total_minor.into_into_dart().into_dart(),
             self.0.item_count.into_into_dart().into_dart(),
             self.0.lines.into_into_dart().into_dart(),
@@ -36601,6 +36614,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::taps::TapView> {
             self.0.next_reward_cost.into_into_dart().into_dart(),
             self.0.rewards_ready.into_into_dart().into_dart(),
             self.0.seconds_left.into_into_dart().into_dart(),
+            self.0.waited_ms.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -38225,6 +38239,8 @@ impl SseEncode for crate::api::delivery::DeliveryOrderView {
         <i64>::sse_encode(self.subtotal_minor, serializer);
         <i64>::sse_encode(self.discount_minor, serializer);
         <i64>::sse_encode(self.delivery_fee_minor, serializer);
+        <i64>::sse_encode(self.tax_minor, serializer);
+        <bool>::sse_encode(self.tax_inclusive, serializer);
         <i64>::sse_encode(self.total_minor, serializer);
         <i64>::sse_encode(self.item_count, serializer);
         <Vec<crate::api::tickets::TicketLineView>>::sse_encode(self.lines, serializer);
@@ -41534,6 +41550,7 @@ impl SseEncode for crate::api::taps::TapView {
         <i64>::sse_encode(self.next_reward_cost, serializer);
         <i64>::sse_encode(self.rewards_ready, serializer);
         <i64>::sse_encode(self.seconds_left, serializer);
+        <i64>::sse_encode(self.waited_ms, serializer);
     }
 }
 

@@ -1707,6 +1707,8 @@ fn en(key: &str) -> Option<&'static str> {
         "chrome.more" => "More",
         // cash in/out + past shifts
         "cash.title" => "Cash in / out",
+        "cash.open_drawer" => "Open drawer",
+        "checkout.bill_changed" => "The bill changed while it was open. Check the new total, then charge again.",
         "cash.in" => "Cash in",
         "cash.out" => "Cash out",
         "cash.amount" => "Amount",
@@ -4351,6 +4353,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "chrome.more" => "المزيد",
         // cash in/out + past shifts
         "cash.title" => "إيداع/سحب نقدي",
+        "cash.open_drawer" => "افتح الدرج",
+        "checkout.bill_changed" => "الفاتورة اتغيرت وهي مفتوحة. راجع الإجمالي الجديد وبعدين اقبض تاني.",
         "cash.in" => "إيداع",
         "cash.out" => "سحب",
         "cash.amount" => "المبلغ",

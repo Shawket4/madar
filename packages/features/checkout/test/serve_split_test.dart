@@ -94,6 +94,8 @@ const _online = DeliveryOrderView(
   subtotalMinor: 16850,
   discountMinor: 0,
   deliveryFeeMinor: 0,
+  taxMinor: 0,
+  taxInclusive: false,
   totalMinor: 16850,
   itemCount: 2,
   lines: [],

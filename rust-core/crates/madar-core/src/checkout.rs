@@ -615,9 +615,23 @@ pub(crate) fn lines_to_wire_items(
                 .iter()
                 .filter_map(|o| uuid::Uuid::parse_str(&o.optional_field_id).ok())
                 .collect();
+            // … and each optional field at the price it was charged (MONEY-7),
+            // so a replay or a table bill does not re-price it from a menu
+            // that has moved since.
+            let optional_prices: Vec<models::ChargedOptional> = l
+                .optionals
+                .iter()
+                .filter_map(|o| {
+                    let id = uuid::Uuid::parse_str(&o.optional_field_id).ok()?;
+                    Some(wire_i32(o.price_minor, "optional price").map(|p| models::ChargedOptional::new(id, p)))
+                })
+                .collect::<CoreResult<_>>()?;
             let mut item = models::OrderItemInput::new(wire_i32(l.qty, "quantity")?);
             item.addons = Some(addons);
             item.optional_field_ids = Some(optional_ids);
+            if !optional_prices.is_empty() {
+                item.optional_prices = Some(optional_prices);
+            }
             item.menu_item_id = uuid::Uuid::parse_str(&l.item_id).ok().map(Some);
             item.size_label = Some(l.size_label.clone());
             item.unit_price = Some(Some(wire_i32(l.unit_price_minor, "unit_price")?));
@@ -1222,7 +1236,10 @@ mod line_mode_tests {
 /// A combo line on the wire (COMBOS_CONTRACT §3.1): the combo's id at its
 /// price P as charged, and its picks — each with its size (explicit, so the
 /// server prices the same part), its add-ons at their charged prices, and
-/// the replay figures `share` and `surcharge` per combo unit. Live, the
+/// the replay figures `share` and `surcharge` per combo unit. The cart holds
+/// a pick's surcharge per PICK unit; a pick of two cookies at +5.00 is +10.00
+/// per combo, and that is what is sent (MONEY-4: the server read the per-pick
+/// figure as per combo and recorded the part 5.00 short). Live, the
 /// server prices every part itself and ignores the figures; on replay it
 /// keeps them and flags a difference (`menu.combos:price_mismatch`).
 fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput> {
@@ -1255,7 +1272,7 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
             }
             pick.notes = p.notes.clone().map(Some);
             pick.share = Some(Some(wire_i32(p.share_minor, "share")?));
-            pick.surcharge = Some(Some(wire_i32(p.surcharge_minor, "surcharge")?));
+            pick.surcharge = Some(Some(wire_i32(p.qty * p.surcharge_minor, "surcharge")?));
             picks.push(pick);
         }
     }
@@ -1285,8 +1302,10 @@ pub(crate) fn wire_line_total(it: &models::OrderItemInput) -> i64 {
                                 * i64::from(a.quantity.unwrap_or(1).max(1))
                         })
                         .sum();
+                    // `surcharge` is per combo unit already; add-ons are per pick unit.
                     i64::from(p.share.flatten().unwrap_or(0))
-                        + pq * (i64::from(p.surcharge.flatten().unwrap_or(0)) + addons)
+                        + i64::from(p.surcharge.flatten().unwrap_or(0))
+                        + pq * addons
                 })
                 .sum();
             qty * per_combo
@@ -3184,6 +3203,71 @@ mod tests {
         let words: Vec<String> = cart::line_words(&line).into_iter().map(|w| w.text).collect();
         assert_eq!(words, ["Large", "Oat", "Extra shot ×2", "Less ice"]);
         assert_eq!(printed, words);
+    }
+
+    fn plain_line(optionals: Vec<cart::CartOptionalView>, kind: &str, parts: Vec<cart::CartPartView>) -> cart::CartLineView {
+        cart::CartLineView {
+            key: "k".into(),
+            item_id: "11111111-1111-1111-1111-111111111111".into(),
+            name: "Box".into(),
+            size_label: None,
+            addons: vec![],
+            optionals,
+            notes: None,
+            unit_price_minor: 5000,
+            qty: 1,
+            line_total_minor: 5000,
+            kitchen_note: None,
+            staff_drink: None,
+            kind: kind.into(),
+            parts,
+            deal_cut_minor: 0,
+            deal_name: None,
+            dine_in: None,
+        }
+    }
+
+    /// MONEY-4: a combo pick's surcharge goes on the wire PER COMBO UNIT, as
+    /// the contract says and the server reads it. Two pistachio cookies at
+    /// +5.00 are +10.00 per box; the till sent the per-cookie 5.00 and the
+    /// server recorded the part 5.00 short (and flagged a price mismatch).
+    #[test]
+    fn a_combo_picks_surcharge_is_sent_per_combo_unit() {
+        let part = cart::CartPartView {
+            slot_id: "22222222-2222-2222-2222-222222222222".into(),
+            item_id: "33333333-3333-3333-3333-333333333333".into(),
+            qty: 2,
+            share_minor: 3000,
+            surcharge_minor: 500,
+            ..Default::default()
+        };
+        let items = lines_to_wire_items(&[plain_line(vec![], crate::menu::KIND_COMBO, vec![part])]).unwrap();
+        let pick = &items[0].combo.clone().flatten().unwrap().picks[0];
+        assert_eq!(pick.surcharge.flatten(), Some(1000));
+        assert_eq!(pick.share.flatten(), Some(3000));
+        // And the till's own reading of the queued line agrees: 30 + 2 × 5.
+        assert_eq!(wire_line_total(&items[0]), 4000);
+    }
+
+    /// MONEY-7: an optional field rides the wire at the price it was charged,
+    /// so a replay or a table bill does not re-price it from a menu that moved.
+    #[test]
+    fn an_optional_field_is_sent_at_its_charged_price() {
+        let shot = "44444444-4444-4444-4444-444444444444";
+        let items = lines_to_wire_items(&[plain_line(
+            vec![cart::CartOptionalView {
+                optional_field_id: shot.into(),
+                name: "Extra shot".into(),
+                price_minor: 1000,
+            }],
+            "item",
+            vec![],
+        )])
+        .unwrap();
+        let prices = items[0].optional_prices.clone().unwrap();
+        assert_eq!(prices.len(), 1);
+        assert_eq!(prices[0].optional_field_id.to_string(), shot);
+        assert_eq!(prices[0].unit_price, 1000);
     }
 
     /// A line's kitchen-only note must never ride the checkout wire item or

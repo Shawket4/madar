@@ -1710,6 +1710,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? customerId,
     String? soldBy,
     ServeDraft? serveSplit,
+    PlatformInt64? expectedTotalMinor,
   });
 
   /// One-call sign-in: online first, offline PIN unlock fallback.

@@ -289,7 +289,10 @@ pub(crate) fn to_view_with(
     let bill = match (&bill, removed) {
         // Nothing queued against this bill: the server's figures stand.
         (_, 0) | (None, _) => bill,
-        (Some(b), _) => Some(reprice(b, subtotal, v)),
+        // From the BILL's subtotal, not the ticket's: a QR table's bill is net
+        // of the deals the settle takes by itself (MONEY-2), and re-pricing
+        // from the raw running subtotal put the deal back on.
+        (Some(b), _) => Some(reprice(b, (b.subtotal_minor - removed).max(0), v)),
     };
     TicketView {
         id: v.id.to_string(),
@@ -476,6 +479,7 @@ mod tests {
         // 2 × 1000, no discount, 10% service, 14% on top of both.
         super::bill_view_with(
             &madar_api::models::TicketBill {
+                deals_amount: None,
                 service_charge_taxable: taxable,
                 subtotal: 2000,
                 discount_amount: 0,
@@ -653,6 +657,7 @@ mod tests {
     #[test]
     fn the_bill_is_the_servers_price_not_the_subtotal() {
         let bill = models::TicketBill {
+            deals_amount: None,
             service_charge_taxable: None,
             subtotal: 17500,
             discount_amount: 0,
@@ -681,6 +686,7 @@ mod tests {
     #[test]
     fn an_inclusive_bill_collects_the_menu_price() {
         let bill = models::TicketBill {
+            deals_amount: None,
             service_charge_taxable: None,
             subtotal: 11400,
             discount_amount: 0,
@@ -710,6 +716,7 @@ mod tests {
             ticket_ref: Some(Some("T-1".into())),
             status: "open".into(),
             bill: Some(Box::new(models::TicketBill {
+                deals_amount: None,
                 service_charge_taxable: None,
                 subtotal,
                 discount_amount: 0,
@@ -810,6 +817,23 @@ mod tests {
         assert_eq!(bill.total_minor, 2500);
     }
 
+    /// MONEY-2: a QR table's bill is net of the deals the settle takes by
+    /// itself (`bill.subtotal` < the running subtotal). A line voided here is
+    /// taken off THAT figure; re-pricing from the raw subtotal put the deal
+    /// back on and the till collected more than the settle books.
+    #[test]
+    fn a_line_off_a_qr_bill_keeps_its_deal() {
+        let mut v = priced_ticket(5000, 3000, 0.0);
+        if let Some(b) = v.bill.as_mut() {
+            b.deals_amount = Some(1000);
+            b.subtotal = 7000;
+            b.total = 7000;
+        }
+        let bill = to_view_with(&v, false, &ids(&[0xB]), false).bill.unwrap();
+        assert_eq!(bill.subtotal_minor, 4000, "the 70.00 the server billed, less the 30.00 line");
+        assert_eq!(bill.total_minor, 4000);
+    }
+
     #[test]
     fn voiding_every_line_leaves_a_bill_of_nothing_not_a_negative_one() {
         let v = priced_ticket(5000, 3000, 0.14);
@@ -830,6 +854,7 @@ mod tests {
         v.items[0].voided = true;
         v.subtotal = 3000;
         v.bill = Some(Box::new(models::TicketBill {
+            deals_amount: None,
             service_charge_taxable: None,
             subtotal: 3000,
             discount_amount: 0,

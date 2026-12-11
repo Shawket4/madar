@@ -634,6 +634,7 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
                     None,
                     Some(mona.clone()),
                     Some(draft),
+                    None,
                 )
                 .await;
             w.check(sc, settled.is_ok(), format!("settle with a split: {:?}", settled.as_ref().err()));
