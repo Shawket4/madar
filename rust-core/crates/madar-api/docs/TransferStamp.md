@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**at** | **String** |  | 
 **by** | **uuid::Uuid** |  | 
 **by_name** | **String** |  | 
 

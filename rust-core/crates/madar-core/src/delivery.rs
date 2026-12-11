@@ -10,6 +10,7 @@
 //! FFIs hit the network directly via the generated client rather than the
 //! offline outbox. Projection here is pure + unit-testable.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 
 /// One delivery order, projected for the queue list + detail. Money is minor
@@ -127,7 +128,7 @@ pub(crate) fn order_view(
         total_minor: o.total as i64,
         item_count: lines.len() as i64,
         lines,
-        created_at: o.created_at.to_rfc3339(),
+        created_at: o.created_at.rfc3339_own(),
         confirmed_at: stamp(&o.confirmed_at),
         preparing_at: stamp(&o.preparing_at),
         ready_at: stamp(&o.ready_at),
@@ -148,9 +149,10 @@ pub(crate) fn order_view(
     }
 }
 
-/// Flatten a wire double-option timestamp into an RFC 3339 string.
-fn stamp(t: &Option<Option<chrono::DateTime<chrono::FixedOffset>>>) -> Option<String> {
-    t.as_ref().and_then(|i| i.as_ref()).map(|d| d.to_rfc3339())
+/// Flatten a wire double-option timestamp into an RFC 3339 string, written
+/// as the old typed field's `to_rfc3339()` wrote it (`+00:00`).
+fn stamp(t: &Option<Option<String>>) -> Option<String> {
+    t.as_ref().and_then(|i| i.as_deref()).map(|d| d.rfc3339_own())
 }
 
 /// When the shop said it would be ready: the moment it was accepted, plus the
@@ -165,9 +167,9 @@ pub fn promised_ready_at(
     base_minutes: i64,
     extra_minutes: i64,
 ) -> Option<String> {
-    let at = chrono::DateTime::parse_from_rfc3339(confirmed_at?).ok()?;
+    let at = madar_time::wire::parse_rfc3339(confirmed_at?)?;
     let minutes = (base_minutes + extra_minutes).max(0);
-    Some((at + chrono::Duration::minutes(minutes)).to_rfc3339())
+    Some((at + madar_time::Duration::minutes(minutes)).rfc3339_own())
 }
 
 /// Project the frozen cart's priced `lines` into display lines, reusing the ticket
@@ -343,6 +345,7 @@ pub fn next_status(current: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use madar_time::ext::InstantExt;
 
     #[test]
     fn status_advances_through_the_lifecycle_then_stops() {
@@ -362,8 +365,8 @@ mod tests {
         uuid::Uuid::from_bytes(bytes)
     }
 
-    fn ts() -> chrono::DateTime<chrono::FixedOffset> {
-        chrono::DateTime::parse_from_rfc3339("2026-06-21T10:00:00+00:00").unwrap()
+    fn ts() -> madar_time::OffsetDateTime {
+        madar_time::wire::parse_rfc3339("2026-06-21T10:00:00+00:00").unwrap()
     }
 
     fn cart_with_lines(n: usize) -> serde_json::Value {
@@ -378,7 +381,7 @@ mod tests {
             uid(1), // branch_id
             cart,
             channel.into(),
-            ts(), // created_at
+            ts().rfc3339_z(), // created_at, as the server sends it
             "Carol".into(),
             "01000000000".into(),
             1500,   // delivery_fee
@@ -389,7 +392,7 @@ mod tests {
             status.into(),
             10000, // subtotal
             11500, // total
-            ts(),  // updated_at
+            ts().rfc3339_z(), // updated_at
         )
     }
 
@@ -448,7 +451,7 @@ mod tests {
         assert_eq!(v.total_minor, 11500);
         assert_eq!(v.discount_minor, 0); // discount_amount None → 0
         assert_eq!(v.item_count, 3);
-        assert_eq!(v.created_at, ts().to_rfc3339());
+        assert_eq!(v.created_at, ts().rfc3339_own());
         assert_eq!(v.payment_hint, None); // no hint on the wire, none on the card
         assert!(!v.is_terminal);
     }
@@ -711,9 +714,7 @@ mod tests {
     #[test]
     fn a_ready_order_shows_the_fact_not_the_promise() {
         let mut o = order("confirmed", "outside", cart_with_lines(1));
-        o.confirmed_at = Some(Some(
-            chrono::DateTime::parse_from_rfc3339("2026-09-12T19:00:00+00:00").unwrap(),
-        ));
+        o.confirmed_at = Some(Some("2026-09-12T19:00:00+00:00".to_string()));
         o.extra_prep_minutes = 10;
         let waiting = order_view(&o, "en", 15);
         assert_eq!(
@@ -722,9 +723,7 @@ mod tests {
         );
         assert_eq!(waiting.extra_prep_minutes, 10);
 
-        o.ready_at = Some(Some(
-            chrono::DateTime::parse_from_rfc3339("2026-09-12T19:19:00+00:00").unwrap(),
-        ));
+        o.ready_at = Some(Some("2026-09-12T19:19:00+00:00".to_string()));
         let done = order_view(&o, "en", 15);
         assert_eq!(done.ready_at.as_deref(), Some("2026-09-12T19:19:00+00:00"));
         assert_eq!(

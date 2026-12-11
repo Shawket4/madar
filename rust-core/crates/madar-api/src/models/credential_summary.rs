@@ -18,7 +18,7 @@ pub struct CredentialSummary {
     #[serde(rename = "branch_name")]
     pub branch_name: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Last successful authentication, or null if the partner has never pulled.
@@ -28,7 +28,7 @@ pub struct CredentialSummary {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_used_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_used_at: Option<Option<String>>,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(
@@ -37,7 +37,7 @@ pub struct CredentialSummary {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub revoked_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub revoked_at: Option<Option<String>>,
     #[serde(rename = "username")]
     pub username: String,
 }
@@ -46,7 +46,7 @@ impl CredentialSummary {
     pub fn new(
         branch_id: uuid::Uuid,
         branch_name: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         name: String,
         username: String,

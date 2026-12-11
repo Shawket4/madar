@@ -32,7 +32,7 @@ pub struct LedgerEntry {
     )]
     pub branch_name: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Who wrote the row: the teller who applied a reward or rang the sale, the admin who adjusted by hand. `None` for the system (birthday, win-back, a trigger with no actor).
     #[serde(
         rename = "created_by",
@@ -104,7 +104,7 @@ impl LedgerEntry {
     /// One line of a member's history.
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         currency: String,
         id: uuid::Uuid,
         kind: String,

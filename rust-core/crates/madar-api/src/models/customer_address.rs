@@ -33,7 +33,7 @@ pub struct CustomerAddress {
     #[serde(rename = "channel")]
     pub channel: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "customer_id")]
     pub customer_id: uuid::Uuid,
     #[serde(
@@ -74,7 +74,7 @@ pub struct CustomerAddress {
     )]
     pub landmark: Option<Option<String>>,
     #[serde(rename = "last_used_at")]
-    pub last_used_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_used_at: String,
     #[serde(
         rename = "lat",
         default,
@@ -111,10 +111,10 @@ impl CustomerAddress {
     /// A place a customer has had an order sent to.
     pub fn new(
         channel: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         customer_id: uuid::Uuid,
         id: uuid::Uuid,
-        last_used_at: chrono::DateTime<chrono::FixedOffset>,
+        last_used_at: String,
         use_count: i32,
     ) -> CustomerAddress {
         CustomerAddress {

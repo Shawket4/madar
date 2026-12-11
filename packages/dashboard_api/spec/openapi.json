@@ -21014,10 +21014,10 @@
               "schema": {
                 "oneOf": [
                   {
-                    "type": "null"
+                    "$ref": "#/components/schemas/ArchiveIngredientRequest"
                   },
                   {
-                    "$ref": "#/components/schemas/ArchiveIngredientRequest"
+                    "type": "null"
                   }
                 ]
               }
@@ -45731,7 +45731,7 @@
           "open_tickets"
         ],
         "summary": "Send this table's order to the kitchen.",
-        "description": "Opens the bill if the table has none, adds a round if it does. Both answer\nwith the bill as it now stands, so the page can show what the table has\nordered so far — including the rounds somebody else at the table sent.",
+        "description": "Opens the bill if the table has none, adds a round if it does. Both answer\nwith the bill as it now stands, so the page can show what the table has\nordered so far — including the rounds somebody else at the table sent.\n\nThe answer is the table's public bill, the same one `GET\n/public/tables/{id}` shows.",
         "operationId": "public_table_order",
         "requestBody": {
           "content": {
@@ -45749,7 +45749,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OpenTicketView"
+                  "$ref": "#/components/schemas/PublicTableBill"
                 }
               }
             }
@@ -76327,11 +76327,11 @@
           "primary": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/FieldSource",
                 "description": "Written over the strip's leading top two thirds."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -76514,10 +76514,10 @@
           "full": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AssetRef"
               },
               {
-                "$ref": "#/components/schemas/AssetRef"
+                "type": "null"
               }
             ]
           },
@@ -76552,10 +76552,10 @@
           "result": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AssetJobResult"
               },
               {
-                "$ref": "#/components/schemas/AssetJobResult"
+                "type": "null"
               }
             ]
           },
@@ -78220,10 +78220,10 @@
           "printer_brand": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PrinterBrand"
               },
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "type": "null"
               }
             ]
           },
@@ -78252,11 +78252,11 @@
           "serve_pick": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServePick",
                 "description": "This branch's own rule for when to ask \"Who's serving?\". `null`\ninherits the organisation's (`Org::serve_pick`), which is not the\nsame as `off`. Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -79865,11 +79865,11 @@
           "archived": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/BulkArchived",
                 "description": "`replace` only."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -79973,11 +79973,11 @@
           "approval": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ReplayApproval",
                 "description": "Optional one-time manager approval (the ordinary `ReplayApproval`\nshape, as `live_approval` carries on an order, a refund or a waste).\nAdditive: without it the call behaves exactly as before."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -80335,10 +80335,10 @@
           "limits": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LimitsView"
               },
               {
-                "$ref": "#/components/schemas/LimitsView"
+                "type": "null"
               }
             ]
           },
@@ -80502,11 +80502,11 @@
           "draft": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CardDesign",
                 "description": "The design being edited, if one was saved."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -80539,11 +80539,11 @@
           "published": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CardDesign",
                 "description": "The design the passes wear; `None` = the classic look (or, with\nseveral tracks, the automatic one)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -80644,11 +80644,11 @@
           "birthday_gift": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/BirthdayGiftView",
                 "description": "The member's birthday gift while it is open, or claimed and still in\nits window. Absent otherwise."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -80662,11 +80662,11 @@
           "card": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PublicCard",
                 "description": "The shop's card design (see [`JoinInfo::card`]); absent = classic."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -80770,11 +80770,11 @@
           "combo": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ComboInput",
                 "description": "A combo line's picks (§3.1); the server prices every part. Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -80977,10 +80977,10 @@
           "kind": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CashMovementKind"
               },
               {
-                "$ref": "#/components/schemas/CashMovementKind"
+                "type": "null"
               }
             ]
           },
@@ -81102,11 +81102,11 @@
           "image": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AssetGroupRef",
                 "description": "Asset refs (Track B4, §11.10); null when no asset or not attached by this endpoint."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -81139,11 +81139,11 @@
           "resolved_image": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CategoryImage",
                 "description": "The picture the category shows and why (`menu::category_image`): the\nshop's catalogue pick, its own upload (`image`), the automatic match,\none of its items' pictures, or none. Absent from a server older than\nthe feature."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -81770,11 +81770,11 @@
           "offline": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/OfflineStamp",
                 "description": "Set when the punch was queued offline; the server rebuilds its time (CL-11)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -81829,11 +81829,11 @@
           "offline": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/OfflineStamp",
                 "description": "Set when the punch was queued offline; the server rebuilds its time (CL-11)."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -82016,10 +82016,10 @@
           "last_till_warning": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LastTillWarning"
               },
               {
-                "$ref": "#/components/schemas/LastTillWarning"
+                "type": "null"
               }
             ]
           },
@@ -82101,10 +82101,10 @@
           "last_till_warning": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LastTillWarning"
               },
               {
-                "$ref": "#/components/schemas/LastTillWarning"
+                "type": "null"
               }
             ]
           },
@@ -82776,10 +82776,10 @@
           "channels": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ChannelToggles"
               },
               {
-                "$ref": "#/components/schemas/ChannelToggles"
+                "type": "null"
               }
             ]
           },
@@ -83785,11 +83785,11 @@
           "kind": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DeviceKind",
                 "description": "`pos` (default) | `kds` | `waiter`"
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -84105,10 +84105,10 @@
           "printer_brand": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PrinterBrand"
               },
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "type": "null"
               }
             ]
           },
@@ -85170,22 +85170,22 @@
           "live_approval": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ReplayApproval",
                 "description": "A manager's one-time PIN approval for the LIVE route (owner,\n2026-09-17): the offline queue has always carried an `approval` on the\nreplay envelope; this is the same object, sent with the live request\ninstead, so a live over-cap discount need not queue to be approved.\nVerified the same way replay verifies one; `discount_approval_id`\nabove is set from its `id` once verified. Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "loyalty_birthday_gift": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/LoyaltyGiftInput",
                 "description": "The member's birthday gift on ONE line: one unit of it free, whatever\nit costs, no balance spent (`loyalty::gifts`). Needs\n`loyalty_customer_id`. Refused live with `LOYALTY_GIFT_NONE`,\n`LOYALTY_GIFT_NOT_A_REWARD` or `LOYALTY_GIFT_LINE`. Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -85247,11 +85247,11 @@
           "serve_split": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServeSplitInput",
                 "description": "Who served what, when the sale is split across people (the branch asks\nwho is serving, and the answer was more than one person). Each line\nnames people and units by its index in `items`; `sold_by` should then\nbe the person with the largest share (the server sets it so either\nway). Attribution only: what is valid is kept, units left without a\nperson go to `sold_by`, and a split that cannot be read is dropped\nwith a warning, never refused. Additive; older tills omit it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -85656,11 +85656,11 @@
           "live_approval": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ReplayApproval",
                 "description": "A manager's on-the-spot unlock for a refund over the issuer's own\n`max_amount` (the teller default is 0, so every refund asks). Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -85936,10 +85936,10 @@
           "printer_brand": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PrinterBrand"
               },
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "type": "null"
               }
             ]
           },
@@ -87092,11 +87092,11 @@
           "sell": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ChannelToggles",
                 "description": "Feed rows only: the branch's channel toggles (§11.1). Absent elsewhere."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -87588,11 +87588,11 @@
           "discount": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DeliveryMenuDiscount",
                 "description": "The active discount for this channel (customer-facing) or `null`. Applies\nto the item subtotal only — the delivery fee is always charged in full."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -87644,11 +87644,11 @@
           "resolved_image": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CategoryImage",
                 "description": "The picture the category resolves to (`menu::category_image`): the\nshop's catalogue pick, its own upload (`image_url`), the automatic\nmatch, one of its items' pictures, or none. Additive: a page that\nshows only `image_url` is unchanged."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -87724,11 +87724,11 @@
           "combo": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PublicCombo",
                 "description": "A kind=combo row: its slots with every choice priced for this channel\n(categories expanded to their available items). The server still\nprices the order."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -87763,11 +87763,11 @@
           "meal": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MealLink",
                 "description": "A kind=item row: its \"make it a meal\" upsell (C14), when that combo is\non this menu."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -90631,11 +90631,11 @@
           "serve_split": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServeSplitInput",
                 "description": "Who served what, when the order is split across people: the same\nobject as `serve_split` on an order, each line named by its index in\nthis delivery order's `cart.lines` (a combo: its header line).\nAttribution only, never a reason to refuse the finalize. Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -90778,11 +90778,11 @@
           "next_booking": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TableBookingHint",
                 "description": "The next active booking claiming this table (today's service, or the\none in progress). The floor renders \"held\" from `held_from` by its own\nclock; nothing here is written to `status`. Only the list endpoint fills\nit — single-row writes return `null`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -91654,11 +91654,11 @@
           "secondary": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/FieldSource",
                 "description": "`secondaryLoyaltyPoints`."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -91795,11 +91795,11 @@
           "pattern": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Pattern",
                 "description": "Which pattern, when `kind` is `pattern`."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -92021,11 +92021,11 @@
           "amount": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GroupAmount",
                 "description": "Set when the group is a DOSE: its option is sold in an amount the\nteller dials inside this range (`PUT /modifier-groups/{gid}/amount`).\nAbsent for an ordinary group."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -92277,11 +92277,11 @@
           "spec": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/QuerySpec",
                 "description": "The query that produced that answer, from `results[].spec`. Optional so\nan older client, or a turn that ran no query, still works."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -92965,11 +92965,11 @@
           "card": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PublicCard",
                 "description": "The shop's card design, when it published one (or runs several stamp\ntracks): the page draws it with the `card` wasm package. Absent = the\nclassic card, and the page loads nothing extra."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -93161,11 +93161,11 @@
           "passes": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PassLinks",
                 "description": "Absent when `verify_required`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -93180,11 +93180,11 @@
           "tap": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/WaitingTap",
                 "description": "Tap to identify: this browser tapped a stand before it had a card, and\nthe till was rung now that it has one. The page shows the tap's outcome\n(`/tapped/{code}?r={outcome}`). Absent when no tap was waiting."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -93236,11 +93236,11 @@
           "combo": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/KitchenComboTag",
                 "description": "The combo this line is a part of (C12): each part routes to its own\nstation, tagged with the combo's name. `null` for a plain line; old KDS\nbuilds ignore it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -93322,10 +93322,10 @@
           "printer_brand": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PrinterBrand"
               },
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "type": "null"
               }
             ]
           },
@@ -94565,11 +94565,11 @@
           "open_till": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TillBrief",
                 "description": "The person's open till at the branch they signed into (any device), so\nthe device can resume it or show where it is open."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -95861,11 +95861,11 @@
           "birthday_gift": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/BirthdayGiftView",
                 "description": "Their birthday gift while open, or claimed and still in its window;\nabsent otherwise (`gifts::current`)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -96211,11 +96211,11 @@
           "combo": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MenuDisplayCombo",
                 "description": "A `combo` row's slots."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -96530,11 +96530,11 @@
           "image": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AssetGroupRef",
                 "description": "Asset refs (Track B4, §11.10); null when no asset or not attached by this endpoint."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -96606,22 +96606,22 @@
               "combo": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/ComboFeed",
                     "description": "A kind=combo row: its slots, windows and channel toggles for the\nrequested branch; `null` for an item. Combo rows are served only to a\nclient that can sell them (a browser, POS ≥ 0.9.0, the KDS)."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               },
               "meal": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/MealLink",
                     "description": "A kind=item row: its \"make it a meal\" upsell (C14), or `null`."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               },
@@ -96857,11 +96857,11 @@
           "period": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Period",
                 "description": "Default window for every widget that does not set its own."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -97219,11 +97219,11 @@
           "open_record": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AttendanceRecord",
                 "description": "The still-open record, when the employee is currently clocked in."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -97833,11 +97833,11 @@
           "offline": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/OfflineStamp",
                 "description": "Set when the cover was queued offline: it starts at its own time, not\nwhen the phone got a signal back (CL-11, audit 03 bug 6)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -98294,11 +98294,11 @@
           "verification": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TillVerification",
                 "description": "Ignored on the live route (live writes `server`)."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -99097,11 +99097,11 @@
               "delivery": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/OrderDeliveryInfo",
                     "description": "Delivery context (customer phone, address, channel, zone), populated\nonly on the single-order detail endpoint and only when the order\noriginated from a delivery order. `null`/absent for dine-in orders."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               },
@@ -99527,11 +99527,11 @@
           "combo": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ComboInput",
                 "description": "A line naming a combo item (`kind=combo`) carries its picks here; see\nCOMBOS_CONTRACT.md §3.1. On replay `unit_price` is P as the till\ncharged it and each pick's `share`/`surcharge` are per combo unit.\nAdditive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -99575,11 +99575,11 @@
           "staff_drink": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/StaffDrinkLine",
                 "description": "Put this line on the branch's STAFF POOL: a normal sale whose base\nconfiguration (cheapest size + the default of each required choice) is\ncomped, extras still charged. Needs `orders.staff_drink.record`. The\nserver prices the comp; see `docs/staff-drink-comp-contract.md`.\nAdditive — a client that omits it rings an ordinary paid line. Not\ncarried by a ticket's line."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -99741,10 +99741,10 @@
           "full": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/OrderNowFull"
               },
               {
-                "$ref": "#/components/schemas/OrderNowFull"
+                "type": "null"
               }
             ]
           },
@@ -99803,11 +99803,11 @@
           "last_branch": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/OrderNowBranch",
                 "description": "Derived from the latest order; `None` before the first one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -100527,10 +100527,10 @@
           "limits": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LimitsView"
               },
               {
-                "$ref": "#/components/schemas/LimitsView"
+                "type": "null"
               }
             ]
           },
@@ -101316,11 +101316,11 @@
           "slip": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ComputedPayslip",
                 "description": "So far this period, from the same engine payroll uses (PAY-9). Null\nfor someone not on payroll."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -102062,11 +102062,11 @@
           "preset": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PeriodPreset",
                 "description": "A named relative window. Takes precedence over `from`/`to`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -102251,11 +102251,11 @@
           "offline": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/OfflineStamp",
                 "description": "Set when the ping was queued offline; the server rebuilds its time (CL-11)."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -102394,10 +102394,10 @@
           "brand": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PrinterBrand"
               },
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "type": "null"
               }
             ]
           },
@@ -104940,11 +104940,11 @@
           "bill": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PublicTableBill",
                 "description": "The meal in progress, when there is one. `None` means the table is\nfree and this scan will start the bill."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -105156,11 +105156,11 @@
           "snapshot_cursor": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SnapshotCursor",
                 "description": "The `snapshot_cursor` of the previous page of a paged full snapshot."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -105188,11 +105188,11 @@
           "asset_bundle": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AssetBundleRef",
                 "description": "Full responses only: the latest built base bundle, or null."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -105231,10 +105231,10 @@
           "ledger_window": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LedgerWindow"
               },
               {
-                "$ref": "#/components/schemas/LedgerWindow"
+                "type": "null"
               }
             ]
           },
@@ -105270,11 +105270,11 @@
           "snapshot_cursor": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SnapshotCursor",
                 "description": "A paged full snapshot with more pages: send it back as `snapshot_cursor`.\nState types, checksums and the asset bundle come on the FIRST page only;\n`types` on each page lists what that page covers."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -105299,11 +105299,11 @@
           "offline": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/OfflineStamp",
                 "description": "Set when the manager's phone queued the punch offline: it is dated at\nits own time, not when the phone got a signal back (audit 03 bug 6)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -106305,11 +106305,11 @@
           "sort": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Sort",
                 "description": "Which measure orders the result, and in which direction."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -106319,11 +106319,11 @@
           "viz": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Viz",
                 "description": "Preferred visualization. Omitted or [`Viz::Auto`] lets the backend pick\nfrom the result shape."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -106512,10 +106512,10 @@
           "combo": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/QuotedCombo"
               },
               {
-                "$ref": "#/components/schemas/QuotedCombo"
+                "type": "null"
               }
             ]
           },
@@ -107853,11 +107853,11 @@
           "live_approval": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ReplayApproval",
                 "description": "A manager's one-time PIN approval for the LIVE route (owner,\n2026-09-17), over the person's `max_value` limit. Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -110335,22 +110335,22 @@
           "birthday_gift": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/BirthdayGiftView",
                 "description": "The member's birthday gift: `open` is one free item to hand over\n(`loyalty_birthday_gift` on the order, or the counter's\n`/loyalty/counter/birthday-gift`); `claimed` was used this time. Absent\nwhen there is none or it expired."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "card": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PublicCard",
                 "description": "The shop's card design for the teller's member card (absent = classic)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -110914,11 +110914,11 @@
           "next": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SessionCursor",
                 "description": "Present when there may be more: pass it back as `before` / `before_id`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -111109,10 +111109,10 @@
           "limits": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LimitsView"
               },
               {
-                "$ref": "#/components/schemas/LimitsView"
+                "type": "null"
               }
             ]
           }
@@ -111142,10 +111142,10 @@
           "limits": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LimitsView"
               },
               {
-                "$ref": "#/components/schemas/LimitsView"
+                "type": "null"
               }
             ]
           },
@@ -111343,22 +111343,22 @@
           "live_approval": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ReplayApproval",
                 "description": "A manager's one-time PIN approval for the LIVE settle route (owner,\n2026-09-17), same shape and same verification as the replay one.\nAdditive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "loyalty_birthday_gift": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/LoyaltyGiftInput",
                 "description": "The member's birthday gift on one line, named by `ticket_line_id`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -111400,11 +111400,11 @@
           "serve_split": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServeSplitInput",
                 "description": "Who served what, when the bill is split across people: the same object\nas `serve_split` on an order, with each line named by `ticket_line_id`\n(`open_ticket_items.id`). A line that has gone since is left out and\nits units fall to `sold_by`. Attribution only, never a reason to refuse\nthe settle. Additive."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -111494,10 +111494,10 @@
           "open_shift": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Shift"
               },
               {
-                "$ref": "#/components/schemas/Shift"
+                "type": "null"
               }
             ]
           },
@@ -111865,11 +111865,11 @@
           "attribution": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SignupAttribution",
                 "description": "The campaign tags the signup page was opened with, if any. Stored with the\norg for analysis only; a missing or odd value never refuses a signup."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -112338,11 +112338,11 @@
           "approval": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/SpotViewApproval",
                 "description": "Live route: the one-time unlock, when the caller does not hold\n`till.cash_spot_check`. (Replay carries it on the envelope.)"
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -113291,11 +113291,11 @@
           "role": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/UserRole",
                 "description": "The linked account's role; null for an employee with no account."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -113791,10 +113791,10 @@
           "cancelled": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/TransferStamp"
               },
               {
-                "$ref": "#/components/schemas/TransferStamp"
+                "type": "null"
               }
             ]
           },
@@ -113814,10 +113814,10 @@
           "dispatched": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/TransferStamp"
               },
               {
-                "$ref": "#/components/schemas/TransferStamp"
+                "type": "null"
               }
             ]
           },
@@ -113844,10 +113844,10 @@
           "received": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/TransferStamp"
               },
               {
-                "$ref": "#/components/schemas/TransferStamp"
+                "type": "null"
               }
             ]
           },
@@ -113858,10 +113858,10 @@
           "requested": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/TransferStamp"
               },
               {
-                "$ref": "#/components/schemas/TransferStamp"
+                "type": "null"
               }
             ]
           },
@@ -114270,11 +114270,11 @@
           "image": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AssetGroupRef",
                 "description": "Asset refs (WebP variants, signed), same as `GET /menu-items/{id}`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -114647,11 +114647,11 @@
           "combo": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ComboFeed",
                 "description": "A kind=combo row: its slots, windows and resolved channel toggles."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -114666,11 +114666,11 @@
           "meal": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/MealLink",
                 "description": "A kind=item row: its \"make it a meal\" upsell (C14)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -115238,11 +115238,11 @@
           "tap": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/WaitingTap",
                 "description": "The tap this browser made before it was linked, rung now: the page\nsays its outcome instead of asking for another tap. Absent when no tap\nwas waiting."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -116054,10 +116054,10 @@
           "open_till": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Till"
               },
               {
-                "$ref": "#/components/schemas/Till"
+                "type": "null"
               }
             ]
           },
@@ -116864,11 +116864,11 @@
           "shape": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/StampShape",
                 "description": "This track's stamp, else the design's."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -117264,11 +117264,11 @@
           "top_per": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/TopPer",
                 "description": "Keep only the top N rows *within* each value of a dimension — \"the best\nseller in every branch\"."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -117520,11 +117520,11 @@
           "kind": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/BranchKind",
                 "description": "Turn a branch into a warehouse or back (WAREHOUSE_DESIGN.md §4.3)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -117598,10 +117598,10 @@
           "printer_brand": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PrinterBrand"
               },
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "type": "null"
               }
             ]
           },
@@ -117627,11 +117627,11 @@
           "serve_pick": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServePick",
                 "description": "When to ask \"Who's serving?\" here. Absent leaves it as it is; an\nexplicit `null` returns the branch to the organisation's rule; a value\noverrides it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -118238,11 +118238,11 @@
           "serve_pick": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ServePick",
                 "description": "When a till asks \"Who's serving?\" (see [`Org`]). The shop's own owner\nmay set it (`org.settings.edit`)."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -118406,10 +118406,10 @@
           "printer_brand": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PrinterBrand"
               },
               {
-                "$ref": "#/components/schemas/PrinterBrand"
+                "type": "null"
               }
             ]
           },
@@ -118548,11 +118548,11 @@
           "role": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/UserRole",
                 "description": "Only org-admins and above can change roles. Promoting to\n`super_admin` requires the caller to be a super-admin."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -119397,50 +119397,50 @@
           "animation": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/VariantRef"
               },
               {
-                "$ref": "#/components/schemas/VariantRef"
+                "type": "null"
               }
             ]
           },
           "full": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/VariantRef"
               },
               {
-                "$ref": "#/components/schemas/VariantRef"
+                "type": "null"
               }
             ]
           },
           "original": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/VariantRef"
               },
               {
-                "$ref": "#/components/schemas/VariantRef"
+                "type": "null"
               }
             ]
           },
           "thumb": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/VariantRef"
               },
               {
-                "$ref": "#/components/schemas/VariantRef"
+                "type": "null"
               }
             ]
           },
           "tile": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/VariantRef"
               },
               {
-                "$ref": "#/components/schemas/VariantRef"
+                "type": "null"
               }
             ]
           }
@@ -119475,10 +119475,10 @@
           "reason": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/VoidReason"
               },
               {
-                "$ref": "#/components/schemas/VoidReason"
+                "type": "null"
               }
             ]
           }
@@ -119493,11 +119493,11 @@
           "live_approval": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ReplayApproval",
                 "description": "A manager's on-the-spot unlock for a void the teller's own limits do not\nallow (someone else's sale, or one older than their window). Additive:\nan older till never sends it and is refused exactly as before."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -120023,11 +120023,11 @@
           "period": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/Period",
                 "description": "Overrides the batch-level period for this widget alone."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -120041,11 +120041,11 @@
           "spec": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/QuerySpec",
                 "description": "A fully custom query. Same IR the AI agent produces."
+              },
+              {
+                "type": "null"
               }
             ]
           }

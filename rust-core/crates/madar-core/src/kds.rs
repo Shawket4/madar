@@ -16,6 +16,7 @@
 //! ([`overlay_pending_bumps`]) reflects the cook's latest tap on the board instantly,
 //! even offline, before the op syncs.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -176,7 +177,7 @@ pub(crate) fn ticket_view(t: &models::KitchenTicketView) -> KdsTicketView {
         round_number: t.round_number,
         source_type: t.source_type.clone(),
         status: t.status.clone(),
-        created_at: t.created_at.to_rfc3339(),
+        created_at: t.created_at.rfc3339_own(),
         items: t.items.iter().map(line_view).collect(),
     }
 }

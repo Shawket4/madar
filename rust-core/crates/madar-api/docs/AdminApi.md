@@ -57,7 +57,7 @@ Name | Type | Description  | Required | Notes
 **q** | Option<**String**> | Matches the person's name or email, the device id or the IP. |  |
 **state** | Option<**String**> | `active` (default) | `revoked` | `expired` | `all`. |  |
 **limit** | Option<**i64**> |  |  |
-**before** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Keyset cursor: the `next` of the previous page. |  |
+**before** | Option<**String**> | Keyset cursor: the `next` of the previous page. |  |
 **before_id** | Option<**uuid::Uuid**> |  |  |
 
 ### Return type

@@ -22,7 +22,7 @@ pub struct Readiness {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub first_order_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub first_order_at: Option<Option<String>>,
     /// The shop has taken an order.
     #[serde(rename = "live")]
     pub live: bool,

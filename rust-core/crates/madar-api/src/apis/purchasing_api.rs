@@ -66,7 +66,7 @@ pub struct ListOrgPurchaseOrdersParams {
     /// Filter by status: draft | ordered | partially_received | received | cancelled.
     pub status: Option<String>,
     /// Only orders expected on or before this instant (for \"arriving by\" views).
-    pub expected_before: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub expected_before: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_po_receipts`]
@@ -95,7 +95,7 @@ pub struct ListPurchaseOrdersParams {
     /// Filter by status: draft | ordered | partially_received | received | cancelled.
     pub status: Option<String>,
     /// Only orders expected on or before this instant (for \"arriving by\" views).
-    pub expected_before: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub expected_before: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_suppliers`]

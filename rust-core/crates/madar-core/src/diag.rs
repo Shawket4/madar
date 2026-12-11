@@ -28,10 +28,10 @@ fn host() -> Option<Host> {
 }
 
 /// The open request in this device's feed row, if it is still in time.
-fn open_request(row: &serde_json::Value, now: chrono::DateTime<chrono::Utc>) -> Option<String> {
+fn open_request(row: &serde_json::Value, now: madar_time::OffsetDateTime) -> Option<String> {
     let req = row.get("diag_request")?;
     let id = req.get("id")?.as_str()?;
-    let until = chrono::DateTime::parse_from_rfc3339(req.get("until")?.as_str()?).ok()?;
+    let until = madar_time::wire::parse_rfc3339(req.get("until")?.as_str()?)?;
     (until > now && !id.is_empty()).then(|| id.to_string())
 }
 
@@ -62,7 +62,7 @@ impl MadarCore {
         let Some(id) = sync_pull::rows_of_type(&self.store, &branch, "device")
             .iter()
             .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(me.as_str()))
-            .and_then(|r| open_request(r, chrono::Utc::now()))
+            .and_then(|r| open_request(r, madar_time::OffsetDateTime::now_utc()))
         else {
             return;
         };
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn only_a_request_still_in_time_is_open() {
-        let now = chrono::DateTime::parse_from_rfc3339("2026-12-05T12:00:00Z").unwrap().to_utc();
+        let now = crate::time_compat::utc(madar_time::wire::parse_rfc3339("2026-12-05T12:00:00Z").unwrap());
         let row = |v: serde_json::Value| serde_json::json!({ "id": "d1", "diag_request": v });
         let open = row(serde_json::json!({ "id": "r1", "until": "2026-12-05T12:30:00Z" }));
         assert_eq!(open_request(&open, now).as_deref(), Some("r1"));

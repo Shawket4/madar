@@ -21,7 +21,7 @@ pub struct BranchStockRow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub archived_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub archived_at: Option<Option<String>>,
     #[serde(rename = "below_par")]
     pub below_par: bool,
     #[serde(rename = "branch_id")]
@@ -58,7 +58,7 @@ pub struct BranchStockRow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_counted_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_counted_at: Option<Option<String>>,
     /// Last ledger movement of any kind; `null` = never.
     #[serde(
         rename = "last_movement_at",
@@ -66,7 +66,7 @@ pub struct BranchStockRow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_movement_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_movement_at: Option<Option<String>>,
     /// Book stock in the base unit. May be negative (sold past zero, flagged).
     #[serde(rename = "on_hand")]
     pub on_hand: f64,

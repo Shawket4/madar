@@ -62,8 +62,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | **chrono::DateTime<chrono::FixedOffset>** |  | [required] |
-**to** | **chrono::DateTime<chrono::FixedOffset>** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 
 ### Return type
 
@@ -234,8 +234,8 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
 **date** | Option<**String**> | Calendar date (`YYYY-MM-DD`, branch-local, midnight→midnight). Defaults to today. |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Explicit window (overrides `date`). |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> | Explicit window (overrides `date`). |  |
+**to** | Option<**String**> |  |  |
 **active** | Option<**bool**> | Only `confirmed` / `seated`. |  |
 **status** | Option<**String**> |  |  |
 

@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_name** | **String** |  | 
-**now** | **chrono::DateTime<chrono::FixedOffset>** | The server's clock for this answer. | 
+**now** | **String** | The server's clock for this answer. | 
 **order_number** | Option<**i32**> |  | [optional]
 **order_ref** | Option<**String**> |  | [optional]
 **shop_name** | **String** |  | 

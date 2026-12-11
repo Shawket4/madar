@@ -28,18 +28,18 @@ pub(crate) struct PageCtx {
     /// A full snapshot of the ledger types (`ledger_window.from` known).
     pub full: bool,
     /// The snapshot's ledger window start (RFC 3339), for full pages.
-    pub window_from: Option<chrono::DateTime<chrono::Utc>>,
+    pub window_from: Option<madar_time::OffsetDateTime>,
     /// The ledger window of the stream's last full snapshot — a till first seen
     /// in an incremental page is complete only if it opened inside it.
-    pub stream_window_from: Option<chrono::DateTime<chrono::Utc>>,
+    pub stream_window_from: Option<madar_time::OffsetDateTime>,
     pub now_ms: i64,
     /// The page's feed horizon (`next`): every change at or below it is in
     /// what the device now holds. `None` when unknown (tests, backfills).
     pub horizon: Option<i64>,
 }
 
-fn ts(v: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(v).ok().map(|d| d.with_timezone(&chrono::Utc))
+fn ts(v: &str) -> Option<madar_time::OffsetDateTime> {
+    madar_time::wire::parse_rfc3339(v).map(|d| d.to_offset(madar_time::UtcOffset::UTC))
 }
 
 /// Apply one upserted ledger row. Returns true when local data changed.

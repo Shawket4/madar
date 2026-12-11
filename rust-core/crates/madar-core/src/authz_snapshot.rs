@@ -120,7 +120,7 @@ impl MadarCore {
             return;
         };
         let Ok(signed) = serde_json::from_str::<SignedSnapshot>(&text) else { return };
-        let now = chrono::Utc::now().timestamp();
+        let now = madar_time::OffsetDateTime::now_utc().unix_timestamp();
         let mut keys = self.store.kv_get(K_AUTHZ_KEYS).ok().flatten().unwrap_or_default();
         let mut result = verify(&signed, &keys, &device, &branch, now);
         if result == Err(SnapshotProblem::UnknownKey) {
@@ -166,7 +166,7 @@ impl MadarCore {
         let raw = self.store.kv_get(K_AUTHZ_SNAPSHOT).ok().flatten()?;
         let keys = self.store.kv_get(K_AUTHZ_KEYS).ok().flatten()?;
         let signed: SignedSnapshot = serde_json::from_str(&raw).ok()?;
-        let now = chrono::Utc::now().timestamp();
+        let now = madar_time::OffsetDateTime::now_utc().unix_timestamp();
         verify(&signed, &keys, &self.lan_device_id(), branch, now).ok()?;
         Some(signed.body)
     }

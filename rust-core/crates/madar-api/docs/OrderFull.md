@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **amount_tendered** | Option<**i32**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 
 **change_given** | Option<**i32**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **customer_id** | Option<**uuid::Uuid**> | The customer this sale belongs to (design §2.5) — the same id the sync feed's order row carries. `customer_name` beside it is the snapshot of what was typed or printed; this is who it was. A soft reference: `None` for a walk-in, and it may name a customer since merged (resolve through `GET /customers/{id}`) or erased. | [optional]
 **customer_name** | Option<**String**> |  | [optional]
 **delivery_channel** | Option<**String**> | Delivery channel (\"in_mall\" | \"outside\") of the linked delivery order, surfaced on the list so clients can flag + segment delivery orders without a per-order detail fetch. `null` for dine-in orders. | [optional]
@@ -48,7 +48,7 @@ Name | Type | Description | Notes
 **service_charge_rate_applied** | Option<**f64**> | The service charge rate the bill was priced under (a fraction); `0` on a takeaway, a delivery, or a bill whose charge was waived. Additive. | [optional]
 **service_charge_taxable_applied** | Option<**bool**> | Whether the service charge sat inside the tax base. Additive. | [optional]
 **service_charge_waived_amount** | Option<**i32**> | What the removed service charge came to, in minor units; `0` when nothing was waived. Not part of the total. Additive. | [optional]
-**service_charge_waived_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the service charge was removed. Additive. | [optional]
+**service_charge_waived_at** | Option<**String**> | When the service charge was removed. Additive. | [optional]
 **service_charge_waived_by** | Option<**uuid::Uuid**> | Who removed the service charge from this table's bill (a holder of `orders:waive_service`), or `null`. Additive. | [optional]
 **service_charge_waived_by_name** | Option<**String**> |  | [optional]
 **service_mode** | Option<**String**> | How the customer takes the order: `takeaway` (Pickup) | `dine_in`. The cart's Pickup / Dine in toggle, stored on every order of every plan; a sale made on a till that never sent it is `takeaway`. Sales reports split by it (`GET /reports/sales` → `by_service_mode`). | [optional]
@@ -72,7 +72,7 @@ Name | Type | Description | Notes
 **verification** | Option<**String**> | `server` | `lan` | `unverified` — the till's verification as the ringing device knew it; `null` when not recorded. | [optional]
 **void_note** | Option<**String**> |  | [optional]
 **void_reason** | Option<**String**> |  | [optional]
-**voided_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**voided_at** | Option<**String**> |  | [optional]
 **voided_by** | Option<**uuid::Uuid**> |  | [optional]
 **waiter_id** | Option<**uuid::Uuid**> | The WAITER who opened this order's ticket (`open_tickets.opened_by`), stamped server-side at settle time. `null` for direct teller sales and delivery orders (they never pass through a waiter's ticket). | [optional]
 **waiter_name** | Option<**String**> |  | [optional]

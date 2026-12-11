@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Department {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Live employees currently assigned. Not stored.
     #[serde(rename = "employee_count")]
     pub employee_count: i64,
@@ -40,17 +40,17 @@ pub struct Department {
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl Department {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employee_count: i64,
         id: uuid::Uuid,
         name: String,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Department {
         Department {
             created_at,

@@ -17,7 +17,7 @@ pub struct MyClaim {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "claimed_at")]
-    pub claimed_at: chrono::DateTime<chrono::FixedOffset>,
+    pub claimed_at: String,
     /// When it was decided or withdrawn; null while pending, and on a claim decided before the server kept this history.
     #[serde(
         rename = "decided_at",
@@ -25,11 +25,11 @@ pub struct MyClaim {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub decided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub decided_at: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(rename = "open_shift_id")]
     pub open_shift_id: uuid::Uuid,
     #[serde(rename = "shift_name")]
@@ -45,9 +45,9 @@ impl MyClaim {
     /// One of my claims on an open shift, and how it ended (SC-9, S-162): a request like any other, so it stays in my Requests once decided.
     pub fn new(
         branch_id: uuid::Uuid,
-        claimed_at: chrono::DateTime<chrono::FixedOffset>,
+        claimed_at: String,
         id: uuid::Uuid,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         open_shift_id: uuid::Uuid,
         shift_name: String,
         status: String,

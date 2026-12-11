@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
 **is_default** | **bool** |  | 
@@ -16,7 +16,7 @@ Name | Type | Description | Notes
 **printer_ip** | Option<**String**> |  | [optional]
 **printer_port** | Option<**i32**> |  | [optional]
 **sort_order** | **i32** |  | 
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

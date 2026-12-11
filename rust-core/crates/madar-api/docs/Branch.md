@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **address** | Option<**String**> |  | [optional]
 **code** | Option<**String**> | Short org-unique branch prefix (A-Z0-9) embedded in every order_ref (`<CODE>-YYMMDD-…`). Exposed so an offline device can mint the same ref the server would, from first boot, without waiting for a synced order. | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **geo_radius_meters** | Option<**i32**> | Radius in meters within which this branch is considered a match. Defaults to 200. | [optional]
 **id** | **uuid::Uuid** |  | 
 **is_active** | **bool** |  | 
@@ -35,7 +35,7 @@ Name | Type | Description | Notes
 **tax_inclusive** | Option<**bool**> |  | [optional]
 **tax_rate** | Option<**f64**> | Tax policy OVERRIDES. `null` means inherit the organisation's setting — which is not the same as `0`. An org that changes its rate still moves every branch that never asked to differ; a branch that genuinely charges no tax says so with an explicit `0`. | [optional]
 **timezone** | **String** | Effective IANA timezone name for this branch, resolved as `branch.timezone → org.timezone → Africa/Cairo`. Always present; clients should format all of this branch's timestamps in this zone. | 
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

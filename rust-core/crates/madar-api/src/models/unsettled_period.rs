@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UnsettledPeriod {
     #[serde(rename = "ends_on")]
-    pub ends_on: chrono::NaiveDate,
+    pub ends_on: String,
     /// The month's net pay: live for a draft, the frozen payslips once approved.
     #[serde(rename = "net_total_piastres")]
     pub net_total_piastres: i64,
@@ -28,7 +28,7 @@ pub struct UnsettledPeriod {
     #[serde(rename = "period_id")]
     pub period_id: uuid::Uuid,
     #[serde(rename = "starts_on")]
-    pub starts_on: chrono::NaiveDate,
+    pub starts_on: String,
     /// `draft` (never approved) · `generated` (approved, someone unpaid)
     #[serde(rename = "status")]
     pub status: String,
@@ -37,12 +37,12 @@ pub struct UnsettledPeriod {
 impl UnsettledPeriod {
     /// An older month still to settle (hunt H2-P1).
     pub fn new(
-        ends_on: chrono::NaiveDate,
+        ends_on: String,
         net_total_piastres: i64,
         paid_count: i64,
         people: i64,
         period_id: uuid::Uuid,
-        starts_on: chrono::NaiveDate,
+        starts_on: String,
         status: String,
     ) -> UnsettledPeriod {
         UnsettledPeriod {

@@ -21,7 +21,7 @@ pub struct PoLeadTimeReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub from: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub from: Option<Option<String>>,
     #[serde(rename = "overall_avg_days")]
     pub overall_avg_days: f64,
     #[serde(
@@ -30,7 +30,7 @@ pub struct PoLeadTimeReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub to: Option<Option<String>>,
 }
 
 impl PoLeadTimeReport {

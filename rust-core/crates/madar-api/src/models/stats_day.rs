@@ -17,7 +17,7 @@ pub struct StatsDay {
     #[serde(rename = "active")]
     pub active: i64,
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     /// Stamps (or points) earned, every track.
     #[serde(rename = "earned")]
     pub earned: i64,
@@ -31,7 +31,7 @@ pub struct StatsDay {
 impl StatsDay {
     pub fn new(
         active: i64,
-        date: chrono::NaiveDate,
+        date: String,
         earned: i64,
         new_members: i64,
         redemptions: i64,

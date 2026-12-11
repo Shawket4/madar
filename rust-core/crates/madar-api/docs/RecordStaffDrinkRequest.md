@@ -15,7 +15,7 @@ Name | Type | Description | Notes
 **order_id** | Option<**uuid::Uuid**> | The zero-priced sale this drink rang as, when there is one. | [optional]
 **overspent** | Option<**bool**> |  | [optional]
 **quantity** | Option<**i32**> |  | [optional]
-**recorded_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the teller rang it. Defaults to now; the business day is derived from this in the BRANCH's timezone, never from the server's clock date. | [optional]
+**recorded_at** | Option<**String**> | When the teller rang it. Defaults to now; the business day is derived from this in the BRANCH's timezone, never from the server's clock date. | [optional]
 **size_label** | Option<**String**> |  | [optional]
 **till_id** | Option<**uuid::Uuid**> |  | [optional]
 **used_before** | Option<**i32**> |  | [optional]

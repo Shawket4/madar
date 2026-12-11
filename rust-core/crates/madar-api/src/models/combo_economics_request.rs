@@ -14,10 +14,20 @@ use serde::{Deserialize, Serialize};
 /// ComboEconomicsRequest : `POST /combos/economics`: a draft, priced for a branch (or the org).
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ComboEconomicsRequest {
-    #[serde(rename = "category_id", skip_serializing_if = "Option::is_none")]
-    pub category_id: Option<uuid::Uuid>,
-    #[serde(rename = "description", skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    #[serde(
+        rename = "category_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub category_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "description",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub description: Option<Option<String>>,
     #[serde(
         rename = "description_translations",
         skip_serializing_if = "Option::is_none"

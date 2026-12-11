@@ -7,12 +7,12 @@ Name | Type | Description | Notes
 **address_line** | Option<**String**> |  | [optional]
 **branch_name** | **String** |  | 
 **cancel_reason** | Option<**String**> |  | [optional]
-**cancelled_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**cancelled_at** | Option<**String**> |  | [optional]
 **channel** | **String** |  | 
-**confirmed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**confirmed_at** | Option<**String**> |  | [optional]
+**created_at** | **String** |  | 
 **customer_name** | **String** |  | 
-**delivered_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**delivered_at** | Option<**String**> |  | [optional]
 **delivery_fee** | **i32** |  | 
 **delivery_ref** | Option<**String**> |  | [optional]
 **discount_amount** | **i32** |  | 
@@ -20,12 +20,12 @@ Name | Type | Description | Notes
 **floor** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
 **org_id** | **uuid::Uuid** |  | 
-**out_for_delivery_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**out_for_delivery_at** | Option<**String**> |  | [optional]
 **payment_method_hint** | Option<**String**> |  | [optional]
 **place_name** | Option<**String**> |  | [optional]
-**preparing_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**ready_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**rejected_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**preparing_at** | Option<**String**> |  | [optional]
+**ready_at** | Option<**String**> |  | [optional]
+**rejected_at** | Option<**String**> |  | [optional]
 **status** | **String** |  | 
 **subtotal** | **i32** |  | 
 **tax_amount** | **i32** | The tax line, frozen at intake. Inside `total` when `tax_inclusive` (render \"includes VAT\"), added to it otherwise (render a tax line). | 

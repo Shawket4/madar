@@ -23,7 +23,7 @@ pub struct OpenBillsNotice {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub oldest_opened_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub oldest_opened_at: Option<Option<String>>,
     #[serde(rename = "open_bills_amount")]
     pub open_bills_amount: i64,
     #[serde(rename = "open_bills_count")]
@@ -37,7 +37,7 @@ pub struct OpenBillsNotice {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub since: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub since: Option<Option<String>>,
 }
 
 impl OpenBillsNotice {

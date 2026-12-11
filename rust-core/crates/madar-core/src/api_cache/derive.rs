@@ -34,7 +34,8 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Duration, Utc};
+use madar_time::ext::DateExt;
+use madar_time::{Duration, OffsetDateTime};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
@@ -52,7 +53,7 @@ enum Kind {
 
 #[derive(Clone, Debug)]
 enum Range {
-    Instant(DateTime<Utc>, DateTime<Utc>),
+    Instant(OffsetDateTime, OffsetDateTime),
     Date(String, String),
 }
 
@@ -161,8 +162,8 @@ fn param<'q>(query: &'q [(String, String)], name: &str) -> Option<&'q str> {
     query.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
 }
 
-fn instant(s: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(s).ok().map(|d| d.with_timezone(&Utc))
+fn instant(s: &str) -> Option<OffsetDateTime> {
+    madar_time::wire::parse_rfc3339(s).map(crate::time_compat::utc)
 }
 
 fn is_date(s: &str) -> bool {
@@ -246,7 +247,7 @@ impl Deriver {
 /// The local days `from..=to` covers in `tz` when the range is exactly whole
 /// days there: `from` is a local midnight and `to` the last millisecond before
 /// one (the period picker's ranges), as madar-time draws days, DST included.
-fn whole_local_days(from: DateTime<Utc>, to: DateTime<Utc>, tz: chrono_tz::Tz) -> Option<(String, String)> {
+fn whole_local_days(from: OffsetDateTime, to: OffsetDateTime, tz: madar_time::Tz) -> Option<(String, String)> {
     let first = madar_time::business_date_of(tz, from);
     if madar_time::day_bounds(tz, first).0 != from {
         return None;
@@ -256,8 +257,8 @@ fn whole_local_days(from: DateTime<Utc>, to: DateTime<Utc>, tz: chrono_tz::Tz) -
     if madar_time::day_bounds(tz, next).0 != end {
         return None;
     }
-    let last = next.pred_opt()?;
-    (last >= first).then(|| (first.to_string(), last.to_string()))
+    let last = next.previous_day()?;
+    (last >= first).then(|| (first.ymd(), last.ymd()))
 }
 
 /// Which rows (by index) have their `field` in `want`'s range; `None` when

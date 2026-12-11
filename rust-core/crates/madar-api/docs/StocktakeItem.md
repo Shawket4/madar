@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **category_name** | **String** |  | 
 **counted_by** | Option<**uuid::Uuid**> |  | [optional]
 **counted_qty** | Option<**f64**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **ingredient_name** | **String** |  | 
 **is_new** | **bool** | True when the branch had no stock activity for this ingredient when the count opened — counting it is what starts tracking it here. | 

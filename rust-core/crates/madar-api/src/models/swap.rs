@@ -14,11 +14,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Swap {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "peer_date")]
-    pub peer_date: chrono::NaiveDate,
+    pub peer_date: String,
     #[serde(rename = "peer_id")]
     pub peer_id: uuid::Uuid,
     #[serde(rename = "peer_name")]
@@ -28,7 +28,7 @@ pub struct Swap {
     #[serde(rename = "peer_shift_name")]
     pub peer_shift_name: String,
     #[serde(rename = "requester_date")]
-    pub requester_date: chrono::NaiveDate,
+    pub requester_date: String,
     #[serde(rename = "requester_id")]
     pub requester_id: uuid::Uuid,
     #[serde(rename = "requester_name")]
@@ -44,14 +44,14 @@ pub struct Swap {
 
 impl Swap {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
-        peer_date: chrono::NaiveDate,
+        peer_date: String,
         peer_id: uuid::Uuid,
         peer_name: String,
         peer_shift_id: uuid::Uuid,
         peer_shift_name: String,
-        requester_date: chrono::NaiveDate,
+        requester_date: String,
         requester_id: uuid::Uuid,
         requester_name: String,
         requester_shift_id: uuid::Uuid,

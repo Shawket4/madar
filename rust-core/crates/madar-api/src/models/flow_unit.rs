@@ -36,7 +36,7 @@ pub struct FlowUnit {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub done_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub done_at: Option<Option<String>>,
     #[serde(
         rename = "done_by",
         default,
@@ -97,7 +97,7 @@ pub struct FlowUnit {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ready_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub ready_at: Option<Option<String>>,
     #[serde(
         rename = "round_id",
         default,
@@ -113,7 +113,7 @@ pub struct FlowUnit {
     )]
     pub round_number: Option<Option<i32>>,
     #[serde(rename = "started_at")]
-    pub started_at: chrono::DateTime<chrono::FixedOffset>,
+    pub started_at: String,
     /// `preparing`, `ready`, `handed_over`, `closed_at_till_close`, `cancelled`.
     #[serde(rename = "step")]
     pub step: String,
@@ -133,7 +133,7 @@ pub struct FlowUnit {
     )]
     pub track_token: Option<Option<uuid::Uuid>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl FlowUnit {
@@ -144,9 +144,9 @@ impl FlowUnit {
         kind: String,
         late: bool,
         on_the_way: bool,
-        started_at: chrono::DateTime<chrono::FixedOffset>,
+        started_at: String,
         step: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> FlowUnit {
         FlowUnit {
             branch_id,

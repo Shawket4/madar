@@ -20,7 +20,7 @@ pub struct RewardsStats {
     #[serde(rename = "earned")]
     pub earned: i64,
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     #[serde(rename = "members_total")]
     pub members_total: i64,
     /// Members holding the card in a wallet (Apple device or Google object).
@@ -44,7 +44,7 @@ pub struct RewardsStats {
     #[serde(rename = "stamp_unit")]
     pub stamp_unit: String,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
 }
 
 impl RewardsStats {
@@ -52,7 +52,7 @@ impl RewardsStats {
         active_members: i64,
         daily: Vec<models::StatsDay>,
         earned: i64,
-        from: chrono::NaiveDate,
+        from: String,
         members_total: i64,
         members_with_card: i64,
         messages_seen: i64,
@@ -62,7 +62,7 @@ impl RewardsStats {
         per_track: Vec<models::StatsTrack>,
         redemptions: i64,
         stamp_unit: String,
-        to: chrono::NaiveDate,
+        to: String,
     ) -> RewardsStats {
         RewardsStats {
             active_members,

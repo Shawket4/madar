@@ -35,7 +35,7 @@ pub struct StocktakeItem {
     )]
     pub counted_qty: Option<Option<f64>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "ingredient_name")]
@@ -90,7 +90,7 @@ impl StocktakeItem {
         book_qty: f64,
         category_id: uuid::Uuid,
         category_name: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         ingredient_name: String,
         is_new: bool,

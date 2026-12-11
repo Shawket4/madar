@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**expected_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**expected_at** | Option<**String**> |  | [optional]
 **lines** | [**Vec<models::PoLineInput>**](POLineInput.md) |  | 
 **note** | Option<**String**> |  | [optional]
 **reference** | Option<**String**> |  | [optional]

@@ -17,20 +17,20 @@ pub struct ComboMix {
     #[serde(rename = "combo_id")]
     pub combo_id: uuid::Uuid,
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     #[serde(rename = "slots")]
     pub slots: Vec<models::MixSlot>,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
 }
 
 impl ComboMix {
     /// What customers picked in each slot of one combo.
     pub fn new(
         combo_id: uuid::Uuid,
-        from: chrono::NaiveDate,
+        from: String,
         slots: Vec<models::MixSlot>,
-        to: chrono::NaiveDate,
+        to: String,
     ) -> ComboMix {
         ComboMix {
             combo_id,

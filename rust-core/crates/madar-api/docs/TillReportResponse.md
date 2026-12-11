@@ -16,7 +16,7 @@ Name | Type | Description | Notes
 **net_payments** | **i64** |  | 
 **non_cash_tips** | **i64** |  | 
 **payment_summary** | [**Vec<models::PaymentSummaryRow>**](PaymentSummaryRow.md) |  | 
-**printed_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**printed_at** | **String** |  | 
 **refunds_issued_amount** | Option<**i64**> |  | [optional]
 **refunds_issued_cash** | Option<**i64**> |  | [optional]
 **refunds_issued_count** | Option<**i64**> |  | [optional]

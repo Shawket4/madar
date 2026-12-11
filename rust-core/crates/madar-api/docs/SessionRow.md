@@ -7,17 +7,17 @@ Name | Type | Description | Notes
 **branch_id** | Option<**uuid::Uuid**> |  | [optional]
 **branch_name** | Option<**String**> |  | [optional]
 **client** | Option<**String**> | `X-Madar-Client`: `<app>/<version> (<platform>)`. | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **device_id** | Option<**String**> |  | [optional]
-**expires_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**expires_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **ip** | Option<**String**> |  | [optional]
 **kind** | **String** |  | 
-**last_seen_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**last_seen_at** | **String** |  | 
 **org_id** | Option<**uuid::Uuid**> |  | [optional]
 **org_name** | Option<**String**> |  | [optional]
 **revoke_reason** | Option<**String**> |  | [optional]
-**revoked_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**revoked_at** | Option<**String**> |  | [optional]
 **revoked_by_name** | Option<**String**> |  | [optional]
 **role** | **String** |  | 
 **state** | **String** | `active` | `revoked` | `expired`. | 

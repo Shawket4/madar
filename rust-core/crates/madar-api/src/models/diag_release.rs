@@ -18,7 +18,7 @@ pub struct DiagRelease {
     #[serde(rename = "build")]
     pub build: i64,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Dumps uploaded with this build's secret.
     #[serde(rename = "dumps")]
     pub dumps: i64,
@@ -32,7 +32,7 @@ pub struct DiagRelease {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub revoked_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub revoked_at: Option<Option<String>>,
     #[serde(rename = "version")]
     pub version: String,
 }
@@ -41,7 +41,7 @@ impl DiagRelease {
     pub fn new(
         app: String,
         build: i64,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         dumps: i64,
         id: uuid::Uuid,
         platform: String,

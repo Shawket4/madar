@@ -19,7 +19,7 @@ pub struct HolidayView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub decided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub decided_at: Option<Option<String>>,
     /// Who decided it and when (AT-10); null while undecided.
     #[serde(
         rename = "decided_by",
@@ -41,11 +41,11 @@ pub struct HolidayView {
     #[serde(rename = "name_en")]
     pub name_en: String,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
 }
 
 impl HolidayView {
-    pub fn new(name_ar: String, name_en: String, on_date: chrono::NaiveDate) -> HolidayView {
+    pub fn new(name_ar: String, name_en: String, on_date: String) -> HolidayView {
         HolidayView {
             decided_at: None,
             decided_by: None,

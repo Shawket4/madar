@@ -27,6 +27,7 @@ pub(crate) mod spot;
 pub(crate) mod staff_drinks;
 pub(crate) mod views;
 
+use madar_time::ext::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
@@ -39,7 +40,7 @@ pub(crate) const T_CASH: &str = "cash_movement";
 pub(crate) const T_REFUND: &str = "refund";
 
 pub(crate) fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    madar_time::OffsetDateTime::now_utc().unix_millis()
 }
 
 pub(crate) fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {

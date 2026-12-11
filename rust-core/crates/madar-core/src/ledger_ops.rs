@@ -8,6 +8,7 @@
 //! has never seen (its detail, its refunds): there is nothing local to show, so
 //! it is fetched online under [`FETCH_TIMEOUT`] or refused offline.
 
+use madar_time::ext::*;
 use std::time::Duration;
 
 use madar_api::apis::{orders_api, refunds_api, tills_api};
@@ -67,7 +68,7 @@ impl MadarCore {
             return;
         }
         let key = format!("{K_FILL_ASKED}{till_id}");
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         let last = self.store.kv_get(&key).ok().flatten().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
         // The gate spaces RETRIES of a fill that failed; a till the feed moved
         // since its last good fill is filled again at once.
@@ -144,7 +145,7 @@ impl MadarCore {
         }
         match self.fetch_till_report(till_id, None).await {
             Ok(report) => {
-                crate::timefmt::remember_payload_tz(&self.store, &Some(report.timezone.clone()));
+                crate::timefmt::remember_payload_tz(&self.store, &report.timezone);
                 if views::put_till_report(&self.store, till_id, &report).is_ok() {
                     self.store.emit_changes([changes::TILLS]);
                 }
@@ -186,8 +187,8 @@ impl MadarCore {
         }
         let config = self.api.config();
         let o = within(orders_api::get_order(&config, orders_api::GetOrderParams { order_id: order_id.to_string() })).await?;
-        crate::timefmt::remember_tz(&self.store, o.timezone.as_deref().unwrap_or(""));
-        if let Ok(v) = serde_json::to_value(&o) {
+        crate::timefmt::remember_tz(&self.store, o.timezone.clone().flatten().as_deref().unwrap_or(""));
+        if let Ok(v) = serde_json::to_value(crate::api_compat::order_full(o.clone())) {
             let _ = self.store.with_conn(|c| crate::ledger::fold::put_order_detail(c, order_id, &v));
         }
         Ok(o)
@@ -378,7 +379,7 @@ impl MadarCore {
             .map(|l| l.tables.iter().filter(|t| t.status == "seated").count() as i64)
             .unwrap_or(0);
         let hours = crate::sync_pull::old_bill_hours(&self.store, branch);
-        till::local_open_bills_notice(&bills, seated, hours, None, chrono::Utc::now())
+        till::local_open_bills_notice(&bills, seated, hours, None, madar_time::OffsetDateTime::now_utc())
     }
 
     /// Once per branch, after its first complete snapshot: bring the past tills
@@ -425,7 +426,7 @@ impl MadarCore {
             touched.push(changes::TILLS);
             Ok(())
         });
-        let _ = self.store.kv_put(&flag, &chrono::Utc::now().to_rfc3339());
+        let _ = self.store.kv_put(&flag, &madar_time::OffsetDateTime::now_utc().rfc3339());
     }
 
     /// Production money parity (OFFLINE_B_DESIGN §7): when the current till is
@@ -459,7 +460,7 @@ impl MadarCore {
     }
 
     pub(crate) async fn money_parity_check(&self) {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         let last = self
             .store
             .kv_get(K_PARITY_AT)

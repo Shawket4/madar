@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **amount_tendered** | Option<**i32**> |  | [optional]
 **branch_id** | **uuid::Uuid** |  | 
 **change_given** | Option<**i32**> |  | [optional]
-**created_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**created_at** | Option<**String**> |  | [optional]
 **customer_id** | Option<**uuid::Uuid**> | A manual customer (phase 6), attached when the actor holds `customers.attach`. A merged id resolves; an unknown one is ignored — a sale is never refused over its customer. | [optional]
 **customer_name** | Option<**String**> |  | [optional]
 **deals** | Option<[**Vec<models::DealApplicationInput>**](DealApplicationInput.md)> | Deals the teller applied (combos module, C8). Each names order lines by index and the units it takes. Needs `orders.deals.apply`. Additive. | [optional]

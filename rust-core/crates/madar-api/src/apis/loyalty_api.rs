@@ -71,9 +71,9 @@ pub struct GetLoyaltyAnalyticsParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_behavior`]
@@ -82,9 +82,9 @@ pub struct GetLoyaltyBehaviorParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_broadcast`]
@@ -99,9 +99,9 @@ pub struct GetLoyaltyCampaignEffectivenessParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_earning_items`]
@@ -124,9 +124,9 @@ pub struct GetLoyaltyLiabilityTrendParams {
     /// Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch).
     pub branch_id: Option<String>,
     /// Inclusive start of the range. Defaults to 30 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive end of the range. Defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_member`]
@@ -167,9 +167,9 @@ pub struct GetLoyaltySettingsParams {
 #[derive(Clone, Debug)]
 pub struct GetLoyaltyStatsParams {
     /// Start of the range (an instant, like the other loyalty analytics); its day in the shop's time zone is the first day. Default: 29 days before `to`.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// End of the range (inclusive); its day in the shop's zone is the last. Default: today.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_tap_settings`]

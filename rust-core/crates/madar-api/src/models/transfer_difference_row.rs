@@ -35,7 +35,7 @@ pub struct TransferDifferenceRow {
     #[serde(rename = "qty_sent")]
     pub qty_sent: f64,
     #[serde(rename = "received_at")]
-    pub received_at: chrono::DateTime<chrono::FixedOffset>,
+    pub received_at: String,
     #[serde(rename = "reference")]
     pub reference: String,
     #[serde(rename = "source_branch_name")]
@@ -70,7 +70,7 @@ impl TransferDifferenceRow {
         org_ingredient_id: uuid::Uuid,
         qty_received: f64,
         qty_sent: f64,
-        received_at: chrono::DateTime<chrono::FixedOffset>,
+        received_at: String,
         reference: String,
         source_branch_name: String,
         transfer_id: uuid::Uuid,

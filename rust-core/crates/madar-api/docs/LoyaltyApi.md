@@ -295,8 +295,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | Option<**uuid::Uuid**> | Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch). |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Exclusive end of the range. Defaults to now. |  |
+**from** | Option<**String**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
+**to** | Option<**String**> | Exclusive end of the range. Defaults to now. |  |
 
 ### Return type
 
@@ -325,8 +325,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | Option<**uuid::Uuid**> | Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch). |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Exclusive end of the range. Defaults to now. |  |
+**from** | Option<**String**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
+**to** | Option<**String**> | Exclusive end of the range. Defaults to now. |  |
 
 ### Return type
 
@@ -383,8 +383,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | Option<**uuid::Uuid**> | Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch). |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Exclusive end of the range. Defaults to now. |  |
+**from** | Option<**String**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
+**to** | Option<**String**> | Exclusive end of the range. Defaults to now. |  |
 
 ### Return type
 
@@ -496,8 +496,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | Option<**uuid::Uuid**> | Omit for the whole organisation; supply a branch to narrow the redemption figures to it (the liability is org-wide either way — a balance can be spent at any branch). |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Exclusive end of the range. Defaults to now. |  |
+**from** | Option<**String**> | Inclusive start of the range. Defaults to 30 days before `to`. |  |
+**to** | Option<**String**> | Exclusive end of the range. Defaults to now. |  |
 
 ### Return type
 
@@ -641,8 +641,8 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Start of the range (an instant, like the other loyalty analytics); its day in the shop's time zone is the first day. Default: 29 days before `to`. |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> | End of the range (inclusive); its day in the shop's zone is the last. Default: today. |  |
+**from** | Option<**String**> | Start of the range (an instant, like the other loyalty analytics); its day in the shop's time zone is the first day. Default: 29 days before `to`. |  |
+**to** | Option<**String**> | End of the range (inclusive); its day in the shop's zone is the last. Default: today. |  |
 
 ### Return type
 

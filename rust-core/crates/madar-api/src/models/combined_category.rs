@@ -26,7 +26,7 @@ pub struct CombinedCategory {
     #[serde(rename = "category_ids")]
     pub category_ids: Vec<uuid::Uuid>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// The manager's order within its scope (lower first); ties break on the name, then the id. The organization's come before a branch's own.
     #[serde(rename = "display_order")]
     pub display_order: i32,
@@ -50,21 +50,21 @@ pub struct CombinedCategory {
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl CombinedCategory {
     /// A combined category as a manager set it.
     pub fn new(
         category_ids: Vec<uuid::Uuid>,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         display_order: i32,
         hidden_branch_ids: Vec<uuid::Uuid>,
         id: uuid::Uuid,
         name: String,
         name_translations: serde_json::Value,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> CombinedCategory {
         CombinedCategory {
             branch_id: None,

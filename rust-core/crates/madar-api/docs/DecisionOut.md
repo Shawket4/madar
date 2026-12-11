@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **action** | **String** |  | 
 **baseline** | **serde_json::Value** |  | 
 **branch_id** | Option<**uuid::Uuid**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **created_by** | Option<**uuid::Uuid**> |  | [optional]
 **detail** | **serde_json::Value** |  | 
 **id** | **uuid::Uuid** |  | 

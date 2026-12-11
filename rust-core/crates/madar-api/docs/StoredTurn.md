@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **answer** | Option<**String**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **kind** | **String** | `answer` | `clarify` | `incomplete`. | 
 **provider** | Option<**String**> |  | [optional]

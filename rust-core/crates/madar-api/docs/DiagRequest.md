@@ -7,15 +7,15 @@ Name | Type | Description | Notes
 **branch_id** | Option<**uuid::Uuid**> |  | [optional]
 **branch_name** | Option<**String**> |  | [optional]
 **close_reason** | Option<**String**> | `dump` | `closed` | `expired`. | [optional]
-**closed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**closed_at** | Option<**String**> |  | [optional]
 **device_code** | Option<**String**> |  | [optional]
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **dump_id** | Option<**uuid::Uuid**> | The live (receiving or complete) upload into it. | [optional]
-**expires_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**expires_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **mode** | **String** | `device` | `branch` | `anyone`. | 
 **note** | Option<**String**> |  | [optional]
-**opened_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**opened_at** | **String** |  | 
 **org_id** | **uuid::Uuid** |  | 
 **org_name** | **String** |  | 
 **state** | **String** | `open` | `filled` | `expired` | `closed`. | 

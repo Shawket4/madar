@@ -46,7 +46,7 @@ pub struct SetOverrideRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub valid_to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub valid_to: Option<Option<String>>,
 }
 
 impl SetOverrideRequest {

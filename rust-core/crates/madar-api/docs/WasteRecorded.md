@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **id** | **uuid::Uuid** |  | 
 **lines** | [**Vec<models::WasteLine>**](WasteLine.md) |  | 
 **note** | Option<**String**> |  | [optional]
-**occurred_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**occurred_at** | **String** |  | 
 **quantity** | **f64** |  | 
 **reason** | **String** |  | 
 **recorded_by** | Option<**uuid::Uuid**> |  | [optional]

@@ -32,6 +32,7 @@
 //! lookup is a person's action). The event carries what the question shows;
 //! the server is asked only when the teller presses Accept or Ignore.
 
+use madar_time::ext::*;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
@@ -101,9 +102,7 @@ impl PendingTap {
     /// the question is never shown on a guess.
     pub(crate) fn from_event(data: &str) -> Option<PendingTap> {
         let w: TappedWire = serde_json::from_str(data).ok()?;
-        let created_at = chrono::DateTime::parse_from_rfc3339(&w.created_at)
-            .ok()?
-            .timestamp_millis();
+        let created_at = madar_time::wire::parse_rfc3339(&w.created_at)?.unix_millis();
         (!w.tap_id.is_empty() && !w.member.customer_id.is_empty()).then_some(PendingTap {
             tap_id: w.tap_id,
             stand_name: w.stand_name,
@@ -222,7 +221,7 @@ impl MadarCore {
     }
 
     fn tap_now_ms(&self) -> i64 {
-        self.corrected_now().timestamp_millis()
+        self.corrected_now().unix_millis()
     }
 
     /// A realtime event on the `loyalty` topic. Returns whether it was one
@@ -389,7 +388,7 @@ mod tests {
     const START: i64 = 1_790_000_000_000;
 
     fn event(id: &str, created_ms: i64) -> String {
-        let at = chrono::DateTime::from_timestamp_millis(created_ms).unwrap().to_rfc3339();
+        let at = madar_time::wire::from_unix_millis(created_ms).unwrap().rfc3339();
         serde_json::json!({
             "tap_id": id, "stand_id": "s", "stand_name": "Counter",
             "created_at": at, "expires_at": at,
@@ -446,7 +445,7 @@ mod tests {
     use std::sync::Arc;
 
     fn now_ms() -> i64 {
-        chrono::Utc::now().timestamp_millis()
+        madar_time::OffsetDateTime::now_utc().unix_millis()
     }
 
     /// Put `fields` on the branch settings row the till pulled.

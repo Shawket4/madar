@@ -11,6 +11,7 @@
 //! mappers. The exported `MadarCore` methods (fire/add_round/list/get/void/settle)
 //! live in `lib.rs` alongside the other outbox entry points.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -303,7 +304,7 @@ pub(crate) fn to_view_with(
         subtotal_minor: subtotal,
         bill,
         order_id: flat(&v.order_id).map(|u| u.to_string()),
-        opened_at: v.opened_at.to_rfc3339(),
+        opened_at: v.opened_at.rfc3339_own(),
         queued_offline,
         lines,
     }
@@ -454,7 +455,7 @@ fn line_view(it: &models::OpenTicketItemView) -> TicketLineView {
     TicketLineView {
         id: it.id.to_string(),
         round_number: it.round_number,
-        round_fired_at: it.round_fired_at.to_rfc3339(),
+        round_fired_at: it.round_fired_at.rfc3339_own(),
         menu_item_id: it.menu_item_id.flatten().map(|m| m.to_string()),
         name: s("name").unwrap_or_else(|| "Item".to_string()),
         qty,
@@ -734,7 +735,7 @@ mod tests {
             guest_count: Some(Some(2)),
             subtotal,
             order_id: None,
-            opened_at: chrono::Utc::now().fixed_offset(),
+            opened_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
             ready_at: None,
             settled_at: None,
             timezone: None,
@@ -746,7 +747,7 @@ mod tests {
                     line: Some(serde_json::json!({ "name": "Calamari", "qty": 1 })),
                     line_total: a,
                     menu_item_id: None,
-                    round_fired_at: chrono::Utc::now().fixed_offset(),
+                    round_fired_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
                     round_number: 1,
                     voided: false,
                 },
@@ -757,7 +758,7 @@ mod tests {
                     line: Some(serde_json::json!({ "name": "Burger", "qty": 1 })),
                     line_total: b,
                     menu_item_id: None,
-                    round_fired_at: chrono::Utc::now().fixed_offset(),
+                    round_fired_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
                     round_number: 1,
                     voided: false,
                 },
@@ -875,7 +876,7 @@ mod tests {
             guest_count: Some(Some(2)),
             subtotal: 2000,
             order_id: None,
-            opened_at: chrono::Utc::now().fixed_offset(),
+            opened_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
             ready_at: None,
             settled_at: None,
             timezone: None,

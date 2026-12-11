@@ -16,36 +16,71 @@ pub struct StocktakeFull {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     /// Branch label — only populated by the stocktakes list (so the \"All branches\" view can show which branch each stocktake belongs to).
-    #[serde(rename = "branch_name", skip_serializing_if = "Option::is_none")]
-    pub branch_name: Option<String>,
+    #[serde(
+        rename = "branch_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_name: Option<Option<String>>,
     /// Items counted / items in scope; populated by the list endpoint only.
-    #[serde(rename = "counted_items", skip_serializing_if = "Option::is_none")]
-    pub counted_items: Option<i64>,
+    #[serde(
+        rename = "counted_items",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub counted_items: Option<Option<i64>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
-    #[serde(rename = "finalized_at", skip_serializing_if = "Option::is_none")]
-    pub finalized_at: Option<chrono::DateTime<chrono::FixedOffset>>,
-    #[serde(rename = "finalized_by", skip_serializing_if = "Option::is_none")]
-    pub finalized_by: Option<uuid::Uuid>,
+    pub created_at: String,
+    #[serde(
+        rename = "finalized_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub finalized_at: Option<Option<String>>,
+    #[serde(
+        rename = "finalized_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub finalized_by: Option<Option<uuid::Uuid>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
-    #[serde(rename = "note", skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
+    #[serde(
+        rename = "note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub note: Option<Option<String>>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     /// `{\"kind\":\"full\"}`, `{\"kind\":\"category\",\"category_id\":…}` or `{\"kind\":\"items\",\"org_ingredient_ids\":[…]}`.
     #[serde(rename = "scope")]
     pub scope: serde_json::Value,
     #[serde(rename = "started_at")]
-    pub started_at: chrono::DateTime<chrono::FixedOffset>,
+    pub started_at: String,
     #[serde(rename = "started_by")]
     pub started_by: uuid::Uuid,
-    #[serde(rename = "started_by_name", skip_serializing_if = "Option::is_none")]
-    pub started_by_name: Option<String>,
+    #[serde(
+        rename = "started_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub started_by_name: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
-    #[serde(rename = "total_items", skip_serializing_if = "Option::is_none")]
-    pub total_items: Option<i64>,
+    #[serde(
+        rename = "total_items",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub total_items: Option<Option<i64>>,
     #[serde(rename = "items")]
     pub items: Vec<models::StocktakeItem>,
     /// Org tolerance: a row counted SHORT of book stock by at least this percent is flagged and requires a `variance_reason` before the count can be finalized. A row counted above book stock is flagged only at double the book or more, whatever this is.
@@ -56,11 +91,11 @@ pub struct StocktakeFull {
 impl StocktakeFull {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         org_id: uuid::Uuid,
         scope: serde_json::Value,
-        started_at: chrono::DateTime<chrono::FixedOffset>,
+        started_at: String,
         started_by: uuid::Uuid,
         status: String,
         items: Vec<models::StocktakeItem>,

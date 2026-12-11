@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **customer_lng** | Option<**f64**> |  | [optional]
 **floor** | Option<**String**> |  | [optional]
 **landmark** | Option<**String**> |  | [optional]
-**last_used_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**last_used_at** | **String** |  | 
 **place_name** | Option<**String**> |  | [optional]
 **unit_number** | Option<**String**> |  | [optional]
 

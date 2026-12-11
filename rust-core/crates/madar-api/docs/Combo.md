@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **available_now** | **bool** | Sellable right now on the till at the requested branch (or anywhere, org-level): active, the POS channel on, a window open, every required slot with an available choice. | 
 **category_id** | Option<**uuid::Uuid**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **description** | Option<**String**> |  | [optional]
 **description_translations** | **serde_json::Value** |  | 
 **economics** | [**models::ComboEconomics**](ComboEconomics.md) |  | 
@@ -19,7 +19,7 @@ Name | Type | Description | Notes
 **name_translations** | **serde_json::Value** |  | 
 **price** | **i32** | P, piastres (the catalogue price; branch prices live in `/menu/pricing`). | 
 **slots** | [**Vec<models::ComboSlot>**](ComboSlot.md) |  | 
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 **windows** | [**Vec<models::SaleWindow>**](SaleWindow.md) |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

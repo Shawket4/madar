@@ -24,7 +24,7 @@ pub struct FlowLive {
     pub late_after_minutes: i32,
     /// The server's clock for this answer: waits are measured against it.
     #[serde(rename = "now")]
-    pub now: chrono::DateTime<chrono::FixedOffset>,
+    pub now: String,
     /// Print the tracking QR on the receipt (read only while `enabled`).
     #[serde(rename = "receipt_qr")]
     pub receipt_qr: bool,
@@ -39,7 +39,7 @@ impl FlowLive {
         branch_id: uuid::Uuid,
         enabled: bool,
         late_after_minutes: i32,
-        now: chrono::DateTime<chrono::FixedOffset>,
+        now: String,
         receipt_qr: bool,
         units: Vec<models::FlowUnit>,
     ) -> FlowLive {

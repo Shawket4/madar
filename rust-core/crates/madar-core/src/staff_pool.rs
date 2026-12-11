@@ -44,6 +44,6 @@ pub use madar_money::staff_pool::{
 /// The branch-local business date of an instant, `YYYY-MM-DD` — the same
 /// boundary the Z report and the backend's `service_day_bounds` use
 /// (`madar_money::staff_pool::business_date_of`).
-pub fn business_date_of(tz: chrono_tz::Tz, at: chrono::DateTime<chrono::Utc>) -> String {
+pub fn business_date_of(tz: madar_time::Tz, at: madar_time::OffsetDateTime) -> String {
     madar_money::staff_pool::business_date_of(tz, at).to_string()
 }

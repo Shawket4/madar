@@ -17,7 +17,7 @@ pub struct MoveShiftRequest {
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     /// Who gets it.
     #[serde(rename = "to_employee_id")]
     pub to_employee_id: uuid::Uuid,
@@ -28,7 +28,7 @@ pub struct MoveShiftRequest {
 impl MoveShiftRequest {
     pub fn new(
         employee_id: uuid::Uuid,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         to_employee_id: uuid::Uuid,
         work_shift_id: uuid::Uuid,
     ) -> MoveShiftRequest {

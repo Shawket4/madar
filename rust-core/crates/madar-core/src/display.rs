@@ -13,7 +13,7 @@
 //! times already in the branch's zone (see `timefmt`); `MadarCore::format_stamp`
 //! does the conversion and supplies the corrected clock.
 
-use chrono::{Datelike, NaiveDateTime, Timelike};
+use madar_time::PrimitiveDateTime;
 
 use crate::i18n::is_arabic;
 
@@ -189,7 +189,7 @@ pub(crate) const AR_WEEKDAYS_SHORT: [&str; 7] =
 /// is zero-padded, like `timefmt`'s `%I:%M %p` — every time of day the app
 /// shows reads the same shape. Figures stay Western; only the meridiem word
 /// changes. `docs/design/SPEC.md` §Formats.
-pub(crate) fn hhmm12(at: NaiveDateTime, locale: &str) -> String {
+pub(crate) fn hhmm12(at: PrimitiveDateTime, locale: &str) -> String {
     let h24 = at.hour();
     let h = match h24 % 12 {
         0 => 12,
@@ -213,12 +213,12 @@ pub(crate) fn hhmm12(at: NaiveDateTime, locale: &str) -> String {
 /// `Sep 12 · 06:02 PM` (Arabic `12 سبتمبر · 06:02 م`). Another year:
 /// `Sep 12, 2025 · 06:02 PM` (`12 سبتمبر 2025 · 06:02 م`). Both arguments are
 /// wall-clock in the SAME zone.
-pub fn format_stamp(at: NaiveDateTime, now: NaiveDateTime, locale: &str) -> String {
+pub fn format_stamp(at: PrimitiveDateTime, now: PrimitiveDateTime, locale: &str) -> String {
     let time = hhmm12(at, locale);
     if at.date() == now.date() {
         return time;
     }
-    let m = at.month0() as usize;
+    let m = usize::from(u8::from(at.month())) - 1;
     let d = at.day();
     let same_year = at.year() == now.year();
     if is_arabic(locale) {
@@ -248,19 +248,13 @@ mod tests {
         serde_json::from_str(FIXTURES).expect("format_fixtures.json parses")
     }
 
-    fn naive(s: &str) -> NaiveDateTime {
-        NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S").expect("fixture datetime")
+    fn naive(s: &str) -> PrimitiveDateTime {
+        madar_time::wire::parse_naive_ymd_hms(s).expect("fixture datetime")
     }
 
     #[test]
     fn a_clock_time_is_twelve_hour_midnight_and_noon_included() {
-        let at = |h: u32, m: u32| {
-            NaiveDateTime::parse_from_str(
-                &format!("2026-09-12T{h:02}:{m:02}:00"),
-                "%Y-%m-%dT%H:%M:%S",
-            )
-            .unwrap()
-        };
+        let at = |h: u32, m: u32| naive(&format!("2026-09-12T{h:02}:{m:02}:00"));
         assert_eq!(hhmm12(at(0, 5), "en"), "12:05 AM");
         assert_eq!(hhmm12(at(9, 0), "en"), "09:00 AM");
         assert_eq!(hhmm12(at(11, 59), "en"), "11:59 AM");

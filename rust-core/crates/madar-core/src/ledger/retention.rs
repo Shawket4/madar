@@ -12,6 +12,7 @@
 //!
 //! Anything removed is re-fetchable while online (history is the server's).
 
+use madar_time::ext::*;
 use rusqlite::{params, Connection};
 
 use crate::error::CoreResult;
@@ -44,21 +45,21 @@ fn till_is_held(conn: &Connection, till_id: &str, now_ms: i64) -> CoreResult<boo
 }
 
 fn cutoff(now_ms: i64) -> String {
-    (chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now_ms).unwrap_or_else(chrono::Utc::now)
-        - chrono::Duration::days(KEEP_DAYS))
-    .to_rfc3339()
+    (madar_time::wire::from_unix_millis(now_ms).unwrap_or_else(madar_time::OffsetDateTime::now_utc)
+        - madar_time::Duration::days(KEEP_DAYS))
+    .rfc3339()
 }
 
-fn is_older(ts: &str, cutoff: &chrono::DateTime<chrono::Utc>) -> bool {
-    chrono::DateTime::parse_from_rfc3339(ts)
-        .map(|d| d.with_timezone(&chrono::Utc) < *cutoff)
+fn is_older(ts: &str, cutoff: &madar_time::OffsetDateTime) -> bool {
+    madar_time::wire::parse_rfc3339(ts)
+        .map(|d| d.to_offset(madar_time::UtcOffset::UTC) < *cutoff)
         .unwrap_or(false)
 }
 
 /// One sweep. Returns how many rows went.
 pub(crate) fn sweep(conn: &Connection, now_ms: i64) -> CoreResult<u32> {
     let cutoff_s = cutoff(now_ms);
-    let cutoff_t = chrono::DateTime::parse_from_rfc3339(&cutoff_s).unwrap().with_timezone(&chrono::Utc);
+    let cutoff_t = madar_time::wire::parse_rfc3339(&cutoff_s).unwrap().to_offset(madar_time::UtcOffset::UTC);
     let mut n = 0u32;
 
     // Closed tills, newest first by their close (or open) instant.
@@ -70,8 +71,8 @@ pub(crate) fn sweep(conn: &Connection, now_ms: i64) -> CoreResult<u32> {
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
             .collect::<Result<Vec<_>, _>>()?;
         v.sort_by(|a, b| {
-            let ta = chrono::DateTime::parse_from_rfc3339(&a.1).ok();
-            let tb = chrono::DateTime::parse_from_rfc3339(&b.1).ok();
+            let ta = madar_time::wire::parse_rfc3339(&a.1);
+            let tb = madar_time::wire::parse_rfc3339(&b.1);
             tb.cmp(&ta)
         });
         v
@@ -138,7 +139,7 @@ mod tests {
     const NOW: i64 = 1_789_000_000_000; // 2026-09-10
 
     fn at(days_ago: i64) -> String {
-        (chrono::DateTime::<chrono::Utc>::from_timestamp_millis(NOW).unwrap() - chrono::Duration::days(days_ago)).to_rfc3339()
+        (madar_time::wire::from_unix_millis(NOW).unwrap() - madar_time::Duration::days(days_ago)).rfc3339()
     }
 
     proptest! {

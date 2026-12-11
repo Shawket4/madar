@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StaffDocument {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(
@@ -23,7 +23,7 @@ pub struct StaffDocument {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expires_on: Option<Option<chrono::NaiveDate>>,
+    pub expires_on: Option<Option<String>>,
     #[serde(
         rename = "file_url",
         default,
@@ -50,7 +50,7 @@ pub struct StaffDocument {
 
 impl StaffDocument {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employee_id: uuid::Uuid,
         id: uuid::Uuid,
         kind: String,

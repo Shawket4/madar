@@ -187,9 +187,8 @@ impl MadarCore {
         })?;
         let (me, _) = self.me();
         let own = !started_by_other(draft.created_by.as_deref(), &me);
-        let age = chrono::DateTime::parse_from_rfc3339(&draft.created_at)
-            .ok()
-            .map(|t| (self.corrected_now().timestamp() - t.timestamp()).max(0) / 60);
+        let age = madar_time::wire::parse_rfc3339(&draft.created_at)
+            .map(|t| (self.corrected_now().unix_timestamp() - t.unix_timestamp()).max(0) / 60);
         Ok((own, age))
     }
 

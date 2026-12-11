@@ -18,6 +18,8 @@
 //!
 //! Everything is off until the branch's settings row says `order_flow`.
 
+use madar_time::ext::*;
+use crate::time_compat::OwnOffset;
 use madar_flow::flow::{self, Action, Event, Kind, Source, State, Step};
 use madar_flow::{ids, late, map};
 use serde::{Deserialize, Serialize};
@@ -178,7 +180,7 @@ fn ms_of(v: &Value, key: &str) -> Option<i64> {
 }
 
 fn parse_ms(s: &str) -> Option<i64> {
-    chrono::DateTime::parse_from_rfc3339(s).ok().map(|t| t.timestamp_millis())
+    madar_time::wire::parse_rfc3339(s).map(|t| t.unix_millis())
 }
 
 fn int_of(v: &Value, key: &str) -> Option<i32> {
@@ -413,7 +415,8 @@ impl MadarCore {
                         .request
                         .created_at
                         .flatten()
-                        .map(|t| t.timestamp_millis())
+                        .and_then(|t| crate::time_compat::api_instant(&t))
+                        .map(|t| t.unix_millis())
                         .or_else(|| parse_ms(&item.event_at))?;
                     let mut u = local_unit(Kind::Counter, key, started);
                     // The id this till knows the sale by until the server names it.
@@ -521,7 +524,7 @@ impl MadarCore {
                     Some(full) => full
                         .items
                         .into_iter()
-                        .map(|i| (i.item_name, i.size_label, i64::from(i.quantity)))
+                        .map(|i| (i.item_name, i.size_label.flatten(), i64::from(i.quantity)))
                         .collect(),
                     None => crate::ledger::local::queued_receipt(&self.store, id)
                         .ok()
@@ -762,7 +765,7 @@ impl MadarCore {
         let branch_id = self.session_branch_id()?;
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let event_id = Uuid::new_v4().to_string();
-        let at = self.corrected_now().to_rfc3339();
+        let at = self.corrected_now().rfc3339();
         let cmd = TapCommand {
             branch_id,
             event_id: event_id.clone(),
@@ -828,9 +831,9 @@ pub fn qr_rows(text: &str) -> Option<Vec<String>> {
 /// (the fresh server skew). The event id rides as `idempotency_key` too: that
 /// is the handle the LAN's dedup and a peer's backup key on.
 pub(crate) fn replay_envelope(cmd: &TapCommand, teller_id: &str, delta_ms: i64) -> Value {
-    let at = chrono::DateTime::parse_from_rfc3339(&cmd.at)
-        .map(|t| (t + chrono::Duration::milliseconds(delta_ms)).to_rfc3339())
-        .unwrap_or_else(|_| cmd.at.clone());
+    let at = madar_time::wire::parse_rfc3339(&cmd.at)
+        .map(|t| (t + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own())
+        .unwrap_or_else(|| cmd.at.clone());
     let mut envelope = serde_json::json!({
         "op": OP,
         "teller_id": teller_id,
@@ -1003,10 +1006,10 @@ mod core_tests {
         cmd.request.idempotency_key.flatten().expect("a sale carries its key")
     }
 
-    fn feed_unit(id: &str, step: &str, started: chrono::DateTime<chrono::Utc>, extra: Value) -> Value {
+    fn feed_unit(id: &str, step: &str, started: madar_time::OffsetDateTime, extra: Value) -> Value {
         let mut row = json!({
             "id": id, "branch_id": BRANCH, "kind": "counter", "step": step,
-            "started_at": started.to_rfc3339(), "track_token": Uuid::new_v4().to_string(),
+            "started_at": started.rfc3339(), "track_token": Uuid::new_v4().to_string(),
             "order_number": 3,
         });
         for (k, v) in extra.as_object().unwrap() {
@@ -1078,18 +1081,18 @@ mod core_tests {
             feed_unit(
                 id,
                 "preparing",
-                now - chrono::Duration::minutes(3),
+                now - madar_time::Duration::minutes(3),
                 json!({ "kind": "round", "track_token": token, "open_ticket_id": "t-1", "round_number": n, "table_label": "T5" }),
             )
         };
         seed_row(&core, WIRE_TYPE, "r1", round("r1", 1));
         seed_row(&core, WIRE_TYPE, "r2", round("r2", 2));
-        seed_row(&core, WIRE_TYPE, "c1", feed_unit("c1", "ready", now - chrono::Duration::minutes(2), json!({})));
+        seed_row(&core, WIRE_TYPE, "c1", feed_unit("c1", "ready", now - madar_time::Duration::minutes(2), json!({})));
         seed_row(
             &core,
             WIRE_TYPE,
             "gone",
-            feed_unit("gone", "cancelled", now - chrono::Duration::minutes(2), json!({})),
+            feed_unit("gone", "cancelled", now - madar_time::Duration::minutes(2), json!({})),
         );
         let ids_of = |v: &[FlowUnitView]| v.iter().map(|u| u.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids_of(&core.order_flow_units(false)), ["r1", "r2", "c1"], "oldest first, the cancelled one out");
@@ -1104,7 +1107,7 @@ mod core_tests {
     async fn late_follows_the_branch_threshold_and_the_shared_default() {
         let core = shop(Some(json!({ "order_flow": true }))).await;
         let now = core.corrected_now();
-        seed_row(&core, WIRE_TYPE, "six", feed_unit("six", "preparing", now - chrono::Duration::minutes(6), json!({})));
+        seed_row(&core, WIRE_TYPE, "six", feed_unit("six", "preparing", now - madar_time::Duration::minutes(6), json!({})));
         assert_eq!(core.order_flow_settings().late_after_minutes, 10);
         let u = &core.order_flow_units(false)[0];
         assert!(!u.late);
@@ -1127,8 +1130,8 @@ mod core_tests {
                     { "item_name": "Latte", "size_label": "Large", "quantity": 2, "line_total": 10_000 },
                     { "item_name": "Cake", "quantity": 1, "line_total": 4_000 },
                 ] },
-                "created_at": (now - chrono::Duration::minutes(9)).to_rfc3339(),
-                "accepted_at": (now - chrono::Duration::minutes(4)).to_rfc3339(),
+                "created_at": (now - madar_time::Duration::minutes(9)).rfc3339(),
+                "accepted_at": (now - madar_time::Duration::minutes(4)).rfc3339(),
             })
         };
         seed_row(&core, "delivery", "d-new", delivery("d-new", "received"));
@@ -1195,11 +1198,11 @@ mod core_tests {
     async fn a_taps_answer_is_folded_into_the_row() {
         let core = shop(Some(json!({ "order_flow": true }))).await;
         let now = core.corrected_now();
-        seed_row(&core, WIRE_TYPE, "c1", feed_unit("c1", "preparing", now - chrono::Duration::minutes(1), json!({})));
+        seed_row(&core, WIRE_TYPE, "c1", feed_unit("c1", "preparing", now - madar_time::Duration::minutes(1), json!({})));
         fold_tap_answer(
             &core.store,
             BRANCH,
-            &json!({ "units": [{ "id": "c1", "step": "handed_over", "done_at": now.to_rfc3339(), "done_by_name": "Badr" }] }),
+            &json!({ "units": [{ "id": "c1", "step": "handed_over", "done_at": now.rfc3339(), "done_by_name": "Badr" }] }),
         );
         assert!(core.order_flow_units(false).is_empty());
         let u = &core.order_flow_units(true)[0];

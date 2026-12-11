@@ -75,7 +75,7 @@ pub struct CardDesignView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub published_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub published_at: Option<Option<String>>,
     #[serde(rename = "revision")]
     pub revision: i32,
     /// What a unit of the card counts: `points`, `order`, `item` or `stamp`.

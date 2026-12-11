@@ -53,7 +53,7 @@ pub struct GuestSavedLocation {
     )]
     pub landmark: Option<Option<String>>,
     #[serde(rename = "last_used_at")]
-    pub last_used_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_used_at: String,
     #[serde(
         rename = "place_name",
         default,
@@ -71,11 +71,7 @@ pub struct GuestSavedLocation {
 }
 
 impl GuestSavedLocation {
-    pub fn new(
-        branch_id: uuid::Uuid,
-        channel: String,
-        last_used_at: chrono::DateTime<chrono::FixedOffset>,
-    ) -> GuestSavedLocation {
+    pub fn new(branch_id: uuid::Uuid, channel: String, last_used_at: String) -> GuestSavedLocation {
         GuestSavedLocation {
             address_line: None,
             branch_id,

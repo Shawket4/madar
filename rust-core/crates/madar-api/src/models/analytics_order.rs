@@ -16,9 +16,9 @@ use serde::{Deserialize, Serialize};
 pub struct AnalyticsOrder {
     /// Calendar day the order belongs to, in the branch's timezone. Derived from `created_at` — the SAME derivation the receipt's `order_ref` uses, so the date here always matches the date embedded in that reference.
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Delivery fee charged on this order, `0` for anything but delivery. Not part of `total_amount` or any total; here so `payments` can be reconciled.
     #[serde(rename = "delivery_fee")]
     pub delivery_fee: i32,
@@ -61,8 +61,8 @@ pub struct AnalyticsOrder {
 impl AnalyticsOrder {
     /// One order, reduced to the money that belongs to the order itself.
     pub fn new(
-        business_date: chrono::NaiveDate,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        business_date: String,
+        created_at: String,
         delivery_fee: i32,
         discount_amount: i32,
         order_id: uuid::Uuid,

@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **approval_id** | Option<**uuid::Uuid**> |  | [optional]
 **approved_by_name** | Option<**String**> |  | [optional]
 **branch_name** | **String** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **flagged** | **bool** | The sale was replayed with a discount its author was not allowed and no valid manager approval (`authz_replay_flags`). | 
 **kind** | Option<**String**> | `preset` | `manual_amount` | `manual_percent`, or `null` before attribution. | [optional]
 **order_id** | **uuid::Uuid** |  | 

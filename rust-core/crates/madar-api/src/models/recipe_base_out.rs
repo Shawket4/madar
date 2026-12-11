@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RecipeBaseOut {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
@@ -39,12 +39,12 @@ pub struct RecipeBaseOut {
     #[serde(rename = "size_count")]
     pub size_count: i64,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl RecipeBaseOut {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_active: bool,
         item_count: i64,
@@ -52,7 +52,7 @@ impl RecipeBaseOut {
         name: String,
         org_id: uuid::Uuid,
         size_count: i64,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> RecipeBaseOut {
         RecipeBaseOut {
             created_at,

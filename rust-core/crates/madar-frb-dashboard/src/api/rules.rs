@@ -9,19 +9,20 @@
 //! views cross as their own JSON (the shape the backend serves), and its
 //! answers come back as JSON: `{"Ok": …}` or `{"Err": …}`.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use madar_time::ext::{DateExt, InstantExt};
+use madar_time::{wire, Date};
 use flutter_rust_bridge::frb;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{de::DeserializeOwned, Serialize};
 
-fn ymd(s: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
+fn ymd(s: &str) -> Option<Date> {
+    wire::parse_date_ymd(s)
 }
 
 /// An IANA zone name as a zone (madar-time's `parse_zone`): an offset such as
 /// `+03:00` is not one, so it reads as unknown.
-fn zone(name: &str) -> Option<chrono_tz::Tz> {
+fn zone(name: &str) -> Option<madar_time::Tz> {
     madar_time::parse_zone(name)
 }
 
@@ -60,8 +61,8 @@ fn parse_err(e: serde_json::Error) -> String {
 /// zone or instant.
 #[frb(sync)]
 pub fn business_date(tz_name: String, at_ms: i64) -> Option<String> {
-    let at = DateTime::<Utc>::from_timestamp_millis(at_ms)?;
-    Some(madar_time::business_date_of(zone(&tz_name)?, at).to_string())
+    let at = wire::from_unix_millis(at_ms)?;
+    Some(madar_time::business_date_of(zone(&tz_name)?, at).ymd())
 }
 
 /// A branch-local calendar day as an instant range: start inclusive, end
@@ -75,15 +76,15 @@ pub struct DayBounds {
 pub fn day_bounds(tz_name: String, date: String) -> Option<DayBounds> {
     let (start, end) = madar_time::day_bounds(zone(&tz_name)?, ymd(&date)?);
     Some(DayBounds {
-        start_ms: start.timestamp_millis(),
-        end_ms: end.timestamp_millis(),
+        start_ms: start.unix_millis(),
+        end_ms: end.unix_millis(),
     })
 }
 
 /// The first day of `date`'s week (weeks start on Saturday), `YYYY-MM-DD`.
 #[frb(sync)]
 pub fn week_start(date: String) -> Option<String> {
-    Some(madar_time::week_start(ymd(&date)?).to_string())
+    Some(madar_time::week_start(ymd(&date)?).ymd())
 }
 
 /// An instant on a zone's wall clock: its date (`YYYY-MM-DD`), hour (0–23)
@@ -97,10 +98,10 @@ pub struct LocalParts {
 /// `None` for an unknown zone or instant.
 #[frb(sync)]
 pub fn local_parts(tz_name: String, at_ms: i64) -> Option<LocalParts> {
-    let at = DateTime::<Utc>::from_timestamp_millis(at_ms)?;
+    let at = wire::from_unix_millis(at_ms)?;
     let p = madar_time::local_parts(zone(&tz_name)?, at);
     Some(LocalParts {
-        date: p.date.to_string(),
+        date: p.date.ymd(),
         hour: p.hour,
         minute: p.minute,
     })
@@ -111,7 +112,7 @@ pub fn local_parts(tz_name: String, at_ms: i64) -> Option<LocalParts> {
 /// skipped one moves forward by the gap); `None` for an unknown zone or date.
 #[frb(sync)]
 pub fn local_instant(tz_name: String, date: String, hour: u32, minute: u32) -> Option<i64> {
-    Some(madar_time::local_instant(zone(&tz_name)?, ymd(&date)?, hour, minute).timestamp_millis())
+    Some(madar_time::local_instant(zone(&tz_name)?, ymd(&date)?, hour, minute).unix_millis())
 }
 
 // ── Pay period (madar-dawam) ──────────────────────────────────────────
@@ -126,8 +127,8 @@ pub struct PayPeriod {
 pub fn pay_period(day: String, start_day: i64) -> Option<PayPeriod> {
     let (from, to) = madar_dawam::pay::period_window(ymd(&day)?, start_day);
     Some(PayPeriod {
-        from: from.to_string(),
-        to: to.to_string(),
+        from: from.ymd(),
+        to: to.ymd(),
     })
 }
 
@@ -180,8 +181,8 @@ pub struct FirstPay {
 pub fn first_pay(monthly: i64, hire_date: String, start_day: i64) -> Option<FirstPay> {
     let p = madar_dawam::salary::first_pay(monthly, ymd(&hire_date)?, start_day);
     Some(FirstPay {
-        from: p.from.to_string(),
-        to: p.to.to_string(),
+        from: p.from.ymd(),
+        to: p.to.ymd(),
         days: p.days,
         period_days: p.period_days,
         piastres: p.piastres,

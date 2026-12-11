@@ -17,14 +17,11 @@ pub struct LiabilityTrendPoint {
     #[serde(rename = "outstanding")]
     pub outstanding: i64,
     #[serde(rename = "week")]
-    pub week: chrono::DateTime<chrono::FixedOffset>,
+    pub week: String,
 }
 
 impl LiabilityTrendPoint {
-    pub fn new(
-        outstanding: i64,
-        week: chrono::DateTime<chrono::FixedOffset>,
-    ) -> LiabilityTrendPoint {
+    pub fn new(outstanding: i64, week: String) -> LiabilityTrendPoint {
         LiabilityTrendPoint { outstanding, week }
     }
 }

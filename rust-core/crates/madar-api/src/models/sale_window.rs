@@ -52,14 +52,14 @@ pub struct SaleWindow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub valid_from: Option<Option<chrono::NaiveDate>>,
+    pub valid_from: Option<Option<String>>,
     #[serde(
         rename = "valid_to",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub valid_to: Option<Option<chrono::NaiveDate>>,
+    pub valid_to: Option<Option<String>>,
     /// bit0 = Sunday … bit6 = Saturday; 127 = every day (the default).
     #[serde(rename = "weekdays", skip_serializing_if = "Option::is_none")]
     pub weekdays: Option<i32>,

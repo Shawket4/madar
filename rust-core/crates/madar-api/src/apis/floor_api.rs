@@ -49,9 +49,9 @@ pub struct TableHistoryParams {
     /// Table id
     pub id: String,
     /// Inclusive lower bound; defaults to 30 days back.
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
     /// Exclusive upper bound; defaults to now.
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub to: Option<String>,
 }
 
 /// struct for typed errors of method [`clear_table`]

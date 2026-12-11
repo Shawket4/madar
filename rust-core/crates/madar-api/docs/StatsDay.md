@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **active** | **i64** | Members with any ledger row that day. | 
-**date** | **chrono::NaiveDate** |  | 
+**date** | **String** |  | 
 **earned** | **i64** | Stamps (or points) earned, every track. | 
 **new_members** | **i64** |  | 
 **redemptions** | **i64** | Rewards taken (redemption rows), every track. | 

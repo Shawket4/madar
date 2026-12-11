@@ -14,16 +14,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SessionCursor {
     #[serde(rename = "before")]
-    pub before: chrono::DateTime<chrono::FixedOffset>,
+    pub before: String,
     #[serde(rename = "before_id")]
     pub before_id: uuid::Uuid,
 }
 
 impl SessionCursor {
-    pub fn new(
-        before: chrono::DateTime<chrono::FixedOffset>,
-        before_id: uuid::Uuid,
-    ) -> SessionCursor {
+    pub fn new(before: String, before_id: uuid::Uuid) -> SessionCursor {
         SessionCursor { before, before_id }
     }
 }

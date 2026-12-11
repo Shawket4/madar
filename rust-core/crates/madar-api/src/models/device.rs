@@ -33,7 +33,7 @@ pub struct Device {
     #[serde(rename = "code_conflict")]
     pub code_conflict: bool,
     #[serde(rename = "first_seen_at")]
-    pub first_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub first_seen_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "kind")]
@@ -46,7 +46,7 @@ pub struct Device {
     )]
     pub label: Option<Option<String>>,
     #[serde(rename = "last_seen_at")]
-    pub last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_seen_at: String,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     /// The Free plan switched this till off (it is not its branch's active one): it shows \"This till isn't active\" instead of the sell screen. Always `false` on Paid.
@@ -65,17 +65,17 @@ pub struct Device {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub retired_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub retired_at: Option<Option<String>>,
 }
 
 impl Device {
     pub fn new(
         code: String,
         code_conflict: bool,
-        first_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        first_seen_at: String,
         id: uuid::Uuid,
         kind: models::DeviceKind,
-        last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        last_seen_at: String,
         org_id: uuid::Uuid,
     ) -> Device {
         Device {

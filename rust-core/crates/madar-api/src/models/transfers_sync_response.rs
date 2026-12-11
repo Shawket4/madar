@@ -14,16 +14,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TransfersSyncResponse {
     #[serde(rename = "server_time")]
-    pub server_time: chrono::DateTime<chrono::FixedOffset>,
+    pub server_time: String,
     #[serde(rename = "transfers")]
     pub transfers: Vec<models::TransferView>,
 }
 
 impl TransfersSyncResponse {
-    pub fn new(
-        server_time: chrono::DateTime<chrono::FixedOffset>,
-        transfers: Vec<models::TransferView>,
-    ) -> TransfersSyncResponse {
+    pub fn new(server_time: String, transfers: Vec<models::TransferView>) -> TransfersSyncResponse {
         TransfersSyncResponse {
             server_time,
             transfers,

@@ -36,7 +36,7 @@ pub struct SessionRow {
     )]
     pub client: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "device_id",
         default,
@@ -45,7 +45,7 @@ pub struct SessionRow {
     )]
     pub device_id: Option<Option<String>>,
     #[serde(rename = "expires_at")]
-    pub expires_at: chrono::DateTime<chrono::FixedOffset>,
+    pub expires_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(
@@ -58,7 +58,7 @@ pub struct SessionRow {
     #[serde(rename = "kind")]
     pub kind: String,
     #[serde(rename = "last_seen_at")]
-    pub last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_seen_at: String,
     #[serde(
         rename = "org_id",
         default,
@@ -86,7 +86,7 @@ pub struct SessionRow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub revoked_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub revoked_at: Option<Option<String>>,
     #[serde(
         rename = "revoked_by_name",
         default,
@@ -121,11 +121,11 @@ pub struct SessionRow {
 
 impl SessionRow {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
-        expires_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
+        expires_at: String,
         id: uuid::Uuid,
         kind: String,
-        last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        last_seen_at: String,
         role: String,
         state: String,
         user_id: uuid::Uuid,

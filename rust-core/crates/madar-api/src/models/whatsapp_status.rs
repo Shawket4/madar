@@ -36,7 +36,7 @@ pub struct WhatsappStatus {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub paused_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub paused_at: Option<Option<String>>,
     /// Current pairing QR as a `data:image/png;base64,…` URL (only when `has_qr`).
     #[serde(
         rename = "qr_image",

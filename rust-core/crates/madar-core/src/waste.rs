@@ -12,6 +12,8 @@
 //! Nothing is shown locally afterwards (the waste log is the dashboard's), so
 //! there is no mirror row, only the queued op.
 
+use madar_time::ext::*;
+use crate::time_compat::OwnOffset;
 use madar_authz::{decide, Cap, Request};
 use serde::{Deserialize, Serialize};
 
@@ -404,7 +406,7 @@ impl MadarCore {
         };
         let branch = self.session_branch_id()?;
         let id = uuid::Uuid::new_v4().to_string();
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let till_id = self.current_till().ok().flatten().filter(|t| t.is_open).map(|t| t.id);
         let note = input.note.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
         let request = serde_json::json!({
@@ -462,10 +464,10 @@ pub(crate) fn replay_envelope(
         if let Some(at) = request
             .get("occurred_at")
             .and_then(|v| v.as_str())
-            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .and_then(madar_time::wire::parse_rfc3339)
         {
             request["occurred_at"] =
-                serde_json::json!((at + chrono::Duration::milliseconds(delta_ms)).to_rfc3339());
+                serde_json::json!((at + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own());
         }
     }
     let mut env = serde_json::json!({ "op": OP, "teller_id": teller_id, "request": request });

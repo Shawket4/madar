@@ -25,7 +25,7 @@ pub struct DecisionOut {
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by",
         default,
@@ -62,7 +62,7 @@ impl DecisionOut {
     pub fn new(
         action: String,
         baseline: serde_json::Value,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         detail: serde_json::Value,
         id: uuid::Uuid,
         impact_complete: bool,

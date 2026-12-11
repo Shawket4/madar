@@ -14,12 +14,12 @@ Name | Type | Description | Notes
 **grace_minutes** | **i32** |  | 
 **half_day_threshold_minutes** | Option<**i32**> |  | [optional]
 **name** | **String** |  | 
-**on_date** | **chrono::NaiveDate** | The business date: the day the shift starts on (SC-10). | 
+**on_date** | **String** | The business date: the day the shift starts on (SC-10). | 
 **overtime_multiplier** | **f64** |  | 
 **overtime_threshold_minutes** | **i32** |  | 
 **paid_break** | **bool** |  | 
-**scheduled_end_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
-**scheduled_start_at** | **chrono::DateTime<chrono::FixedOffset>** | The EFFECTIVE window: the assignment's own times, else the block's time for that weekday, else its default. | 
+**scheduled_end_at** | **String** |  | 
+**scheduled_start_at** | **String** | The EFFECTIVE window: the assignment's own times, else the block's time for that weekday, else its default. | 
 **start_time** | **String** | Effective wall-clock times in the branch's zone. | 
 **times_edited** | **bool** | This assignment has its own from/to (shown as edited). | 
 **work_shift_id** | **uuid::Uuid** |  | 

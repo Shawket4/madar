@@ -30,7 +30,7 @@ pub struct CashMovementSummaryRow {
     )]
     pub corrects_kind: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "kind")]
@@ -44,7 +44,7 @@ pub struct CashMovementSummaryRow {
 impl CashMovementSummaryRow {
     pub fn new(
         amount: i32,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         kind: String,
         moved_by_name: String,

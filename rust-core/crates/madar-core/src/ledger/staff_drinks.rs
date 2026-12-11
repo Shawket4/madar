@@ -145,8 +145,8 @@ pub(crate) fn for_day(conn: &Connection, branch_id: &str, business_date: &str) -
         })
         .collect();
     out.sort_by(|a, b| {
-        let ta = chrono::DateTime::parse_from_rfc3339(&a.recorded_at).ok();
-        let tb = chrono::DateTime::parse_from_rfc3339(&b.recorded_at).ok();
+        let ta = madar_time::wire::parse_rfc3339(&a.recorded_at);
+        let tb = madar_time::wire::parse_rfc3339(&b.recorded_at);
         ta.cmp(&tb).then_with(|| a.id.cmp(&b.id))
     });
     Ok(out)

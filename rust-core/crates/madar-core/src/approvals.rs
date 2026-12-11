@@ -186,10 +186,9 @@ impl MadarCore {
         let Some((created, teller)) = row else { return (None, None) };
         // The facts are madar-shared's `madar_authz::acts::void_facts`, the
         // server's arithmetic: whole minutes, truncated, never negative.
-        let age = chrono::DateTime::parse_from_rfc3339(&created)
-            .ok()
+        let age = madar_time::wire::parse_rfc3339(&created)
             .map(|t| {
-                madar_authz::acts::age_minutes(t.with_timezone(&chrono::Utc), self.corrected_now())
+                madar_authz::acts::age_minutes(t.to_offset(madar_time::UtcOffset::UTC), self.corrected_now())
             });
         (Some(teller.is_some_and(|t| t == me)), age)
     }
@@ -450,6 +449,7 @@ mod tests {
 #[cfg(test)]
 mod own_sale_tests {
     use crate::session::{AuthzGrants, PermissionEntry, SessionSnapshot, SessionState};
+    use madar_time::ext::InstantExt;
     use crate::{MadarConfig, MadarCore};
     use madar_authz::Limits;
     use std::sync::Arc;
@@ -510,7 +510,7 @@ mod own_sale_tests {
     /// both as the changefeed brings them.
     fn till_with_sale(core: &MadarCore, opener: &str, rung_by: &str) {
         use crate::ledger::{write_row, Origin, T_ORDER, T_TILL};
-        let at = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
+        let at = (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::minutes(5)).rfc3339();
         core.store
             .with_tx(|tx| {
                 write_row(tx, T_TILL, TILL, &serde_json::json!({"id": TILL, "branch_id": BRANCH,

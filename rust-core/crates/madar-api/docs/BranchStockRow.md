@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**archived_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | The ingredient's archive time; `null` = active. An archived ingredient still holding stock here keeps appearing so it can be counted or wasted down. | [optional]
+**archived_at** | Option<**String**> | The ingredient's archive time; `null` = active. An archived ingredient still holding stock here keeps appearing so it can be counted or wasted down. | [optional]
 **below_par** | **bool** |  | 
 **branch_id** | **uuid::Uuid** |  | 
 **category_id** | **uuid::Uuid** |  | 
@@ -14,8 +14,8 @@ Name | Type | Description | Notes
 **description** | Option<**String**> |  | [optional]
 **has_activity** | **bool** |  | 
 **ingredient_name** | **String** |  | 
-**last_counted_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Last finalized stock count that included this ingredient; `null` = never. | [optional]
-**last_movement_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Last ledger movement of any kind; `null` = never. | [optional]
+**last_counted_at** | Option<**String**> | Last finalized stock count that included this ingredient; `null` = never. | [optional]
+**last_movement_at** | Option<**String**> | Last ledger movement of any kind; `null` = never. | [optional]
 **on_hand** | **f64** | Book stock in the base unit. May be negative (sold past zero, flagged). | 
 **org_ingredient_id** | **uuid::Uuid** |  | 
 **par_max** | Option<**f64**> | Order-up-to level for reorder suggestions. | [optional]

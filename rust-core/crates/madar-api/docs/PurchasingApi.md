@@ -205,7 +205,7 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **org_id** | **uuid::Uuid** | Organization ID | [required] |
 **status** | Option<**String**> | Filter by status: draft | ordered | partially_received | received | cancelled. |  |
-**expected_before** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Only orders expected on or before this instant (for \"arriving by\" views). |  |
+**expected_before** | Option<**String**> | Only orders expected on or before this instant (for \"arriving by\" views). |  |
 
 ### Return type
 
@@ -295,7 +295,7 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** | Branch ID | [required] |
 **status** | Option<**String**> | Filter by status: draft | ordered | partially_received | received | cancelled. |  |
-**expected_before** | Option<**chrono::DateTime<chrono::FixedOffset>**> | Only orders expected on or before this instant (for \"arriving by\" views). |  |
+**expected_before** | Option<**String**> | Only orders expected on or before this instant (for \"arriving by\" views). |  |
 
 ### Return type
 

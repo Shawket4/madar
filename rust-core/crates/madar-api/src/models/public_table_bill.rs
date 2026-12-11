@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct PublicTableBill {
     /// When the party's bill was opened. The page counts up from this; a duration computed here would be wrong by the time it arrived.
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     /// The kitchen has finished everything fired so far.
     #[serde(rename = "ready")]
     pub ready: bool,
@@ -36,7 +36,7 @@ pub struct PublicTableBill {
 impl PublicTableBill {
     /// What the table has ordered so far.  The page draws this above the menu, so a customer who scans halfway through a meal sees what is already on their bill rather than an empty basket that looks like a fresh start. It is also how the second, third and fourth person at the table see each other's rounds.  Public and unauthenticated, like everything else here. Whoever can read the code stuck to the table can see what that table ordered — which is the people sitting at it.
     pub fn new(
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
         ready: bool,
         rounds: Vec<models::PublicTableRound>,
         subtotal: i32,

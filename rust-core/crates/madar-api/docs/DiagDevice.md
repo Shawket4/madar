@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **id** | **uuid::Uuid** |  | 
 **kind** | **String** |  | 
 **label** | Option<**String**> |  | [optional]
-**last_seen_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**last_seen_at** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

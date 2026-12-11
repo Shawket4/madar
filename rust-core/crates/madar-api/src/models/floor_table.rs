@@ -16,7 +16,7 @@ pub struct FloorTable {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "height")]
     pub height: f64,
     #[serde(rename = "id")]
@@ -56,7 +56,7 @@ pub struct FloorTable {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub seated_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub seated_at: Option<Option<String>>,
     #[serde(rename = "seats")]
     pub seats: i32,
     #[serde(
@@ -71,7 +71,7 @@ pub struct FloorTable {
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(rename = "width")]
     pub width: f64,
 }
@@ -79,7 +79,7 @@ pub struct FloorTable {
 impl FloorTable {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         height: f64,
         id: uuid::Uuid,
         is_active: bool,
@@ -91,7 +91,7 @@ impl FloorTable {
         seats: i32,
         shape: String,
         status: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         width: f64,
     ) -> FloorTable {
         FloorTable {

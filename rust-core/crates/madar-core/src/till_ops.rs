@@ -2,6 +2,8 @@
 //! LAN verification and an unverified fallback, cash, close with per-method
 //! reconciliation, force-close, reports, lists, and the device identity.
 
+use madar_time::ext::*;
+use crate::time_compat::OwnOffset;
 use madar_api::apis::{devices_api, tills_api};
 use madar_api::models;
 
@@ -94,7 +96,7 @@ impl MadarCore {
                 &self.store,
                 user_id,
                 &self.lan_device_id(),
-                chrono::Utc::now(),
+                madar_time::OffsetDateTime::now_utc(),
             ),
         }
     }
@@ -349,7 +351,7 @@ impl MadarCore {
         };
 
         let till_id = uuid::Uuid::new_v4();
-        let opened_at = self.corrected_now().fixed_offset();
+        let opened_at = self.corrected_now();
         let opening_cash = cash_i32(opening_cash_minor, "opening_cash")?;
         let reason = opening_reason.filter(|r| !r.trim().is_empty());
         let code = checkout::device_code_or_default(&self.store);
@@ -362,7 +364,7 @@ impl MadarCore {
             opening_cash: opening_cash as i64,
             opening_cash_was_edited: reason.is_some(),
             opening_cash_edit_reason: reason.clone(),
-            opened_at: opened_at.to_rfc3339(),
+            opened_at: opened_at.rfc3339_own(),
             device_id: Some(dev.clone()),
             device_code: Some(code.clone()),
             verification: Some(verification.to_string()),
@@ -378,7 +380,7 @@ impl MadarCore {
                 opening_cash,
                 opening_cash_edited: Some(Some(reason.is_some())),
                 edit_reason: reason.map(Some),
-                opened_at: Some(Some(opened_at)),
+                opened_at: Some(Some(crate::time_compat::serde_text(opened_at))),
                 device_id: uuid::Uuid::parse_str(&dev).ok().map(Some),
                 verification: Some(Some(till::verification_wire(verification))),
             },
@@ -389,7 +391,7 @@ impl MadarCore {
             op_type: "open_till".into(),
             idempotency_key: till_id.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: opened_at.to_rfc3339(),
+            event_at: opened_at.rfc3339_own(),
             user_id,
             clock_offset_ms,
             till_id: Some(till_id.to_string()),
@@ -407,7 +409,7 @@ impl MadarCore {
                 tx.execute(
                     "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
                      ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-                    rusqlite::params![till::device_till_key(&local.teller_id), local.id, chrono::Utc::now().to_rfc3339()],
+                    rusqlite::params![till::device_till_key(&local.teller_id), local.id, madar_time::OffsetDateTime::now_utc().rfc3339()],
                 )?;
             }
             touched.extend(crate::changes::tables_for_op("open_till"));
@@ -502,7 +504,7 @@ impl MadarCore {
                 .into_iter()
                 .filter(|t| t.status == "open")
                 .map(|t| till::LocalBill {
-                    opened_at: t.opened_at.to_rfc3339(),
+                    opened_at: t.opened_at.rfc3339_own(),
                     amount_minor: t.subtotal as i64,
                 })
                 .collect();
@@ -511,7 +513,7 @@ impl MadarCore {
             .map(|l| l.tables.iter().filter(|t| t.status == "seated").count() as i64)
             .unwrap_or(0);
         let hours = crate::sync_pull::old_bill_hours(&self.store, &sp.branch_id);
-        Ok(till::local_open_bills_notice(&bills, seated, hours, None, chrono::Utc::now()))
+        Ok(till::local_open_bills_notice(&bills, seated, hours, None, madar_time::OffsetDateTime::now_utc()))
     }
 
     fn open_till_or_err(&self) -> Result<TillView, CoreError> {
@@ -559,13 +561,13 @@ impl MadarCore {
             });
         }
         let client_ref = uuid::Uuid::new_v4();
-        let created_at = self.corrected_now().fixed_offset();
+        let created_at = self.corrected_now();
         let mut request = madar_api::models::CashMovementRequest::new(
             cash_i32(amount_minor, "amount")?,
             note.clone(),
         );
         request.client_ref = Some(Some(client_ref));
-        request.created_at = Some(Some(created_at));
+        request.created_at = Some(Some(crate::time_compat::serde_text(created_at)));
         request.kind = kind.as_deref().map(crate::map_cash_kind).map(Some);
         if let Some(who) = expense_advance_to.as_deref() {
             let parsed = uuid::Uuid::parse_str(who).map_err(|_| CoreError::Validation {
@@ -604,7 +606,7 @@ impl MadarCore {
             "corrects_id": cmd.request.corrects_id.flatten().map(|u| u.to_string()),
             "note": note,
             "moved_by_name": teller_name,
-            "created_at": created_at.to_rfc3339(),
+            "created_at": created_at.rfc3339_own(),
             "device_id": dev,
         });
         let op = store::NewOutboxOp {
@@ -612,7 +614,7 @@ impl MadarCore {
             op_type: "cash_movement".into(),
             idempotency_key: client_ref.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: created_at.to_rfc3339(),
+            event_at: created_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&t.id)?,
             user_id,
             clock_offset_ms,
@@ -633,7 +635,7 @@ impl MadarCore {
             amount_minor,
             note,
             moved_by_name: self.current_session().map(|s| s.display_name).unwrap_or_default(),
-            created_at: created_at.to_rfc3339(),
+            created_at: created_at.rfc3339_own(),
         })
     }
 
@@ -680,11 +682,9 @@ impl MadarCore {
         // seconds as the server offset is re-estimated, so a till closed moments
         // after it opened could read earlier than its own open — which the server
         // refuses (400), dead-lettering the close. Found by the integration run.
-        let closed_at = chrono::DateTime::parse_from_rfc3339(&t.opened_at)
-            .ok()
-            .map(|opened| opened.with_timezone(&chrono::Utc).max(self.corrected_now()))
-            .unwrap_or_else(|| self.corrected_now())
-            .fixed_offset();
+        let closed_at = madar_time::wire::parse_rfc3339(&t.opened_at)
+            .map(|opened| opened.to_offset(madar_time::UtcOffset::UTC).max(self.corrected_now()))
+            .unwrap_or_else(|| self.corrected_now());
         let dev = self.lan_device_id();
         let cash_note = cash_note.filter(|n| !n.trim().is_empty());
         let (held_left, held_left_total) = self.leave_queue_for_next_till();
@@ -693,7 +693,7 @@ impl MadarCore {
             held_orders_left_open_total: Some(i32::try_from(held_left_total).ok()),
             closing_cash_declared: cash_i32(closing_cash_minor, "closing_cash")?,
             cash_note: cash_note.clone().map(Some),
-            closed_at: Some(Some(closed_at)),
+            closed_at: Some(Some(crate::time_compat::serde_text(closed_at))),
             device_id: uuid::Uuid::parse_str(&dev).ok().map(Some),
             reconciliation: Some(Some(inputs.clone())),
         };
@@ -713,7 +713,7 @@ impl MadarCore {
             op_type: "close_till".into(),
             idempotency_key: close_id.clone(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: closed_at.to_rfc3339(),
+            event_at: closed_at.rfc3339(),
             depends_on_seq: self.store.live_seq_of(&t.id)?,
             user_id,
             clock_offset_ms,
@@ -722,7 +722,7 @@ impl MadarCore {
             entity_type: Some(crate::ledger::T_TILL.into()),
             entity_id: Some(t.id.clone()),
         };
-        let at = closed_at.to_rfc3339();
+        let at = closed_at.rfc3339();
         self.store.with_tx_touch(|tx, touched| {
             crate::ledger::local::commit_close_till(tx, &op, &at, closing_cash_minor)?;
             touched.extend(crate::changes::tables_for_op("close_till"));
@@ -920,7 +920,7 @@ impl MadarCore {
             st.till_open = crate::sync_pull::TillOpenSyncView {
                 state: "running".into(),
                 till_id: Some(till_id),
-                started_at: Some(chrono::Utc::now().to_rfc3339()),
+                started_at: Some(madar_time::OffsetDateTime::now_utc().rfc3339()),
                 ..Default::default()
             };
         }
@@ -947,7 +947,7 @@ impl MadarCore {
         let _ = self.drain_outbox().await;
         let res = self.pull_incremental().await;
         let mut st = self.sync_state.lock().unwrap_or_else(|e| e.into_inner());
-        st.till_open.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        st.till_open.finished_at = Some(madar_time::OffsetDateTime::now_utc().rfc3339());
         match res {
             Ok(n) => {
                 st.till_open.state = "done".into();

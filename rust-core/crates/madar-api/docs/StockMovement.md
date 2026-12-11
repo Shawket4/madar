@@ -10,23 +10,23 @@ Name | Type | Description | Notes
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | Option<**String**> | Branch name; only populated by the all-branches waste roll-up (nil {branch_id}). `None` for single-branch queries that do not select it. | [optional]
 **branch_stock_id** | Option<**uuid::Uuid**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **created_by** | Option<**uuid::Uuid**> |  | [optional]
 **created_by_name** | Option<**String**> |  | [optional]
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **device_name** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
-**ingredient_archived_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | The ingredient's archive time (history keeps showing an archived ingredient, with a badge); `null` = active. | [optional]
+**ingredient_archived_at** | Option<**String**> | The ingredient's archive time (history keeps showing an archived ingredient, with a badge); `null` = active. | [optional]
 **ingredient_name** | **String** |  | 
 **movement_type** | **String** | inventory_movement_type: sale | void_restock | adjustment_add | adjustment_remove | waste | transfer_out | transfer_in | purchase_in | purchase_return | stock_count | 
 **note** | Option<**String**> |  | [optional]
-**occurred_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the waste HAPPENED: the device's time for a till waste, the refund's `issued_at`, the void's `voided_at`, else the post time. The log is ordered by it. | [optional]
+**occurred_at** | Option<**String**> | When the waste HAPPENED: the device's time for a till waste, the refund's `issued_at`, the void's `voided_at`, else the post time. The log is ordered by it. | [optional]
 **order_display_number** | Option<**String**> |  | [optional]
 **order_id** | Option<**uuid::Uuid**> | A refund's or void's waste: the sale. | [optional]
 **org_ingredient_id** | **uuid::Uuid** |  | 
 **quantity** | **f64** | Signed delta applied to stock (consumption negative, replenishment positive). | 
 **reason** | Option<**String**> |  | [optional]
-**received_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the server received it (= `created_at`). Differs from `occurred_at` when a till queued the waste offline. | [optional]
+**received_at** | Option<**String**> | When the server received it (= `created_at`). Differs from `occurred_at` when a till queued the waste offline. | [optional]
 **refund_id** | Option<**uuid::Uuid**> | A refund's waste: the refund it came from. | [optional]
 **source_id** | Option<**uuid::Uuid**> |  | [optional]
 **source_type** | Option<**String**> |  | [optional]

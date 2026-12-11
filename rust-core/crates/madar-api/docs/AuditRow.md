@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **action** | **String** |  | 
 **actor_id** | Option<**uuid::Uuid**> |  | [optional]
 **actor_name** | Option<**String**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **details** | Option<**serde_json::Value**> |  | 
 **employee_id** | Option<**uuid::Uuid**> |  | [optional]
 **employee_name** | Option<**String**> |  | [optional]

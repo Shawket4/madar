@@ -7,7 +7,7 @@
 //! owner). Without the variable the test still builds all three and checks
 //! the picture, so a core change that breaks a screen's data fails here.
 
-use chrono::{Datelike, Duration, NaiveDate, Utc};
+use madar_time::{Date, Duration, OffsetDateTime, Weekday};
 use serde_json::{json, Value};
 
 use crate::testkit::{online_core, Stub, StubResponse};
@@ -16,7 +16,7 @@ const B1: &str = "b1";
 const B2: &str = "b2";
 
 struct World {
-    today: NaiveDate,
+    today: Date,
 }
 
 impl World {
@@ -93,8 +93,8 @@ impl World {
     fn roster(&self, who: &[&str]) -> Vec<Value> {
         let mut out = Vec::new();
         for day in -7..8 {
-            let d = self.today + chrono::Duration::days(day);
-            let late_end = matches!(d.weekday(), chrono::Weekday::Thu | chrono::Weekday::Fri);
+            let d = self.today + madar_time::Duration::days(day);
+            let late_end = matches!(d.weekday(), Weekday::Thursday | Weekday::Friday);
             for (u, t) in [("e1", "zM"), ("e4", "zE"), ("e5", "mM")] {
                 // In six days Sara has the day off by a date change.
                 if who.contains(&u) && !(u == "e1" && day == 6) {
@@ -251,8 +251,8 @@ fn with(mut base: Value, extra: Value) -> Value {
 }
 
 /// Today in the fixture's branch zone (Cairo), on the real clock.
-fn today() -> NaiveDate {
-    madar_time::today_in(madar_time::DEFAULT_ZONE, Utc::now())
+fn today() -> Date {
+    madar_time::today_in(madar_time::DEFAULT_ZONE, OffsetDateTime::now_utc())
 }
 
 async fn snapshot_for(who: &str, role: &'static str) -> Value {

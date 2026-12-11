@@ -20,7 +20,7 @@ pub struct SalaryAdvanceRow {
     #[serde(rename = "employee_name")]
     pub employee_name: String,
     #[serde(rename = "given_on")]
-    pub given_on: chrono::NaiveDate,
+    pub given_on: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "installments")]
@@ -37,7 +37,7 @@ impl SalaryAdvanceRow {
         amount_piastres: i64,
         employee_id: uuid::Uuid,
         employee_name: String,
-        given_on: chrono::NaiveDate,
+        given_on: String,
         id: uuid::Uuid,
         installments: i32,
         remaining_piastres: i64,

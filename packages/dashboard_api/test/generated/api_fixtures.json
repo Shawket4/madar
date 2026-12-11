@@ -12661,55 +12661,18 @@
    ]
   },
   "public_table_order": {
-   "bill": {
-    "discount_amount": 7,
-    "service_charge_amount": 7,
-    "service_charge_rate": 1.5,
-    "service_charge_taxable": true,
-    "subtotal": 7,
-    "tax_amount": 7,
-    "tax_inclusive": true,
-    "tax_rate": 1.5,
-    "total": 7
-   },
-   "booking_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "customer_name": "text",
-   "discount_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "discount_type": "text",
-   "discount_value": 1.5,
-   "guest_count": 7,
-   "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "items": [
+   "opened_at": "2026-10-08T07:00:00.000Z",
+   "ready": true,
+   "rounds": [
     {
-     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-     "item_name": "text",
-     "line": "any",
-     "line_total": 7,
-     "menu_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-     "quantity": 7,
-     "round_fired_at": "2026-10-08T07:00:00.000Z",
-     "round_number": 7,
-     "voided": true
+     "fired_at": "2026-10-08T07:00:00.000Z",
+     "items": [],
+     "number": 7
     }
    ],
-   "notes": "text",
-   "opened_at": "2026-10-08T07:00:00.000Z",
-   "opened_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "opened_by_name": "text",
-   "order_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "ready": true,
-   "ready_at": "2026-10-08T07:00:00.000Z",
-   "settled_at": "2026-10-08T07:00:00.000Z",
-   "status": "text",
    "subtotal": 7,
-   "table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
-   "ticket_ref": "text",
-   "timezone": "text",
-   "void_note": "text",
-   "void_reason": "text",
-   "voided_at": "2026-10-08T07:00:00.000Z"
+   "ticket_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "total": 7
   },
   "publish_loyalty_card_design": {
    "colours": {

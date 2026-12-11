@@ -13,40 +13,95 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OrderNowAddress {
-    #[serde(rename = "address_line", skip_serializing_if = "Option::is_none")]
-    pub address_line: Option<String>,
+    #[serde(
+        rename = "address_line",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub address_line: Option<Option<String>>,
     /// The branch it was last ordered from.
-    #[serde(rename = "branch_id", skip_serializing_if = "Option::is_none")]
-    pub branch_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "branch_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_id: Option<Option<uuid::Uuid>>,
     /// The channel it was last used with: `in_mall`, `outside` or `umbrella`.
     #[serde(rename = "channel")]
     pub channel: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "customer_id")]
     pub customer_id: uuid::Uuid,
-    #[serde(rename = "delivery_notes", skip_serializing_if = "Option::is_none")]
-    pub delivery_notes: Option<String>,
-    #[serde(rename = "delivery_zone_id", skip_serializing_if = "Option::is_none")]
-    pub delivery_zone_id: Option<uuid::Uuid>,
-    #[serde(rename = "floor", skip_serializing_if = "Option::is_none")]
-    pub floor: Option<String>,
+    #[serde(
+        rename = "delivery_notes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_notes: Option<Option<String>>,
+    #[serde(
+        rename = "delivery_zone_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_zone_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "floor",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub floor: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
-    #[serde(rename = "label", skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    #[serde(rename = "landmark", skip_serializing_if = "Option::is_none")]
-    pub landmark: Option<String>,
+    #[serde(
+        rename = "label",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub label: Option<Option<String>>,
+    #[serde(
+        rename = "landmark",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub landmark: Option<Option<String>>,
     #[serde(rename = "last_used_at")]
-    pub last_used_at: chrono::DateTime<chrono::FixedOffset>,
-    #[serde(rename = "lat", skip_serializing_if = "Option::is_none")]
-    pub lat: Option<f64>,
-    #[serde(rename = "lng", skip_serializing_if = "Option::is_none")]
-    pub lng: Option<f64>,
-    #[serde(rename = "place_name", skip_serializing_if = "Option::is_none")]
-    pub place_name: Option<String>,
-    #[serde(rename = "unit_number", skip_serializing_if = "Option::is_none")]
-    pub unit_number: Option<String>,
+    pub last_used_at: String,
+    #[serde(
+        rename = "lat",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lat: Option<Option<f64>>,
+    #[serde(
+        rename = "lng",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lng: Option<Option<f64>>,
+    #[serde(
+        rename = "place_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub place_name: Option<Option<String>>,
+    #[serde(
+        rename = "unit_number",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unit_number: Option<Option<String>>,
     #[serde(rename = "use_count")]
     pub use_count: i32,
     /// True when it can no longer be delivered to from the last branch.
@@ -65,10 +120,10 @@ pub struct OrderNowAddress {
 impl OrderNowAddress {
     pub fn new(
         channel: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         customer_id: uuid::Uuid,
         id: uuid::Uuid,
-        last_used_at: chrono::DateTime<chrono::FixedOffset>,
+        last_used_at: String,
         use_count: i32,
         stale: bool,
     ) -> OrderNowAddress {

@@ -14,20 +14,20 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BundlesReport {
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     #[serde(rename = "rows")]
     pub rows: Vec<models::BundlesRow>,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
     #[serde(rename = "totals")]
     pub totals: Box<models::BundlesTotals>,
 }
 
 impl BundlesReport {
     pub fn new(
-        from: chrono::NaiveDate,
+        from: String,
         rows: Vec<models::BundlesRow>,
-        to: chrono::NaiveDate,
+        to: String,
         totals: models::BundlesTotals,
     ) -> BundlesReport {
         BundlesReport {

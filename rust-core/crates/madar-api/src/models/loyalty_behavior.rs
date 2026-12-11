@@ -21,7 +21,7 @@ pub struct LoyaltyBehavior {
     #[serde(rename = "active_members")]
     pub active_members: i64,
     #[serde(rename = "from")]
-    pub from: chrono::DateTime<chrono::FixedOffset>,
+    pub from: String,
     /// Distinct (not deleted) members who have ever redeemed a reward. Org-wide, lifetime.
     #[serde(rename = "members_ever_redeemed")]
     pub members_ever_redeemed: i64,
@@ -50,7 +50,7 @@ pub struct LoyaltyBehavior {
     #[serde(rename = "returning_members_active")]
     pub returning_members_active: i64,
     #[serde(rename = "to")]
-    pub to: chrono::DateTime<chrono::FixedOffset>,
+    pub to: String,
     /// Enrolled, not deleted, as of now. Org-wide.
     #[serde(rename = "total_members")]
     pub total_members: i64,
@@ -61,7 +61,7 @@ impl LoyaltyBehavior {
     pub fn new(
         active_member_rate: f64,
         active_members: i64,
-        from: chrono::DateTime<chrono::FixedOffset>,
+        from: String,
         members_ever_redeemed: i64,
         new_member_share: f64,
         new_members_active: i64,
@@ -71,7 +71,7 @@ impl LoyaltyBehavior {
         repeat_members: i64,
         repeat_visit_rate: f64,
         returning_members_active: i64,
-        to: chrono::DateTime<chrono::FixedOffset>,
+        to: String,
         total_members: i64,
     ) -> LoyaltyBehavior {
         LoyaltyBehavior {

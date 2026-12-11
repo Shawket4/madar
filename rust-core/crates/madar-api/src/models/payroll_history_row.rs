@@ -22,7 +22,7 @@ pub struct PayrollHistoryRow {
     #[serde(rename = "deductions_piastres")]
     pub deductions_piastres: i64,
     #[serde(rename = "end_date")]
-    pub end_date: chrono::NaiveDate,
+    pub end_date: String,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(rename = "net_piastres")]
@@ -36,7 +36,7 @@ pub struct PayrollHistoryRow {
     #[serde(rename = "period_id")]
     pub period_id: uuid::Uuid,
     #[serde(rename = "start_date")]
-    pub start_date: chrono::NaiveDate,
+    pub start_date: String,
     #[serde(rename = "status")]
     pub status: String,
 }
@@ -47,14 +47,14 @@ impl PayrollHistoryRow {
         base_piastres: i64,
         bonuses_piastres: i64,
         deductions_piastres: i64,
-        end_date: chrono::NaiveDate,
+        end_date: String,
         name: String,
         net_piastres: i64,
         overtime_minutes: i64,
         overtime_piastres: i64,
         people: i64,
         period_id: uuid::Uuid,
-        start_date: chrono::NaiveDate,
+        start_date: String,
         status: String,
     ) -> PayrollHistoryRow {
         PayrollHistoryRow {

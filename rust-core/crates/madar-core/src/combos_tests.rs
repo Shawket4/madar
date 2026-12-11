@@ -161,19 +161,13 @@ fn grant(core: &MadarCore, deals: bool) {
 
 /// Put the till's clock at `date time` on the branch's wall clock, in `tz`.
 fn clock_at(core: &MadarCore, tz: &str, date: &str, time: &str) {
-    use chrono::TimeZone;
     core.store.kv_put(checkout::KEY_BRANCH_TZ, tz).unwrap();
-    let zone: chrono_tz::Tz = tz.parse().unwrap();
-    let naive =
-        chrono::NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%Y-%m-%d %H:%M").unwrap();
+    let zone: madar_time::Tz = tz.parse().unwrap();
+    let naive = madar_time::wire::parse_naive_ymd_hm(&format!("{date} {time}")).unwrap();
     // Half a minute in, so the seconds lost to rounding stay inside the minute.
-    let target = zone
-        .from_local_datetime(&naive)
-        .single()
-        .unwrap()
-        .with_timezone(&chrono::Utc)
-        + chrono::Duration::seconds(30);
-    let skew = (target - chrono::Utc::now()).num_seconds();
+    let target = madar_time::try_wall_instant(zone, naive, madar_time::Repeated::Earliest).unwrap()
+        + madar_time::Duration::seconds(30);
+    let skew = (target - madar_time::OffsetDateTime::now_utc()).whole_seconds();
     core.clock_skew_secs
         .store(skew, std::sync::atomic::Ordering::Relaxed);
     let now = core.branch_local_now();
@@ -2028,7 +2022,7 @@ fn escpos_ctx(_core: &MadarCore) -> receipt::EscPosCtx {
             track_caption: "Track your order".into(),
             track_url: None,
             locale: l("en"),
-            tz: chrono_tz::UTC,
+            tz: crate::time_compat::testing::zone("UTC"),
         },
     }
 }

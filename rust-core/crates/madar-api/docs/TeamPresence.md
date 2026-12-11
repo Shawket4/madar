@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **absent** | **i64** |  | 
-**business_date** | **chrono::NaiveDate** | The branch's business date, in ITS timezone — not the manager's device. | 
+**business_date** | **String** | The branch's business date, in ITS timezone — not the manager's device. | 
 **late** | **i64** |  | 
 **on_leave** | **i64** |  | 
 **planned_minutes** | **i64** | Minutes rostered for today across the team. | 

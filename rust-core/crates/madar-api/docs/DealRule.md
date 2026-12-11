@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_overrides** | [**Vec<models::DealBranchOverride>**](DealBranchOverride.md) |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **get_percent** | Option<**i32**> |  | [optional]
 **get_qty** | Option<**i32**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
@@ -20,7 +20,7 @@ Name | Type | Description | Notes
 **reward_pool** | [**Vec<models::DealPoolEntry>**](DealPoolEntry.md) | buy_get only; `[]` = the rewarded units come from `pool`. | 
 **sell** | Option<[**models::ChannelToggles**](ChannelToggles.md)> | Feed rows only: the branch's channel toggles (§11.1). Absent elsewhere. | [optional]
 **sort** | **i32** |  | 
-**updated_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**updated_at** | **String** |  | 
 **windows** | [**Vec<models::SaleWindow>**](SaleWindow.md) |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

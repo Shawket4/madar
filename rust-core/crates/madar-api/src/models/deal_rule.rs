@@ -17,7 +17,7 @@ pub struct DealRule {
     #[serde(rename = "branch_overrides")]
     pub branch_overrides: Vec<models::DealBranchOverride>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "get_percent",
         default,
@@ -76,7 +76,7 @@ pub struct DealRule {
     #[serde(rename = "sort")]
     pub sort: i32,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(rename = "windows")]
     pub windows: Vec<models::SaleWindow>,
 }
@@ -85,7 +85,7 @@ impl DealRule {
     /// A deal rule. `n_for_price`: any `qty` units of the pool for `price`. `buy_get`: buy `qty`, get `get_qty` at `get_percent`% off (100 = free), the rewarded units drawn from `reward_pool` (or the pool when empty). A deal covers the item's size price only; add-ons always pay.  Also the `deal_rule` feed row of `/sync/pull`, where `is_active` is resolved for the device's branch and `sell` carries the branch's channel toggles.
     pub fn new(
         branch_overrides: Vec<models::DealBranchOverride>,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_active: bool,
         kind: String,
@@ -95,7 +95,7 @@ impl DealRule {
         qty: i32,
         reward_pool: Vec<models::DealPoolEntry>,
         sort: i32,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         windows: Vec<models::SaleWindow>,
     ) -> DealRule {
         DealRule {

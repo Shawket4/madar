@@ -4,14 +4,14 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
-**peer_date** | **chrono::NaiveDate** |  | 
+**peer_date** | **String** |  | 
 **peer_id** | **uuid::Uuid** |  | 
 **peer_name** | **String** |  | 
 **peer_shift_id** | **uuid::Uuid** |  | 
 **peer_shift_name** | **String** |  | 
-**requester_date** | **chrono::NaiveDate** |  | 
+**requester_date** | **String** |  | 
 **requester_id** | **uuid::Uuid** |  | 
 **requester_name** | **String** |  | 
 **requester_shift_id** | **uuid::Uuid** |  | 

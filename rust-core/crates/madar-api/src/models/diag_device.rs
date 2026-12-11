@@ -39,7 +39,7 @@ pub struct DiagDevice {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub last_seen_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub last_seen_at: Option<Option<String>>,
 }
 
 impl DiagDevice {

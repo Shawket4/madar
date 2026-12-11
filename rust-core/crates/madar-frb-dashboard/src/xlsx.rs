@@ -848,20 +848,190 @@ fn cell_json(cell: &calamine::Data) -> Value {
                 serde_json::Number::from_f64(*f).map_or(Value::Null, Value::Number)
             }
         }
-        Data::DateTime(dt) => match dt.as_datetime() {
-            Some(t) => Value::String(t.format("%Y-%m-%d").to_string()),
-            None => Value::from(dt.as_f64()),
-        },
+        Data::DateTime(dt) => excel_date(dt).map_or_else(|| Value::from(dt.as_f64()), Value::String),
         Data::DateTimeIso(s) => Value::String(s.chars().take(10).collect()),
         Data::DurationIso(s) => Value::String(s.clone()),
         Data::Error(e) => Value::String(e.to_string()),
     }
 }
 
+/// An Excel date cell as `YYYY-MM-DD`, exactly as calamine 0.39's
+/// `ExcelDateTime::as_datetime()` (its `chrono` feature) and chrono's
+/// `format("%Y-%m-%d")` wrote it, without chrono: the serial day counted from
+/// 1899-12-30 (1904-epoch workbooks moved by 1462 days, serials below 60 by one
+/// for Excel's 1900 leap-day bug), the time rounded to the millisecond, a year
+/// outside 0–9999 written with its sign. `None` past chrono's calendar
+/// (years -262143..=262142), where the cell is written as its number.
+///
+/// calamine's own `to_ymd_hms_milli` is not this: it clamps to 1899–9999 and
+/// returns 1900-02-29 for serial 60. Pinned by `excel_dates_read_as_before`.
+fn excel_date(dt: &calamine::ExcelDateTime) -> Option<String> {
+    use calamine::{ExcelDateTime, ExcelDateTimeType};
+    // `is_1904` is private; the derived `PartialEq` tells it.
+    let kind = if dt.is_duration() { ExcelDateTimeType::TimeDelta } else { ExcelDateTimeType::DateTime };
+    let is_1904 = *dt == ExcelDateTime::new(dt.as_f64(), kind, true);
+    let f = if is_1904 { dt.as_f64() + 1462.0 } else { dt.as_f64() };
+    let f = if f >= 60.0 { f } else { f + 1.0 };
+    // A saturating cast, as calamine's `ms.round() as i64`.
+    let ms = (f * 86_400_000.0).round() as i64;
+    // 1899-12-30 is day -25 569 from 1970-01-01.
+    let days = ms.div_euclid(86_400_000) - 25_569;
+    // Howard Hinnant's civil_from_days.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    if !(-262_143..=262_142).contains(&y) {
+        return None;
+    }
+    Some(if (0..=9999).contains(&y) {
+        format!("{y:04}-{m:02}-{d:02}")
+    } else if y < 0 {
+        format!("-{:04}-{m:02}-{d:02}", y.unsigned_abs())
+    } else {
+        format!("+{y}-{m:02}-{d:02}")
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use calamine::Reader;
+
+    /// What calamine 0.39 with its `chrono` feature read for each cell
+    /// (`as_datetime()` then `format("%Y-%m-%d")`, else the number),
+    /// recorded before the feature was dropped: (serial, 1904 epoch, a
+    /// duration, the date).
+    #[test]
+    fn excel_dates_read_as_before() {
+        use calamine::{ExcelDateTime, ExcelDateTimeType};
+        let cases: &[(f64, bool, bool, Option<&str>)] = &[
+            (0.0, false, false, Some("1899-12-31")),
+            (0.0, false, true, Some("1899-12-31")),
+            (0.0, true, false, Some("1904-01-01")),
+            (0.0, true, true, Some("1904-01-01")),
+            (0.5, false, false, Some("1899-12-31")),
+            (0.5, false, true, Some("1899-12-31")),
+            (0.5, true, false, Some("1904-01-01")),
+            (0.5, true, true, Some("1904-01-01")),
+            (1.0, false, false, Some("1900-01-01")),
+            (1.0, false, true, Some("1900-01-01")),
+            (1.0, true, false, Some("1904-01-02")),
+            (1.0, true, true, Some("1904-01-02")),
+            (58.0, false, false, Some("1900-02-27")),
+            (58.0, false, true, Some("1900-02-27")),
+            (58.0, true, false, Some("1904-02-28")),
+            (58.0, true, true, Some("1904-02-28")),
+            (59.0, false, false, Some("1900-02-28")),
+            (59.0, false, true, Some("1900-02-28")),
+            (59.0, true, false, Some("1904-02-29")),
+            (59.0, true, true, Some("1904-02-29")),
+            (59.999, false, false, Some("1900-02-28")),
+            (59.999, false, true, Some("1900-02-28")),
+            (59.999, true, false, Some("1904-02-29")),
+            (59.999, true, true, Some("1904-02-29")),
+            (60.0, false, false, Some("1900-02-28")),
+            (60.0, false, true, Some("1900-02-28")),
+            (60.0, true, false, Some("1904-03-01")),
+            (60.0, true, true, Some("1904-03-01")),
+            (60.5, false, false, Some("1900-02-28")),
+            (60.5, false, true, Some("1900-02-28")),
+            (60.5, true, false, Some("1904-03-01")),
+            (60.5, true, true, Some("1904-03-01")),
+            (61.0, false, false, Some("1900-03-01")),
+            (61.0, false, true, Some("1900-03-01")),
+            (61.0, true, false, Some("1904-03-02")),
+            (61.0, true, true, Some("1904-03-02")),
+            (366.0, false, false, Some("1900-12-31")),
+            (366.0, false, true, Some("1900-12-31")),
+            (366.0, true, false, Some("1905-01-01")),
+            (366.0, true, true, Some("1905-01-01")),
+            (367.0, false, false, Some("1901-01-01")),
+            (367.0, false, true, Some("1901-01-01")),
+            (367.0, true, false, Some("1905-01-02")),
+            (367.0, true, true, Some("1905-01-02")),
+            (45943.541, false, false, Some("2025-10-13")),
+            (45943.541, false, true, Some("2025-10-13")),
+            (45943.541, true, false, Some("2029-10-14")),
+            (45943.541, true, true, Some("2029-10-14")),
+            (45943.99999999, false, false, Some("2025-10-13")),
+            (45943.99999999, false, true, Some("2025-10-13")),
+            (45943.99999999, true, false, Some("2029-10-14")),
+            (45943.99999999, true, true, Some("2029-10-14")),
+            (46000.0, false, false, Some("2025-12-09")),
+            (46000.0, false, true, Some("2025-12-09")),
+            (46000.0, true, false, Some("2029-12-10")),
+            (46000.0, true, true, Some("2029-12-10")),
+            (-1.0, false, false, Some("1899-12-30")),
+            (-1.0, false, true, Some("1899-12-30")),
+            (-1.0, true, false, Some("1903-12-31")),
+            (-1.0, true, true, Some("1903-12-31")),
+            (-0.25, false, false, Some("1899-12-30")),
+            (-0.25, false, true, Some("1899-12-30")),
+            (-0.25, true, false, Some("1903-12-31")),
+            (-0.25, true, true, Some("1903-12-31")),
+            (-700000.0, false, false, Some("-0017-06-19")),
+            (-700000.0, false, true, Some("-0017-06-19")),
+            (-700000.0, true, false, Some("-0013-06-20")),
+            (-700000.0, true, true, Some("-0013-06-20")),
+            (2958465.0, false, false, Some("9999-12-31")),
+            (2958465.0, false, true, Some("9999-12-31")),
+            (2958465.0, true, false, Some("+10004-01-01")),
+            (2958465.0, true, true, Some("+10004-01-01")),
+            (2958466.0, false, false, Some("+10000-01-01")),
+            (2958466.0, false, true, Some("+10000-01-01")),
+            (2958466.0, true, false, Some("+10004-01-02")),
+            (2958466.0, true, true, Some("+10004-01-02")),
+            (2958465.9999999, false, false, Some("9999-12-31")),
+            (2958465.9999999, false, true, Some("9999-12-31")),
+            (2958465.9999999, true, false, Some("+10004-01-01")),
+            (2958465.9999999, true, true, Some("+10004-01-01")),
+            (95000000.0, false, false, Some("+262001-02-28")),
+            (95000000.0, false, true, Some("+262001-02-28")),
+            (95000000.0, true, false, Some("+262005-03-01")),
+            (95000000.0, true, true, Some("+262005-03-01")),
+            (96000000.0, false, false, None),
+            (96000000.0, false, true, None),
+            (96000000.0, true, false, None),
+            (96000000.0, true, true, None),
+            (97000000.0, false, false, None),
+            (97000000.0, false, true, None),
+            (97000000.0, true, false, None),
+            (97000000.0, true, true, None),
+            (-96000000.0, false, false, Some("-260940-12-04")),
+            (-96000000.0, false, true, Some("-260940-12-04")),
+            (-96000000.0, true, false, Some("-260936-12-05")),
+            (-96000000.0, true, true, Some("-260936-12-05")),
+            (-95000000.0, false, false, Some("-258202-10-31")),
+            (-95000000.0, false, true, Some("-258202-10-31")),
+            (-95000000.0, true, false, Some("-258198-11-02")),
+            (-95000000.0, true, true, Some("-258198-11-02")),
+            (1e300, false, false, None),
+            (1e300, false, true, None),
+            (1e300, true, false, None),
+            (1e300, true, true, None),
+            (f64::NAN, false, false, Some("1899-12-30")),
+            (f64::NAN, false, true, Some("1899-12-30")),
+            (f64::NAN, true, false, Some("1899-12-30")),
+            (f64::NAN, true, true, Some("1899-12-30")),
+            (45000.5, false, false, Some("2023-03-15")),
+            (45000.5, false, true, Some("2023-03-15")),
+            (45000.5, true, false, Some("2027-03-16")),
+            (45000.5, true, true, Some("2027-03-16")),
+        ];
+        for &(v, is_1904, duration, want) in cases {
+            let kind = if duration { ExcelDateTimeType::TimeDelta } else { ExcelDateTimeType::DateTime };
+            let cell = calamine::Data::DateTime(ExcelDateTime::new(v, kind, is_1904));
+            let want = want.map_or_else(|| Value::from(v), |d| Value::String(d.into()));
+            assert_eq!(cell_json(&cell), want, "{v} 1904={is_1904} duration={duration}");
+        }
+    }
+
     use serde_json::json;
     use std::io::Read;
 

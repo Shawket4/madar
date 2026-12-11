@@ -23,13 +23,13 @@ pub struct ExpenseAdvance {
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "employee_name")]
     pub employee_name: String,
     #[serde(rename = "given_on")]
-    pub given_on: chrono::NaiveDate,
+    pub given_on: String,
     #[serde(
         rename = "handed_by",
         default,
@@ -56,10 +56,10 @@ pub struct ExpenseAdvance {
 impl ExpenseAdvance {
     pub fn new(
         amount_piastres: i64,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employee_id: uuid::Uuid,
         employee_name: String,
-        given_on: chrono::NaiveDate,
+        given_on: String,
         id: uuid::Uuid,
         purpose: String,
         via: String,

@@ -14,17 +14,32 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OrderItemFull {
     /// A part: its header's `id`.
-    #[serde(rename = "combo_line_id", skip_serializing_if = "Option::is_none")]
-    pub combo_line_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "combo_line_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub combo_line_id: Option<Option<uuid::Uuid>>,
     /// A part: its share of the combo price, whole line.
     #[serde(rename = "combo_share", skip_serializing_if = "Option::is_none")]
     pub combo_share: Option<i32>,
     /// A part: the slot it filled (soft: the slot may be gone since).
-    #[serde(rename = "combo_slot_id", skip_serializing_if = "Option::is_none")]
-    pub combo_slot_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "combo_slot_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub combo_slot_id: Option<Option<uuid::Uuid>>,
     /// A part: the slot's name at the sale.
-    #[serde(rename = "combo_slot_name", skip_serializing_if = "Option::is_none")]
-    pub combo_slot_name: Option<String>,
+    #[serde(
+        rename = "combo_slot_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub combo_slot_name: Option<Option<String>>,
     /// A part: the slot's names by language at the sale (`{\"ar\": \"مشروب\"}`), beside `combo_slot_name` as `name_translations` is beside `item_name`. `{}` on any other line, and on a part whose slot had none; a reader falls back to `combo_slot_name`. Additive.
     #[serde(
         rename = "combo_slot_name_translations",
@@ -35,8 +50,13 @@ pub struct OrderItemFull {
     #[serde(rename = "combo_surcharge", skip_serializing_if = "Option::is_none")]
     pub combo_surcharge: Option<i32>,
     /// A header: P per combo unit, as charged.
-    #[serde(rename = "combo_unit_price", skip_serializing_if = "Option::is_none")]
-    pub combo_unit_price: Option<i32>,
+    #[serde(
+        rename = "combo_unit_price",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub combo_unit_price: Option<Option<i32>>,
     /// True when any cost component could not be resolved.
     #[serde(rename = "cost_missing")]
     pub cost_missing: bool,
@@ -56,19 +76,34 @@ pub struct OrderItemFull {
     #[serde(rename = "item_name")]
     pub item_name: String,
     /// Full line COGS in piastres (recipe + addons + optionals). `null` ⟺ unknown.
-    #[serde(rename = "line_cost", skip_serializing_if = "Option::is_none")]
-    pub line_cost: Option<i64>,
+    #[serde(
+        rename = "line_cost",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub line_cost: Option<Option<i64>>,
     /// Combos (additive). `item` = a plain line; `combo` = a combo's HEADER (its `menu_item_id` is the combo; it carries no money: `unit_price` and `line_total` are 0, P is in `combo_unit_price`); `combo_part` = one chosen item of a combo, a real line of that item whose `line_total` is `combo_share + combo_surcharge` and whose `unit_price` stays the item's normal price at its size. Lines come header first, then its parts in slot order.
     #[serde(rename = "line_kind", skip_serializing_if = "Option::is_none")]
     pub line_kind: Option<String>,
     #[serde(rename = "line_total")]
     pub line_total: i32,
-    #[serde(rename = "menu_item_id", skip_serializing_if = "Option::is_none")]
-    pub menu_item_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "menu_item_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub menu_item_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "name_translations")]
     pub name_translations: serde_json::Value,
-    #[serde(rename = "notes", skip_serializing_if = "Option::is_none")]
-    pub notes: Option<String>,
+    #[serde(
+        rename = "notes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notes: Option<Option<String>>,
     #[serde(rename = "order_id")]
     pub order_id: uuid::Uuid,
     #[serde(rename = "quantity")]
@@ -77,22 +112,42 @@ pub struct OrderItemFull {
     #[serde(rename = "reward_covered", skip_serializing_if = "Option::is_none")]
     pub reward_covered: Option<i32>,
     /// The stamp track (2–4) whose reward covered it; absent for track 1.
-    #[serde(rename = "reward_track", skip_serializing_if = "Option::is_none")]
-    pub reward_track: Option<i32>,
+    #[serde(
+        rename = "reward_track",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reward_track: Option<Option<i32>>,
     /// How many of `quantity` the reward covered.
     #[serde(rename = "reward_units", skip_serializing_if = "Option::is_none")]
     pub reward_units: Option<i32>,
-    #[serde(rename = "size_label", skip_serializing_if = "Option::is_none")]
-    pub size_label: Option<String>,
+    #[serde(
+        rename = "size_label",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub size_label: Option<Option<String>>,
     /// A staff drink: what the branch's pool comped on this line, in minor units, size part and required-choice part together. ALREADY taken off `line_total` (the size part) and the add-ons' `line_total` (their part): print it as a line discount, never subtract it again. 0 on a paid line.
     #[serde(rename = "staff_comp_minor", skip_serializing_if = "Option::is_none")]
     pub staff_comp_minor: Option<i32>,
     /// The `staff_drinks` row this line is (`GET /staff-pool/drinks`).
-    #[serde(rename = "staff_drink_id", skip_serializing_if = "Option::is_none")]
-    pub staff_drink_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "staff_drink_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub staff_drink_id: Option<Option<uuid::Uuid>>,
     /// Recipe-only cost per unit in piastres (incl. swaps). `null` ⟺ unknown.
-    #[serde(rename = "unit_cost", skip_serializing_if = "Option::is_none")]
-    pub unit_cost: Option<i64>,
+    #[serde(
+        rename = "unit_cost",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unit_cost: Option<Option<i64>>,
     #[serde(rename = "unit_price")]
     pub unit_price: i32,
     #[serde(rename = "addons")]

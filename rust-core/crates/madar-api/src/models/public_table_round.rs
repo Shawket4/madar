@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PublicTableRound {
     #[serde(rename = "fired_at")]
-    pub fired_at: chrono::DateTime<chrono::FixedOffset>,
+    pub fired_at: String,
     #[serde(rename = "items")]
     pub items: Vec<models::PublicTableLine>,
     #[serde(rename = "number")]
@@ -23,7 +23,7 @@ pub struct PublicTableRound {
 
 impl PublicTableRound {
     pub fn new(
-        fired_at: chrono::DateTime<chrono::FixedOffset>,
+        fired_at: String,
         items: Vec<models::PublicTableLine>,
         number: i32,
     ) -> PublicTableRound {

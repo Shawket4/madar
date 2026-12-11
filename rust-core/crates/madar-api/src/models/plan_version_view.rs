@@ -16,7 +16,7 @@ pub struct PlanVersionView {
     #[serde(rename = "plan")]
     pub plan: Box<models::BranchPlan>,
     #[serde(rename = "saved_at")]
-    pub saved_at: chrono::DateTime<chrono::FixedOffset>,
+    pub saved_at: String,
     #[serde(
         rename = "saved_by_name",
         default,
@@ -29,11 +29,7 @@ pub struct PlanVersionView {
 }
 
 impl PlanVersionView {
-    pub fn new(
-        plan: models::BranchPlan,
-        saved_at: chrono::DateTime<chrono::FixedOffset>,
-        version: i32,
-    ) -> PlanVersionView {
+    pub fn new(plan: models::BranchPlan, saved_at: String, version: i32) -> PlanVersionView {
         PlanVersionView {
             plan: Box::new(plan),
             saved_at,

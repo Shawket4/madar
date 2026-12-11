@@ -20,6 +20,7 @@
 //! [`RealtimeEvent`](crate::realtime::RealtimeEvent) — a duplicate across paths is a
 //! free, idempotent snapshot-reload on the host.
 
+use madar_time::ext::*;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -308,7 +309,7 @@ impl PeerRegistry {
 
 /// Local wall-clock in ms — relative liveness/heartbeat timing (not order_ref math).
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    madar_time::OffsetDateTime::now_utc().unix_millis()
 }
 
 /// mDNS service type for Madar LAN peers.
@@ -336,7 +337,7 @@ pub trait LanInbound: Send + Sync {
     /// catch-up freshness stops depending on any device's clock being right.
     /// Defaults to the raw wall clock (a peer that has never synced).
     fn corrected_now_ms(&self) -> i64 {
-        chrono::Utc::now().timestamp_millis()
+        madar_time::OffsetDateTime::now_utc().unix_millis()
     }
 
     /// A peer's catch-up frame arrived this far out of step with our corrected

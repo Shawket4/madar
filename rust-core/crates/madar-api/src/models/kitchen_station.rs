@@ -16,7 +16,7 @@ pub struct KitchenStation {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "is_active")]
@@ -53,13 +53,13 @@ pub struct KitchenStation {
     #[serde(rename = "sort_order")]
     pub sort_order: i32,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl KitchenStation {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_active: bool,
         is_default: bool,
@@ -67,7 +67,7 @@ impl KitchenStation {
         name_translations: Option<serde_json::Value>,
         org_id: uuid::Uuid,
         sort_order: i32,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> KitchenStation {
         KitchenStation {
             branch_id,

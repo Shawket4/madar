@@ -16,34 +16,74 @@ pub struct PurchaseOrderFull {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     /// Branch label — populated by the order lists so the \"All branches\" view can show which branch each PO belongs to; other endpoints leave it null.
-    #[serde(rename = "branch_name", skip_serializing_if = "Option::is_none")]
-    pub branch_name: Option<String>,
+    #[serde(
+        rename = "branch_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_name: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "created_by")]
     pub created_by: uuid::Uuid,
-    #[serde(rename = "expected_at", skip_serializing_if = "Option::is_none")]
-    pub expected_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    #[serde(
+        rename = "expected_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expected_at: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
-    #[serde(rename = "note", skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
+    #[serde(
+        rename = "note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub note: Option<Option<String>>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
-    #[serde(rename = "received_at", skip_serializing_if = "Option::is_none")]
-    pub received_at: Option<chrono::DateTime<chrono::FixedOffset>>,
-    #[serde(rename = "received_by", skip_serializing_if = "Option::is_none")]
-    pub received_by: Option<uuid::Uuid>,
-    #[serde(rename = "reference", skip_serializing_if = "Option::is_none")]
-    pub reference: Option<String>,
+    #[serde(
+        rename = "received_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub received_at: Option<Option<String>>,
+    #[serde(
+        rename = "received_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub received_by: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "reference",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub reference: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
-    #[serde(rename = "supplier_id", skip_serializing_if = "Option::is_none")]
-    pub supplier_id: Option<uuid::Uuid>,
-    #[serde(rename = "supplier_name", skip_serializing_if = "Option::is_none")]
-    pub supplier_name: Option<String>,
+    #[serde(
+        rename = "supplier_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supplier_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "supplier_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub supplier_name: Option<Option<String>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(rename = "lines")]
     pub lines: Vec<models::PurchaseOrderLine>,
 }
@@ -51,12 +91,12 @@ pub struct PurchaseOrderFull {
 impl PurchaseOrderFull {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         created_by: uuid::Uuid,
         id: uuid::Uuid,
         org_id: uuid::Uuid,
         status: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         lines: Vec<models::PurchaseOrderLine>,
     ) -> PurchaseOrderFull {
         PurchaseOrderFull {

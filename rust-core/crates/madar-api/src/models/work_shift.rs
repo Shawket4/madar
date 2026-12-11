@@ -26,7 +26,7 @@ pub struct WorkShift {
     #[serde(rename = "checkin_window_minutes")]
     pub checkin_window_minutes: i32,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Derived by the database from `end_time <= start_time`.
     #[serde(rename = "crosses_midnight")]
     pub crosses_midnight: bool,
@@ -80,7 +80,7 @@ pub struct WorkShift {
     #[serde(rename = "start_time")]
     pub start_time: String,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// The weekdays the block may be rostered on (0 = Sunday … 6 = Saturday).
     #[serde(rename = "valid_days")]
     pub valid_days: Vec<i32>,
@@ -90,7 +90,7 @@ impl WorkShift {
     pub fn new(
         break_minutes: i32,
         checkin_window_minutes: i32,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         crosses_midnight: bool,
         end_time: String,
         grace_minutes: i32,
@@ -102,7 +102,7 @@ impl WorkShift {
         overtime_threshold_minutes: i32,
         paid_break: bool,
         start_time: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         valid_days: Vec<i32>,
     ) -> WorkShift {
         WorkShift {

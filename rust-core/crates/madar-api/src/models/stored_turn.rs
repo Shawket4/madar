@@ -22,7 +22,7 @@ pub struct StoredTurn {
     )]
     pub answer: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// `answer` | `clarify` | `incomplete`.
@@ -47,7 +47,7 @@ pub struct StoredTurn {
 impl StoredTurn {
     /// One stored exchange.
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         kind: String,
         question: String,

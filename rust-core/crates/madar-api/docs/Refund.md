@@ -7,10 +7,10 @@ Name | Type | Description | Notes
 **amount** | **i32** |  | 
 **branch_id** | **uuid::Uuid** |  | 
 **client_ref** | Option<**uuid::Uuid**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **is_cash** | **bool** | Whether `method` meant cash when the refund was issued. Snapshotted. | 
-**issued_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**issued_at** | **String** |  | 
 **issued_by** | **uuid::Uuid** |  | 
 **issued_by_name** | **String** |  | 
 **method** | **String** |  | 

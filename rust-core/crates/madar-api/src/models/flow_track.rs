@@ -18,7 +18,7 @@ pub struct FlowTrack {
     pub branch_name: String,
     /// The server's clock for this answer.
     #[serde(rename = "now")]
-    pub now: chrono::DateTime<chrono::FixedOffset>,
+    pub now: String,
     #[serde(
         rename = "order_number",
         default,
@@ -47,7 +47,7 @@ impl FlowTrack {
     /// What a receipt's tracking page shows. Nothing personal: no customer name, no phone, no prices, nobody's name.
     pub fn new(
         branch_name: String,
-        now: chrono::DateTime<chrono::FixedOffset>,
+        now: String,
         shop_name: String,
         timezone: String,
         units: Vec<models::FlowTrackUnit>,

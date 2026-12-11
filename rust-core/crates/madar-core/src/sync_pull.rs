@@ -3,6 +3,7 @@
 //!
 //! This file carries the FRB-facing status types and the `MadarCore` sync verbs.
 
+use madar_time::ext::*;
 use std::sync::Mutex;
 
 use crate::error::{CoreError, CoreResult};
@@ -345,12 +346,12 @@ pub(crate) const SYNC_PROTOCOL: u32 = 2;
 /// a nonsense retention, the till asks incrementally as always and the
 /// server's own `resync_required` stays the authority.
 pub(crate) fn cursor_past_retention(
-    last_ok: Option<chrono::DateTime<chrono::Utc>>,
+    last_ok: Option<madar_time::OffsetDateTime>,
     retention_h: Option<i64>,
-    now: chrono::DateTime<chrono::Utc>,
+    now: madar_time::OffsetDateTime,
 ) -> bool {
     match (last_ok, retention_h) {
-        (Some(at), Some(h)) if h > 0 => now - at > chrono::Duration::hours(h),
+        (Some(at), Some(h)) if h > 0 => now - at > madar_time::Duration::hours(h),
         _ => false,
     }
 }
@@ -697,7 +698,7 @@ fn put_kv(tx: &rusqlite::Connection, k: &str, v: &str) -> CoreResult<()> {
     tx.execute(
         "INSERT INTO kv(k,v,updated_at) VALUES(?1,?2,?3)
          ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-        rusqlite::params![k, v, chrono::Utc::now().to_rfc3339()],
+        rusqlite::params![k, v, madar_time::OffsetDateTime::now_utc().rfc3339()],
     )?;
     Ok(())
 }
@@ -787,7 +788,7 @@ pub(crate) fn apply_page_with(
             detail: "local store was written by a newer build; sync apply is off".into(),
         });
     }
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = madar_time::OffsetDateTime::now_utc().unix_millis();
     store.with_tx_touch(|tx, touched| {
         let mut n = 0u32;
         let is_prot = |ty: &str, id: &str| protected.contains(&(ty.to_string(), id.to_string()));
@@ -894,7 +895,7 @@ pub(crate) fn apply_page_with(
                 if let Some(next) = next {
                     put_kv(tx, &format!("{K_NEXT}{branch}"), &next.to_string())?;
                 }
-                put_kv(tx, &format!("{K_LAST_FULL}{branch}"), &chrono::Utc::now().to_rfc3339())?;
+                put_kv(tx, &format!("{K_LAST_FULL}{branch}"), &madar_time::OffsetDateTime::now_utc().rfc3339())?;
                 put_kv(tx, &format!("{K_TYPES}{branch}"), &serde_json::to_string(&covered)?)?;
                 if let Some(w) = window {
                     set_stream_window(tx, branch, &w)?;
@@ -959,7 +960,7 @@ pub(crate) fn apply_page_with(
 }
 
 /// The ledger window of the stream's last complete snapshot.
-fn stream_window(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Option<chrono::DateTime<chrono::Utc>>> {
+fn stream_window(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Option<madar_time::OffsetDateTime>> {
     use rusqlite::OptionalExtension;
     let w: Option<Option<String>> = tx
         .query_row(
@@ -971,21 +972,19 @@ fn stream_window(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Option<c
     Ok(w.flatten().as_deref().and_then(parse_ts))
 }
 
-fn set_stream_window(tx: &rusqlite::Connection, branch: &str, w: &chrono::DateTime<chrono::Utc>) -> CoreResult<()> {
+fn set_stream_window(tx: &rusqlite::Connection, branch: &str, w: &madar_time::OffsetDateTime) -> CoreResult<()> {
     tx.execute(
         "INSERT INTO sync_streams(stream, scope_key, window_from) VALUES(?1, ?2, ?3)
          ON CONFLICT(stream) DO UPDATE SET window_from=excluded.window_from",
-        rusqlite::params![format!("branch:{branch}"), branch, w.to_rfc3339()],
+        rusqlite::params![format!("branch:{branch}"), branch, w.rfc3339()],
     )?;
     Ok(())
 }
 
 /// An RFC 3339 instant (row timestamps and the ledger window compare as times,
 /// never as strings — Postgres and chrono spell the same instant differently).
-fn parse_ts(s: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc3339(s)
-        .ok()
-        .map(|d| d.with_timezone(&chrono::Utc))
+fn parse_ts(s: &str) -> Option<madar_time::OffsetDateTime> {
+    madar_time::wire::parse_rfc3339(s).map(crate::time_compat::utc)
 }
 
 /// Local per-type checksums (protected rows included with their seq).
@@ -1236,7 +1235,7 @@ impl MadarCore {
     pub(crate) async fn pull(&self, full: bool) -> Result<u32, CoreError> {
         let res = single_flight(&self.scheduler.pull_flight, || self.pull_inner(full)).await;
         if let Some(branch) = self.sync_branch() {
-            record_pull_outcome(&self.store, &branch, res.as_ref().map(|_| ()), chrono::Utc::now().timestamp_millis());
+            record_pull_outcome(&self.store, &branch, res.as_ref().map(|_| ()), madar_time::OffsetDateTime::now_utc().unix_millis());
         }
         // A pull is a real network round trip: its outcome is connectivity
         // evidence exactly like an outbox send (the backlog must not mask it).
@@ -1387,7 +1386,7 @@ impl MadarCore {
                 {
                     let mut st = self.sync_state.lock().unwrap_or_else(|e| e.into_inner());
                     st.repaired_types = mismatched.clone();
-                    st.repaired_at = Some(chrono::Utc::now().to_rfc3339());
+                    st.repaired_at = Some(madar_time::OffsetDateTime::now_utc().rfc3339());
                 }
                 crate::obs::capture_bg_warning(
                     "sync.checksum_repair",
@@ -1400,7 +1399,7 @@ impl MadarCore {
                 );
             }
             self.store
-                .kv_put(&format!("{K_LAST_OK}{branch}"), &chrono::Utc::now().to_rfc3339())?;
+                .kv_put(&format!("{K_LAST_OK}{branch}"), &madar_time::OffsetDateTime::now_utc().rfc3339())?;
             // Cloud wins: a LAN peer's row the feed should have confirmed by now
             // and did not is not the server's.
             let cursor = self.store.kv_get(&format!("{K_NEXT}{branch}"))?.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
@@ -1438,7 +1437,7 @@ impl MadarCore {
         let kv = |k: &str| self.store.kv_get(&format!("{k}{branch}")).ok().flatten();
         let last_ok = kv(K_LAST_OK).as_deref().and_then(parse_ts);
         let retention = kv(K_RETENTION_H).and_then(|v| v.parse().ok());
-        cursor_past_retention(last_ok, retention, chrono::Utc::now())
+        cursor_past_retention(last_ok, retention, madar_time::OffsetDateTime::now_utc())
     }
 
     /// Keep the server's latest retention hint (written only when it changes).
@@ -1722,14 +1721,14 @@ impl MadarCore {
                 } else {
                     FRESH_FOR_MS
                 },
-                chrono::Utc::now().timestamp_millis(),
+                madar_time::OffsetDateTime::now_utc().unix_millis(),
             ),
             repaired_types: st.repaired_types.clone(),
             repaired_at: st.repaired_at.clone(),
             catalog_freshness: catalog_freshness(
                 &self.store,
                 &branch,
-                chrono::Utc::now().timestamp_millis(),
+                madar_time::OffsetDateTime::now_utc().unix_millis(),
             ),
         }
     }
@@ -2455,7 +2454,7 @@ mod tests {
 mod protocol_v2_tests {
     use super::*;
     use crate::testkit::{self, Stub, StubResponse};
-    use chrono::{Duration, TimeZone, Utc};
+    use madar_time::{Duration, OffsetDateTime};
 
     const B: &str = testkit::BRANCH;
 
@@ -2508,7 +2507,7 @@ mod protocol_v2_tests {
 
     #[test]
     fn a_cursor_older_than_the_retention_is_past_it_and_nothing_else_is() {
-        let now = Utc.with_ymd_and_hms(2026, 10, 17, 12, 0, 0).unwrap();
+        let now = crate::time_compat::testing::instant("2026-10-17T12:00:00Z");
         let h = Some(384);
         assert!(cursor_past_retention(Some(now - Duration::hours(385)), h, now));
         assert!(!cursor_past_retention(Some(now - Duration::hours(384)), h, now), "at the retention it still holds");
@@ -2578,7 +2577,7 @@ mod protocol_v2_tests {
         let core = testkit::online_core(&s.base, "").await;
         core.pull(true).await.unwrap();
         // Off for 20 days: the server keeps ledger rows on the feed for 16.
-        let old = (Utc::now() - Duration::days(20)).to_rfc3339();
+        let old = (OffsetDateTime::now_utc() - Duration::days(20)).rfc3339();
         core.store.kv_put(&format!("{K_LAST_OK}{B}"), &old).unwrap();
         core.store.kv_put(&format!("{K_NEXT}{B}"), "7").unwrap();
         core.pull(false).await.unwrap();
@@ -2602,7 +2601,7 @@ mod protocol_v2_tests {
         .await;
         let core = testkit::online_core(&s.base, "").await;
         core.store.kv_put(&format!("{K_LAST_FULL}{B}"), "2026-09-01T10:00:00Z").unwrap();
-        core.store.kv_put(&format!("{K_LAST_OK}{B}"), &(Utc::now() - Duration::days(40)).to_rfc3339()).unwrap();
+        core.store.kv_put(&format!("{K_LAST_OK}{B}"), &(OffsetDateTime::now_utc() - Duration::days(40)).rfc3339()).unwrap();
         core.store.kv_put(&format!("{K_NEXT}{B}"), "7").unwrap();
         core.pull(false).await.unwrap();
         let seen = s.requests("/sync/pull");

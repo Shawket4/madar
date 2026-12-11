@@ -829,8 +829,10 @@ pub(crate) fn prepare(
     request.subtotal = Some(Some(wire_i32(priced.subtotal_minor, "subtotal")?));
     request.tax_amount = Some(Some(wire_i32(priced.tax_minor, "tax_amount")?));
     request.total_amount = Some(Some(wire_i32(priced.total_minor, "total_amount")?));
-    request.created_at = chrono::DateTime::parse_from_rfc3339(&now_rfc3339)
-        .ok()
+    // Written as chrono's serde wrote the parsed value (`…Z` for this UTC
+    // stamp), the text the queued payload and the wire always carried.
+    request.created_at = madar_time::wire::parse_rfc3339(&now_rfc3339)
+        .map(crate::time_compat::serde_text)
         .map(Some);
     // Split legs must cover the bill exactly, or the server refuses the sale
     // after it has left the till (a queued one dead-letters).

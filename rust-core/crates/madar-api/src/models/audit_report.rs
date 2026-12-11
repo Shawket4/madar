@@ -39,7 +39,7 @@ pub struct AuditReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub from: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub from: Option<Option<String>>,
     /// Deduction overrides audit only: every waive, unwaive and override event with who, when and why, newest first (at most 500) — the history, so a waiver later undone still shows (owner decision D8, AT-10). Additive.
     #[serde(
         rename = "history",
@@ -54,7 +54,7 @@ pub struct AuditReport {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub to: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub to: Option<Option<String>>,
     #[serde(rename = "total_amount_minor")]
     pub total_amount_minor: i64,
     #[serde(rename = "total_count")]

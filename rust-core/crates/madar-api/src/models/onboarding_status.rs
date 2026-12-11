@@ -24,7 +24,7 @@ pub struct OnboardingStatus {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub completed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub completed_at: Option<Option<String>>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "recipe_coverage")]

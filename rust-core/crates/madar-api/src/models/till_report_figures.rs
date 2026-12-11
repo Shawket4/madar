@@ -43,7 +43,7 @@ pub struct TillReportFigures {
     #[serde(rename = "payment_summary")]
     pub payment_summary: Vec<models::PaymentSummaryRow>,
     #[serde(rename = "printed_at")]
-    pub printed_at: chrono::DateTime<chrono::FixedOffset>,
+    pub printed_at: String,
     #[serde(
         rename = "refunds_issued_amount",
         skip_serializing_if = "Option::is_none"
@@ -143,7 +143,7 @@ impl TillReportFigures {
         net_payments: i64,
         non_cash_tips: i64,
         payment_summary: Vec<models::PaymentSummaryRow>,
-        printed_at: chrono::DateTime<chrono::FixedOffset>,
+        printed_at: String,
         safe_drops: i64,
         total_payments: i64,
         total_tips: i64,

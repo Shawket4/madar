@@ -24,9 +24,9 @@ pub struct PayEstimate {
     #[serde(rename = "on_payroll")]
     pub on_payroll: bool,
     #[serde(rename = "period_end")]
-    pub period_end: chrono::NaiveDate,
+    pub period_end: String,
     #[serde(rename = "period_start")]
-    pub period_start: chrono::NaiveDate,
+    pub period_start: String,
     /// So far this period, from the same engine payroll uses (PAY-9). Null for someone not on payroll.
     #[serde(
         rename = "slip",
@@ -43,8 +43,8 @@ impl PayEstimate {
         advance_outstanding_piastres: i64,
         advance_room_piastres: i64,
         on_payroll: bool,
-        period_end: chrono::NaiveDate,
-        period_start: chrono::NaiveDate,
+        period_end: String,
+        period_start: String,
     ) -> PayEstimate {
         PayEstimate {
             advance_cap_piastres,

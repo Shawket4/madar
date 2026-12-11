@@ -173,6 +173,12 @@ pub mod assets;
 pub mod reconfigure;
 /// Branch-timezone-aware timestamp formatting for display (mirrors Flutter AppTz).
 pub mod timefmt;
+/// How the core wrote and read instants under chrono, where madar-time
+/// does not name it (an instant at its own offset, the old query text).
+pub mod time_compat;
+/// Generated-client models the core stores, written as the 7.25 client wrote
+/// them (7.28 keeps `nullable` through `allOf`).
+pub(crate) mod api_compat;
 /// Windows over-the-air updates (check, verify, download, stage, hand-off).
 pub mod updates;
 /// A diagnostics request the owner opened for this device (`madar-diag`).
@@ -190,6 +196,8 @@ pub mod __fuzz {
     }
 }
 
+use madar_time::ext::*;
+use crate::time_compat::OwnOffset;
 use std::sync::{Arc, Mutex, RwLock};
 
 use error::CoreError;
@@ -806,7 +814,7 @@ impl MadarCore {
         use std::sync::atomic::Ordering::Relaxed;
         let mut state = session::unlock_from_bundle(&self.store, &name, &pin, &branch_id)?;
         let teller_id = state.snapshot.user_id.clone();
-        let now = self.corrected_now().timestamp();
+        let now = self.corrected_now().unix_timestamp();
         // What to do with the prior session's cached JWT depends on WHO owns it.
         // `/sync/replay` attributes each op to its EMBEDDED teller (the bearer only
         // has to be an active in-org token), so a foreign-but-valid token CAN flush
@@ -985,7 +993,7 @@ impl MadarCore {
     fn push_diag(&self, level: &str, message: impl Into<String>) {
         let mut g = self.diag.lock().unwrap_or_else(|e| e.into_inner());
         g.push_back(DiagEntry {
-            at: chrono::Utc::now().to_rfc3339(),
+            at: madar_time::OffsetDateTime::now_utc().rfc3339(),
             level: level.into(),
             message: message.into(),
         });
@@ -1441,7 +1449,7 @@ impl MadarCore {
             .into(),
             idempotency_key: format!("{}:{}", cmd.item_id, if bumped { "bump" } else { "unbump" }),
             payload: serde_json::to_string(&cmd)?,
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             depends_on_seq: None,
             user_id: user_id.clone(),
             clock_offset_ms,
@@ -1737,12 +1745,13 @@ impl MadarCore {
                             .into_iter()
                             .flatten()
                             .filter_map(|v| v.get("opened_at").and_then(|x| x.as_str()))
-                            .filter_map(|x| chrono::DateTime::parse_from_rfc3339(x).ok())
+                            .filter_map(madar_time::wire::parse_rfc3339)
                             .max()
                     });
-                if let (Some(Some(closed)), Some(opened)) = (cmd.request.closed_at, opened_known) {
+                let closed = cmd.request.closed_at.clone().flatten().and_then(|s| time_compat::api_instant(&s));
+                if let (Some(closed), Some(opened)) = (closed, opened_known) {
                     if closed < opened {
-                        cmd.request.closed_at = Some(Some(opened));
+                        cmd.request.closed_at = Some(Some(time_compat::serde_text(opened)));
                     }
                 }
                 // A close queued before the rework carries no reconciliation: send
@@ -1767,7 +1776,7 @@ impl MadarCore {
                 // the branch-local day, keep the original so the stored created_at,
                 // the stored order_ref, and the PRINTED receipt all agree on the day
                 // (else the receipt's order_ref reports under a different day).
-                let original = cmd.request.created_at;
+                let original = cmd.request.created_at.clone();
                 rebase_dopt(&mut cmd.request.created_at, delta);
                 // Keep the original day-stamp when rebasing would cross the branch-day
                 // baked into order_ref — UNLESS the original sits in the SERVER's future
@@ -1776,11 +1785,10 @@ impl MadarCore {
                 // and would DEAD-LETTER the sale, so there the server-aligned rebased
                 // value wins: a one-off order_ref day mismatch beats losing the sale.
                 let original_is_future = original
+                    .clone()
                     .flatten()
-                    .map(|dt| {
-                        dt.with_timezone(&chrono::Utc)
-                            > self.corrected_now() + chrono::Duration::minutes(4)
-                    })
+                    .and_then(|s| time_compat::api_instant(&s))
+                    .map(|dt| dt > self.corrected_now() + madar_time::Duration::minutes(4))
                     .unwrap_or(false);
                 if !original_is_future
                     && self.crosses_branch_day(&original, &cmd.request.created_at)
@@ -2464,16 +2472,13 @@ impl MadarCore {
     /// True if two timestamps fall on DIFFERENT branch-local calendar days — used
     /// to stop a clock-skew re-base from moving an order's created_at off the day
     /// its (already-printed) order_ref encodes.
-    fn crosses_branch_day(
-        &self,
-        a: &Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
-        b: &Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
-    ) -> bool {
+    fn crosses_branch_day(&self, a: &Option<Option<String>>, b: &Option<Option<String>>) -> bool {
         let tz = timefmt::branch_tz(&self.store);
-        let day = |f: &Option<Option<chrono::DateTime<chrono::FixedOffset>>>| {
+        let day = |f: &Option<Option<String>>| {
             f.as_ref()
-                .and_then(|o| o.as_ref())
-                .map(|dt| dt.with_timezone(&tz).date_naive())
+                .and_then(|o| o.as_deref())
+                .and_then(time_compat::api_instant)
+                .map(|dt| madar_time::business_date_of(tz, dt))
         };
         match (day(a), day(b)) {
             (Some(da), Some(db)) => da != db,
@@ -2493,7 +2498,7 @@ impl MadarCore {
     /// stamps catch-up frames with, so two synced devices agree even when one
     /// of their own clocks does not.
     pub(crate) fn corrected_now_ms(&self) -> i64 {
-        self.corrected_now().timestamp_millis()
+        self.corrected_now().unix_millis()
     }
 
     /// A branch peer's catch-up frame was this far out of step with ours. One
@@ -2508,14 +2513,14 @@ impl MadarCore {
         self.store.emit_changes([crate::changes::SYNC]);
     }
 
-    fn corrected_now(&self) -> chrono::DateTime<chrono::Utc> {
+    fn corrected_now(&self) -> madar_time::OffsetDateTime {
         // `saturating_mul` + the ±48h skew clamp (net.rs) keep this from overflowing
         // even if a bogus `Date` header or a corrupt persisted skew slipped through.
         let skew_ms = self
             .clock_skew_secs
             .load(std::sync::atomic::Ordering::Relaxed)
             .saturating_mul(1000);
-        chrono::Utc::now() + chrono::Duration::milliseconds(skew_ms)
+        madar_time::OffsetDateTime::now_utc() + madar_time::Duration::milliseconds(skew_ms)
     }
 
     /// Clear a SPURIOUS auth-park by ASKING, rather than by guessing from `exp`.
@@ -2947,7 +2952,7 @@ const K_ACKED_RETENTION_MS: i64 = 48 * 60 * 60 * 1000; // keep acked rows 48h
 
 /// Epoch milliseconds (matches the outbox's `next_attempt_at` / `synced_at`).
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    madar_time::OffsetDateTime::now_utc().unix_millis()
 }
 
 /// Exponential backoff with jitter: BASE·2^(attempts-1), capped at MAX, plus a
@@ -2961,11 +2966,14 @@ fn compute_backoff_ms(attempts: i64, seq: i64) -> i64 {
     (capped + jitter).min(K_MAX_BACKOFF_MS)
 }
 
-/// Re-base a double-`Option` timestamp (the generated `Option<Option<DateTime>>`).
-fn rebase_dopt(field: &mut Option<Option<chrono::DateTime<chrono::FixedOffset>>>, delta_ms: i64) {
-    if delta_ms != 0 {
-        if let Some(Some(dt)) = field.as_mut().map(|o| o.as_mut()) {
-            *dt += chrono::Duration::milliseconds(delta_ms);
+/// Re-base a double-`Option` timestamp (the generated `Option<Option<String>>`,
+/// a date-time). The text is read and written back as chrono's serde did
+/// whatever the delta, as the typed field was; text that does not read as an
+/// instant is left as it is.
+fn rebase_dopt(field: &mut Option<Option<String>>, delta_ms: i64) {
+    if let Some(Some(text)) = field.as_mut().map(|o| o.as_mut()) {
+        if let Some(moved) = time_compat::rebase_text(text, delta_ms) {
+            *text = moved;
         }
     }
 }
@@ -3427,7 +3435,7 @@ impl MadarCore {
         }
         if realtime::is_cloud_only(&event.event_type) {
             if let Ok(branch) = self.session_branch_id() {
-                let at = chrono::Utc::now().timestamp_millis();
+                let at = madar_time::OffsetDateTime::now_utc().unix_millis();
                 let msg_id = format!("cloud:{branch}:{event_id}");
                 log_cloud_relay(&self.store, &branch, &self.lan_device_id(), &msg_id, &event, at);
                 if let Some(relay) = self.lan_relay() {
@@ -3489,7 +3497,7 @@ fn log_cloud_relay(store: &store::Store, branch: &str, device_id: &str, msg_id: 
 impl realtime::CloudRelay for LanCloudRelay {
     fn relay(&self, event_id: &str, event: &realtime::RealtimeEvent) {
         let msg_id = format!("cloud:{}:{}", self.branch_id, event_id);
-        let at = chrono::Utc::now().timestamp_millis();
+        let at = madar_time::OffsetDateTime::now_utc().unix_millis();
         log_cloud_relay(&self.store, &self.branch_id, &self.device_id, &msg_id, event, at);
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let Some(relay) = relay else { return };
@@ -3573,7 +3581,7 @@ impl lan::LanInbound for LanBridge {
     fn corrected_now_ms(&self) -> i64 {
         match self.core.upgrade() {
             Some(core) => core.corrected_now_ms(),
-            None => chrono::Utc::now().timestamp_millis(),
+            None => madar_time::OffsetDateTime::now_utc().unix_millis(),
         }
     }
 
@@ -3595,7 +3603,7 @@ impl lan::LanInbound for LanBridge {
         };
         // Persistent dedup: an event this device already processed (live, by
         // catch-up, or before a restart) is not processed again.
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         let fresh = self.store.with_conn(|c| lan_sync::log_insert(c, &self.branch_id, &entry, now)).unwrap_or(false);
         if fresh {
             self.effects(&entry);
@@ -3606,7 +3614,7 @@ impl lan::LanInbound for LanBridge {
         if let Some(core) = self.core.upgrade() {
             core.lan_log_own_queue();
         }
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         let _ = self.store.with_conn(|c| lan_sync::prune(c, now));
         self.store
             .with_conn(|c| lan_sync::digest(c, &self.branch_id))
@@ -3623,7 +3631,7 @@ impl lan::LanInbound for LanBridge {
                 core.lan_log_own_queue();
             }
         }
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         let Ok(out) = lan_sync::handle(&self.store, &self.branch_id, &body, now) else {
             return Vec::new();
         };
@@ -3683,7 +3691,7 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
         .get("teller_id")
         .and_then(|v| v.as_str())
         .map(|s| s.to_string());
-    let event_at = chrono::Utc::now().to_rfc3339();
+    let event_at = madar_time::OffsetDateTime::now_utc().rfc3339();
 
     // Kitchen bump/unbump TOGGLE one line's state. Key the backup LINE-scoped (op-
     // agnostic) and UPSERT so the LATEST tap wins: a bump→unbump→bump burst must not
@@ -3989,10 +3997,10 @@ impl MadarCore {
                 Ok(lan_sync::next_line_version(
                     c,
                     &key,
-                    self.corrected_now().timestamp_millis(),
+                    self.corrected_now().unix_millis(),
                 ))
             })
-            .unwrap_or_else(|_| self.corrected_now().timestamp_millis());
+            .unwrap_or_else(|_| self.corrected_now().unix_millis());
         // Logged whether or not the relay runs: a peer that joins later (or this
         // device's relay starting later) is offered it by catch-up.
         if let Ok(branch) = self.session_branch_id() {
@@ -4005,7 +4013,7 @@ impl MadarCore {
                 origin: self.lan_device_id(),
                 sent_at_ms: at,
             };
-            let now = chrono::Utc::now().timestamp_millis();
+            let now = madar_time::OffsetDateTime::now_utc().unix_millis();
             let _ = self.store.with_conn(|c| lan_sync::log_insert(c, &branch, &entry, now));
         }
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -4022,7 +4030,7 @@ impl MadarCore {
         let Ok(items) = self.store.pending() else { return };
         let names: std::collections::HashMap<String, String> =
             self.list_menu_items().unwrap_or_default().into_iter().map(|m| (m.id, m.name)).collect();
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         let origin = self.lan_device_id();
         for item in items {
             let (topic, event_type) = match item.op_type.as_str() {
@@ -4047,7 +4055,7 @@ impl MadarCore {
             if exists {
                 continue;
             }
-            let sent_at = chrono::DateTime::parse_from_rfc3339(&item.event_at).map(|d| d.timestamp_millis()).unwrap_or(now);
+            let sent_at = madar_time::wire::parse_rfc3339(&item.event_at).map(|d| d.unix_millis()).unwrap_or(now);
             let data = match item.op_type.as_str() {
                 "open_ticket" | "ticket_add_round" => kds::projection_from_envelope(&envelope, &names, &item.event_at)
                     .and_then(|p| serde_json::to_string(&p).ok())
@@ -4209,7 +4217,7 @@ impl MadarCore {
             },
             Some(relay) => {
                 let d = relay.discovery();
-                let now = chrono::Utc::now().timestamp_millis();
+                let now = madar_time::OffsetDateTime::now_utc().unix_millis();
                 let skew = relay.stats().max_skew_ms;
                 lan::LanStatusView {
                     peer_skew_minutes: skew / 60_000,
@@ -4609,7 +4617,7 @@ impl MadarCore {
         teller: Option<String>,
     ) -> Result<receipt::CartLineChit, CoreError> {
         let loc = self.current_locale();
-        let at = timefmt::format(&self.store, &self.corrected_now().to_rfc3339(), timefmt::TimeStyle::Time, &loc);
+        let at = timefmt::format(&self.store, &self.corrected_now().rfc3339(), timefmt::TimeStyle::Time, &loc);
         let order_note = cart::note(&self.store, table_id)?;
         let cart_kitchen_note = cart::kitchen_note(&self.store, table_id)?;
         let mut slip =
@@ -4692,7 +4700,7 @@ impl MadarCore {
     ) -> Result<receipt::CartKitchenChit, CoreError> {
         let lines = cart::lines(&self.store, table_id.as_deref())?;
         let loc = self.current_locale();
-        let at = timefmt::format(&self.store, &self.corrected_now().to_rfc3339(), timefmt::TimeStyle::Time, &loc);
+        let at = timefmt::format(&self.store, &self.corrected_now().rfc3339(), timefmt::TimeStyle::Time, &loc);
         let teller = self.chit_teller(sold_by.as_deref());
         let order_note = cart::note(&self.store, table_id.as_deref())?;
         let cart_note = cart::kitchen_note(&self.store, table_id.as_deref())?;
@@ -4849,7 +4857,7 @@ impl MadarCore {
         // `report.printed_at` came from whenever this report was fetched or
         // cached — reprinting the same held state later kept showing that
         // stale moment. This call IS the print, so it gets the actual instant.
-        report.printed_at = self.corrected_now().to_rfc3339();
+        report.printed_at = self.corrected_now().rfc3339();
         // Every printed time (header, order rows, cash moves) is formatted in the
         // BRANCH zone via `labels.tz` — none prints in a raw offset.
         let tz = timefmt::branch_tz(&self.store);
@@ -5648,7 +5656,7 @@ impl MadarCore {
             return;
         };
         let device = self.lan_device_id();
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         // An empty cart holds no order, so it names none either: a name left
         // behind (an older build emptied it) would make the next order rung
         // into it park, sell or fire as that old one.
@@ -5778,7 +5786,7 @@ impl MadarCore {
     /// no draft, or the draft is no longer claimed here.
     fn release_draft_in(&self, ctx: cart::Ctx<'_>) {
         if let Some(id) = cart::draft_in_hand(&self.store, ctx) {
-            let now = self.corrected_now().to_rfc3339();
+            let now = self.corrected_now().rfc3339();
             let _ = held::release_local(&self.store, &id, &self.lan_device_id(), &now);
         }
     }
@@ -5792,7 +5800,7 @@ impl MadarCore {
             return Ok(());
         };
         let was_on = self.draft_table(&id);
-        held::retire_local(&self.store, &id, &self.corrected_now().to_rfc3339())?;
+        held::retire_local(&self.store, &id, &self.corrected_now().rfc3339())?;
         let fired_on = ctx.filter(|t| !t.is_empty()).map(str::to_string);
         if was_on.is_some() && was_on != fired_on {
             self.sync_hold_occupancy(was_on, None, false)?;
@@ -5938,7 +5946,7 @@ impl MadarCore {
                 )?;
             }
         }
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let payload = held::claim_local(&self.store, &id, &device, &now)?;
         let lines = cart::set_cart_payload(&self.store, target, &payload)?;
         // A parked counter cart resumed at a TABLE loses its staff drinks; at
@@ -6006,7 +6014,7 @@ impl MadarCore {
             .started_at
             .filter(|s| !s.is_empty())
             .or_else(|| started_at.filter(|s| !s.is_empty()))
-            .unwrap_or_else(|| self.corrected_now().to_rfc3339());
+            .unwrap_or_else(|| self.corrected_now().rfc3339());
         let was_on = self.draft_table(&id);
         let (entry, conflict) = held::park_local(
             &self.store,
@@ -6051,7 +6059,7 @@ impl MadarCore {
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
         self.gate_draft_act(queue::DraftAct::Resume, &id, None)?;
         let device = self.lan_device_id();
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let draft = held::get(&self.store, &id)?;
         let payload = held::claim_local(&self.store, &id, &device, &now)?;
         let lines = cart::set_cart_payload(&self.store, table_id.as_deref(), &payload)?;
@@ -6072,7 +6080,7 @@ impl MadarCore {
     /// away whatever the till was in the middle of.
     pub fn rename_draft(&self, id: String, name: String) -> Result<(), CoreError> {
         let device = self.lan_device_id();
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         held::rename_local(&self.store, &id, &name, &device, &now)?;
         Ok(())
     }
@@ -6081,7 +6089,7 @@ impl MadarCore {
     /// changed) — e.g. the teller switches away right after resuming.
     pub fn release_draft(&self, id: String) -> Result<(), CoreError> {
         let device = self.lan_device_id();
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         // Device-local: nothing to queue (see `hold_cart_on_table`).
         held::release_local(&self.store, &id, &device, &now)
     }
@@ -6102,7 +6110,7 @@ impl MadarCore {
             self.gate_draft_act(queue::DraftAct::Discard, &id, approval.as_ref())?;
         }
         let device = self.lan_device_id();
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let was_on = self.draft_table(&id);
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not. Nobody ever sat, so the table goes straight back to the room.
@@ -6127,7 +6135,7 @@ impl MadarCore {
         if !open_here {
             return Ok(());
         }
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let was_on = self.draft_table(&id);
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not. The party ATE, so the table needs a cloth before anyone else
@@ -6143,7 +6151,7 @@ impl MadarCore {
         id: String,
         table_id: Option<String>,
     ) -> Result<(), CoreError> {
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let was_on = self.draft_table(&id);
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not — a move releases the old one and takes the new one, in that
@@ -6165,7 +6173,7 @@ impl MadarCore {
     /// queued because the till is offline.
     pub async fn swap_tables(&self, table_a: String, table_b: String) -> Result<(), CoreError> {
         let branch = self.session_branch_id()?;
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let occupied = |t: &str| self.table_occupied(t);
         let (occ_a, occ_b) = (occupied(&table_a), occupied(&table_b));
         // What the room looked like before the optimistic move, so a refusal
@@ -6313,7 +6321,7 @@ impl MadarCore {
             });
         }
         let branch = self.session_branch_id()?;
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let id = uuid::Uuid::new_v4().to_string();
         let from_table = if occupant_kind == "held_order" {
             held::get(&self.store, &occupant_id)?.and_then(|h| h.table_id)
@@ -6354,7 +6362,7 @@ impl MadarCore {
 
     /// Withdraw a waiting transfer wish.
     pub fn cancel_transfer(&self, id: String) -> Result<(), CoreError> {
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         held::cancel_transfer_local(&self.store, &id, &now)?;
         let cmd = held::TransferOpCommand {
             transfer_id: id.clone(),
@@ -6370,7 +6378,7 @@ impl MadarCore {
     /// Seat a waiting party on `table_id` (must satisfy its wish; loud error on
     /// a locally-occupied table).
     pub async fn fulfill_transfer(&self, id: String, table_id: String) -> Result<(), CoreError> {
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         // A transfer for a PARKED DRAFT moves it between tables locally and the
         // server never hears of the draft, so the occupancy has to follow it.
         // A transfer for a waiter's ticket needs none of this: the server moves
@@ -6409,7 +6417,7 @@ impl MadarCore {
                 detail: "unknown table status".into(),
             });
         }
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         held::set_table_state_local(
             &self.store,
             &table_id,
@@ -6522,7 +6530,7 @@ impl MadarCore {
             op_type: op_type.into(),
             idempotency_key: op_id,
             payload: payload.to_string(),
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             depends_on_seq: None,
             user_id,
             clock_offset_ms,
@@ -7038,8 +7046,8 @@ impl MadarCore {
     /// How long since `rfc3339` by the corrected clock: `42m`, `1h 05m`
     /// (`42 د`, `1 س 05 د`). Unparseable input reads `0m`.
     pub fn format_elapsed_since(&self, rfc3339: String) -> String {
-        let secs = chrono::DateTime::parse_from_rfc3339(&rfc3339)
-            .map(|t| (self.corrected_now() - t.with_timezone(&chrono::Utc)).num_seconds())
+        let secs = madar_time::wire::parse_rfc3339(&rfc3339)
+            .map(|t| (self.corrected_now() - t.to_offset(madar_time::UtcOffset::UTC)).whole_seconds())
             .unwrap_or(0);
         display::format_elapsed(secs, &self.current_locale())
     }
@@ -7185,9 +7193,12 @@ impl MadarCore {
     ) -> Result<reports::DashboardSummaryView, CoreError> {
         use madar_api::apis::reports_api;
         let (org_id, branch) = self.effective_scope()?;
+        // A query `date-time` goes out as the old generated client wrote the
+        // parsed value: chrono's `Display` at the caller's offset.
         let date = |s: Option<String>| {
             s.filter(|x| !x.is_empty())
-                .and_then(|x| chrono::DateTime::parse_from_rfc3339(&x).ok())
+                .and_then(|x| madar_time::wire::parse_rfc3339(&x))
+                .map(time_compat::query_display)
         };
         let currency = self
             .current_session()
@@ -7236,9 +7247,12 @@ impl MadarCore {
         use madar_api::apis::reports_api;
         let (_, branch) = self.effective_scope()?;
         let branch_id = branch.unwrap_or_else(|| reports::ALL_BRANCHES_ID.to_string());
+        // A query `date-time` goes out as the old generated client wrote the
+        // parsed value: chrono's `Display` at the caller's offset.
         let date = |s: Option<String>| {
             s.filter(|x| !x.is_empty())
-                .and_then(|x| chrono::DateTime::parse_from_rfc3339(&x).ok())
+                .and_then(|x| madar_time::wire::parse_rfc3339(&x))
+                .map(time_compat::query_display)
         };
         let params = reports_api::BranchSalesTimeseriesParams {
             branch_id,
@@ -7296,7 +7310,7 @@ impl MadarCore {
                 if let Some(secs) = net::pin_throttle_seconds(&e) {
                     // Kept locally so the countdown survives an app restart;
                     // the server stays the authority on the next attempt.
-                    let until = chrono::Utc::now().timestamp() + secs;
+                    let until = madar_time::OffsetDateTime::now_utc().unix_timestamp() + secs;
                     let _ = self.store.kv_put(K_PIN_BLOCKED_UNTIL, &until.to_string());
                 }
                 return Err(self.sign_in_refusal(e).await);
@@ -7341,7 +7355,7 @@ impl MadarCore {
             &self.store,
             &snapshot.user_id,
             resp.open_till.clone().flatten().map(|b| *b),
-            chrono::Utc::now(),
+            madar_time::OffsetDateTime::now_utc(),
         );
 
         // Mirror permissions (best-effort — a perms blip must not void a good login).
@@ -7529,7 +7543,7 @@ impl MadarCore {
                 .ok()
                 .flatten()
                 .as_deref(),
-            chrono::Utc::now().timestamp(),
+            madar_time::OffsetDateTime::now_utc().unix_timestamp(),
         )
     }
 
@@ -7707,7 +7721,7 @@ impl MadarCore {
             .and_then(|s| s.token.clone());
         match token {
             None => true,
-            Some(t) => token_is_expired(&t, chrono::Utc::now().timestamp() + 2 * 3600),
+            Some(t) => token_is_expired(&t, madar_time::OffsetDateTime::now_utc().unix_timestamp() + 2 * 3600),
         }
     }
 
@@ -8018,7 +8032,7 @@ impl MadarCore {
                     Some(status),
                     None,
                     false,
-                    Some(&self.corrected_now().to_rfc3339()),
+                    Some(&self.corrected_now().rfc3339()),
                 );
             }
         }
@@ -8190,7 +8204,7 @@ impl MadarCore {
         if let Some(why) = self.refresh_staff_marks(table_id.as_deref()).into_iter().next() {
             return Err(CoreError::Validation { field: "staff_drink".into(), detail: why });
         }
-        let now = self.corrected_now().to_rfc3339();
+        let now = self.corrected_now().rfc3339();
         let prepared = checkout::prepare(
             &self.store,
             table_id.as_deref(),
@@ -8888,7 +8902,7 @@ impl MadarCore {
         let branch = self.session_branch_id()?;
         let locale = self.current_locale();
         let now = loyalty::award_pressed_at(self.corrected_now(), &order_created_at);
-        if !loyalty::award_window_open(&order_created_at, &now.to_rfc3339()) {
+        if !loyalty::award_window_open(&order_created_at, &now.rfc3339()) {
             return Err(CoreError::Validation {
                 field: "order".into(),
                 detail: format!(
@@ -8942,7 +8956,7 @@ impl MadarCore {
         // The moment of the press, on the device's corrected clock. The drain
         // rebases it again by the measured offset before sending, so a till with
         // a wrong clock is not punished by the server's bounds.
-        request.requested_at = Some(Some(now.into()));
+        request.requested_at = Some(Some(time_compat::serde_text(now)));
 
         if self.current_session().map(|s| s.online).unwrap_or(false) {
             match loyalty_api::loyalty_award(
@@ -9015,7 +9029,7 @@ impl MadarCore {
             op_type: "award_loyalty_points".into(),
             idempotency_key: op_id,
             payload: serde_json::to_string(&cmd)?,
-            event_at: now.to_rfc3339(),
+            event_at: now.rfc3339(),
             depends_on_seq,
             user_id,
             clock_offset_ms,
@@ -9112,7 +9126,7 @@ impl MadarCore {
         let blank = |s: Option<String>| s.filter(|x| !x.is_empty());
         let date = |s: Option<String>| {
             s.filter(|x| !x.is_empty())
-                .and_then(|x| chrono::DateTime::parse_from_rfc3339(&x).ok())
+                .and_then(|x| madar_time::wire::parse_rfc3339(&x))
         };
         let f_status = blank(status);
         let f_teller = blank(teller_name);
@@ -9130,8 +9144,10 @@ impl MadarCore {
             waiter_name: None,
             payment_method: f_payment.clone(),
             status: f_status.clone(),
-            from: f_from,
-            to: f_to,
+            // As the old generated client wrote the parsed value: chrono's
+            // `Display` at the caller's offset.
+            from: f_from.map(time_compat::query_display),
+            to: f_to.map(time_compat::query_display),
             order_type: None,
             exclude_items: None,
             channel: None,
@@ -9162,7 +9178,7 @@ impl MadarCore {
                     f_status.as_deref().is_none_or(|s| o.status == s)
                         && f_payment.as_deref().is_none_or(|p| o.payment_label == p)
                         && {
-                            let c = chrono::DateTime::parse_from_rfc3339(&o.created_at).ok();
+                            let c = madar_time::wire::parse_rfc3339(&o.created_at);
                             f_from.is_none_or(|f| c.is_some_and(|c| c >= f))
                                 && f_to.is_none_or(|t| c.is_some_and(|c| c <= t))
                         }
@@ -9211,7 +9227,7 @@ impl MadarCore {
                 detail: "not signed in".into(),
             });
         }
-        let voided_at = self.corrected_now().fixed_offset();
+        let voided_at = self.corrected_now();
         // Translate the host reason key to the backend's accepted vocabulary — an
         // unmapped value (e.g. the old "mistake"/"customer"/"quality") would 400 and
         // dead-letter the void, leaving the refunded order counted as revenue.
@@ -9225,7 +9241,7 @@ impl MadarCore {
         // field too. Made-and-served food is a REFUND (its stock is waste).
         let _ = restore_inventory;
         request.restore_inventory = Some(Some(true));
-        request.voided_at = Some(Some(voided_at));
+        request.voided_at = Some(Some(time_compat::serde_text(voided_at)));
 
         // The void targets a SYNCED order (server id), so it has no queued
         // create_order to gate behind. If that order was created offline and is
@@ -9251,7 +9267,7 @@ impl MadarCore {
             op_type: "void_order".into(),
             idempotency_key: format!("{order_id}:void"),
             payload: serde_json::to_string(&cmd)?,
-            event_at: voided_at.to_rfc3339(),
+            event_at: voided_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&order_id)?,
             user_id,
             clock_offset_ms,
@@ -9265,7 +9281,7 @@ impl MadarCore {
             entity_id: Some(okey),
             ..Default::default()
         };
-        let at = voided_at.to_rfc3339();
+        let at = voided_at.rfc3339_own();
         self.store.with_tx_touch(|tx, touched| {
             ledger::local::commit_void(tx, &op, &at, &reason_word, note.as_deref())?;
             touched.extend(changes::tables_for_op("void_order"));
@@ -9372,7 +9388,7 @@ impl MadarCore {
                 detail: "a refund is cash leaving a drawer; open a shift first".into(),
             });
         };
-        let issued_at = self.corrected_now().fixed_offset();
+        let issued_at = self.corrected_now();
         // The key is the client's, so a retried drain lands once. Amount and
         // method are in it: two partial refunds of the same sale are two
         // events, and keying on the order alone would collapse them into one.
@@ -9380,7 +9396,7 @@ impl MadarCore {
             &uuid::Uuid::NAMESPACE_OID,
             format!(
                 "refund:{order_id}:{amount_minor}:{method}:{}",
-                issued_at.to_rfc3339()
+                issued_at.rfc3339_own()
             )
             .as_bytes(),
         );
@@ -9433,7 +9449,7 @@ impl MadarCore {
         }
         let note = note_for_reason(&reason, request.reason == madar_api::models::RefundReason::Other, note)?;
         request.note = Some(note);
-        request.issued_at = Some(Some(issued_at));
+        request.issued_at = Some(Some(time_compat::serde_text(issued_at)));
         request.client_ref = Some(Some(client_ref));
         request.till_id = Some(Some(uuid::Uuid::parse_str(&open_till.id).map_err(
             |_| CoreError::Validation {
@@ -9455,8 +9471,8 @@ impl MadarCore {
             "reason": request.reason.to_string(),
             "note": request.note.clone().flatten(),
             "issued_by_name": self.current_session().map(|s| s.display_name).unwrap_or_default(),
-            "issued_at": issued_at.to_rfc3339(),
-            "created_at": issued_at.to_rfc3339(),
+            "issued_at": issued_at.rfc3339_own(),
+            "created_at": issued_at.rfc3339_own(),
             "lines": line_rows,
         });
         let cmd = orders::RefundOrderCommand {
@@ -9469,7 +9485,7 @@ impl MadarCore {
             op_type: "refund_order".into(),
             idempotency_key: client_ref.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: issued_at.to_rfc3339(),
+            event_at: issued_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&order_id)?,
             user_id,
             clock_offset_ms,
@@ -9496,7 +9512,7 @@ impl MadarCore {
     pub fn prune_stale_caches(&self) -> Result<u32, CoreError> {
         let mut n = 0;
         // The ledger rows past retention, never a row an op still holds.
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         n += self.store.with_tx_touch(|tx, touched| {
             let k = ledger::retention::sweep(tx, now)?;
             if k > 0 {
@@ -9677,7 +9693,7 @@ impl MadarCore {
     pub async fn seat_table(&self, table_id: String, covers: Option<i32>) -> Result<(), CoreError> {
         self.session_branch_id()?;
         let covers = covers.filter(|n| *n > 0);
-        let seated_now = self.corrected_now().to_rfc3339();
+        let seated_now = self.corrected_now().rfc3339();
         held::set_table_state_local(
             &self.store,
             &table_id,
@@ -9813,7 +9829,7 @@ impl MadarCore {
             op_type: "open_ticket".into(),
             idempotency_key: ticket_id.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             // A ticket floats free of any shift/till; it waits only for a
             // customer added on this till whom the server has not heard of yet.
             depends_on_seq: match customer_uuid {
@@ -9837,7 +9853,7 @@ impl MadarCore {
             &lines,
             None,
             1,
-            self.corrected_now().to_rfc3339(),
+            self.corrected_now().rfc3339(),
         );
         let data = projection
             .as_ref()
@@ -9892,7 +9908,7 @@ impl MadarCore {
             op_type: "ticket_add_round".into(),
             idempotency_key: round_id.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             // The round can't land before the ticket exists — gate on the queued fire.
             depends_on_seq: self.store.live_seq_of(&ticket_id)?,
             user_id,
@@ -9910,7 +9926,7 @@ impl MadarCore {
             &lines,
             None,
             0,
-            self.corrected_now().to_rfc3339(),
+            self.corrected_now().rfc3339(),
         );
         let data = projection
             .as_ref()
@@ -9962,7 +9978,7 @@ impl MadarCore {
             op_type: "void_ticket".into(),
             idempotency_key: op_id.clone(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             depends_on_seq: self.store.live_seq_of(&ticket_id)?,
             user_id,
             clock_offset_ms,
@@ -10018,7 +10034,7 @@ impl MadarCore {
             // After the fire that created the line: voiding a line the server
             // has not been told about yet would 404 and dead-letter.
             depends_on_seq: self.store.live_seq_of(&ticket_id)?,
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             user_id,
             clock_offset_ms,
             till_id: None,
@@ -10439,7 +10455,7 @@ impl MadarCore {
             waive_service.then_some(settle_user.as_deref().unwrap_or("")),
             request.tip_amount.flatten().unwrap_or(0) as i64,
             request.tip_payment_method.clone().flatten().as_deref(),
-            &self.corrected_now().to_rfc3339(),
+            &self.corrected_now().rfc3339(),
             &methods,
         );
         // A split bill's row carries each person's part, as the feed's will.
@@ -10492,7 +10508,7 @@ impl MadarCore {
             op_type: "settle_open_ticket".into(),
             idempotency_key: op_id.clone(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: self.corrected_now().to_rfc3339(),
+            event_at: self.corrected_now().rfc3339(),
             // Settle has TWO prerequisites: the ticket's fire must have landed (else
             // the backend 404s and — now that settle is non-idempotent — dead-letters
             // the paid sale), AND it attaches to the cashier's shift's open. Gate on
@@ -10972,31 +10988,35 @@ mod tests {
 
     #[test]
     fn rebase_dopt_shifts_a_present_timestamp_by_the_delta() {
-        let base = chrono::DateTime::parse_from_rfc3339("2026-06-20T12:00:00+00:00").unwrap();
-        let mut field = Some(Some(base));
+        // The queued text is what chrono's serde wrote (`Z` for UTC), and the
+        // re-based text is written the same way.
+        let mut field = Some(Some("2026-06-20T12:00:00Z".to_string()));
         rebase_dopt(&mut field, 60_000); // +1 minute
-        assert_eq!(field, Some(Some(base + chrono::Duration::minutes(1))));
+        assert_eq!(field, Some(Some("2026-06-20T12:01:00Z".to_string())));
         // A negative delta walks it back.
         rebase_dopt(&mut field, -120_000); // -2 minutes from the new value
-        assert_eq!(field, Some(Some(base - chrono::Duration::minutes(1))));
+        assert_eq!(field, Some(Some("2026-06-20T11:59:00Z".to_string())));
     }
 
     #[test]
     fn rebase_dopt_zero_delta_is_a_noop() {
-        let base = chrono::DateTime::parse_from_rfc3339("2026-06-20T12:00:00+00:00").unwrap();
-        let mut field = Some(Some(base));
+        let mut field = Some(Some("2026-06-20T12:00:00.250Z".to_string()));
         rebase_dopt(&mut field, 0);
-        assert_eq!(field, Some(Some(base)));
+        assert_eq!(field, Some(Some("2026-06-20T12:00:00.250Z".to_string())));
+        // chrono re-wrote what it read: `+00:00` went out as `Z`, as before.
+        let mut field = Some(Some("2026-06-20T12:00:00+00:00".to_string()));
+        rebase_dopt(&mut field, 0);
+        assert_eq!(field, Some(Some("2026-06-20T12:00:00Z".to_string())));
     }
 
     #[test]
     fn rebase_dopt_tolerates_absent_double_option_levels() {
         // Outer None (field omitted) — must not panic, stays None.
-        let mut none: Option<Option<chrono::DateTime<chrono::FixedOffset>>> = None;
+        let mut none: Option<Option<String>> = None;
         rebase_dopt(&mut none, 60_000);
         assert_eq!(none, None);
         // Inner None (explicit null) — stays Some(None).
-        let mut inner_none: Option<Option<chrono::DateTime<chrono::FixedOffset>>> = Some(None);
+        let mut inner_none: Option<Option<String>> = Some(None);
         rebase_dopt(&mut inner_none, 60_000);
         assert_eq!(inner_none, Some(None));
     }
@@ -12848,7 +12868,7 @@ mod lifecycle_tests {
         core.loyalty_award(
             Some(SALE.into()),
             None,
-            chrono::Utc::now().to_rfc3339(),
+            madar_time::OffsetDateTime::now_utc().rfc3339(),
             Some("Mabcdefghijklmnopqrstuv".into()),
             None,
             None,
@@ -12890,7 +12910,7 @@ mod lifecycle_tests {
     #[tokio::test]
     async fn adding_points_offline_queues_the_press_with_the_scanned_card() {
         let core = signed_in_offline_core().await;
-        let before = chrono::Utc::now();
+        let before = madar_time::OffsetDateTime::now_utc();
         let out = press(&core).await.expect("an offline press is queued, not refused");
         assert!(out.queued);
         assert!(out.member.is_none(), "no balance is invented offline");
@@ -12907,8 +12927,8 @@ mod lifecycle_tests {
         assert_eq!(req["token"], "Mabcdefghijklmnopqrstuv");
         assert_eq!(req["order_id"], SALE);
         assert_eq!(req["branch_id"], BRANCH);
-        let pressed = chrono::DateTime::parse_from_rfc3339(req["requested_at"].as_str().unwrap()).unwrap();
-        assert!((pressed.with_timezone(&chrono::Utc) - before).num_seconds().abs() < 60, "stamped at the press");
+        let pressed = madar_time::wire::parse_rfc3339(req["requested_at"].as_str().unwrap()).unwrap();
+        assert!((pressed.to_offset(madar_time::UtcOffset::UTC) - before).whole_seconds().abs() < 60, "stamped at the press");
     }
 
     /// The session says online but the round trip fails (a 5xx, then a dead
@@ -12940,7 +12960,7 @@ mod lifecycle_tests {
         let core = signed_in_offline_core().await;
         seed_mona(&core);
         let out = core
-            .loyalty_award(Some(SALE.into()), None, chrono::Utc::now().to_rfc3339(), None, None, Some(MONA.into()))
+            .loyalty_award(Some(SALE.into()), None, madar_time::OffsetDateTime::now_utc().rfc3339(), None, None, Some(MONA.into()))
             .await
             .unwrap();
         assert!(out.queued && out.member.is_none());
@@ -12951,7 +12971,7 @@ mod lifecycle_tests {
         let core = signed_in_offline_core().await;
         seed_mona(&core);
         let out = core
-            .loyalty_award(Some(SALE.into()), None, chrono::Utc::now().to_rfc3339(), None, Some("01001234567".into()), None)
+            .loyalty_award(Some(SALE.into()), None, madar_time::OffsetDateTime::now_utc().rfc3339(), None, Some("01001234567".into()), None)
             .await
             .unwrap();
         assert_eq!(out.detail, format!("Mona Adel — {hint}"));
@@ -12961,7 +12981,7 @@ mod lifecycle_tests {
         let core = signed_in_offline_core().await;
         seed_mona(&core);
         let out = core
-            .loyalty_award(Some(SALE.into()), None, chrono::Utc::now().to_rfc3339(), None, Some("01111111111".into()), None)
+            .loyalty_award(Some(SALE.into()), None, madar_time::OffsetDateTime::now_utc().rfc3339(), None, Some("01111111111".into()), None)
             .await
             .unwrap();
         assert_eq!(out.detail, hint);
@@ -12982,7 +13002,7 @@ mod lifecycle_tests {
         core.loyalty_award(
             Some("00000000-0000-0000-0000-0000000000d2".into()),
             None,
-            chrono::Utc::now().to_rfc3339(),
+            madar_time::OffsetDateTime::now_utc().rfc3339(),
             Some("Mabcdefghijklmnopqrstuv".into()),
             None,
             None,
@@ -13005,13 +13025,13 @@ mod lifecycle_tests {
                 op_type: "create_order".into(),
                 idempotency_key: KEY.into(),
                 payload: "{}".into(),
-                event_at: chrono::Utc::now().to_rfc3339(),
+                event_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
                 ..Default::default()
             })
             .unwrap();
         let sale_seq = core.store.live_seq_of(KEY).unwrap().unwrap();
         let out = core
-            .loyalty_award(None, Some(KEY.into()), chrono::Utc::now().to_rfc3339(), Some("Mabcdefghijklmnopqrstuv".into()), None, None)
+            .loyalty_award(None, Some(KEY.into()), madar_time::OffsetDateTime::now_utc().rfc3339(), Some("Mabcdefghijklmnopqrstuv".into()), None, None)
             .await
             .unwrap();
         assert!(out.queued);
@@ -13024,7 +13044,7 @@ mod lifecycle_tests {
     #[tokio::test]
     async fn a_press_after_the_window_is_refused_and_queues_nothing() {
         let core = signed_in_offline_core().await;
-        let old = (chrono::Utc::now() - chrono::Duration::hours(25)).to_rfc3339();
+        let old = (madar_time::OffsetDateTime::now_utc() - madar_time::Duration::hours(25)).rfc3339();
         let err = core
             .loyalty_award(Some(SALE.into()), None, old, Some("Mabcdefghijklmnopqrstuv".into()), None, None)
             .await
@@ -13070,7 +13090,7 @@ mod lifecycle_tests {
                 op_type: "award_loyalty_points".into(),
                 idempotency_key: "loyalty_award:legacy".into(),
                 payload: serde_json::to_string(&loyalty::AwardCommand { request }).unwrap(),
-                event_at: chrono::Utc::now().to_rfc3339(),
+                event_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
                 user_id: Some("00000000-0000-0000-0000-0000000000bb".into()),
                 ..Default::default()
             })
@@ -13196,7 +13216,7 @@ mod lifecycle_tests {
                 op_type: op_type.into(),
                 idempotency_key: format!("{op_type}:409"),
                 payload: payload.to_string(),
-                event_at: chrono::Utc::now().to_rfc3339(),
+                event_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
                 user_id: Some("00000000-0000-0000-0000-0000000000bb".into()),
                 ..Default::default()
             })
@@ -14870,7 +14890,7 @@ mod lifecycle_tests {
             locale: "en".into(),
             app_version: None,
         };
-        let now = chrono::Utc::now().timestamp();
+        let now = madar_time::OffsetDateTime::now_utc().unix_timestamp();
 
         // "First run": install a live session — persist_and_set writes
         // session:blob into the core's OWN store, no host vault involved.
@@ -14907,7 +14927,7 @@ mod lifecycle_tests {
     fn the_reauth_banner_shows_for_a_refused_token_even_before_it_expires() {
         use std::sync::atomic::Ordering::Relaxed;
         let core = MadarCore::from_env().unwrap();
-        let now = core.corrected_now().timestamp();
+        let now = core.corrected_now().unix_timestamp();
 
         // Unexpired, and refused anyway: `auth_paused` is only ever latched from a
         // 401 carrying our own error envelope, so it already means the backend
@@ -14948,7 +14968,7 @@ mod lifecycle_tests {
     async fn an_unexpired_token_does_not_unpark_itself() {
         use std::sync::atomic::Ordering::Relaxed;
         let core = MadarCore::from_env().unwrap();
-        let now = core.corrected_now().timestamp();
+        let now = core.corrected_now().unix_timestamp();
 
         signed_in_with_token(&core, now + 3600);
         core.auth_paused.store(true, Relaxed);
@@ -15036,7 +15056,7 @@ mod lifecycle_tests {
     fn unlock_offline_keeps_own_valid_token() {
         use std::sync::atomic::Ordering::Relaxed;
         let core = offline_core_with_bundle();
-        let now = core.corrected_now().timestamp();
+        let now = core.corrected_now().unix_timestamp();
         // Prior session holds SARA's OWN, still-valid token.
         install_prior_token(&core, TELLER_BB, now + 3600);
         let snap = core
@@ -15069,7 +15089,7 @@ mod lifecycle_tests {
     async fn unlock_offline_borrows_foreign_token_then_invalidates_after_flush() {
         use std::sync::atomic::Ordering::Relaxed;
         let core = offline_core_with_bundle();
-        let now = core.corrected_now().timestamp();
+        let now = core.corrected_now().unix_timestamp();
         // Prior session holds a DIFFERENT teller's still-valid token (shared till).
         install_prior_token(&core, "00000000-0000-0000-0000-0000000000cc", now + 3600);
 
@@ -15124,7 +15144,7 @@ mod lifecycle_tests {
     #[test]
     fn unlock_offline_expired_prior_token_requires_relogin() {
         let core = offline_core_with_bundle();
-        let now = core.corrected_now().timestamp();
+        let now = core.corrected_now().unix_timestamp();
         // Prior token is Sara's OWN but EXPIRED.
         install_prior_token(&core, TELLER_BB, now - 3600);
         core.unlock_offline("Sara".into(), "1234".into(), BRANCH_1.into())
@@ -15285,7 +15305,7 @@ mod lifecycle_tests {
         let uu = |n: u64| uuid::Uuid::parse_str(&u(n)).unwrap();
         let (teller, branch, device, till) = (u(1), u(2), u(3), u(4));
         let at = "2026-09-24T09:00:00+00:00";
-        let when = || Some(Some(chrono::DateTime::parse_from_rfc3339(at).unwrap()));
+        let when = || Some(Some(time_compat::serde_text(madar_time::wire::parse_rfc3339(at).unwrap())));
         let json = |v: serde_json::Value| v.to_string();
         let ser = |v: &dyn erased::Ser| v.to_json();
 
@@ -15705,7 +15725,7 @@ impl MadarCore {
         // The booked party is AT the table now: the canvas reads it seated,
         // with the booking's count as its covers, before the server confirms.
         if let Some(t) = table_id.as_deref() {
-            let now = self.corrected_now().to_rfc3339();
+            let now = self.corrected_now().rfc3339();
             held::set_table_state_local(&self.store, t, Some("seated"), None, false, Some(&now))?;
             let party = self
                 .list_arrivals()
@@ -15991,7 +16011,7 @@ impl MadarCore {
         if let Some(blob) = blob {
             let _ = self.store.blob_put(session::K_SESSION_BLOB, &blob);
             if let Some(ms) = self.api.staff_expires_ms() {
-                let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(ms).map(|t| t.to_rfc3339());
+                let at = madar_time::wire::from_unix_millis(ms).map(|t| t.rfc3339());
                 let _ = self.store.kv_put(staff::K_STAFF_EXPIRES, at.as_deref().unwrap_or_default());
             }
         }
@@ -16118,12 +16138,7 @@ impl MadarCore {
         to: String,
     ) -> Result<Vec<staff::AttendanceRecordView>, CoreError> {
         use madar_api::apis::staff_api;
-        let parse = |s: &str, field: &str| {
-            chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| CoreError::Validation {
-                field: field.to_string(),
-                detail: "expected yyyy-mm-dd".into(),
-            })
-        };
+        let parse = parse_ymd;
         let rows = staff_api::my_attendance(
             &self.api.config(),
             staff_api::MyAttendanceParams {
@@ -16167,12 +16182,7 @@ impl MadarCore {
         attendance_record_id: Option<String>,
     ) -> Result<staff::StaffRequestView, CoreError> {
         use madar_api::apis::staff_api;
-        let parse_date = |s: &str, field: &str| {
-            chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| CoreError::Validation {
-                field: field.to_string(),
-                detail: "expected yyyy-mm-dd".into(),
-            })
-        };
+        let parse_date = parse_ymd;
         // The wire wants `HH:MM:SS`; the UI works in minutes.
         let with_seconds = |t: String| if t.len() == 5 { format!("{t}:00") } else { t };
 
@@ -16593,9 +16603,12 @@ impl MadarCore {
 
 }
 
-/// `yyyy-mm-dd` → a date, with a field-named error the UI can show.
-fn parse_ymd(value: &str, field: &str) -> Result<chrono::NaiveDate, CoreError> {
-    chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(|_| CoreError::Validation {
+/// `yyyy-mm-dd` → the date as the API takes it (the generated client's `date`
+/// is text), with a field-named error the UI can show. Read as chrono's
+/// `parse_from_str(.., "%Y-%m-%d")` and written back as it wrote a `NaiveDate`,
+/// so `2026-1-5` still goes out as `2026-01-05`.
+fn parse_ymd(value: &str, field: &str) -> Result<String, CoreError> {
+    madar_time::wire::parse_date_ymd(value).map(|d| d.ymd()).ok_or_else(|| CoreError::Validation {
         field: field.to_string(),
         detail: "expected yyyy-mm-dd".into(),
     })

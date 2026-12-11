@@ -7,7 +7,7 @@ Name | Type | Description | Notes
 **amount** | **i32** |  | 
 **corrects_id** | Option<**uuid::Uuid**> |  | [optional]
 **corrects_kind** | Option<**String**> |  | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **kind** | **String** |  | 
 **moved_by_name** | **String** |  | 

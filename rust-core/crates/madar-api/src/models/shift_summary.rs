@@ -33,7 +33,7 @@ pub struct ShiftSummary {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     #[serde(
         rename = "closing_cash_declared",
         default,
@@ -59,7 +59,7 @@ pub struct ShiftSummary {
     #[serde(rename = "gross_sales", skip_serializing_if = "Option::is_none")]
     pub gross_sales: Option<i64>,
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     #[serde(rename = "opened_while_another_open")]
     pub opened_while_another_open: bool,
     #[serde(rename = "opening_cash")]
@@ -147,7 +147,7 @@ impl ShiftSummary {
     pub fn new(
         branch_id: uuid::Uuid,
         branch_name: String,
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
         opened_while_another_open: bool,
         opening_cash: i64,
         revenue_by_method: Option<serde_json::Value>,

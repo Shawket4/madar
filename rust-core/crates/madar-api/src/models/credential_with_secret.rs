@@ -19,16 +19,26 @@ pub struct CredentialWithSecret {
     #[serde(rename = "branch_name")]
     pub branch_name: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Last successful authentication, or null if the partner has never pulled.
-    #[serde(rename = "last_used_at", skip_serializing_if = "Option::is_none")]
-    pub last_used_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    #[serde(
+        rename = "last_used_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub last_used_at: Option<Option<String>>,
     #[serde(rename = "name")]
     pub name: String,
-    #[serde(rename = "revoked_at", skip_serializing_if = "Option::is_none")]
-    pub revoked_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    #[serde(
+        rename = "revoked_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub revoked_at: Option<Option<String>>,
     #[serde(rename = "username")]
     pub username: String,
     #[serde(rename = "secret")]
@@ -40,7 +50,7 @@ impl CredentialWithSecret {
     pub fn new(
         branch_id: uuid::Uuid,
         branch_name: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         name: String,
         username: String,

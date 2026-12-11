@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **device_id** | Option<**uuid::Uuid**> | The one till it rings; absent: every till at the branch. | [optional]
 **id** | **uuid::Uuid** |  | 
 **name** | **String** |  | 

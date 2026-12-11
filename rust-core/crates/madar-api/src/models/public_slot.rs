@@ -16,11 +16,11 @@ pub struct PublicSlot {
     #[serde(rename = "available")]
     pub available: bool,
     #[serde(rename = "starts_at")]
-    pub starts_at: chrono::DateTime<chrono::FixedOffset>,
+    pub starts_at: String,
 }
 
 impl PublicSlot {
-    pub fn new(available: bool, starts_at: chrono::DateTime<chrono::FixedOffset>) -> PublicSlot {
+    pub fn new(available: bool, starts_at: String) -> PublicSlot {
         PublicSlot {
             available,
             starts_at,

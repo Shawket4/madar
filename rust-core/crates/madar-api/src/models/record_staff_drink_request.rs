@@ -78,7 +78,7 @@ pub struct RecordStaffDrinkRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub recorded_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub recorded_at: Option<Option<String>>,
     #[serde(
         rename = "size_label",
         default,

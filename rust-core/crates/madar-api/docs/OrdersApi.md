@@ -57,8 +57,8 @@ Name | Type | Description  | Required | Notes
 **waiter_name** | Option<**String**> | Filter by the WAITER who opened the ticket (ILIKE, partial match). |  |
 **payment_method** | Option<**String**> |  |  |
 **status** | Option<**String**> |  |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **order_type** | Option<**String**> | Filter by order origin: \"dine_in\" or \"delivery\" (as the orders list). The dashboards always sent the list's filter here; until 2026-12-04 it was ignored and a list filtered to delivery exported every order. |  |
 **channel** | Option<**String**> | Filter delivery orders by channel: \"in_mall\" or \"outside\" (as the list). |  |
 **limit** | Option<**u64**> | Read the export a page at a time: at most this many orders (1 to [`EXPORT_ORDERS_MAX_PAGE`]; more is clamped), newest first. Absent, the answer is every matching order in one body, as it always was. `total` and `summary` describe the whole export on every page; `ingredient_costs` covers the orders of the page it comes with. |  |
@@ -120,15 +120,15 @@ Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 **till_id** | Option<**uuid::Uuid**> |  |  |
-**updated_after** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**updated_after** | Option<**String**> |  |  |
 **page** | Option<**i64**> |  |  |
 **per_page** | Option<**i64**> |  |  |
 **teller_name** | Option<**String**> |  |  |
 **waiter_name** | Option<**String**> | Filter by the WAITER who opened the ticket (ILIKE, partial match). Matches only orders that carry a waiter (dine-in settled from a waiter's ticket). |  |
 **payment_method** | Option<**String**> |  |  |
 **status** | Option<**String**> |  |  |
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 **order_type** | Option<**String**> | Filter by order origin: \"dine_in\" or \"delivery\". |  |
 **channel** | Option<**String**> | Filter delivery orders by channel: \"in_mall\" or \"outside\". |  |
 **include_items** | Option<**bool**> | When true, each order in `data` embeds its full line items (addons/optionals) — the response shape becomes [PaginatedOrdersFull]. Lets offline-first clients cache complete orders in one round trip instead of fetching each order separately. |  |

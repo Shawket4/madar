@@ -23,7 +23,7 @@ pub struct TillSessionRow {
     pub branch_name: String,
     /// The branch-local calendar day the till was OPENED on — a till opened at 23:50 and closed at 02:10 belongs to the day it opened, which is the day the takings are reported under.
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     /// Corrections that name no movement of the three kinds above. Signed: positive = cash the drawer gained. The till report's `cash_adjustments`.
     #[serde(rename = "cash_adjustments")]
     pub cash_adjustments: i64,
@@ -44,7 +44,7 @@ pub struct TillSessionRow {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     /// What was counted at close. `null` while the till is open, and for a force-close nobody counted.
     #[serde(
         rename = "closing_cash_declared",
@@ -68,7 +68,7 @@ pub struct TillSessionRow {
     #[serde(rename = "net_sales")]
     pub net_sales: i64,
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     #[serde(rename = "opening_cash")]
     pub opening_cash: i64,
     /// Sales rung on this till, voided and fully-refunded bills excluded — the same count the teller report uses.
@@ -97,12 +97,12 @@ impl TillSessionRow {
         branch_code: String,
         branch_id: uuid::Uuid,
         branch_name: String,
-        business_date: chrono::NaiveDate,
+        business_date: String,
         cash_adjustments: i64,
         cash_drops: i64,
         net_cash_payment: i64,
         net_sales: i64,
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
         opening_cash: i64,
         orders_count: i64,
         pay_ins: i64,

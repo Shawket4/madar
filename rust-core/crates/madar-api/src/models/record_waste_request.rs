@@ -48,7 +48,7 @@ pub struct RecordWasteRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub occurred_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub occurred_at: Option<Option<String>>,
     /// In `unit`. Whole units for a menu item.
     #[serde(rename = "quantity")]
     pub quantity: f64,

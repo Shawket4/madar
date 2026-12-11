@@ -23,14 +23,6 @@ ignore = [
     # is build-time only: askama_derive reads its config with it, under
     # uniffi_bindgen. Drop this when uniffi moves to an askama without it.
     { id = "RUSTSEC-2026-0374", reason = "build-time only via uniffi -> askama_derive; no maintained release" },
-    # chrono and chrono-tz are unmaintained (2026-11-25), with no maintained
-    # release to move to. They are the date and zone layer of the whole system:
-    # madar-shared's madar-time (the one zone rule), madar-money, madar-till,
-    # madar-dawam and the core all build on them, and the backend shares them.
-    # Leaving them is a cross-repo migration of its own, not a version bump.
-    # No vulnerability is reported against either.
-    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; no successor release; the shared zone rule and the core build on it" },
-    { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained; no successor release; madar-time's zone database" },
 ]
 
 [licenses]

@@ -44,7 +44,7 @@ pub struct OpenTicketItemView {
     pub quantity: Option<Option<i32>>,
     /// When the round this line came in on was fired. A bill is read as a sequence of visits to the table — \"the drinks at seven, the food at half past\" — and without the clock a till can only show a flat list that says nothing about how the evening went.
     #[serde(rename = "round_fired_at")]
-    pub round_fired_at: chrono::DateTime<chrono::FixedOffset>,
+    pub round_fired_at: String,
     #[serde(rename = "round_number")]
     pub round_number: i32,
     #[serde(rename = "voided")]
@@ -56,7 +56,7 @@ impl OpenTicketItemView {
         id: uuid::Uuid,
         line: Option<serde_json::Value>,
         line_total: i32,
-        round_fired_at: chrono::DateTime<chrono::FixedOffset>,
+        round_fired_at: String,
         round_number: i32,
         voided: bool,
     ) -> OpenTicketItemView {

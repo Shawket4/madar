@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**fired_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**fired_at** | **String** |  | 
 **items** | [**Vec<models::PublicTableLine>**](PublicTableLine.md) |  | 
 **number** | **i32** |  | 
 

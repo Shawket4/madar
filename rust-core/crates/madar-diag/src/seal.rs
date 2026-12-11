@@ -168,7 +168,7 @@ fn write_dump(
     let report = &captured.report;
     let manifest = serde_json::json!({
         "format": FORMAT,
-        "captured_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        "captured_at": madar_time::wire::rfc3339_opts(madar_time::OffsetDateTime::now_utc(), madar_time::wire::SecondsFormat::Secs, true),
         "capture": meta.capture,
         "app": meta.app,
         "app_version": meta.app_version,

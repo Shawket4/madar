@@ -22,7 +22,7 @@ pub struct FlowTapBody {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub at: Option<Option<String>>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "event_id")]

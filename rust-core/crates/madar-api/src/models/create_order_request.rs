@@ -35,7 +35,7 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub created_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub created_at: Option<Option<String>>,
     /// A manual customer (phase 6), attached when the actor holds `customers.attach`. A merged id resolves; an unknown one is ignored — a sale is never refused over its customer.
     #[serde(
         rename = "customer_id",

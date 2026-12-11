@@ -561,7 +561,6 @@ dependencies = [
  "atoi_simd",
  "byteorder",
  "cfb",
- "chrono",
  "codepage",
  "encoding_rs",
  "fast-float2",
@@ -695,21 +694,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link",
-]
-
-[[package]]
-name = "chrono-tz"
-version = "0.10.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a6139a8597ed92cf816dfb33f5dd6cf0bb93a6adc938f11039f371bc5bcd26c3"
-dependencies = [
- "chrono",
- "phf 0.12.1",
 ]
 
 [[package]]
@@ -2306,6 +2293,46 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
+name = "jiff"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
 name = "jni"
 version = "0.22.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2476,7 +2503,7 @@ checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
 name = "madar-api"
 version = "0.1.0"
 dependencies = [
- "chrono",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",
@@ -2491,18 +2518,18 @@ dependencies = [
 [[package]]
 name = "madar-authz"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "argon2",
- "chrono",
  "serde",
  "serde_json",
+ "time",
 ]
 
 [[package]]
 name = "madar-catalog"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "madar-money",
  "madar-units",
@@ -2515,8 +2542,6 @@ name = "madar-core"
 version = "0.1.0"
 dependencies = [
  "argon2",
- "chrono",
- "chrono-tz",
  "cosmic-text",
  "ed25519-dalek",
  "futures-util",
@@ -2562,10 +2587,8 @@ dependencies = [
 [[package]]
 name = "madar-dawam"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
- "chrono",
- "chrono-tz",
  "madar-time",
  "rust_decimal",
  "serde",
@@ -2577,7 +2600,7 @@ name = "madar-diag"
 version = "0.1.0"
 dependencies = [
  "age",
- "chrono",
+ "madar-time",
  "reqwest",
  "rusqlite",
  "rustls",
@@ -2594,10 +2617,8 @@ dependencies = [
 [[package]]
 name = "madar-flow"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
- "chrono",
- "chrono-tz",
  "madar-time",
  "serde",
  "uuid",
@@ -2606,7 +2627,7 @@ dependencies = [
 [[package]]
 name = "madar-ids"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "serde",
 ]
@@ -2614,10 +2635,10 @@ dependencies = [
 [[package]]
 name = "madar-inventory"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
- "chrono",
  "madar-authz",
+ "madar-time",
  "madar-units",
  "rust_decimal",
  "serde",
@@ -2628,7 +2649,7 @@ dependencies = [
 [[package]]
 name = "madar-loyalty"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "serde",
 ]
@@ -2636,7 +2657,7 @@ dependencies = [
 [[package]]
 name = "madar-menu"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "csv",
  "serde",
@@ -2645,10 +2666,8 @@ dependencies = [
 [[package]]
 name = "madar-money"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
- "chrono",
- "chrono-tz",
  "madar-authz",
  "madar-time",
  "rust_decimal",
@@ -2658,7 +2677,7 @@ dependencies = [
 [[package]]
 name = "madar-paging"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "serde",
 ]
@@ -2666,7 +2685,7 @@ dependencies = [
 [[package]]
 name = "madar-plan"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "madar-authz",
  "serde",
@@ -2675,7 +2694,7 @@ dependencies = [
 [[package]]
 name = "madar-sync"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "serde",
  "serde_json",
@@ -2686,27 +2705,28 @@ dependencies = [
 [[package]]
 name = "madar-till"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
- "chrono",
  "madar-money",
+ "madar-time",
  "serde",
 ]
 
 [[package]]
 name = "madar-time"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
- "chrono",
- "chrono-tz",
+ "jiff",
+ "jiff-tzdb",
  "serde",
+ "time",
 ]
 
 [[package]]
 name = "madar-units"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.22.0#6489e7b6672a51e9290822a78efc3a010222865c"
+source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
 dependencies = [
  "serde",
 ]
@@ -2715,8 +2735,8 @@ dependencies = [
 name = "madar-updater"
 version = "0.1.0"
 dependencies = [
- "chrono",
  "serde_json",
+ "time",
  "windows-sys 0.61.2",
 ]
 
@@ -2735,8 +2755,6 @@ name = "madar_frb_dashboard"
 version = "0.1.0"
 dependencies = [
  "calamine",
- "chrono",
- "chrono-tz",
  "flutter_rust_bridge",
  "image",
  "madar-catalog",
@@ -3333,30 +3351,12 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "phf"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "913273894cec178f401a31ec4b656318d95473527be05c0752cc41cdc32be8b7"
-dependencies = [
- "phf_shared 0.12.1",
-]
-
-[[package]]
-name = "phf"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c1562dc717473dbaa4c1f85a36410e03c047b2e7df7f45ee938fbef64ae7fadf"
 dependencies = [
- "phf_shared 0.13.1",
+ "phf_shared",
  "serde",
-]
-
-[[package]]
-name = "phf_shared"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06005508882fb681fd97892ecff4b7fd0fee13ef1aa569f8695dae7ab9099981"
-dependencies = [
- "siphasher",
 ]
 
 [[package]]
@@ -3454,6 +3454,15 @@ name = "portable-atomic"
 version = "1.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c33a9471896f1c69cecef8d20cbe2f7accd12527ce60845ff44c153bb2a21b49"
+
+[[package]]
+name = "portable-atomic-util"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
+dependencies = [
+ "portable-atomic",
+]
 
 [[package]]
 name = "postgres-protocol"
@@ -4875,9 +4884,9 @@ dependencies = [
 
 [[package]]
 name = "time"
-version = "0.3.53"
+version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "18dfaaeddcb932337b5e7866ee7d0ce9b76d2fd092997146f187ec09b4558a50"
+checksum = "cdb87b95ec50ddfa440816d227a17b2ccbdda963a316a727fda0fc4334f7d134"
 dependencies = [
  "deranged",
  "num-conv",
@@ -4895,9 +4904,9 @@ checksum = "9e1c906769ad99c88eaa54e728060edef082f8e358ff32030cb7c7d315e81109"
 
 [[package]]
 name = "time-macros"
-version = "0.2.31"
+version = "0.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c431b87111666e491a90baa837f914fb45cd5dc3c268591b0220ff5057f2085f"
+checksum = "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85"
 dependencies = [
  "num-conv",
  "time-core",
@@ -4980,7 +4989,7 @@ dependencies = [
  "log",
  "parking_lot",
  "percent-encoding",
- "phf 0.13.1",
+ "phf",
  "pin-project-lite",
  "postgres-protocol",
  "postgres-types",

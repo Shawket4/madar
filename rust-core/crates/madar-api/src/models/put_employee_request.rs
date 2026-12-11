@@ -88,7 +88,7 @@ pub struct PutEmployeeRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub hire_date: Option<Option<chrono::NaiveDate>>,
+    pub hire_date: Option<Option<String>>,
     #[serde(
         rename = "job_title",
         default,
@@ -162,7 +162,7 @@ pub struct PutEmployeeRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub termination_date: Option<Option<chrono::NaiveDate>>,
+    pub termination_date: Option<Option<String>>,
 }
 
 impl PutEmployeeRequest {

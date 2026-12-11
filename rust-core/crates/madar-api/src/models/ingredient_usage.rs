@@ -20,7 +20,7 @@ pub struct IngredientUsage {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub archived_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub archived_at: Option<Option<String>>,
     #[serde(rename = "ingredient_id")]
     pub ingredient_id: uuid::Uuid,
     #[serde(rename = "name")]

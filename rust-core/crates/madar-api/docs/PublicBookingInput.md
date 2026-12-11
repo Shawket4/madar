@@ -11,7 +11,7 @@ Name | Type | Description | Notes
 **notes** | Option<**String**> |  | [optional]
 **party_size** | **i32** |  | 
 **phone** | **String** |  | 
-**starts_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**starts_at** | **String** |  | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

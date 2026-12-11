@@ -1343,7 +1343,7 @@ mod tests {
                 track_caption: "Track your order".into(),
                 track_url: None,
                 locale: "en".into(),
-                tz: chrono_tz::UTC,
+                tz: crate::time_compat::testing::zone("UTC"),
             },
         }
     }
@@ -1574,7 +1574,7 @@ mod tests {
             cash_moves: "Cash moves".into(),
             by_method: "By method".into(),
             locale: "en".into(),
-            tz: chrono_tz::UTC,
+            tz: crate::time_compat::testing::zone("UTC"),
         }
     }
 
@@ -1854,7 +1854,7 @@ mod tests {
     /// 23:30 UTC on Sep 12 is 02:30 on Sep 13 in Cairo (UTC+3, summer time).
     const LATE: &str = "2026-09-12T23:30:00+00:00";
 
-    fn printed_till(tz: chrono_tz::Tz, at: &str) -> Vec<String> {
+    fn printed_till(tz: madar_time::Tz, at: &str) -> Vec<String> {
         let mut report = till_report();
         report.opened_at = at.into();
         report.printed_at = at.into();
@@ -1885,7 +1885,7 @@ mod tests {
         r.shaped
     }
 
-    fn printed_receipt(tz: chrono_tz::Tz, at: &str) -> Vec<String> {
+    fn printed_receipt(tz: madar_time::Tz, at: &str) -> Vec<String> {
         let mut rc = receipt();
         rc.created_at = at.into();
         let mut c = ctx();
@@ -1897,7 +1897,7 @@ mod tests {
 
     #[test]
     fn a_late_order_prints_the_next_calendar_day_everywhere() {
-        let cairo = chrono_tz::Africa::Cairo;
+        let cairo = crate::time_compat::testing::zone("Africa/Cairo");
         let receipt = printed_receipt(cairo, LATE);
         assert!(
             receipt.iter().any(|t| t == "13/09/2026 02:30 AM"),
@@ -1929,7 +1929,7 @@ mod tests {
 
     #[test]
     fn prints_follow_dst_transitions_in_the_branch_zone() {
-        let ny = chrono_tz::America::New_York;
+        let ny = crate::time_compat::testing::zone("America/New_York");
         // 2026-03-08 06:59 UTC = 01:59 EST; 07:00 UTC = 03:00 EDT (spring forward).
         assert!(printed_receipt(ny, "2026-03-08T06:59:00Z")
             .iter()
@@ -1941,7 +1941,7 @@ mod tests {
         let z = printed_till(ny, "2026-11-01T06:30:00Z");
         assert!(z.iter().any(|t| t == "#7  01:30 AM"), "{z:?}");
         // Cairo: 2026-04-23 21:59 UTC = 23:59 EET (last Friday of April); the clock then jumps to 01:00 EEST.
-        let cairo = chrono_tz::Africa::Cairo;
+        let cairo = crate::time_compat::testing::zone("Africa/Cairo");
         assert!(printed_receipt(cairo, "2026-04-23T21:59:00Z")
             .iter()
             .any(|t| t == "23/04/2026 11:59 PM"));
@@ -2077,7 +2077,7 @@ mod tests {
         s.table_label = None;
         s.ticket_ref = None;
         s.at = crate::timefmt::format_in(
-            chrono_tz::UTC,
+            crate::time_compat::testing::zone("UTC"),
             "2026-09-26T03:31:00Z",
             crate::timefmt::TimeStyle::Time,
             "ar",

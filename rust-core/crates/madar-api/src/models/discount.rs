@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Discount {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "dtype")]
     pub dtype: String,
     #[serde(rename = "id")]
@@ -28,7 +28,7 @@ pub struct Discount {
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     /// LEGACY SPELLING — an integer, 0-100 for a percentage, minor units for `fixed`. What every shipped client was generated against; see `discounts::wire`. Read [`Discount::value_rate`] for the real stored number.
     #[serde(rename = "value")]
     pub value: i64,
@@ -39,14 +39,14 @@ pub struct Discount {
 
 impl Discount {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         dtype: String,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         name_translations: serde_json::Value,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         value: i64,
     ) -> Discount {
         Discount {

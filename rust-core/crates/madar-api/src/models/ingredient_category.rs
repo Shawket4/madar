@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct IngredientCategory {
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Live (non-deleted) ingredients in this category.
@@ -33,12 +33,12 @@ pub struct IngredientCategory {
     #[serde(rename = "sort_order")]
     pub sort_order: i32,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl IngredientCategory {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         ingredient_count: i64,
         is_packaging: bool,
@@ -46,7 +46,7 @@ impl IngredientCategory {
         org_id: uuid::Uuid,
         slug: String,
         sort_order: i32,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> IngredientCategory {
         IngredientCategory {
             created_at,

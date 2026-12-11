@@ -10,7 +10,7 @@ Name | Type | Description | Notes
 **lines** | [**Vec<models::GoodsReceiptLine>**](GoodsReceiptLine.md) |  | 
 **note** | Option<**String**> |  | [optional]
 **purchase_order_id** | Option<**uuid::Uuid**> |  | [optional]
-**received_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**received_at** | **String** |  | 
 **received_by** | **uuid::Uuid** |  | 
 **received_by_name** | Option<**String**> |  | [optional]
 **reference** | Option<**String**> |  | [optional]

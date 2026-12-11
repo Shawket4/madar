@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **action** | **String** | `ready`, `unready`, `hand_over`, `close_all`, `reopen`, `till_close`, `cancel`. | 
 **applied** | **bool** | Whether it changed the unit. An event that did not (a second tap, a close that found nothing open) stays in the history, unapplied. | 
-**at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**at** | **String** |  | 
 **by** | Option<**uuid::Uuid**> |  | [optional]
 **by_name** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 

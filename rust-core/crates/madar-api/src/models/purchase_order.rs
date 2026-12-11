@@ -24,7 +24,7 @@ pub struct PurchaseOrder {
     )]
     pub branch_name: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "created_by")]
     pub created_by: uuid::Uuid,
     #[serde(
@@ -33,7 +33,7 @@ pub struct PurchaseOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub expected_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub expected_at: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(
@@ -51,7 +51,7 @@ pub struct PurchaseOrder {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub received_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub received_at: Option<Option<String>>,
     #[serde(
         rename = "received_by",
         default,
@@ -83,18 +83,18 @@ pub struct PurchaseOrder {
     )]
     pub supplier_name: Option<Option<String>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl PurchaseOrder {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         created_by: uuid::Uuid,
         id: uuid::Uuid,
         org_id: uuid::Uuid,
         status: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> PurchaseOrder {
         PurchaseOrder {
             branch_id,

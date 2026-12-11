@@ -13,80 +13,155 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OrderExport {
-    #[serde(rename = "amount_tendered", skip_serializing_if = "Option::is_none")]
-    pub amount_tendered: Option<i32>,
+    #[serde(
+        rename = "amount_tendered",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount_tendered: Option<Option<i32>>,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
-    #[serde(rename = "change_given", skip_serializing_if = "Option::is_none")]
-    pub change_given: Option<i32>,
+    #[serde(
+        rename = "change_given",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub change_given: Option<Option<i32>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// The customer this sale belongs to (design §2.5) — the same id the sync feed's order row carries. `customer_name` beside it is the snapshot of what was typed or printed; this is who it was. A soft reference: `None` for a walk-in, and it may name a customer since merged (resolve through `GET /customers/{id}`) or erased.
-    #[serde(rename = "customer_id", skip_serializing_if = "Option::is_none")]
-    pub customer_id: Option<uuid::Uuid>,
-    #[serde(rename = "customer_name", skip_serializing_if = "Option::is_none")]
-    pub customer_name: Option<String>,
+    #[serde(
+        rename = "customer_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub customer_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "customer_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub customer_name: Option<Option<String>>,
     /// Delivery channel (\"in_mall\" | \"outside\") of the linked delivery order, surfaced on the list so clients can flag + segment delivery orders without a per-order detail fetch. `null` for dine-in orders.
-    #[serde(rename = "delivery_channel", skip_serializing_if = "Option::is_none")]
-    pub delivery_channel: Option<String>,
+    #[serde(
+        rename = "delivery_channel",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_channel: Option<Option<String>>,
     /// Delivery charge in piastres, shown separately from the item subtotal. Always 0 for dine-in orders; for delivery orders `total_amount == subtotal + tax_amount + delivery_fee` (minus discount).
     #[serde(rename = "delivery_fee")]
     pub delivery_fee: i32,
     /// Customer location of the linked delivery order, so clients can link out to a map (e.g. Google Maps) without a per-order detail fetch. `null` for dine-in orders or delivery orders without captured coordinates.
-    #[serde(rename = "delivery_lat", skip_serializing_if = "Option::is_none")]
-    pub delivery_lat: Option<f64>,
-    #[serde(rename = "delivery_lng", skip_serializing_if = "Option::is_none")]
-    pub delivery_lng: Option<f64>,
+    #[serde(
+        rename = "delivery_lat",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_lat: Option<Option<f64>>,
+    #[serde(
+        rename = "delivery_lng",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_lng: Option<Option<f64>>,
     /// Links a finalized delivery order back to its `delivery_orders` row (customer, address, channel, zone). `null` for dine-in orders.
-    #[serde(rename = "delivery_order_id", skip_serializing_if = "Option::is_none")]
-    pub delivery_order_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "delivery_order_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub delivery_order_id: Option<Option<uuid::Uuid>>,
     /// That device's code (`36B`), stored with the order. `null` when server-numbered.
-    #[serde(rename = "device_code", skip_serializing_if = "Option::is_none")]
-    pub device_code: Option<String>,
+    #[serde(
+        rename = "device_code",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub device_code: Option<Option<String>>,
     /// The device that numbered this sale (contract R4). `null` for server-numbered orders (old clients, dashboard, delivery).
-    #[serde(rename = "device_id", skip_serializing_if = "Option::is_none")]
-    pub device_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "device_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub device_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "discount_amount")]
     pub discount_amount: i32,
     /// Who applied the discount. Additive.
     #[serde(
         rename = "discount_applied_by",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_applied_by: Option<uuid::Uuid>,
+    pub discount_applied_by: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "discount_applied_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_applied_by_name: Option<String>,
+    pub discount_applied_by_name: Option<Option<String>>,
     /// The manager approval that let the discount past the person's cap. Additive.
     #[serde(
         rename = "discount_approval_id",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_approval_id: Option<uuid::Uuid>,
+    pub discount_approval_id: Option<Option<uuid::Uuid>>,
     /// The approving manager's name, when the approval was recorded. Additive.
     #[serde(
         rename = "discount_approved_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_approved_by_name: Option<String>,
-    #[serde(rename = "discount_id", skip_serializing_if = "Option::is_none")]
-    pub discount_id: Option<uuid::Uuid>,
+    pub discount_approved_by_name: Option<Option<String>>,
+    #[serde(
+        rename = "discount_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub discount_id: Option<Option<uuid::Uuid>>,
     /// `preset` | `manual_amount` | `manual_percent`; `null` without a discount or on sales from before discounts were attributed. Additive.
-    #[serde(rename = "discount_kind", skip_serializing_if = "Option::is_none")]
-    pub discount_kind: Option<String>,
+    #[serde(
+        rename = "discount_kind",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub discount_kind: Option<Option<String>>,
     /// The percentage asked for, in basis points. Additive.
     #[serde(
         rename = "discount_percent_bps",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub discount_percent_bps: Option<i32>,
+    pub discount_percent_bps: Option<Option<i32>>,
     /// The stored value — a fraction for a percentage. Same column as [`Order::discount_value`].
     #[serde(rename = "discount_rate", skip_serializing_if = "Option::is_none")]
     pub discount_rate: Option<f64>,
-    #[serde(rename = "discount_type", skip_serializing_if = "Option::is_none")]
-    pub discount_type: Option<String>,
+    #[serde(
+        rename = "discount_type",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub discount_type: Option<Option<String>>,
     /// LEGACY SPELLING — an integer, 0-100 for a percentage. See `discounts::wire`: every shipped till was generated against `integer`, and a double here fails to deserialise the whole ORDER, not just this field. Read [`Order::discount_rate`] for the stored number.
     #[serde(rename = "discount_value")]
     pub discount_value: i64,
@@ -96,30 +171,54 @@ pub struct OrderExport {
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// The client-minted key the sale was created with (a till's sale, or the ticket id of a settled bill). An offline POS identifies its own row by it when a list read brings the sale back (OFFLINE_B_DESIGN §7). Additive.
-    #[serde(rename = "idempotency_key", skip_serializing_if = "Option::is_none")]
-    pub idempotency_key: Option<uuid::Uuid>,
+    #[serde(
+        rename = "idempotency_key",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub idempotency_key: Option<Option<uuid::Uuid>>,
     /// The loyalty member this sale redeemed for (or was scanned for).
     #[serde(
         rename = "loyalty_customer_id",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub loyalty_customer_id: Option<uuid::Uuid>,
+    pub loyalty_customer_id: Option<Option<uuid::Uuid>>,
     /// That member's name, for the order detail. `None` once forgotten.
     #[serde(
         rename = "loyalty_member_name",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub loyalty_member_name: Option<String>,
-    #[serde(rename = "notes", skip_serializing_if = "Option::is_none")]
-    pub notes: Option<String>,
+    pub loyalty_member_name: Option<Option<String>>,
+    #[serde(
+        rename = "notes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub notes: Option<Option<String>>,
     /// The open ticket this sale settled, if any. Additive.
-    #[serde(rename = "open_ticket_id", skip_serializing_if = "Option::is_none")]
-    pub open_ticket_id: Option<uuid::Uuid>,
+    #[serde(
+        rename = "open_ticket_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub open_ticket_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "order_number")]
     pub order_number: i32,
     /// Human-readable, org-unique reference (e.g. \"DT-260614-0042\"). Additive alongside the per-shift order_number. Optional only during the rollout window before the historical backfill runs; never null afterwards.
-    #[serde(rename = "order_ref", skip_serializing_if = "Option::is_none")]
-    pub order_ref: Option<String>,
+    #[serde(
+        rename = "order_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_ref: Option<Option<String>>,
     /// What kind of sale: \"dine_in\" (settled from a waiter's ticket — the only kind that carries a service charge), \"takeaway\" (rung straight through the till) or \"delivery\" (a finalized delivery order). Till sales before 2026-09 say \"dine_in\" because \"takeaway\" could not be expressed.
     #[serde(rename = "order_type")]
     pub order_type: String,
@@ -132,18 +231,30 @@ pub struct OrderExport {
     /// What the catalogue says this sale should have come to, when it differs. Beside `subtotal` it is the size of the drift, which is the question anyone looking at a flagged sale asks next.
     #[serde(
         rename = "price_expected_total",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub price_expected_total: Option<i32>,
+    pub price_expected_total: Option<Option<i32>>,
     /// This sale was rung against a catalogue that has since moved: a line was charged at a price the menu no longer says, or the item was disabled at this branch. Both mean a till that was OFFLINE when something changed — a live sale is priced by the server and cannot deviate.  Recorded, never rejected: the money already changed hands. It is here so the POS and the dashboard can SHOW it, which is the whole point of flagging something.
     #[serde(rename = "price_flagged", skip_serializing_if = "Option::is_none")]
     pub price_flagged: Option<bool>,
     /// A sale taken on a branch that asks \"Who's serving?\" at the handover: the lines it is credited over, each with the handover that names it (`orders::serve_pick`). A till lists these to ask who served them. Absent on every other sale. Additive.
-    #[serde(rename = "serve_basis", skip_serializing_if = "Option::is_none")]
-    pub serve_basis: Option<Vec<models::ServeBasisLine>>,
+    #[serde(
+        rename = "serve_basis",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_basis: Option<Option<Vec<models::ServeBasisLine>>>,
     /// A sale split across the people who served it: each person's part of every figure, which add up to the order's own (`orders::serve_split`). `sold_by` is then the person with the largest share. Absent on every sale that is not split. Additive.
-    #[serde(rename = "serve_shares", skip_serializing_if = "Option::is_none")]
-    pub serve_shares: Option<Vec<models::ServeShare>>,
+    #[serde(
+        rename = "serve_shares",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_shares: Option<Option<Vec<models::ServeShare>>>,
     /// The service charge on this bill; `0` where the branch charges none. Its own field, and its own receipt line: a charge the customer did not choose is stated separately from the tax rather than folded into it.
     #[serde(
         rename = "service_charge_amount",
@@ -153,38 +264,50 @@ pub struct OrderExport {
     /// The service charge rate the bill was priced under (a fraction); `0` on a takeaway, a delivery, or a bill whose charge was waived. Additive.
     #[serde(
         rename = "service_charge_rate_applied",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_rate_applied: Option<f64>,
+    pub service_charge_rate_applied: Option<Option<f64>>,
     /// Whether the service charge sat inside the tax base. Additive.
     #[serde(
         rename = "service_charge_taxable_applied",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_taxable_applied: Option<bool>,
+    pub service_charge_taxable_applied: Option<Option<bool>>,
     /// What the removed service charge came to, in minor units; `0` when nothing was waived. Not part of the total. Additive.
     #[serde(
         rename = "service_charge_waived_amount",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_waived_amount: Option<i32>,
+    pub service_charge_waived_amount: Option<Option<i32>>,
     /// When the service charge was removed. Additive.
     #[serde(
         rename = "service_charge_waived_at",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_waived_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub service_charge_waived_at: Option<Option<String>>,
     /// Who removed the service charge from this table's bill (a holder of `orders:waive_service`), or `null`. Additive.
     #[serde(
         rename = "service_charge_waived_by",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_waived_by: Option<uuid::Uuid>,
+    pub service_charge_waived_by: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "service_charge_waived_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub service_charge_waived_by_name: Option<String>,
+    pub service_charge_waived_by_name: Option<Option<String>>,
     /// How the customer takes the order: `takeaway` (Pickup) | `dine_in`. The cart's Pickup / Dine in toggle, stored on every order of every plan; a sale made on a till that never sent it is `takeaway`. Sales reports split by it (`GET /reports/sales` → `by_service_mode`).
     #[serde(rename = "service_mode", skip_serializing_if = "Option::is_none")]
     pub service_mode: Option<String>,
@@ -192,16 +315,36 @@ pub struct OrderExport {
     #[serde(rename = "shift_id")]
     pub shift_id: uuid::Uuid,
     /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Attribution only: `teller_id` stays the signed-in person (the drawer, the money permissions). `null` when nobody was picked. Additive.
-    #[serde(rename = "sold_by", skip_serializing_if = "Option::is_none")]
-    pub sold_by: Option<uuid::Uuid>,
+    #[serde(
+        rename = "sold_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sold_by: Option<Option<uuid::Uuid>>,
     /// That person's name. Additive.
-    #[serde(rename = "sold_by_name", skip_serializing_if = "Option::is_none")]
-    pub sold_by_name: Option<String>,
+    #[serde(
+        rename = "sold_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sold_by_name: Option<Option<String>>,
     /// Who started this sale's cart when it is not the person who rang it: a held order resumed after a teller switch on the till. `null` otherwise. Additive.
-    #[serde(rename = "started_by", skip_serializing_if = "Option::is_none")]
-    pub started_by: Option<uuid::Uuid>,
-    #[serde(rename = "started_by_name", skip_serializing_if = "Option::is_none")]
-    pub started_by_name: Option<String>,
+    #[serde(
+        rename = "started_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub started_by: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "started_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub started_by_name: Option<Option<String>>,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "subtotal")]
@@ -209,11 +352,21 @@ pub struct OrderExport {
     #[serde(rename = "tax_amount")]
     pub tax_amount: i32,
     /// Whether this bill's prices included tax, as it was priced. A receipt says \"Prices include VAT\" when true. `null` on a read that does not resolve it. Additive.
-    #[serde(rename = "tax_inclusive", skip_serializing_if = "Option::is_none")]
-    pub tax_inclusive: Option<bool>,
+    #[serde(
+        rename = "tax_inclusive",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tax_inclusive: Option<Option<bool>>,
     /// The tax rate the bill was priced under (a fraction). `null` for orders from before rates were recorded. Additive.
-    #[serde(rename = "tax_rate_applied", skip_serializing_if = "Option::is_none")]
-    pub tax_rate_applied: Option<f64>,
+    #[serde(
+        rename = "tax_rate_applied",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tax_rate_applied: Option<Option<f64>>,
     #[serde(rename = "teller_id")]
     pub teller_id: uuid::Uuid,
     #[serde(rename = "teller_name")]
@@ -221,30 +374,80 @@ pub struct OrderExport {
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
     /// The branch's effective IANA timezone (see `crate::tz`) — the zone every timestamp on this payload is shown and printed in. Additive: older clients ignore it; `null` only where a write path does not resolve it.
-    #[serde(rename = "timezone", skip_serializing_if = "Option::is_none")]
-    pub timezone: Option<String>,
-    #[serde(rename = "tip_amount", skip_serializing_if = "Option::is_none")]
-    pub tip_amount: Option<i32>,
-    #[serde(rename = "tip_payment_method", skip_serializing_if = "Option::is_none")]
-    pub tip_payment_method: Option<String>,
+    #[serde(
+        rename = "timezone",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub timezone: Option<Option<String>>,
+    #[serde(
+        rename = "tip_amount",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tip_amount: Option<Option<i32>>,
+    #[serde(
+        rename = "tip_payment_method",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tip_payment_method: Option<Option<String>>,
     #[serde(rename = "total_amount")]
     pub total_amount: i32,
     /// `server` | `lan` | `unverified` — the till's verification as the ringing device knew it; `null` when not recorded.
-    #[serde(rename = "verification", skip_serializing_if = "Option::is_none")]
-    pub verification: Option<String>,
-    #[serde(rename = "void_note", skip_serializing_if = "Option::is_none")]
-    pub void_note: Option<String>,
-    #[serde(rename = "void_reason", skip_serializing_if = "Option::is_none")]
-    pub void_reason: Option<String>,
-    #[serde(rename = "voided_at", skip_serializing_if = "Option::is_none")]
-    pub voided_at: Option<chrono::DateTime<chrono::FixedOffset>>,
-    #[serde(rename = "voided_by", skip_serializing_if = "Option::is_none")]
-    pub voided_by: Option<uuid::Uuid>,
+    #[serde(
+        rename = "verification",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub verification: Option<Option<String>>,
+    #[serde(
+        rename = "void_note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub void_note: Option<Option<String>>,
+    #[serde(
+        rename = "void_reason",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub void_reason: Option<Option<String>>,
+    #[serde(
+        rename = "voided_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voided_at: Option<Option<String>>,
+    #[serde(
+        rename = "voided_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub voided_by: Option<Option<uuid::Uuid>>,
     /// The WAITER who opened this order's ticket (`open_tickets.opened_by`), stamped server-side at settle time. `null` for direct teller sales and delivery orders (they never pass through a waiter's ticket).
-    #[serde(rename = "waiter_id", skip_serializing_if = "Option::is_none")]
-    pub waiter_id: Option<uuid::Uuid>,
-    #[serde(rename = "waiter_name", skip_serializing_if = "Option::is_none")]
-    pub waiter_name: Option<String>,
+    #[serde(
+        rename = "waiter_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub waiter_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "waiter_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub waiter_name: Option<Option<String>>,
     #[serde(rename = "items")]
     pub items: Vec<models::OrderItemFull>,
     #[serde(rename = "payments")]
@@ -254,7 +457,7 @@ pub struct OrderExport {
 impl OrderExport {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         delivery_fee: i32,
         discount_amount: i32,
         discount_value: i64,

@@ -17,6 +17,7 @@
 //!
 //! The UI holds no rule: it sends picks and shows what comes back.
 
+use madar_time::ext::*;
 use std::collections::HashMap;
 
 use madar_catalog::combo::{self as rule, Channel, ComboRefusal, ComboView, PickIn, Sell, Unavailable};
@@ -1248,7 +1249,7 @@ impl crate::MadarCore {
         let loc = self.current_locale();
         let at = crate::timefmt::format(
             &self.store,
-            &self.corrected_now().to_rfc3339(),
+            &self.corrected_now().rfc3339(),
             crate::timefmt::TimeStyle::Time,
             &loc,
         );

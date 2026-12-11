@@ -43,7 +43,7 @@ pub struct DiagDump {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub completed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub completed_at: Option<Option<String>>,
     #[serde(
         rename = "device_id",
         default,
@@ -71,7 +71,7 @@ pub struct DiagDump {
     #[serde(rename = "size")]
     pub size: i64,
     #[serde(rename = "started_at")]
-    pub started_at: chrono::DateTime<chrono::FixedOffset>,
+    pub started_at: String,
     /// `receiving` | `complete` | `abandoned` | `expired`.
     #[serde(rename = "state")]
     pub state: String,
@@ -89,7 +89,7 @@ impl DiagDump {
         request_id: uuid::Uuid,
         sha256: String,
         size: i64,
-        started_at: chrono::DateTime<chrono::FixedOffset>,
+        started_at: String,
         state: String,
     ) -> DiagDump {
         DiagDump {
