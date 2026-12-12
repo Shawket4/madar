@@ -225,6 +225,31 @@ void main() {
       },
     );
 
+    // W2WEB-F7: the server answers GET /branches with the caller's own
+    // branches only; a manager who works several picks among them (their
+    // "All branches" is all of them). One branch: nothing to choose.
+    test('a manager who works several branches picks among them', () async {
+      final r = Rig(as: Persona.manager);
+      addTearDown(r.dispose);
+      r.server.on(
+        'GET',
+        '/branches',
+        (_) => MockResponse.ok([
+          for (final b in r.db['branches'].query(
+            filters: {'org_id': SeedIds.sabahOrg, 'kind': 'branch'},
+            where: (b) =>
+                b['id'] == SeedIds.zamalek || b['id'] == SeedIds.maadi,
+          ))
+            withServePick(r.db, b),
+        ]),
+      );
+      await r.ready();
+      await r.c.read(branchesProvider.future);
+      await settle();
+      expect(r.c.read(activeBranchesProvider), hasLength(2));
+      expect(r.c.read(canPickBranchProvider), isTrue);
+    });
+
     test('a platform admin holds everything and asks nothing', () async {
       final r = Rig(as: Persona.platform);
       addTearDown(r.dispose);

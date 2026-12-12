@@ -315,7 +315,10 @@ class _UserDialogState extends ConsumerState<UserDialog> {
               maxLength: 6,
               mono: true,
               textDirection: TextDirection.ltr,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [
+                dashLatinDigits,
+                FilteringTextInputFormatter.digitsOnly,
+              ],
               onChanged: (v) => setState(() => _pin = v),
               onSubmitted: (_) => _submit(),
             ),

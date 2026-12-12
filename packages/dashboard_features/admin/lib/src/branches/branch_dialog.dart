@@ -30,6 +30,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         Branch,
         BranchKind,
         CreateBranchRequest,
+        Org,
         PrinterBrand,
         ServePick,
         UpdateBranchRequest;
@@ -167,6 +168,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
     _taxInclusive = b?.taxInclusive ?? false;
     _serviceCharge = fractionToPercent(b?.serviceChargeRate);
     _serviceChargeTaxable = b?.serviceChargeTaxable ?? true;
+    _taxFromOrg(ref.read(currentOrgProvider).value);
     _oldBillHours = (b?.oldBillHours ?? 3).toDouble();
     final float = b?.standardFloat;
     _standardFloat = float == null ? null : float / 100;
@@ -177,6 +179,24 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
   }
 
   /// A change by the person: from here on a refresh leaves the form alone.
+  /// The server's override is per field (COALESCE(branch, org) each): the
+  /// parts the branch leaves to the business show the business's figures, so
+  /// turning the override on, or saving one that is partly set, keeps them
+  /// instead of "exclusive, no service charge" (sweep WEB-U9). Never after an
+  /// edit, so a late-loading organisation does not overwrite typing.
+  void _taxFromOrg(Org? org) {
+    if (org == null || _edited) return;
+    final b = _branch;
+    if (b?.taxRate == null) _taxRate = fractionToPercent(org.taxRate);
+    if (b?.taxInclusive == null) _taxInclusive = org.taxInclusive;
+    if (b?.serviceChargeRate == null) {
+      _serviceCharge = fractionToPercent(org.serviceChargeRate);
+    }
+    if (b?.serviceChargeTaxable == null) {
+      _serviceChargeTaxable = org.serviceChargeTaxable;
+    }
+  }
+
   void _set(VoidCallback change) => setState(() {
     _edited = true;
     change();
@@ -281,7 +301,11 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       name: _name,
       address: _blank(_address, b?.address),
       phone: _blank(_phone, b?.phone),
-      timezone: _timezone,
+      // `Branch.timezone` is the EFFECTIVE zone (the business's for a branch
+      // that follows it): sent back on every save it pinned the business's
+      // zone on such a branch. Only when changed here; absent leaves it as it
+      // is (sweep FDASH-U7).
+      timezone: b != null && _timezone == b.timezone ? null : _timezone,
       printerBrand: _printerBrand,
       printerIp: _hasPrinter && _printerIp.isNotEmpty ? _printerIp : null,
       printerPort: _hasPrinter ? _int(_printerPort) : null,
@@ -479,6 +503,9 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
         : null;
     // A refresh without the branch (deleted elsewhere) closes the editor, as
     // the web's dialog unmounts once `branches.find` comes back empty.
+    ref.listen(currentOrgProvider, (_, next) {
+      if (next.value != null) setState(() => _taxFromOrg(next.value));
+    });
     if (_editing) {
       ref.listen(branchesProvider, (_, next) {
         final list = next.value;
@@ -783,7 +810,10 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
             mono: true,
             keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              dashLatinDigits,
+              FilteringTextInputFormatter.digitsOnly,
+            ],
             onChanged: (v) => _set(() => _printerPort = double.tryParse(v)),
             onSubmitted: (_) => _submit(),
           ),

@@ -156,7 +156,7 @@ class _BookingSettingsDialogState extends ConsumerState<BookingSettingsDialog> {
     final arabic = ref.watch(formatProvider).isArabic;
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.sm;
     final muted = DashType.small.copyWith(color: c.textSecondary);
-    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final digits = [dashLatinDigits, FilteringTextInputFormatter.digitsOnly];
 
     Widget number(String key, String label, {String? hint}) =>
         DashFormField<String>(

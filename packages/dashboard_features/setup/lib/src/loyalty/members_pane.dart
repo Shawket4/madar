@@ -414,6 +414,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
       final List<PersonRow> people;
       if (source == MembersSource.customers) {
         final all = await fetchAllPages<Customer>(
+          idOf: (c) => c.id,
           run: ref.read(exportRunProvider.notifier),
           (offset, limit) async => ExportPage(
             await api.customers.listCustomers(
@@ -428,6 +429,7 @@ class _MembersPaneState extends ConsumerState<MembersPane>
         people = [for (final cu in all) PersonRow.ofCustomer(cu, mode)];
       } else {
         final all = await fetchAllPages<MemberView>(
+          idOf: (m) => m.id,
           run: ref.read(exportRunProvider.notifier),
           (offset, limit) async {
             final page = await api.loyalty.listLoyaltyMembers(

@@ -344,6 +344,21 @@ String? dashNumberText(String raw, {bool refuseAmbiguousComma = false}) {
   return '$sign$s';
 }
 
+/// Arabic-Indic (٠-٩) and Persian (۰-۹) digits typed as Latin ones, and
+/// `٫` `٬` as `.` `,`, one character for one so the cursor stays put. Put it
+/// first in a box's formatters, before a filter that keeps "digits only":
+/// `\d` and `[0-9]` are ASCII, and an Arabic keyboard's digits were dropped
+/// (the field stayed empty: sweep WEB-U8 / FDASH-U5).
+final TextInputFormatter dashLatinDigits = TextInputFormatter.withFunction((
+  old,
+  next,
+) {
+  final text = DashTime.latinDigits(
+    next.text,
+  ).replaceAll('٫', '.').replaceAll('٬', ',');
+  return text == next.text ? next : next.copyWith(text: text);
+});
+
 double? dashParseNumber(String raw) {
   final s = dashNumberText(raw);
   return s == null ? null : double.tryParse(s);

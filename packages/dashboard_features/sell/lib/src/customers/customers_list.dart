@@ -326,6 +326,7 @@ class _CustomersListState extends ConsumerState<CustomersList>
     try {
       final api = apiWithHeaders(transport, exportRequestHeaders);
       final people = await fetchAllPages<Customer>(
+        idOf: (c) => c.id,
         run: ref.read(exportRunProvider.notifier),
         (offset, limit) async => ExportPage(
           await api.customers.listCustomers(

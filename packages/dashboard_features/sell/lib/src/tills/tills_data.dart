@@ -165,7 +165,7 @@ Future<List<Till>> fetchAllTills(
   DashboardApi api,
   TillsListKey k, {
   ExportRun? run,
-}) => fetchAllPages<Till>(run: run, (offset, _) async {
+}) => fetchAllPages<Till>(idOf: (t) => t.id, run: run, (offset, _) async {
   final res = await api.tills.listTills(
     branchId: k.branchId,
     status: k.status,
