@@ -458,13 +458,23 @@ pub(crate) fn feed_delete(tx: &Connection, branch: &str, id: &str, seq: i64) -> 
     put_shadow(tx, branch, id, &Value::Null, seq)
 }
 
-/// Inside an ack's transaction (the op is still in the queue): the server
-/// applied the act. An edit is folded into the base as answered: a field the
-/// server kept (`kept`: `name_newer`, `phone_taken`, …) is not, and neither
-/// is an edit of someone erased (`gone`) or merged into another customer
-/// since. Then the row is laid again without it.
-pub(crate) fn acked(tx: &Connection, item: &crate::store::OutboxItem, body: Option<&Value>) -> R<()> {
+/// Inside an ack's transaction: the server applied the act. An edit is folded
+/// into the base as answered: a field the server kept (`kept`: `name_newer`,
+/// `phone_taken`, …) is not, and neither is an edit of someone erased
+/// (`gone`) or merged into another customer since. Nor is it folded over a
+/// base that already holds the server's row from at or after the answer's
+/// feed horizon (`ack_seq`, the `X-Madar-Sync-Seq` it came with): that row
+/// says what the edit left, and a change someone made to the same field
+/// after it is never undone here (re-check NT1). Then the row is laid again
+/// without it.
+pub(crate) fn acked(
+    tx: &Connection,
+    item: &crate::store::OutboxItem,
+    body: Option<&Value>,
+    ack_seq: Option<i64>,
+) -> R<()> {
     let Some(id) = item.entity_id.as_deref() else { return Ok(()) };
+    forget_wait(tx, &item.id)?;
     let Some(branch) = branch_of(tx, id)? else { return Ok(()) };
     if let Some(i) = intent_of(item.seq, &item.op_type, &item.payload, &item.event_at) {
         let landed_here = body.is_none_or(|b| {
@@ -482,7 +492,8 @@ pub(crate) fn acked(tx: &Connection, item: &crate::store::OutboxItem, body: Opti
                 Some(s) => Some(s),
                 None => row_of(tx, &branch, id)?.map(|(seq, v)| (v, seq)),
             };
-            if let Some((mut base, seq)) = base {
+            let newer = |seq: i64| ack_seq.is_some_and(|a| seq >= a);
+            if let Some((mut base, seq)) = base.filter(|(_, seq)| !newer(*seq)) {
                 apply_edit(tx, &branch, id, &mut base, &i, skip("name_"), skip("phone_"))?;
                 put_shadow(tx, &branch, id, &base, seq)?;
             }
@@ -497,22 +508,84 @@ pub(crate) fn acked(tx: &Connection, item: &crate::store::OutboxItem, body: Opti
 /// edits queued behind it, with it: the server never had the customer. Any
 /// other act is dropped and the row laid again.
 pub(crate) fn discarded(tx: &Connection, op_type: &str, payload: &str, id: &str) -> R<()> {
+    forget_stale_waits(tx)?;
     let Some(branch) = branch_of(tx, id)? else { return Ok(()) };
-    if op_type == CREATE_OP {
+    // A create: this device's own, or a peer's backup of one (re-check NT3).
+    let own_create = op_type == CREATE_OP;
+    let peer_create = op_type == "lan_mirror"
+        && serde_json::from_str::<Value>(payload).ok().and_then(|p| text(&p, "op")).as_deref() == Some(CREATE_OP);
+    if own_create || peer_create {
         let on_server = row_of(tx, &branch, id)?.is_some_and(|(seq, _)| seq > 0)
             || shadow_of(tx, &branch, id)?.is_some_and(|(_, seq)| seq > 0);
         if !on_server {
-            tx.execute(
-                &format!("DELETE FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND op_type=?3 AND {LIVE}"),
-                params![TYPE, id, EDIT_OP],
-            )?;
+            // This device made them: no other till ever will, so every edit
+            // of them queued here (its own, or a peer's backup) goes too. A
+            // peer's create may still land from the peer: edits of it stay,
+            // and wait for it (`customer_edit_waits`), seen, never forever.
+            if own_create {
+                tx.execute(
+                    &format!(
+                        "DELETE FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND {LIVE}
+                           AND (op_type=?3 OR (op_type='lan_mirror' AND json_extract(payload,'$.op')=?3))"
+                    ),
+                    params![TYPE, id, EDIT_OP],
+                )?;
+            }
             tx.execute("DELETE FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3", params![branch, TYPE, id])?;
             drop_shadow(tx, &branch, id)?;
             return Ok(());
         }
     }
-    let _ = payload;
     settle(tx, &branch, id, -1)?;
+    Ok(())
+}
+
+/// kv: when a customer edit first waited for its customer to reach the
+/// server (`CUSTOMER_NOT_YET`), by op id.
+pub(crate) const WAIT_KV: &str = "customer_wait:";
+/// How long an edit waits for its customer to reach the server before it
+/// is shown as stuck (about six tries at the held pace).
+pub(crate) const WAIT_MS: i64 = 30 * 60 * 1000;
+
+/// The edit is answered "the customer is not on the server yet" at `now_ms`:
+/// true while it may wait on (held, uncounted), false once it has waited
+/// [`WAIT_MS`]: then it is shown in the till's Sync list, with its reason
+/// and the usual discard, never left waiting forever and unseen (re-check
+/// NT4).
+pub(crate) fn may_wait(tx: &Connection, op_id: &str, now_ms: i64) -> R<bool> {
+    let key = format!("{WAIT_KV}{op_id}");
+    let since: Option<i64> = tx
+        .query_row("SELECT v FROM kv WHERE k=?1", [&key], |r| r.get::<_, String>(0))
+        .optional()?
+        .and_then(|v| v.parse().ok());
+    match since {
+        Some(t) if now_ms - t >= WAIT_MS => {
+            tx.execute("DELETE FROM kv WHERE k=?1", [&key])?;
+            Ok(false)
+        }
+        Some(_) => Ok(true),
+        None => {
+            tx.execute(
+                "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+                 ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+                params![key, now_ms.to_string(), OffsetDateTime::now_utc().rfc3339()],
+            )?;
+            Ok(true)
+        }
+    }
+}
+
+fn forget_wait(tx: &Connection, op_id: &str) -> R<()> {
+    tx.execute("DELETE FROM kv WHERE k=?1", [format!("{WAIT_KV}{op_id}")])?;
+    Ok(())
+}
+
+/// The waits of ops no longer queued (a discard).
+fn forget_stale_waits(tx: &Connection) -> R<()> {
+    tx.execute(
+        "DELETE FROM kv WHERE k LIKE ?1 || '%' AND substr(k, length(?1) + 1) NOT IN (SELECT id FROM outbox)",
+        [WAIT_KV],
+    )?;
     Ok(())
 }
 

@@ -185,7 +185,8 @@ class CustomerRowView {
   /// What they spent, minor units.
   final PlatformInt64 spentMinor;
 
-  /// Their last visit (RFC 3339), `None` before their first.
+  /// The day of their last visit (`YYYY-MM-DD`, shop-local), `None` before
+  /// their first. A day, never a time.
   final String? lastVisitAt;
 
   /// "Today", "3 days ago", "Mar 12"; empty before a visit.

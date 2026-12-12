@@ -57,7 +57,8 @@ pub struct _CustomerRowView {
     pub visits: i64,
     /// What they spent, minor units.
     pub spent_minor: i64,
-    /// Their last visit (RFC 3339), `None` before their first.
+    /// The day of their last visit (`YYYY-MM-DD`, shop-local), `None` before
+    /// their first. A day, never a time.
     pub last_visit_at: Option<String>,
     /// "Today", "3 days ago", "Mar 12"; empty before a visit.
     pub last_visit_label: String,
