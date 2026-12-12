@@ -10955,7 +10955,15 @@ impl MadarCore {
             },
         )
         .await
-        .map_err(net::map_api_error)?;
+        .map_err(|e| match net::map_api_error(e) {
+            // An order past preparing (DELIVERY_PAST_PREPARING): the core's
+            // words, in the till's language (customer sweep review F4).
+            CoreError::Server { status, code, detail } => {
+                let detail = api_raw::core_code_words(&loc, &code).unwrap_or(detail);
+                CoreError::Server { status, code, detail }
+            }
+            e => e,
+        })?;
         self.fold_delivery_answer(&o);
         Ok(self.localize_payment_hint(delivery::order_view(&o, &loc, self.cached_prep_minutes())))
     }

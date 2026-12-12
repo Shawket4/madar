@@ -521,8 +521,20 @@ impl ApiClient {
         body: &B,
         headers: &[(&str, &str)],
     ) -> CoreResult<String> {
+        self.send_with_header(reqwest::Method::POST, path, body, headers).await
+    }
+
+    /// [`Self::post_with_header`] for any method (the push registration's PUT
+    /// and DELETE carry the device credential this way).
+    pub async fn send_with_header<B: serde::Serialize>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: &B,
+        headers: &[(&str, &str)],
+    ) -> CoreResult<String> {
         let url = format!("{}{}", self.base_url, path);
-        let mut rb = self.http().request(reqwest::Method::POST, &url).json(body);
+        let mut rb = self.http().request(method, &url).json(body);
         for (name, value) in headers {
             rb = rb.header(*name, *value);
         }
@@ -918,6 +930,10 @@ pub(crate) const DAWAM_CODES: &[&str] = &[
 ];
 
 /// Map an HTTP status + raw body to a `CoreError` variant.
+/// Backend codes the core has words for (`i18n` `err.<code>`), kept through
+/// [`status_to_error`] whatever their status.
+const WORDED_CODES: &[&str] = &["DELIVERY_PAST_PREPARING", "PUSH_TOKEN_MOVED"];
+
 pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
     // The server's minimum-client gate (MadarRust `version_gate.rs`): this
     // build is too old. Only a build that declared the capability is refused;
@@ -979,6 +995,11 @@ pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
     let message = backend_envelope
         .clone()
         .unwrap_or_else(|| reason(status).to_string());
+    // Codes the core words itself (`err.<code>`, in the till's language): kept,
+    // so the call that receives one can say it (customer sweep review F4).
+    if let Some(code) = extract_error_code(body).filter(|c| WORDED_CODES.contains(&c.as_str())) {
+        return CoreError::Server { status, code, detail: message };
+    }
     // The Dawam roster's refusals keep their code whatever the status, so the
     // core can word them for the person (`dawam::ROSTER_CODES`).
     if let Some(code) = extract_error_code(body).filter(|c| crate::dawam::ROSTER_CODES.contains(&c.as_str())) {

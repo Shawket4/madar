@@ -761,4 +761,31 @@ mod tests {
             "the fact replaces the promise"
         );
     }
+
+    /// Customer sweep review F4: an order past preparing (409
+    /// DELIVERY_PAST_PREPARING) reaches the teller in the till's language, not
+    /// as the server's English.
+    #[tokio::test]
+    async fn prep_time_on_an_order_past_preparing_is_worded_by_the_core() {
+        use crate::testkit::{self, Stub, StubResponse};
+        let stub = Stub::start(|r| {
+            r.path.ends_with("/prep-time").then(|| {
+                StubResponse::json(
+                    409,
+                    serde_json::json!({ "error": "This order is past preparing; its time can no longer change.",
+                                         "code": "DELIVERY_PAST_PREPARING" }),
+                )
+            })
+        })
+        .await;
+        let core = testkit::online_core(&stub.base, "").await;
+        core.set_locale("ar".into());
+        match core.delivery_set_prep_time("00000000-0000-0000-0000-000000000001".into(), 15).await {
+            Err(crate::CoreError::Server { code, detail, .. }) => {
+                assert_eq!(code, "DELIVERY_PAST_PREPARING");
+                assert_eq!(detail, crate::i18n::tr("ar", "err.delivery_past_preparing"));
+            }
+            other => panic!("{other:?}"),
+        }
+    }
 }
