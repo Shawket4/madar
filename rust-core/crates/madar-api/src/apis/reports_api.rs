@@ -101,15 +101,19 @@ pub struct BranchPayoutRowsParams {
     pub from: Option<String>,
     /// Tills OPENED at or before this instant.
     pub to: Option<String>,
+    /// Read the list a page at a time, for an export (no cap: exports are every row): at most this many pay-outs (1 to [`MAX_PAYOUT_ROWS_PAGE`]; more is clamped), newest first. Absent, the answer is the whole list in one body, refused past [`MAX_PAYOUT_ROWS`], as before. Additive.
+    pub limit: Option<u64>,
+    /// Pay-outs to skip before the page (with `limit`; default 0).
+    pub offset: Option<u64>,
 }
 
 /// struct for passing parameters to the method [`branch_payouts`]
 #[derive(Clone, Debug)]
 pub struct BranchPayoutsParams {
     pub branch_id: String,
-    /// Tills OPENED at or after this instant.
+    /// Tills OPENED at or after this instant. Required (400 without).
     pub from: Option<String>,
-    /// Tills OPENED at or before this instant.
+    /// Tills OPENED at or before this instant. Required (400 without).
     pub to: Option<String>,
     /// The trend's periods: `day` (default), `week` (starting Saturday) or `month`, of the tills' business dates.
     pub granularity: Option<String>,
@@ -1603,6 +1607,12 @@ pub async fn branch_payout_rows(
     }
     if let Some(ref param_value) = params.to {
         req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.limit {
+        req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.offset {
+        req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

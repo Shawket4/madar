@@ -331,7 +331,7 @@ Name | Type | Description  | Required | Notes
 
 ## branch_payout_rows
 
-> Vec<models::PayoutRow> branch_payout_rows(branch_id, from, to)
+> Vec<models::PayoutRow> branch_payout_rows(branch_id, from, to, limit, offset)
 
 
 ### Parameters
@@ -342,6 +342,8 @@ Name | Type | Description  | Required | Notes
 **branch_id** | **uuid::Uuid** |  | [required] |
 **from** | Option<**String**> | Tills OPENED at or after this instant. |  |
 **to** | Option<**String**> | Tills OPENED at or before this instant. |  |
+**limit** | Option<**u64**> | Read the list a page at a time, for an export (no cap: exports are every row): at most this many pay-outs (1 to [`MAX_PAYOUT_ROWS_PAGE`]; more is clamped), newest first. Absent, the answer is the whole list in one body, refused past [`MAX_PAYOUT_ROWS`], as before. Additive. |  |
+**offset** | Option<**u64**> | Pay-outs to skip before the page (with `limit`; default 0). |  |
 
 ### Return type
 
@@ -370,8 +372,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | Option<**String**> | Tills OPENED at or after this instant. |  |
-**to** | Option<**String**> | Tills OPENED at or before this instant. |  |
+**from** | Option<**String**> | Tills OPENED at or after this instant. Required (400 without). |  |
+**to** | Option<**String**> | Tills OPENED at or before this instant. Required (400 without). |  |
 **granularity** | Option<**String**> | The trend's periods: `day` (default), `week` (starting Saturday) or `month`, of the tills' business dates. |  |
 
 ### Return type

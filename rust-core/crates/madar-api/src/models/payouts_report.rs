@@ -22,7 +22,10 @@ pub struct PayoutsReport {
     /// `day` | `week` | `month`.
     #[serde(rename = "granularity")]
     pub granularity: String,
-    /// The previous period of equal length (`from − (to − from)` to `from`), when both `from` and `to` were given.
+    /// How many rows `payouts/rows` holds for this scope and range (every pay-out, corrected ones included): the export's exact size. Additive.
+    #[serde(rename = "payout_rows", skip_serializing_if = "Option::is_none")]
+    pub payout_rows: Option<i64>,
+    /// The period the change is measured against: the same span of the shop's calendar just before `from` (a calendar month for a calendar month, else as many days), and while the period is still running only as much of it as has elapsed (today so far against yesterday up to the same time). `previous_to` is the last instant included.
     #[serde(
         rename = "previous_from",
         default,
@@ -67,6 +70,7 @@ impl PayoutsReport {
             by_teller,
             cash_flow: Box::new(cash_flow),
             granularity,
+            payout_rows: None,
             previous_from: None,
             previous_to: None,
             previous_totals,
