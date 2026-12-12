@@ -101952,6 +101952,21 @@
             "type": "string",
             "format": "date"
           },
+          "full_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "full_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "A bridge after the pay day changed (STAFF-8): the whole month it is\npart of, first and last day. Its base and monthly lines are paid for\nits days over that month's days. `null` = a full period."
+          },
           "generated_at": {
             "type": [
               "string",
@@ -105602,6 +105617,13 @@
           "employee_id"
         ],
         "properties": {
+          "direction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the manager meant: `in` or `out`, from what their screen showed\nwhen they tapped (APPS-U5). Queued and drained after the person's own\nphone changed things, a punch that would now do the opposite is\nrefused (409 `PUNCH_DIRECTION_CHANGED`) instead. Omitted (older apps):\nthe server decides from whether a shift is open, as before."
+          },
           "employee_id": {
             "type": "string",
             "format": "uuid"
@@ -113214,6 +113236,13 @@
         "properties": {
           "code": {
             "type": "string"
+          },
+          "install_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This install of the app, made once and kept across sign-outs (review\nN2): signing in again from it reuses its device, so a punch parked at\nsign-out still carries a signed time that verifies. Older apps send\nnone: a new device each time, as before."
           },
           "model": {
             "type": [
