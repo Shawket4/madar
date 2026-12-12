@@ -181,7 +181,11 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
     if (reportError != null && report == null) {
       analytics = DashErrorState(
         key: const ValueKey('payouts-error'),
-        message: errorMessage(reportError, t),
+        // Past 5000 tills the report is refused as the Tills report is, in
+        // its words, once for the page.
+        message: isRangeRefused(reportError)
+            ? t('reports.tills.rangeRefused')
+            : errorMessage(reportError, t),
         // A 400 (a range the server will not read) is not helped by Retry.
         onRetry: isRangeRefused(reportError)
             ? null
@@ -197,7 +201,9 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
           if (reportError != null)
             DashErrorState(
               key: const ValueKey('payouts-error'),
-              message: errorMessage(reportError, t),
+              message: isRangeRefused(reportError)
+                  ? t('reports.tills.rangeRefused')
+                  : errorMessage(reportError, t),
               onRetry: isRangeRefused(reportError)
                   ? null
                   : () => ref.invalidate(payoutsReportProvider(key)),

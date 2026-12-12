@@ -185,6 +185,17 @@ void main() {
       ],
     );
     expect(payoutTypeLines(r).first.previous, isNull);
+    // A word only the previous period used still gets its line.
+    final prevOnly = PayoutsReport.fromJson({
+      ...r.toJson(),
+      'totals': <Object?>[],
+      'previous_from': '2026-09-01T00:00:00Z',
+      'previous_totals': [
+        {'payout_type': 'tips', 'amount': 700, 'count': 1},
+      ],
+    });
+    final tips = payoutTypeLines(prevOnly).last;
+    expect((tips.type, tips.amount, tips.previous), ('tips', 0, 700));
   });
 
   test('stock items: largest first; an item whose purchases were all '

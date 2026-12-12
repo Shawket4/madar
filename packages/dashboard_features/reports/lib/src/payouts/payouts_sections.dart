@@ -292,7 +292,7 @@ class PayoutSplitCard extends ConsumerWidget {
         : (split == PayoutSplit.branch ? payoutByBranch(r) : payoutByTeller(r));
     final types = payoutSplitTypes(rows);
     final nameLabel = split == PayoutSplit.branch
-        ? t('reports.tills.branch')
+        ? t('reports.payouts.col.branch')
         : t('reports.payouts.col.recordedBy');
     return DashChartCard(
       key: ValueKey('payouts-split:${split.name}'),

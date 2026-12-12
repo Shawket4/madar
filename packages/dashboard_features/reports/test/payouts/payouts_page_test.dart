@@ -673,6 +673,8 @@ void main() {
         {'Full cream milk', 'Not named'},
       );
       expect({for (final r in list.rows) r[8]}, {'No'});
+      // The business day as the API gives it: text, never a shifted date.
+      expect(list.rows.first[0], matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')));
       // The export read the rows by pages, never the on-screen list's.
       final pages = h.server
           .callsTo(payoutRowsTpl)
@@ -718,11 +720,29 @@ void main() {
       final list = h.exports.built.single.sheets.last;
       expect(list.name, 'Every pay-out');
       expect(list.rows, hasLength(5003));
+      // Expenses and staff payments name no item: an empty cell.
+      expect({for (final r in list.rows) r[5]}, {anyOf('', isNull)});
       final pages = [
         for (final c in h.server.callsTo(payoutRowsTpl))
           if (c.query.containsKey('limit')) c.query['offset']!.single,
       ];
       expect(pages, ['0', '2000', '4000']);
+      await h.flushTimers();
+    });
+
+    testWidgets('a CSV of "By type" alone reads no rows', (tester) async {
+      final s = payoutsServer();
+      seedPayouts(s.db);
+      final h = await pumpPayouts(tester, server: s.server, db: s.db);
+      await h.exportVia('CSV', exportButton, null, 'By type');
+      final file = h.files.saved.single;
+      expect(file.filename, endsWith('.csv'));
+      expect(
+        h.server
+            .callsTo(payoutRowsTpl)
+            .where((c) => c.query.containsKey('limit')),
+        isEmpty,
+      );
       await h.flushTimers();
     });
 
@@ -778,6 +798,14 @@ void main() {
       );
       await pumpPayouts(tester, server: s.server, db: s.db);
       expect(tester.widget<DashExportButton>(exportButton).enabled, isFalse);
+      // The Tills report's words, once, no Retry.
+      expect(
+        pageText(
+          'Too many till sessions to list for this period. Choose a shorter '
+          'date range.',
+        ),
+        findsOneWidget,
+      );
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('payouts-error')),
