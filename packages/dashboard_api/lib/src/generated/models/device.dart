@@ -11,6 +11,9 @@ class Device {
     required this.codeConflict,
     this.credentialKeyedAt,
     this.credentialKeyedByName,
+    this.credentialSeenAt,
+    this.credentialSeenResetAt,
+    this.credentialSeenResetByName,
     required this.firstSeenAt,
     required this.id,
     required this.kind,
@@ -35,6 +38,18 @@ class Device {
     credentialKeyedByName: decStringN(
       json['credential_keyed_by_name'],
       'Device.credential_keyed_by_name',
+    ),
+    credentialSeenAt: decDateTimeN(
+      json['credential_seen_at'],
+      'Device.credential_seen_at',
+    ),
+    credentialSeenResetAt: decDateTimeN(
+      json['credential_seen_reset_at'],
+      'Device.credential_seen_reset_at',
+    ),
+    credentialSeenResetByName: decStringN(
+      json['credential_seen_reset_by_name'],
+      'Device.credential_seen_reset_by_name',
     ),
     firstSeenAt: decDateTime(json['first_seen_at'], 'Device.first_seen_at'),
     id: decString(json['id'], 'Device.id'),
@@ -61,6 +76,18 @@ class Device {
   /// Who keyed this till by signing in on it (a tablet bound the old way;
   /// review round 1, S1), and when. Null for a key an activation code gave.
   final String? credentialKeyedByName;
+
+  /// When this till first showed its own key (on replay or the offline
+  /// bundle). From then on its ops vouch for who signed in on it only with
+  /// the key (review round 3, R3-S2). Null until then, and after a new key
+  /// or the owner's reset (T1b, R4-S2).
+  final DateTime? credentialSeenAt;
+
+  final DateTime? credentialSeenResetAt;
+
+  /// Who last reset that mark (the owner's reset), and when. Null for a
+  /// till nobody reset (T1b review, N2).
+  final String? credentialSeenResetByName;
 
   final DateTime firstSeenAt;
 
@@ -100,6 +127,15 @@ class Device {
     if (credentialKeyedByName != null ||
         explicitNulls.contains('credential_keyed_by_name'))
       'credential_keyed_by_name': credentialKeyedByName,
+    if (credentialSeenAt != null ||
+        explicitNulls.contains('credential_seen_at'))
+      'credential_seen_at': encDateTimeN(credentialSeenAt),
+    if (credentialSeenResetAt != null ||
+        explicitNulls.contains('credential_seen_reset_at'))
+      'credential_seen_reset_at': encDateTimeN(credentialSeenResetAt),
+    if (credentialSeenResetByName != null ||
+        explicitNulls.contains('credential_seen_reset_by_name'))
+      'credential_seen_reset_by_name': credentialSeenResetByName,
     'first_seen_at': encDateTime(firstSeenAt),
     'id': id,
     'kind': kind.toJson(),

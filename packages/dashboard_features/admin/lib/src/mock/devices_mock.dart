@@ -9,7 +9,10 @@
 ///   trimmed and uppercased and must be 1–6 letters or digits (400); a code
 ///   another live device at the branch uses is refused (409
 ///   `DEVICE_CODE_TAKEN`) whenever a code is sent; `label` null clears it;
-///   `retired` stamps or clears `retired_at`.
+///   `retired` stamps or clears `retired_at` (retiring also forgets the
+///   key and its mark, `credential_seen_at`).
+/// - `POST /devices/{id}/credential-seen/reset` (reset_credential_seen): the
+///   owner only (403 `OWNER_ONLY`); clears `credential_seen_at`.
 /// - `GET /devices/activation-codes?branch_id=` (list_codes): branch access +
 ///   `branches.edit`; newest first; the state is computed from the stamps.
 /// - `POST /devices/activation-codes` (create_code, 201): the same gate; a
@@ -38,6 +41,7 @@ import 'branch_setup_mock.dart' show BranchPlanRefusals, BranchPlanTables;
 abstract final class DevicesRoutes {
   static const String devices = '/devices';
   static const String device = '/devices/{id}';
+  static const String keyCheckReset = '/devices/{id}/credential-seen/reset';
   static const String codes = '/devices/activation-codes';
   static const String revoke = '/devices/activation-codes/{id}/revoke';
   static const String clients = '/devices/client-versions';
@@ -169,10 +173,27 @@ void registerDevicesMocks(MockServer server, MockDb db) {
     final retired = body['retired'];
     if (retired == true) {
       patch['retired_at'] = current['retired_at'] ?? req.now.toIso8601String();
+      patch['credential_seen_at'] = null;
     } else if (retired == false) {
       patch['retired_at'] = null;
     }
     final saved = devices().update(id, patch);
+    return MockResponse.ok(deviceOut(saved));
+  });
+
+  server.on('POST', DevicesRoutes.keyCheckReset, (req) {
+    final id = req.param('id');
+    if (devices().find(id) == null) req.notFound('Device not found');
+    if (!req.persona.isOwner) {
+      req.fail(
+        MockResponse.error(
+          403,
+          "Only the owner resets a till's key check.",
+          code: 'OWNER_ONLY',
+        ),
+      );
+    }
+    final saved = devices().update(id, {'credential_seen_at': null});
     return MockResponse.ok(deviceOut(saved));
   });
 
