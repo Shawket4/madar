@@ -489,3 +489,55 @@ async fn a_force_close_names_the_stuck_record_then_goes_ahead() {
         .await;
     assert_eq!(stub.requests("/tills").len(), 1, "the close went ahead");
 }
+
+/// Re-check: a refused record with no reason on record is named in real
+/// words (no empty "()"), and one found down a chain of dependencies across
+/// tills is named too, never left as "still sending" for ever.
+#[tokio::test]
+async fn a_force_close_names_a_stuck_root_down_a_chain_in_real_words() {
+    let stub = Stub::start(|_| None).await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.api.set_bearer(Some(token_of(TELLER)));
+    core.set_online(true);
+    {
+        let mut g = core.session.write().unwrap();
+        if let Some(s) = g.as_mut() {
+            s.snapshot.online = true;
+        }
+    }
+    let till = "00000000-0000-0000-0000-00000000c105";
+    let other = "00000000-0000-0000-0000-00000000c106";
+    let op = |id: &str, ty: &str, till_id: &str, dep: Option<i64>| crate::store::NewOutboxOp {
+        id: id.into(),
+        op_type: ty.into(),
+        idempotency_key: id.into(),
+        payload: "{}".into(),
+        event_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
+        till_id: Some(till_id.into()),
+        depends_on_seq: dep,
+        ..Default::default()
+    };
+    // The root: refused, with no reason on record, on ANOTHER till.
+    let root = core
+        .store
+        .enqueue(&op("root-sale", "create_order", other, None))
+        .unwrap();
+    core.store.mark_dead(root, "").unwrap();
+    // A void on that till behind it, and this till's refund behind the void.
+    let mid = core
+        .store
+        .enqueue(&op("mid-void", "void_order", other, Some(root)))
+        .unwrap();
+    core.store
+        .enqueue(&op("my-refund", "refund_order", till, Some(mid)))
+        .unwrap();
+    match core.force_close_till(till.into(), "drawer".into()).await {
+        Err(crate::error::CoreError::Forbidden { resource, action }) => {
+            assert_eq!(resource, "TILL_STUCK");
+            assert!(action.contains("Sale"), "the root is named: {action}");
+            assert!(!action.contains("()"), "no empty reason: {action}");
+            assert!(action.contains("Sync"), "{action}");
+        }
+        other => panic!("expected the stuck root named, got {other:?}"),
+    }
+}

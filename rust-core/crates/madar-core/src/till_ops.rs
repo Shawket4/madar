@@ -890,31 +890,37 @@ impl MadarCore {
     /// none (review S5).
     pub(crate) fn stuck_on_till(&self, till_id: &str) -> Result<Option<String>, CoreError> {
         let mine = self.store.list_active_for_till(till_id)?;
-        let blocked: std::collections::HashSet<String> = self
-            .store
-            .blocked_by_dead_root()?
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
+        let all = self.store.list_active()?;
+        let by_seq: std::collections::HashMap<i64, &store::OutboxItem> =
+            all.iter().map(|o| (o.seq, o)).collect();
+        // The refused record an op waits behind: the till's refused open, or
+        // the first refused record down its chain of dependencies, across
+        // tills (review re-check N4: one level was not enough).
+        let dead_root_of = |op: &store::OutboxItem| -> Option<store::OutboxItem> {
+            if let Some(open) = all.iter().find(|d| {
+                d.status == "dead"
+                    && d.till_id == op.till_id
+                    && d.seq < op.seq
+                    && matches!(d.op_type.as_str(), "open_till" | "open_shift")
+            }) {
+                return Some(open.clone());
+            }
+            let mut cur = op;
+            for _ in 0..64 {
+                let next = by_seq.get(&cur.depends_on_seq?)?;
+                if next.status == "dead" {
+                    return Some((*next).clone());
+                }
+                cur = next;
+            }
+            None
+        };
         let root = match mine.iter().find(|op| op.status == "dead") {
             Some(dead) => Some(dead.clone()),
-            None => match mine.iter().find(|op| blocked.contains(&op.id)) {
-                None => None,
-                Some(held) => {
-                    let all = self.store.list_active()?;
-                    all.iter()
-                        .find(|d| d.status == "dead" && Some(d.seq) == held.depends_on_seq)
-                        .or_else(|| {
-                            all.iter().find(|d| {
-                                d.status == "dead"
-                                    && d.till_id == held.till_id
-                                    && matches!(d.op_type.as_str(), "open_till" | "open_shift")
-                            })
-                        })
-                        .cloned()
-                        .or_else(|| Some(held.clone()))
-                }
-            },
+            None => mine
+                .iter()
+                .filter(|op| op.status != "dead")
+                .find_map(dead_root_of),
         };
         let Some(root) = root else {
             return Ok(None);
@@ -932,11 +938,18 @@ impl MadarCore {
             self.corrected_now(),
         );
         let reason = root.last_error.clone().unwrap_or_default();
+        let reason = reason.trim();
+        // No reason on record: words without an empty "()" (review re-check).
+        let key = if reason.is_empty() {
+            "till.force_close_stuck_no_reason"
+        } else {
+            "till.force_close_stuck"
+        };
         Ok(Some(
-            crate::i18n::tr(&locale, "till.force_close_stuck")
+            crate::i18n::tr(&locale, key)
                 .replace("{op}", &label)
                 .replace("{time}", &when)
-                .replace("{reason}", reason.trim()),
+                .replace("{reason}", reason),
         ))
     }
 

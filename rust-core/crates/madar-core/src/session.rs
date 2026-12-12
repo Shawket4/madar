@@ -520,6 +520,10 @@ pub(crate) fn unlock_from_bundle(
     // Only people the feed still lists (CORE-U4): someone deactivated today
     // drops out of the teller rows at the next pull, though the list this
     // device fetched still has them.
+    // The name as typed, only trimmed — what the server compares a tie-break
+    // against (review re-check: the tidied form folds the very spaces that
+    // tell "Mona  Adel" from "Mona Adel").
+    let typed = name.trim();
     let name = madar_ids::person_name::tidy(name);
     let name = name.as_str();
     let live = |t: &&models::OfflineTellerCredential| {
@@ -595,7 +599,7 @@ pub(crate) fn unlock_from_bundle(
         _ => {
             let mut exact: Vec<&models::OfflineTellerCredential> = hits
                 .into_iter()
-                .filter(|t| t.name.trim() == name.trim())
+                .filter(|t| t.name.trim() == typed)
                 .collect();
             if exact.len() != 1 {
                 return Err(CoreError::Unauthenticated {
@@ -684,13 +688,26 @@ pub(crate) fn forget_by_pin(store: &Store, name: &str, pin: &str) -> Vec<String>
     }
     let key = crate::offline_pin::this_device_key(store);
     let wanted = madar_ids::person_name::key(name);
-    let opened: Vec<String> = bundle
+    let candidates = bundle
         .tellers
         .iter()
-        .filter(|t| wanted.is_empty() || madar_ids::person_name::key(&t.name) == wanted)
-        .filter(|t| verifies(t, pin, key.as_ref()))
-        .map(|t| t.user_id.to_string())
-        .collect();
+        .filter(|t| wanted.is_empty() || madar_ids::person_name::key(&t.name) == wanted);
+    // With no name every verifier on the list is a candidate, and each check
+    // is slow (argon2): a PIN is one person's in an org, so the first it opens
+    // is the one (review re-check N3 — this halves the wait on average; the
+    // whole list is still the worst case).
+    let opened: Vec<String> = if wanted.is_empty() {
+        candidates
+            .into_iter()
+            .find(|t| verifies(t, pin, key.as_ref()))
+            .map(|t| vec![t.user_id.to_string()])
+            .unwrap_or_default()
+    } else {
+        candidates
+            .filter(|t| verifies(t, pin, key.as_ref()))
+            .map(|t| t.user_id.to_string())
+            .collect()
+    };
     for id in &opened {
         forget_person(store, id);
     }
@@ -1046,6 +1063,10 @@ mod tests {
                 person("00000000-0000-0000-0000-0000000000a2", "Ali ", "424242"),
                 person("00000000-0000-0000-0000-0000000000a3", "Mona Adel", "515151"),
                 person("00000000-0000-0000-0000-0000000000a4", "mona adel", "515151"),
+                // Re-check: an internal double space. The server tells these two
+                // apart by the name as typed (trimmed); so must the till.
+                person("00000000-0000-0000-0000-0000000000a5", "Mona  Adel", "626262"),
+                person("00000000-0000-0000-0000-0000000000a6", "Mona Adel", "626262"),
             ]
         });
         let store = Store::open("").unwrap();
@@ -1054,12 +1075,15 @@ mod tests {
             unlock_from_bundle(&store, "Ali", "424242", branch),
             Err(CoreError::Unauthenticated { detail }) if detail == PIN_NOT_UNIQUE_OFFLINE
         ));
-        for (typed, want) in [
-            ("Mona Adel", "00000000-0000-0000-0000-0000000000a3"),
-            ("mona adel", "00000000-0000-0000-0000-0000000000a4"),
+        let id = |n: u8| format!("00000000-0000-0000-0000-0000000000a{n}");
+        for (typed, pin, want) in [
+            ("Mona Adel", "515151", id(3)),
+            ("mona adel", "515151", id(4)),
+            ("Mona  Adel", "626262", id(5)),
+            ("Mona Adel", "626262", id(6)),
         ] {
-            let s = unlock_from_bundle(&store, typed, "515151", branch).unwrap();
-            assert_eq!(s.snapshot.user_id, want, "{typed}");
+            let s = unlock_from_bundle(&store, typed, pin, branch).unwrap();
+            assert_eq!(s.snapshot.user_id, want, "{typed:?} {pin}");
         }
     }
 
