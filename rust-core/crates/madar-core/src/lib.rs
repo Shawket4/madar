@@ -3969,6 +3969,7 @@ fn lan_kds_apply_bump(store: &store::Store, item_id: &str, bumped: bool) {
 /// keyed on the op's idempotency key so a duplicate (we + the originator both drain
 /// it) collapses server-side. Best-effort — a parse/enqueue failure just drops the
 /// backup (the originator's own outbox is still the primary path).
+#[cfg(test)]
 fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
     mirror_replay_op_at(store, envelope_json, None)
 }

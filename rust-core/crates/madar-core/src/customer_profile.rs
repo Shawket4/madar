@@ -861,7 +861,9 @@ impl MadarCore {
     pub(crate) fn local_visits(&self, only: Option<&str>) -> HashMap<String, Vec<LocalVisit>> {
         // Only the sales that name somebody (or that a teller attached
         // someone to) are read; with `only`, that one customer's.
-        let rows: Vec<(String, Option<String>, Option<String>, String, i64)> = self
+        // (order key, the customer it names, its row when read whole, when, total)
+        type SaleRow = (String, Option<String>, Option<String>, String, i64);
+        let rows: Vec<SaleRow> = self
             .store
             .with_conn(|c| {
                 let mut st = c.prepare_cached(
