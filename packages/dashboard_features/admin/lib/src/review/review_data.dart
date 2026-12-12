@@ -36,6 +36,8 @@ DashTone reasonTone(String reason) => switch (reason) {
   'approved_offline' => DashTone.warning,
   'author_not_on_device' => DashTone.danger,
   'discarded' => DashTone.danger,
+  // A waste the server could not value, approved for the till's figure.
+  'value_unknown' => DashTone.warning,
   _ => DashTone.neutral,
 };
 
@@ -91,6 +93,15 @@ List<({String key, Map<String, Object?> args})> flagDetailLines(
           },
         ),
       ],
+    'value_unknown' => [
+      if (minor('stated_value_minor') != null)
+        (
+          key: 'access.review.detail.statedValue',
+          args: {'amount': money(minor('stated_value_minor')!)},
+        ),
+      if (approver != null)
+        (key: 'access.review.detail.approvedBy', args: {'name': approver}),
+    ],
     'discarded' => [
       if (minor('amount_minor') != null)
         (

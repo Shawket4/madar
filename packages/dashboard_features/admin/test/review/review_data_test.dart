@@ -40,6 +40,7 @@ void main() {
       expect(reasonTone('approved_offline'), DashTone.warning);
       expect(reasonTone('author_not_on_device'), DashTone.danger);
       expect(reasonTone('discarded'), DashTone.danger);
+      expect(reasonTone('value_unknown'), DashTone.warning);
       expect(reasonTone('something_else'), DashTone.neutral);
     });
 
@@ -91,6 +92,18 @@ void main() {
         [
           'access.review.detail.discardedAmount {amount: EGP 45000}',
           'access.review.detail.approvedBy {name: Owner}',
+        ],
+      );
+      expect(
+        lines(
+          flag('value_unknown', {
+            'stated_value_minor': 1200,
+            'approver_name': 'Mona',
+          }),
+        ),
+        [
+          'access.review.detail.statedValue {amount: EGP 1200}',
+          'access.review.detail.approvedBy {name: Mona}',
         ],
       );
       // Missing figures say nothing; they never fail.
