@@ -1126,8 +1126,9 @@ fn receipt_line_from_cart(l: &cart::CartLineView) -> ReceiptLineView {
     let addons = l
         .addons
         .iter()
-        // A dose of nothing is not a charged add-on (the kitchen chit says it).
-        .filter(|a| !a.is_zero_dose())
+        // A dose of nothing is not a charged add-on (the kitchen chit says
+        // it), unless an optional one was asked for at zero ("Sada").
+        .filter(|a| !a.is_unasked_zero_dose())
         .map(|a| ReceiptModifierView {
             name: cart::addon_word(&a.name, a.qty),
             price_minor: a.price_modifier_minor * a.qty.max(1),
@@ -1157,7 +1158,7 @@ fn receipt_line_from_cart(l: &cart::CartLineView) -> ReceiptLineView {
                 addons: p
                     .addons
                     .iter()
-                    .filter(|a| !a.is_zero_dose())
+                    .filter(|a| !a.is_unasked_zero_dose())
                     .map(|a| ReceiptModifierView {
                         name: cart::addon_word(&a.name, a.qty),
                         price_minor: a.price_modifier_minor * a.qty.max(1) * times,
