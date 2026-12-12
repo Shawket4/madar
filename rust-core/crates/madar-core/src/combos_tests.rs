@@ -2313,7 +2313,7 @@ async fn the_kitchen_gets_one_dish_per_part_tagged_with_its_combo() {
         .unwrap();
     let lines = core.cart_lines(None).unwrap();
     let round = uuid::Uuid::new_v4().to_string();
-    let t = kds::build_fire_projection(&round, &lines, None, 1, "now".into()).unwrap();
+    let t = kds::build_fire_projection(&round, &lines, None, 1, "now".into(), &kds::ProjectionRouting::default()).unwrap();
     let got: Vec<(&str, i32, Option<String>)> = t
         .items
         .iter()
@@ -2391,12 +2391,12 @@ async fn a_fired_round_projects_the_same_combo_live_and_from_its_envelope() {
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect();
-    let from_env = kds::projection_from_envelope(&env, &names, "now").expect("a projection");
+    let from_env = kds::projection_from_envelope(&env, &names, "now", &kds::ProjectionRouting::default()).expect("a projection");
     let round = req["round_idempotency_key"]
         .as_str()
         .or(req["idempotency_key"].as_str())
         .unwrap();
-    let live = kds::build_fire_projection(round, &lines, None, 1, "now".into()).unwrap();
+    let live = kds::build_fire_projection(round, &lines, None, 1, "now".into(), &kds::ProjectionRouting::default()).unwrap();
     let shape =
         |t: &kds::KdsTicketView| -> Vec<(String, String, i32, Option<crate::kds::KdsComboTag>)> {
             t.items

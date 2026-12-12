@@ -8,6 +8,7 @@
 //! boards show what rows exist (this device's own queued work, at least) and
 //! the sync status says the branch is still downloading (`freshness`).
 
+use madar_time::ext::*;
 use serde_json::{json, Value};
 
 use crate::error::CoreError;
@@ -248,8 +249,28 @@ impl MadarCore {
     /// The kitchen board: open kitchen tickets (for a station: those with work
     /// still on it), with LAN-relayed fires and queued bumps overlaid.
     pub async fn kds_list(&self, station_id: Option<String>) -> Result<Vec<kds::KdsTicketView>, CoreError> {
+        Ok(self.kds_read(station_id)?.0)
+    }
+
+    /// The kitchen screen's board (sweep APPS-W2-1): what [`Self::kds_list`]
+    /// shows, plus the tickets the kitchen finished in the last
+    /// [`kds::FINISHED_WINDOW_MS`] — the server's closed by their last bump
+    /// (the feed keeps them 12 h) and this device's LAN copies gone done — each
+    /// with when, so the Expo's Ready lane and Recall can show them. A recall
+    /// still queued reopens one here at once.
+    pub async fn kds_board(&self, station_id: Option<String>) -> Result<Vec<kds::KdsBoardTicket>, CoreError> {
+        let (open, finished) = self.kds_read(station_id)?;
+        let mut out: Vec<kds::KdsBoardTicket> =
+            open.into_iter().map(|ticket| kds::KdsBoardTicket { ticket, finished_at: None }).collect();
+        out.extend(finished);
+        Ok(out)
+    }
+
+    /// The open board, and what was finished within the window. One read of
+    /// the synced rows and the LAN copies for both.
+    fn kds_read(&self, station_id: Option<String>) -> Result<(Vec<kds::KdsTicketView>, Vec<kds::KdsBoardTicket>), CoreError> {
         let branch = self.signed_in_branch()?;
-        let station = station_id.as_deref().and_then(|s| uuid::Uuid::parse_str(s).ok());
+        let now_ms = self.corrected_now_ms();
         let all = sync_pull::rows_of_type(&self.store, &branch, "kitchen_ticket");
         // Every ticket the server knows, in ANY state: a LAN copy gives way to
         // it even when the board won't show it (closed by its last bump, voided,
@@ -259,29 +280,97 @@ impl MadarCore {
             .iter()
             .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
             .collect();
-        let mut rows: Vec<madar_api::models::KitchenTicketView> = all
-            .into_iter()
-            .filter(|v| v.get("closed_at").map(Value::is_null).unwrap_or(true))
-            .filter_map(|v| serde_json::from_value::<madar_api::models::KitchenTicketView>(v).ok())
-            .filter(|t| t.status != "voided")
-            .filter(|t| {
-                station.is_none_or(|st| {
-                    t.items.iter().any(|it| !it.bumped && it.station_id.flatten() == Some(st))
-                })
+        // Which station a line counts for: its own while that station is still
+        // an active one here, else the default station (sweep APPS-U3: a line on
+        // a station deleted since showed on no board).
+        let routing = self.projection_routing();
+        let at_station = |line_station: Option<&str>| -> Option<String> {
+            match line_station {
+                Some(s) if routing.stations.is_empty() || routing.stations.iter().any(|k| k.id == s && k.is_active) => {
+                    Some(s.to_string())
+                }
+                _ => routing.stations.iter().find(|k| k.is_default && k.is_active).map(|k| k.id.clone()),
+            }
+        };
+        let wanted = station_id.as_deref().and_then(|s| uuid::Uuid::parse_str(s).ok()).map(|u| u.to_string());
+        let works_here = |t: &kds::KdsTicketView, unbumped_only: bool| -> bool {
+            wanted.as_deref().is_none_or(|st| {
+                t.items
+                    .iter()
+                    .filter(|l| !unbumped_only || !l.bumped)
+                    .any(|l| at_station(l.station_id.as_deref()).as_deref() == Some(st))
             })
-            .collect();
-        rows.sort_by_key(|t| crate::time_compat::api_instant(&t.created_at));
-        let mut out: Vec<kds::KdsTicketView> = rows.iter().map(kds::ticket_view).collect();
+        };
+        let finished_since = now_ms - kds::FINISHED_WINDOW_MS;
+        let mut open: Vec<madar_api::models::KitchenTicketView> = Vec::new();
+        let mut finished: Vec<kds::KdsBoardTicket> = Vec::new();
+        for v in all {
+            let closed_at = v.get("closed_at").and_then(Value::as_str).map(str::to_string);
+            let reason = v.get("close_reason").and_then(Value::as_str).map(str::to_string);
+            let Ok(t) = serde_json::from_value::<madar_api::models::KitchenTicketView>(v) else { continue };
+            if t.status == "voided" {
+                continue;
+            }
+            match closed_at {
+                None => open.push(t),
+                // Closed by the kitchen's own last bump, a moment ago.
+                Some(at)
+                    if reason.as_deref() == Some("bumped")
+                        && crate::time_compat::api_instant(&at).is_some_and(|i| i.unix_millis() >= finished_since) =>
+                {
+                    finished.push(kds::KdsBoardTicket { ticket: kds::ticket_view(&t), finished_at: Some(at) })
+                }
+                Some(_) => {}
+            }
+        }
+        open.sort_by_key(|t| crate::time_compat::api_instant(&t.created_at));
+        let mut out: Vec<kds::KdsTicketView> = open.iter().map(kds::ticket_view).collect();
+        out.retain(|t| works_here(t, true));
         let mut lan = crate::lan_kds_read(&self.store);
         let before = lan.len();
-        lan.retain(|t| !synced.contains(&t.id));
+        lan.retain(|t| crate::lan_copy_live(&self.store, &branch, t, now_ms, Some(&synced)));
         if lan.len() != before {
             crate::lan_kds_write(&self.store, &lan);
         }
-        kds::overlay_lan_tickets(&mut out, lan);
-        kds::overlay_pending_bumps(&mut out, &self.pending_bumps());
+        // A copy with every line done is off the board, as a server ticket is
+        // when its last bump closes it (from madar #21); the kitchen screen's
+        // read keeps it a while.
+        let mut done_at = crate::lan_kds_done_at(&self.store);
+        if lan.iter().any(|t| crate::lan_copy_done(t) && !done_at.contains_key(&t.id)) {
+            // A copy that went done before its time was kept: stamped now.
+            crate::lan_kds_write(&self.store, &lan);
+            done_at = crate::lan_kds_done_at(&self.store);
+        }
+        let (lan_done, lan_open): (Vec<_>, Vec<_>) = lan.into_iter().partition(crate::lan_copy_done);
+        let lan_open: Vec<kds::KdsTicketView> = lan_open.into_iter().filter(|t| works_here(t, true)).collect();
+        kds::overlay_lan_tickets(&mut out, lan_open);
+        for t in lan_done {
+            let at = done_at.get(&t.id).cloned();
+            let recent = at
+                .as_deref()
+                .and_then(madar_time::wire::parse_rfc3339)
+                .is_none_or(|d| d.unix_millis() >= finished_since);
+            if recent {
+                finished.push(kds::KdsBoardTicket { ticket: t, finished_at: at });
+            }
+        }
+        finished.retain(|f| works_here(&f.ticket, false));
+        let bumps = self.pending_bumps();
+        kds::overlay_pending_bumps(&mut out, &bumps);
+        // A finished ticket a queued recall reopened is open again here.
+        let mut back = Vec::new();
+        let mut done = Vec::new();
+        for mut f in finished {
+            kds::overlay_pending_bumps(std::slice::from_mut(&mut f.ticket), &bumps);
+            if f.ticket.items.iter().all(|l| l.bumped) {
+                done.push(f);
+            } else {
+                back.push(f.ticket);
+            }
+        }
+        out.extend(back);
         kds::sort_feed(&mut out);
-        Ok(out)
+        Ok((out, done))
     }
 
     /// The branch's base prep minutes: the synced branch settings, else the

@@ -490,14 +490,21 @@ impl Store {
     }
 
     /// Upsert a state-TOGGLING LAN-mirror backup (kitchen bump/unbump on one line),
-    /// keyed line-scoped so the LATEST tap wins. Unlike [`Self::enqueue`] (keep-first),
-    /// a repeated tap after an opposite one must OVERWRITE the queued backup — else
-    /// the mirror replays a STALE direction if the originating device dies before its
-    /// own primary op reaches the cloud. Only a still-re-sendable (pending/dead) row
-    /// is replaced + re-armed; an in-flight send is left to finish (bump/unbump is
-    /// idempotent server-side, so a momentary stale-in-flight is harmless).
+    /// keyed line-scoped so the LATEST tap wins: a repeated tap after an opposite
+    /// one must OVERWRITE the backup, else the mirror replays a STALE direction if
+    /// the originating device dies before its own primary op reaches the cloud.
+    ///
+    /// A still-re-sendable (pending/dead) row is replaced in place and re-armed. A
+    /// row already sent (`acked`) or being sent (`inflight`) is replaced by a fresh
+    /// row with a new seq, in one transaction: updating it in place left the newer
+    /// tap unrecorded (sweep CORE-U7), and the drain's ack of the old seq now finds
+    /// nothing to mark, so the newer tap is sent after it. Nothing depends on a
+    /// mirror row's seq.
     pub fn upsert_mirror(&self, op: &NewOutboxOp) -> CoreResult<()> {
-        self.lock().execute(
+        let conn = self.lock();
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM outbox WHERE id=?1 AND status IN ('acked','inflight')", params![op.id])?;
+        tx.execute(
             "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                                 depends_on_seq, user_id, clock_offset_ms, till_id,
                                 device_id, entity_type, entity_id)
@@ -523,6 +530,7 @@ impl Store {
                 op.entity_id
             ],
         )?;
+        tx.commit()?;
         Ok(())
     }
 

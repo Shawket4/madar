@@ -330,7 +330,7 @@ fn save_transfers(store: &Store, v: &[TransferWire]) -> CoreResult<()> {
     store.kv_put(K_TRANSFERS, &serde_json::to_string(v)?)
 }
 
-fn table_label(store: &Store, table_id: Option<&str>) -> Option<String> {
+pub(crate) fn table_label(store: &Store, table_id: Option<&str>) -> Option<String> {
     let id = table_id?;
     load_tables(store)
         .ok()?

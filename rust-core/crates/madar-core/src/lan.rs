@@ -467,6 +467,9 @@ struct RelayShared {
     stats: Mutex<RelayStats>,
     /// Which discovery layers actually came up (the LAN status view).
     discovery: Mutex<DiscoveryState>,
+    /// When each peer last sent a SIGNED beacon. An unsigned discovery record
+    /// never moves a peer one of these vouches for (sweep CORE-U2).
+    signed_seen: Mutex<std::collections::HashMap<String, i64>>,
 }
 
 /// Which discovery layers are live on this relay.
@@ -593,6 +596,7 @@ impl LanRelay {
                 transport,
                 stats: Mutex::new(RelayStats::default()),
                 discovery: Mutex::new(DiscoveryState::default()),
+                signed_seen: Mutex::new(std::collections::HashMap::new()),
             }),
             handles: Mutex::new(Vec::new()),
             mdns: Mutex::new(None),
@@ -1267,7 +1271,23 @@ async fn handle_msg(shared: &Arc<RelayShared>, payload: &str) {
         shared.stats.lock().unwrap().hops_exhausted += 1;
         return;
     }
-    let is_new = shared.seen.lock().unwrap().insert(&msg.msg_id);
+    // Older than the window every device keeps: a captured frame replayed after
+    // the receiver's log let its key go (sweep CORE-U1). Dropped, and not
+    // relayed on. `sent_at_ms` is inside the signed bytes.
+    let now = shared.inbound.corrected_now_ms();
+    if !crate::lan_sync::fresh_enough(msg.sent_at_ms, now) {
+        shared.stats.lock().unwrap().stale += 1;
+        shared.inbound.note_peer_skew(&msg.sender_id, now - msg.sent_at_ms);
+        return;
+    }
+    // A relayed cloud event is known by its content: its id came from an SSE
+    // stream that numbers from 1 again after a backend restart (CORE-W2-5).
+    let seen_key = if crate::lan_sync::is_cloud_relay(&msg.msg_id, msg.replay_op.as_deref()) {
+        crate::lan_sync::cloud_key(&msg.branch_id, &msg.event_type, &msg.data)
+    } else {
+        msg.msg_id.clone()
+    };
+    let is_new = shared.seen.lock().unwrap().insert(&seen_key);
     if !is_new {
         shared.stats.lock().unwrap().duplicate += 1;
         return;
@@ -1394,36 +1414,37 @@ async fn beacon_recv_loop(shared: Arc<RelayShared>, sock: Arc<UdpSocket>) {
         let Ok(text) = std::str::from_utf8(&buf[..n]) else {
             continue;
         };
-        let Ok(frame) = serde_json::from_str::<SignedFrame>(text) else {
-            continue;
-        };
-        let Some(body) = verify_str(&shared.cfg.key, &frame) else {
-            continue;
-        };
-        let Ok(beacon) = serde_json::from_str::<Beacon>(body) else {
-            continue;
-        };
-        if beacon.branch_id != shared.cfg.branch_id || beacon.device_id == shared.cfg.device_id {
-            continue;
-        }
-        let newly = upsert_peer(&shared, Peer {
-            device_id: beacon.device_id.clone(),
-            branch_id: beacon.branch_id,
-            role: beacon.role,
-            host: src.ip().to_string(),
-            port: beacon.tcp_port,
-            station_id: beacon.station_id,
-            open_shift_id: beacon.open_shift_id,
-            device_code: beacon.device_code,
-            open_tills: beacon.open_tills,
-            last_seen_ms: now_ms(),
-        });
-        if newly {
+        if let Some(id) = ingest_beacon(&shared, text, src.ip(), now_ms()) {
             let s = shared.clone();
-            let id = beacon.device_id;
             tokio::spawn(async move { send_digest(&s, Some(id)).await });
         }
     }
+}
+
+/// One received beacon: verified, branch-gated, then folded into the registry
+/// from its SOURCE address. `Some(device_id)` when the peer is new (the caller
+/// sends it a digest).
+fn ingest_beacon(shared: &Arc<RelayShared>, text: &str, src: std::net::IpAddr, now: i64) -> Option<String> {
+    let frame = serde_json::from_str::<SignedFrame>(text).ok()?;
+    let body = verify_str(&shared.cfg.key, &frame)?;
+    let beacon = serde_json::from_str::<Beacon>(body).ok()?;
+    if beacon.branch_id != shared.cfg.branch_id || beacon.device_id == shared.cfg.device_id {
+        return None;
+    }
+    shared.signed_seen.lock().unwrap().insert(beacon.device_id.clone(), now);
+    let newly = upsert_peer(shared, Peer {
+        device_id: beacon.device_id.clone(),
+        branch_id: beacon.branch_id,
+        role: beacon.role,
+        host: src.to_string(),
+        port: beacon.tcp_port,
+        station_id: beacon.station_id,
+        open_shift_id: beacon.open_shift_id,
+        device_code: beacon.device_code,
+        open_tills: beacon.open_tills,
+        last_seen_ms: now,
+    });
+    newly.then_some(beacon.device_id)
 }
 
 /// What [`note_peer`] did with a record.
@@ -1455,6 +1476,19 @@ fn note_peer_at(shared: &Arc<RelayShared>, note: PeerNote, source: PeerSource, n
     }
     if source == PeerSource::Native {
         shared.discovery.lock().unwrap().native_last_ms = now;
+    }
+    // A record anyone on the Wi-Fi can send must not move a peer that signed
+    // a beacon a moment ago: that would divert its frames (sweep CORE-U2).
+    // The signed beacon keeps it alive; a peer only discovery knows (iOS,
+    // where beacons may not arrive) is taken from the record as before.
+    let vouched = shared
+        .signed_seen
+        .lock()
+        .unwrap()
+        .get(&note.device_id)
+        .is_some_and(|at| now - at <= PEER_TTL_MS);
+    if vouched {
+        return NoteOutcome::Ignored;
     }
     let mut reg = shared.registry.lock().unwrap();
     let known = reg
@@ -2086,5 +2120,101 @@ mod tests {
             1,
             "the second identical msg_id is deduped"
         );
+    }
+
+    // ── Sweep 2026-12 (T6): freshness, discovery, cloud relays ─────────────────
+
+    fn frame_line(key: &[u8], m: &LanMessage) -> String {
+        format!("MSG {}", serde_json::to_string(&sign_frame(key, m)).unwrap())
+    }
+
+    /// CORE-U1: a live frame carried no age check, so a frame captured on the
+    /// café Wi-Fi (validly signed, it is the real one) could be replayed once
+    /// the receiver's log had pruned its key: a ghost ticket, a re-queued
+    /// mirror. Older than the log window it is dropped, not re-relayed either.
+    #[tokio::test]
+    async fn a_live_frame_older_than_the_log_window_is_dropped() {
+        let key = branch_key("aabbccdd", "b1");
+        let r = rec();
+        let relay = LanRelay::new(lan_cfg("me", key.clone()), r.clone());
+        let mut old = msg("old-1", "b1");
+        old.sent_at_ms = now_ms() - crate::lan_sync::LOG_WINDOW_MS - 60_000;
+        relay.deliver_line(&frame_line(&key, &old)).await;
+        assert!(r.0.lock().unwrap().is_empty(), "a replayed old frame is not delivered");
+        assert_eq!(relay.stats().stale, 1);
+        let mut fresh = msg("new-1", "b1");
+        fresh.sent_at_ms = now_ms() - 5_000;
+        relay.deliver_line(&frame_line(&key, &fresh)).await;
+        assert_eq!(r.0.lock().unwrap().len(), 1, "a fresh frame still is");
+    }
+
+    /// CORE-U2: an UNSIGNED mDNS / Bonjour record naming a live peer moved
+    /// that peer's address, so a device on the guest Wi-Fi could divert the
+    /// frames meant for a kitchen screen. A peer a signed beacon vouches for
+    /// keeps the beacon's address; one known only from discovery still works.
+    #[test]
+    fn an_unsigned_record_cannot_move_a_beacon_confirmed_peer() {
+        let key = branch_key("aabbccdd", "b1");
+        let relay = LanRelay::new(lan_cfg("me", key.clone()), rec());
+        let now = now_ms();
+        let beacon = Beacon {
+            device_id: "kds-1".into(),
+            branch_id: "b1".into(),
+            role: "kitchen".into(),
+            station_id: Some("grill".into()),
+            open_shift_id: None,
+            device_code: None,
+            open_tills: Vec::new(),
+            tcp_port: 47600,
+            sent_at_ms: now,
+        };
+        let text = serde_json::to_string(&sign_str(&key, serde_json::to_string(&beacon).unwrap())).unwrap();
+        assert_eq!(
+            ingest_beacon(&relay.shared, &text, "10.0.0.5".parse().unwrap(), now).as_deref(),
+            Some("kds-1")
+        );
+        let note = |id: &str, host: &str| PeerNote {
+            device_id: id.into(),
+            branch_id: "b1".into(),
+            host: host.into(),
+            port: 9,
+            role: "teller".into(),
+            station_id: None,
+            device_code: None,
+        };
+        note_peer_at(&relay.shared, note("kds-1", "10.0.0.66"), PeerSource::Mdns, now + 10);
+        note_peer_at(&relay.shared, note("kds-1", "10.0.0.67"), PeerSource::Native, now + 20);
+        let reg = relay.shared.registry.lock().unwrap();
+        let p = reg.live_for_branch("b1", now + 30).into_iter().find(|p| p.device_id == "kds-1").cloned().unwrap();
+        assert_eq!((p.host.as_str(), p.port, p.role.as_str()), ("10.0.0.5", 47600, "kitchen"));
+        assert_eq!(p.station_id.as_deref(), Some("grill"));
+        drop(reg);
+        // A peer only discovery knows (no beacon reaches us, e.g. iOS) still lands.
+        assert_eq!(
+            note_peer_at(&relay.shared, note("ipad-2", "10.0.0.9"), PeerSource::Native, now),
+            NoteOutcome::Fresh("ipad-2".into())
+        );
+    }
+
+    /// CORE-W2-5 (transport half): the in-memory dedup keyed a cloud relay on
+    /// its msg_id, built from the SSE id, which restarts at 1 with the backend.
+    /// Two different events under one reused id both get through.
+    #[tokio::test]
+    async fn two_cloud_events_under_one_reused_sse_id_both_get_through() {
+        let key = branch_key("aabbccdd", "b1");
+        let r = rec();
+        let relay = LanRelay::new(lan_cfg("me", key.clone()), r.clone());
+        let mut a = msg("cloud:b1:7", "b1");
+        a.event_type = "booking.created".into();
+        a.data = r#"{"id":"booking-a"}"#.into();
+        a.sent_at_ms = now_ms();
+        let mut b = a.clone();
+        b.event_type = "delivery.created".into();
+        b.data = r#"{"id":"order-b"}"#.into();
+        relay.deliver_line(&frame_line(&key, &a)).await;
+        relay.deliver_line(&frame_line(&key, &b)).await;
+        relay.deliver_line(&frame_line(&key, &a)).await;
+        let got: Vec<String> = r.0.lock().unwrap().iter().map(|m| m.event_type.clone()).collect();
+        assert_eq!(got, vec!["booking.created", "delivery.created"], "each once");
     }
 }

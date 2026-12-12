@@ -42,6 +42,65 @@ use crate::store::Store;
 pub(crate) const BUCKETS: usize = 32;
 /// How long an event stays re-offerable.
 pub(crate) const LOG_WINDOW_MS: i64 = 36 * 3600 * 1000;
+/// How far past the window `prune` waits before it deletes. It must exceed
+/// zero: an event is REFUSED once older than [`LOG_WINDOW_MS`] and DELETED
+/// once older than this, both by its `sent_at_ms` on this device's clock, so a
+/// pruned event is always refused if a peer offers it again (sweep CORE-W2-1).
+pub(crate) const PRUNE_SLACK_MS: i64 = 3600 * 1000;
+
+/// The synced types a peer may not hand over (sweep CORE-U3): who may do what
+/// (`teller`, `device`), the branch's own rules (`branch_settings`: tax policy,
+/// routing) and the money rules (`payment_method`, `payment_availability`,
+/// `discount`, `deal_rule`). Only the cloud changes those. Catalogue, floor,
+/// operational and ledger rows still travel: that is what catch-up is for.
+pub(crate) const PEER_REFUSED_TYPES: &[&str] =
+    &["teller", "device", "branch_settings", "payment_method", "payment_availability", "discount", "deal_rule"];
+
+/// How far ahead of a just-caught-up cursor a peer row may claim to be before
+/// it is taken for forged (sweep CORE-U3).
+pub(crate) const FORGED_SEQ_SLACK: i64 = 10_000;
+
+/// The one age rule for every way a LAN event gets in (live frame, catch-up
+/// offer, this device's own queue): sent within the log window, by this
+/// device's corrected clock, and not absurdly in the future. Anything older is
+/// what every device has pruned or will prune; taking it would bring a closed
+/// fire back as a ghost (sweep CORE-W2-1, CORE-U1).
+pub(crate) fn fresh_enough(sent_at_ms: i64, now_ms: i64) -> bool {
+    now_ms.saturating_sub(sent_at_ms) <= LOG_WINDOW_MS && sent_at_ms.saturating_sub(now_ms) <= LOG_WINDOW_MS
+}
+
+/// The LAN key of a cloud event a till relays: its content, not the SSE id the
+/// till heard it under. That id restarts at 1 with every backend process, so
+/// a new event could arrive under the key an old one already holds and be
+/// dropped as "seen" (sweep CORE-W2-5). Two tills relaying one SSE frame relay
+/// identical bytes, so they still agree on the key.
+pub(crate) fn cloud_key(branch: &str, event_type: &str, data: &str) -> String {
+    let d = Sha256::digest(format!("{event_type}\0{data}").as_bytes());
+    let hex: String = d.iter().take(16).map(|b| format!("{b:02x}")).collect();
+    format!("cloud:{branch}:h{hex}")
+}
+
+/// A relayed cloud event (a display event, no replay op, keyed `cloud:`).
+pub(crate) fn is_cloud_relay(key: &str, replay_op: Option<&str>) -> bool {
+    replay_op.is_none() && key.starts_with("cloud:")
+}
+
+/// Log an event offered or heard from a peer; `Some(entry)` when it is new
+/// here (the caller runs its effects), with its key as this device files it.
+/// A relayed cloud event is filed by its content ([`cloud_key`]); an older
+/// till's id-based key is kept beside it as an alias, with no effect, so the
+/// two devices' digests still agree.
+pub(crate) fn accept(conn: &Connection, branch: &str, e: &LogEntry, now_ms: i64) -> CoreResult<Option<LogEntry>> {
+    if !is_cloud_relay(&e.key, e.replay_op.as_deref()) {
+        return Ok(log_insert(conn, branch, e, now_ms)?.then(|| e.clone()));
+    }
+    let content = cloud_key(branch, &e.event_type, &e.data);
+    if content != e.key {
+        log_insert(conn, branch, e, now_ms)?;
+    }
+    let filed = LogEntry { key: content, ..e.clone() };
+    Ok(log_insert(conn, branch, &filed, now_ms)?.then_some(filed))
+}
 /// Most events kept (newest win).
 pub(crate) const LOG_CAP: i64 = 20_000;
 /// Tombstones are kept this long.
@@ -252,7 +311,11 @@ pub(crate) fn log_has(conn: &Connection, key: &str) -> CoreResult<bool> {
 
 /// Age and count bounds.
 pub(crate) fn prune(conn: &Connection, now_ms: i64) -> CoreResult<u32> {
-    let mut n = conn.execute("DELETE FROM lan_log WHERE received_at_ms < ?1", [now_ms - LOG_WINDOW_MS])? as u32;
+    // By when the event was SENT, the same on every device. By when it was
+    // received, a copy that arrived later on a peer outlived ours there and
+    // came back to us at the next digest, every ~36 h (sweep CORE-W2-1).
+    let mut n =
+        conn.execute("DELETE FROM lan_log WHERE sent_at_ms < ?1", [now_ms - LOG_WINDOW_MS - PRUNE_SLACK_MS])? as u32;
     n += conn.execute(
         "DELETE FROM lan_log WHERE key NOT IN (SELECT key FROM lan_log ORDER BY received_at_ms DESC LIMIT ?1)",
         [LOG_CAP],
@@ -454,6 +517,8 @@ pub(crate) enum Refused {
     ForeignBranch,
     Protected,
     NotNewer,
+    /// A type only the cloud may hand over ([`PEER_REFUSED_TYPES`]).
+    CloudOnly,
 }
 
 /// The person a mirrored money row is attributed to, and the grant that act
@@ -515,6 +580,9 @@ fn flag_unauthorized_author(conn: &Connection, branch: &str, ty: &str, id: &str,
 pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> CoreResult<Result<(), Refused>> {
     if !crate::sync_pull::SYNCED_TYPES.contains(&row.ty.as_str()) {
         return Ok(Err(Refused::UnknownType));
+    }
+    if PEER_REFUSED_TYPES.contains(&row.ty.as_str()) {
+        return Ok(Err(Refused::CloudOnly));
     }
     if row.seq <= 0 || row.id.is_empty() || row.id.len() > MAX_KEY_BYTES || row.data.len() > MAX_ITEM_BYTES {
         return Ok(Err(Refused::Malformed));
@@ -662,12 +730,17 @@ pub(crate) fn record_tombstone(conn: &Connection, branch: &str, ty: &str, id: &s
 /// After a cloud pull that brought the device through `cursor`: every peer row
 /// the cloud should have confirmed by now and did not is not the server's —
 /// remove it (cloud wins). Rows a local op holds stay.
+///
+/// Called after a pull that caught up with the feed, so `cursor` is the feed's
+/// head: a peer row that claims to be more than [`FORGED_SEQ_SLACK`] past it
+/// cannot be real (the peer chose its seq), and is removed too (sweep CORE-U3).
 pub(crate) fn purge_unconfirmed(conn: &Connection, branch: &str, cursor: i64) -> CoreResult<u32> {
+    let forged = cursor.saturating_add(FORGED_SEQ_SLACK);
     let mut n = conn.execute(
-        "DELETE FROM sync_rows WHERE branch_id=?1 AND seq=0 AND peer_seq IS NOT NULL AND peer_seq <= ?2
+        "DELETE FROM sync_rows WHERE branch_id=?1 AND seq=0 AND peer_seq IS NOT NULL AND (peer_seq <= ?2 OR peer_seq > ?3)
            AND NOT EXISTS (SELECT 1 FROM outbox x WHERE x.entity_type=sync_rows.type AND x.entity_id=sync_rows.id
                              AND x.status IN ('pending','inflight','dead'))",
-        params![branch, cursor],
+        params![branch, cursor, forged],
     )? as u32;
     for (table, kcol, ty, branch_filter) in [
         ("ledger_orders", "okey", "order", "branch_id=?1"),
@@ -677,11 +750,11 @@ pub(crate) fn purge_unconfirmed(conn: &Connection, branch: &str, cursor: i64) ->
     ] {
         n += conn.execute(
             &format!(
-                "DELETE FROM {table} WHERE {branch_filter} AND origin='peer' AND srv_seq=0 AND peer_seq <= ?2
+                "DELETE FROM {table} WHERE {branch_filter} AND origin='peer' AND srv_seq=0 AND (peer_seq <= ?2 OR peer_seq > ?3)
                    AND NOT EXISTS (SELECT 1 FROM outbox x WHERE x.entity_type='{ty}' AND x.entity_id={table}.{kcol}
                                      AND x.status IN ('pending','inflight','dead'))"
             ),
-            params![branch, cursor],
+            params![branch, cursor, forged],
         )? as u32;
     }
     Ok(n)
@@ -759,12 +832,12 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
             }
             SyncBody::Offer { entries } => {
                 for e in entries {
-                    if !valid_entry(e) {
+                    if !valid_entry(e) || !fresh_enough(e.sent_at_ms, now_ms) {
                         out.refused += 1;
                         continue;
                     }
-                    if log_insert(tx, branch, e, now_ms)? {
-                        out.accepted.push(e.clone());
+                    if let Some(filed) = accept(tx, branch, e, now_ms)? {
+                        out.accepted.push(filed);
                     }
                 }
             }
@@ -1005,5 +1078,151 @@ mod authz_tests {
             .with_conn(|c| flag_unauthorized_author(c, "B", crate::ledger::T_CASH, "c1", &serde_json::json!({"id": "c1", "moved_by": "x"})))
             .unwrap();
         assert!(flags(&store).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod sweep_kitchen_tests {
+    //! Sweep 2026-12 (T6): one age rule for every LAN intake (CORE-W2-1,
+    //! CORE-U1) and what a peer may hand over (CORE-U3).
+    use super::*;
+
+    const T0: i64 = 1_800_000_000_000;
+
+    fn fire(key: &str, sent_at_ms: i64) -> LogEntry {
+        LogEntry {
+            key: key.into(),
+            topic: "kitchen".into(),
+            event_type: "kitchen.fired".into(),
+            data: "{}".into(),
+            replay_op: None,
+            origin: "pos".into(),
+            sent_at_ms,
+        }
+    }
+
+    /// Run a full catch-up from `from`'s digest: every reply is handled by the
+    /// other side until nothing is left. Returns what `asker` accepted.
+    fn exchange(asker: &Store, giver: &Store, now: i64) -> usize {
+        let digest = asker.with_conn(|c| digest(c, "B")).unwrap();
+        let mut accepted = 0;
+        let mut to_asker: Vec<SyncBody> = handle(giver, "B", &digest, now).unwrap().replies;
+        for _ in 0..8 {
+            let mut to_giver = Vec::new();
+            for f in to_asker.drain(..) {
+                let out = handle(asker, "B", &f, now).unwrap();
+                accepted += out.accepted.len();
+                to_giver.extend(out.replies);
+            }
+            for f in to_giver {
+                to_asker.extend(handle(giver, "B", &f, now).unwrap().replies);
+            }
+            if to_asker.is_empty() {
+                break;
+            }
+        }
+        accepted
+    }
+
+    /// CORE-W2-1: A pruned a fire; B (which received it 5 ms later and has not
+    /// pruned yet) offered it straight back, and A took it as new: a ghost
+    /// ticket, an alert and a mirror backup, every ~36 h for ever.
+    #[test]
+    fn a_pruned_event_is_never_taken_back_from_a_peer() {
+        let (a, b) = (Store::open("").unwrap(), Store::open("").unwrap());
+        let e = fire("m-1", T0);
+        a.with_conn(|c| log_insert(c, "B", &e, T0)).unwrap();
+        b.with_conn(|c| log_insert(c, "B", &e, T0 + 5)).unwrap();
+        let later = T0 + LOG_WINDOW_MS + 3_600_000 + 1;
+        a.with_conn(|c| prune(c, later)).unwrap();
+        assert!(!a.with_conn(|c| log_has(c, "m-1")).unwrap(), "A pruned it");
+        assert_eq!(exchange(&a, &b, later), 0, "B's copy is refused: it is older than the window");
+        assert!(!a.with_conn(|c| log_has(c, "m-1")).unwrap());
+    }
+
+    /// An event is aged by when it was SENT, on every device, so a copy that
+    /// arrived late (catch-up a day after) is not kept a day longer.
+    #[test]
+    fn an_event_is_aged_by_when_it_was_sent_not_when_it_arrived() {
+        let s = Store::open("").unwrap();
+        s.with_conn(|c| log_insert(c, "B", &fire("late", T0), T0 + 30 * 3_600_000)).unwrap();
+        s.with_conn(|c| prune(c, T0 + LOG_WINDOW_MS + 3_600_000 + 1)).unwrap();
+        assert!(!s.with_conn(|c| log_has(c, "late")).unwrap());
+    }
+
+    /// CORE-U1 (catch-up half): an offered event older than the window is not
+    /// processed; a fresh one is; an absurdly future-dated one is not either.
+    #[test]
+    fn an_offer_older_than_the_window_is_refused() {
+        let s = Store::open("").unwrap();
+        let now = T0;
+        let offer = SyncBody::Offer {
+            entries: vec![
+                fire("old", now - LOG_WINDOW_MS - 1),
+                fire("fresh", now - 60_000),
+                fire("future", now + LOG_WINDOW_MS + 1),
+            ],
+        };
+        let out = handle(&s, "B", &offer, now).unwrap();
+        let keys: Vec<&str> = out.accepted.iter().map(|e| e.key.as_str()).collect();
+        assert_eq!(keys, vec!["fresh"]);
+        assert_eq!(out.refused, 2);
+        assert!(fresh_enough(now - LOG_WINDOW_MS, now));
+        assert!(!fresh_enough(now - LOG_WINDOW_MS - 1, now));
+    }
+
+    /// CORE-U3: a peer holding the branch key could hand over a teller row with
+    /// grants, the branch's tax policy, a device, a payment method or a
+    /// discount, and every till would believe it. Those come from the cloud
+    /// only; the operational and catalogue rows LAN catch-up is for still land.
+    #[test]
+    fn a_peer_cannot_hand_over_authority_or_money_rule_rows() {
+        let s = Store::open("").unwrap();
+        let row = |ty: &str, id: &str| PeerRow {
+            ty: ty.into(),
+            id: id.into(),
+            seq: 5,
+            data: serde_json::json!({ "id": id }).to_string(),
+        };
+        s.with_conn(|c| {
+            for ty in PEER_REFUSED_TYPES {
+                assert!(crate::sync_pull::SYNCED_TYPES.contains(ty), "{ty} is a real synced type");
+                assert_eq!(apply_peer_row(c, "B", &row(ty, "x"))?, Err(Refused::CloudOnly), "{ty}");
+            }
+            for ty in ["menu_item", "category", "open_ticket", "kitchen_ticket", "booking", "floor_table"] {
+                assert_eq!(apply_peer_row(c, "B", &row(ty, "y"))?, Ok(()), "{ty}");
+            }
+            Ok(())
+        })
+        .unwrap();
+        for ty in ["teller", "device", "branch_settings", "payment_method", "payment_availability", "discount", "deal_rule"] {
+            assert!(PEER_REFUSED_TYPES.contains(&ty), "{ty}");
+        }
+    }
+
+    /// CORE-U3: the peer chooses the seq of the rows it hands over, and a row
+    /// with a seq far past the feed was never purged (only `peer_seq <= cursor`
+    /// was). After a pull that caught up with the feed, a peer row that claims
+    /// to be that far ahead is forged.
+    #[test]
+    fn a_peer_row_with_a_forged_seq_is_purged_after_a_caught_up_pull() {
+        let s = Store::open("").unwrap();
+        let cursor = 1_000;
+        s.with_conn(|c| {
+            for (id, seq) in [("forged", cursor + 1_000_000_000), ("near", cursor + 5)] {
+                c.execute(
+                    "INSERT INTO sync_rows (branch_id, type, id, seq, data, peer_seq) VALUES ('B', 'open_ticket', ?1, 0, ?2, ?3)",
+                    params![id, serde_json::json!({ "id": id }).to_string(), seq],
+                )?;
+            }
+            purge_unconfirmed(c, "B", cursor)?;
+            let left: Vec<String> = c
+                .prepare("SELECT id FROM sync_rows WHERE branch_id='B' ORDER BY id")?
+                .query_map([], |r| r.get(0))?
+                .collect::<Result<_, _>>()?;
+            assert_eq!(left, vec!["near".to_string()], "the forged row is gone; a just-ahead one waits");
+            Ok(())
+        })
+        .unwrap();
     }
 }
