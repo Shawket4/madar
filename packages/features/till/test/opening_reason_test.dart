@@ -33,4 +33,18 @@ void main() {
       isFalse,
     );
   });
+
+  // Review round 1, N3: a device that does not know the drawer's last close
+  // yet asks for a reason, rather than skip it.
+  test('an unknown carryover asks for a reason whatever the count', () {
+    const state = OpenTillState(carryoverUnknown: true, openingMinor: 48000);
+    expect(state.needsReason, isTrue);
+    expect(state.copyWith(openingMinor: 0).needsReason, isTrue);
+    expect(
+      state
+          .copyWith(carryoverUnknown: false, carryoverMinor: 48000)
+          .needsReason,
+      isFalse,
+    );
+  });
 }

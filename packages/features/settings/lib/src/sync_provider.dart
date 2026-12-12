@@ -8,6 +8,7 @@
 library;
 
 import 'package:app_core/app_core.dart';
+import 'package:design_system/design_system.dart' show ChipTone;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -172,7 +173,22 @@ class SyncNotifier extends Notifier<SyncState> {
   /// manager's [approval] when the person may not throw it away themselves
   /// (CORE-W2-3); the core reports it to the owner either way.
   Future<void> discard(String id, {ApprovalView? approval}) async {
-    await _quiet(() => _bridge.discardOutboxItem(id: id, approval: approval));
+    try {
+      await _bridge.discardOutboxItem(id: id, approval: approval);
+    } on MadarError catch (e) {
+      // A refusal is said, not swallowed: the row stays, and the person
+      // learns why (a stale decision, an approval for something else)
+      // (review round 1, N1).
+      ref
+          .read(appToastProvider.notifier)
+          .show(
+            _bridge.humanMessage(e),
+            tone: ChipTone.danger,
+            icon: 'xmark.circle',
+          );
+    } on Exception catch (e) {
+      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+    }
     await load();
     ref.read(shellProvider.notifier).refresh();
   }

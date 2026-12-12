@@ -11,7 +11,8 @@ import 'package:feature_checkout/feature_checkout.dart' show openCashDrawer;
 import 'package:feature_till/src/cash_in_out_panel.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:rust_bridge/rust_bridge.dart' show MadarError;
+import 'package:rust_bridge/rust_bridge.dart'
+    show MadarError, MadarErrorMessage;
 
 /// The open till's cash in / out, pushed over the shell. The header's back
 /// pops it; the shell hand-off after a recorded movement happens inside
@@ -22,13 +23,22 @@ class CashMovementsScreen extends ConsumerWidget {
 
   /// Record the press (who, when, which till: the owner sees every opening
   /// with no sale behind it on the till's report), then pop the drawer. The
-  /// record is best-effort: the drawer opens either way.
+  /// record is queued, so no connection is needed; with no till open here it
+  /// is filed under this device's last till. If it still cannot be recorded
+  /// the drawer opens anyway (a till must work) and the person is told why,
+  /// never silently (review round 1, S4).
   static Future<void> _openDrawer(WidgetRef ref) async {
     final bridge = ref.bridge;
     try {
       await bridge.recordDrawerOpen();
-    } on MadarError catch (_) {
-      // No open till here: nothing to file it under.
+    } on MadarError catch (e) {
+      ref
+          .read(appToastProvider.notifier)
+          .show(
+            bridge.humanMessage(e),
+            tone: ChipTone.warning,
+            icon: 'exclamationmark.triangle',
+          );
     }
     await openCashDrawer(bridge, ref.read(printerServiceProvider));
   }

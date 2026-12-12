@@ -308,6 +308,9 @@ class _FakeBridge implements MadarBridge {
   /// keys it.
   bool offlineNeedsManager = false;
 
+  /// The core refuses the discard with this (N1), when set.
+  MadarError? discardError;
+
   /// What the core says about throwing a refused op away (CORE-W2-3).
   ActDecisionView discardDecision = const ActDecisionView(
     outcome: 'allow',
@@ -468,6 +471,9 @@ class _FakeBridge implements MadarBridge {
     }
     if (name == #isRealtimeSubscribed) return true;
     if (name == #decideDiscard) return discardDecision;
+    if (name == #discardOutboxItem && discardError != null) {
+      return Future<bool>.error(discardError!);
+    }
     // The branch routes to the till, so Diagnostics names the mode.
     if (name == #kitchenRoutingMode) return Future<String?>.value('till');
     if (name == #lanActive) return true;
@@ -1237,6 +1243,24 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
     expect(find.text('A manager has to approve this'), findsOneWidget);
+  });
+
+  // N1: a refused discard is said, not swallowed (the row just stayed).
+  testWidgets('a refused discard says why', (tester) async {
+    final bridge = _FakeBridge()
+      ..discardError = const MadarError.forbidden(
+        resource: 'DISCARD_NEEDS_MANAGER',
+        action: 'Throwing away a refused sale needs a manager.',
+      );
+    final c = ProviderContainer(
+      overrides: [bridgeProvider.overrideWithValue(bridge)],
+    );
+    addTearDown(c.dispose);
+    await c.read(syncProvider.notifier).discard('dead-1');
+    expect(
+      c.read(appToastProvider)?.text,
+      'Throwing away a refused sale needs a manager.',
+    );
   });
 
   testWidgets('a tablet that needs a manager for offline sign-in says so', (
