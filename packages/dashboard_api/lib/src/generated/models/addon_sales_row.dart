@@ -36,6 +36,8 @@ class AddonSalesRow {
 
   final String addonType;
 
+  /// How many were sold, per unit: a line of 3 lattes with the add-on once
+  /// counts 3 (each add-on row × its line's quantity), like `revenue`.
   final int quantitySold;
 
   final int revenue;

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TimeseriesPoint {
-    /// SUM(order_item_addons.quantity) across non-voided orders in this period.
+    /// Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders in this period.
     #[serde(rename = "addons")]
     pub addons: i64,
     #[serde(rename = "discount")]

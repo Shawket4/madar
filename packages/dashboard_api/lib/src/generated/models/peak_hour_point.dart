@@ -40,7 +40,7 @@ class PeakHourPoint {
     voided: decInt(json['voided'], 'PeakHourPoint.voided'),
   );
 
-  /// SUM(order_item_addons.quantity) across non-voided orders in this hour bucket.
+  /// Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders in this hour bucket.
   final int addons;
 
   /// Orders averaged over the number of calendar days (may be fractional).

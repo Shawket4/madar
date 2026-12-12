@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**addons** | **i64** | SUM(order_item_addons.quantity) across non-voided orders in this hour bucket. | 
+**addons** | **i64** | Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders in this hour bucket. | 
 **avg_orders_per_day** | **f64** | Orders averaged over the number of calendar days (may be fractional). | 
 **avg_revenue_per_day** | **i64** | Revenue in piastres averaged over the number of calendar days in the queried range. | 
 **discount** | **i64** |  | 
