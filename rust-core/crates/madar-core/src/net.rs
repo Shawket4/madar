@@ -280,8 +280,8 @@ impl ApiClient {
         self.staff_anchor.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Replace the kept signed time (tests: an anchor received hours ago).
-    #[cfg(test)]
+    /// Replace the kept signed time: none at sign-out (APPS-W2-4); in tests,
+    /// an anchor received hours ago.
     pub(crate) fn set_staff_anchor(&self, a: Option<StaffAnchor>) {
         *self.staff_anchor.write().unwrap_or_else(|e| e.into_inner()) = a;
     }

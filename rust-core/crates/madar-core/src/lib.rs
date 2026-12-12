@@ -949,6 +949,9 @@ impl MadarCore {
         }
         let _ = cart::clear_empty(&self.store);
         let _ = till::set_active_user(&self.store, None);
+        // The staff app's picture of the person goes with them; their queued
+        // punches stay, parked under them (APPS-W2-4).
+        self.dawam_forget();
         if wipe_outbox {
             self.store.wipe_outbox()?;
         }
@@ -1267,6 +1270,17 @@ impl MadarCore {
             if self.store.must_wait(&item)? {
                 continue;
             }
+            // A Dawam op goes to `/staff/*` under the signed-in person's token,
+            // not through /sync/replay: only its author sends it (APPS-W2-4).
+            // Parked past the age the server would take it, it is given up
+            // for its author, who hears it when they next sign in here
+            // (review N10).
+            if item.op_type.starts_with(dawam::OP_PREFIX) && !self.dawam_op_is_mine(&item) {
+                if let Some(words) = self.dawam_parked_too_old(&item) {
+                    self.store.mark_dead(item.seq, &words)?;
+                }
+                continue;
+            }
             if matches!(item.op_type.as_str(), "close_till" | "close_shift") {
                 if let Some(tid) = item.till_id.as_deref() {
                     if self.store.has_live_till_writes(tid, item.seq)? {
@@ -1406,7 +1420,23 @@ impl MadarCore {
                 }
                 // Connectivity blip — reschedule WITHOUT consuming retry budget,
                 // and stop this pass (the network is down for the rest too).
+                // Unless the server answers while this Dawam op's own send keeps
+                // dropping (a handler that fails on it): that is not the
+                // network, so it backs off like a 5xx and the pass goes on
+                // (APPS-U6). Transient, so it never drops the punch (review S1).
                 SendOutcome::Offline => {
+                    if item.op_type.starts_with(dawam::OP_PREFIX) && self.probe_connectivity().await {
+                        let attempts = item.attempts + 1;
+                        self.store.mark_retry(
+                            item.seq,
+                            "the server dropped the connection",
+                            now_ms() + compute_backoff_ms(attempts, item.seq),
+                        )?;
+                        // Failing at the server, not the network: after an
+                        // hour of it the person is told (review r2 S2).
+                        self.store.note_failing(item.seq, now_ms())?;
+                        continue;
+                    }
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
                     return Ok(());
@@ -1436,12 +1466,19 @@ impl MadarCore {
                     // a server that answers 5xx for a while (or a token refresh
                     // that does) must never turn it into a dead op the app then
                     // drops. It keeps its place in the person's queue, backing
-                    // off up to the cap, until the server takes it.
+                    // off up to the cap, until the server takes it or refuses it
+                    // (review S1: a 5xx or a timeout never counts against it).
                     if attempts >= K_MAX_RETRIES && !item.op_type.starts_with(dawam::OP_PREFIX) {
                         self.store.mark_dead(item.seq, &err)?;
                     } else {
                         let backoff = compute_backoff_ms(attempts, item.seq);
                         self.store.mark_retry(item.seq, &err, now_ms() + backoff)?;
+                        // After an hour of failing the person is told, and a
+                        // later shift's punches stop waiting behind it
+                        // (review r2 S2: never dropped, never silent).
+                        if item.op_type.starts_with(dawam::OP_PREFIX) {
+                            self.store.note_failing(item.seq, now_ms())?;
+                        }
                     }
                 }
             }
@@ -16886,6 +16923,7 @@ impl MadarCore {
                 Some(&serde_json::json!({
                     "phone": phone, "code": code, "org_id": org_id,
                     "platform": platform, "model": model,
+                    "install_id": self.staff_install_id(),
                 })),
             )
             .await
@@ -16945,6 +16983,19 @@ impl MadarCore {
             }
         }
         Ok(out.to_string())
+    }
+
+    /// This install of the staff app: made once and kept across sign-outs, so
+    /// the server keeps one device per person per install and a punch parked
+    /// at sign-out still carries a signed time that verifies (review N2).
+    pub(crate) fn staff_install_id(&self) -> String {
+        const K_INSTALL: &str = "staff:install_id";
+        if let Some(id) = self.store.kv_get(K_INSTALL).ok().flatten().filter(|s| !s.is_empty()) {
+            return id;
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let _ = self.store.kv_put(K_INSTALL, &id);
+        id
     }
 
     /// The Dawam device token for the host to keep in the platform's secure

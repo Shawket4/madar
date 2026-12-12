@@ -36,18 +36,25 @@ pub(crate) struct StubResponse {
     pub body: String,
     /// Extra response headers (e.g. the staff app's signed `x-dawam-time`).
     pub headers: Vec<(String, String)>,
+    /// Wait this long before answering (a slow server).
+    pub delay_ms: u64,
 }
 
 impl StubResponse {
     pub fn json(status: u16, v: serde_json::Value) -> Self {
-        Self { status, body: v.to_string(), headers: Vec::new() }
+        Self { status, body: v.to_string(), headers: Vec::new(), delay_ms: 0 }
     }
     pub fn text(status: u16, body: &str) -> Self {
-        Self { status, body: body.to_string(), headers: Vec::new() }
+        Self { status, body: body.to_string(), headers: Vec::new(), delay_ms: 0 }
     }
     /// Close the connection without answering (reads as "offline" to the core).
     pub fn hangup() -> Self {
-        Self { status: 0, body: String::new(), headers: Vec::new() }
+        Self { status: 0, body: String::new(), headers: Vec::new(), delay_ms: 0 }
+    }
+    /// The same answer, given only after `ms`.
+    pub fn after_ms(mut self, ms: u64) -> Self {
+        self.delay_ms = ms;
+        self
     }
     /// The same answer carrying one more header.
     pub fn with_header(mut self, name: &str, value: &str) -> Self {
@@ -119,6 +126,9 @@ impl Stub {
                     } else {
                         handler(&req).unwrap_or(StubResponse::text(404, r#"{"error":"not found"}"#))
                     };
+                    if resp.delay_ms > 0 {
+                        tokio::time::sleep(std::time::Duration::from_millis(resp.delay_ms)).await;
+                    }
                     if resp.status == 0 {
                         return;
                     }
