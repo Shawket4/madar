@@ -171,6 +171,13 @@ impl MadarBridge {
         self.inner.tr(key)
     }
 
+    /// [`tr`] in the form a count `n` takes in the till's language (Arabic
+    /// has six); the host fills the placeholders.
+    #[frb(sync)]
+    pub fn tr_count(&self, key: String, n: i64) -> String {
+        self.inner.tr_count(key, n)
+    }
+
     #[frb(sync)]
     pub fn locale(&self) -> String {
         self.inner.locale()

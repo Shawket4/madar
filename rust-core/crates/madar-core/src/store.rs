@@ -285,6 +285,9 @@ impl Store {
             [],
         );
         conn.execute_batch(POST_MIGRATION_SCHEMA)?;
+        // The base of a protected feed row (`customer_sync.rs`): a new table,
+        // so `IF NOT EXISTS` on every open is the whole migration.
+        conn.execute_batch(crate::customer_sync::SCHEMA)?;
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;

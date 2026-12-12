@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'cart.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 /// A saved address on the customer card.
@@ -48,6 +49,211 @@ class CustomerAddressView {
           line == other.line &&
           notes == other.notes &&
           useCount == other.useCount;
+}
+
+/// A page of the Customers table.
+class CustomerPageView {
+  final List<CustomerRowView> rows;
+
+  /// Customers matching the search in the whole list.
+  final int total;
+  final bool hasMore;
+
+  /// The person may see what customers spend (`customers.view`).
+  final bool spendVisible;
+
+  const CustomerPageView({
+    required this.rows,
+    required this.total,
+    required this.hasMore,
+    required this.spendVisible,
+  });
+
+  @override
+  int get hashCode =>
+      rows.hashCode ^ total.hashCode ^ hasMore.hashCode ^ spendVisible.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CustomerPageView &&
+          runtimeType == other.runtimeType &&
+          rows == other.rows &&
+          total == other.total &&
+          hasMore == other.hasMore &&
+          spendVisible == other.spendVisible;
+}
+
+/// A customer's profile: who they are and what they usually have.
+class CustomerProfileView {
+  final CustomerRowView row;
+  final bool hasHistory;
+  final PlatformInt64 avgTicketMinor;
+  final String sinceLabel;
+
+  /// The server has not worked their history out yet; `history_note` says
+  /// what is shown instead.
+  final bool historyPending;
+  final String historyNote;
+
+  /// The person may see what they spend (`customers.view`).
+  final bool spendVisible;
+  final ProfileLineView? usual;
+  final String usualDetail;
+
+  /// The usual's share of their visits, 0–100.
+  final int usualSharePct;
+  final List<ProfileLineView> lastOrder;
+  final String lastOrderLabel;
+  final List<ProfilePickView> topItems;
+  final List<ProfilePickView> topAddons;
+  final List<ProfileInsightView> insights;
+  final bool mayEdit;
+  final bool includesLocal;
+
+  const CustomerProfileView({
+    required this.row,
+    required this.hasHistory,
+    required this.avgTicketMinor,
+    required this.sinceLabel,
+    required this.historyPending,
+    required this.historyNote,
+    required this.spendVisible,
+    this.usual,
+    required this.usualDetail,
+    required this.usualSharePct,
+    required this.lastOrder,
+    required this.lastOrderLabel,
+    required this.topItems,
+    required this.topAddons,
+    required this.insights,
+    required this.mayEdit,
+    required this.includesLocal,
+  });
+
+  @override
+  int get hashCode =>
+      row.hashCode ^
+      hasHistory.hashCode ^
+      avgTicketMinor.hashCode ^
+      sinceLabel.hashCode ^
+      historyPending.hashCode ^
+      historyNote.hashCode ^
+      spendVisible.hashCode ^
+      usual.hashCode ^
+      usualDetail.hashCode ^
+      usualSharePct.hashCode ^
+      lastOrder.hashCode ^
+      lastOrderLabel.hashCode ^
+      topItems.hashCode ^
+      topAddons.hashCode ^
+      insights.hashCode ^
+      mayEdit.hashCode ^
+      includesLocal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CustomerProfileView &&
+          runtimeType == other.runtimeType &&
+          row == other.row &&
+          hasHistory == other.hasHistory &&
+          avgTicketMinor == other.avgTicketMinor &&
+          sinceLabel == other.sinceLabel &&
+          historyPending == other.historyPending &&
+          historyNote == other.historyNote &&
+          spendVisible == other.spendVisible &&
+          usual == other.usual &&
+          usualDetail == other.usualDetail &&
+          usualSharePct == other.usualSharePct &&
+          lastOrder == other.lastOrder &&
+          lastOrderLabel == other.lastOrderLabel &&
+          topItems == other.topItems &&
+          topAddons == other.topAddons &&
+          insights == other.insights &&
+          mayEdit == other.mayEdit &&
+          includesLocal == other.includesLocal;
+}
+
+/// One row of the Customers table.
+class CustomerRowView {
+  final CustomerView customer;
+
+  /// Sales that were not voided (the server's count plus this till's newer ones).
+  final PlatformInt64 visits;
+
+  /// What they spent, minor units.
+  final PlatformInt64 spentMinor;
+
+  /// Their last visit (RFC 3339), `None` before their first.
+  final String? lastVisitAt;
+
+  /// "Today", "3 days ago", "Mar 12"; empty before a visit.
+  final String lastVisitLabel;
+
+  /// When they were added (RFC 3339), when the feed says.
+  final String? addedAt;
+
+  /// What they order most, by name.
+  final String? favorite;
+
+  /// `new` | `regular` | `loyal` | `lapsed`, or empty.
+  final String tier;
+
+  /// The tier in the till's language.
+  final String tierLabel;
+
+  /// The visits in words: the count, or "3+" / "…" while the server has
+  /// not worked their history out yet.
+  final String visitsLabel;
+
+  /// The server has not worked their history out yet.
+  final bool historyPending;
+
+  const CustomerRowView({
+    required this.customer,
+    required this.visits,
+    required this.spentMinor,
+    this.lastVisitAt,
+    required this.lastVisitLabel,
+    this.addedAt,
+    this.favorite,
+    required this.tier,
+    required this.tierLabel,
+    required this.visitsLabel,
+    required this.historyPending,
+  });
+
+  @override
+  int get hashCode =>
+      customer.hashCode ^
+      visits.hashCode ^
+      spentMinor.hashCode ^
+      lastVisitAt.hashCode ^
+      lastVisitLabel.hashCode ^
+      addedAt.hashCode ^
+      favorite.hashCode ^
+      tier.hashCode ^
+      tierLabel.hashCode ^
+      visitsLabel.hashCode ^
+      historyPending.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CustomerRowView &&
+          runtimeType == other.runtimeType &&
+          customer == other.customer &&
+          visits == other.visits &&
+          spentMinor == other.spentMinor &&
+          lastVisitAt == other.lastVisitAt &&
+          lastVisitLabel == other.lastVisitLabel &&
+          addedAt == other.addedAt &&
+          favorite == other.favorite &&
+          tier == other.tier &&
+          tierLabel == other.tierLabel &&
+          visitsLabel == other.visitsLabel &&
+          historyPending == other.historyPending;
 }
 
 /// A customer as the till shows it.
@@ -116,4 +322,134 @@ class CustomerView {
           isMember == other.isMember &&
           balanceLabel == other.balanceLabel &&
           source == other.source;
+}
+
+/// One thing worth knowing about a customer.
+class ProfileInsightView {
+  /// `due` | `cadence` | `daypart` | `mode` | `pay` | `new`.
+  final String key;
+  final String text;
+
+  /// `warning` | `success` | `accent` | `info` | `neutral`.
+  final String tone;
+
+  const ProfileInsightView({
+    required this.key,
+    required this.text,
+    required this.tone,
+  });
+
+  @override
+  int get hashCode => key.hashCode ^ text.hashCode ^ tone.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfileInsightView &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          text == other.text &&
+          tone == other.tone;
+}
+
+/// A line the teller can ring again (the usual, the last order, a favourite).
+class ProfileLineView {
+  final String itemId;
+  final String name;
+  final String? sizeLabel;
+  final List<AddonSelection> addons;
+  final List<String> optionalFieldIds;
+  final PlatformInt64 qty;
+
+  /// Size · add-ons, in the cart line's words.
+  final String words;
+
+  /// The menu still sells the item.
+  final bool available;
+
+  const ProfileLineView({
+    required this.itemId,
+    required this.name,
+    this.sizeLabel,
+    required this.addons,
+    required this.optionalFieldIds,
+    required this.qty,
+    required this.words,
+    required this.available,
+  });
+
+  @override
+  int get hashCode =>
+      itemId.hashCode ^
+      name.hashCode ^
+      sizeLabel.hashCode ^
+      addons.hashCode ^
+      optionalFieldIds.hashCode ^
+      qty.hashCode ^
+      words.hashCode ^
+      available.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfileLineView &&
+          runtimeType == other.runtimeType &&
+          itemId == other.itemId &&
+          name == other.name &&
+          sizeLabel == other.sizeLabel &&
+          addons == other.addons &&
+          optionalFieldIds == other.optionalFieldIds &&
+          qty == other.qty &&
+          words == other.words &&
+          available == other.available;
+}
+
+/// A favourite item or add-on, with how strong the habit is.
+class ProfilePickView {
+  final String id;
+  final String name;
+  final PlatformInt64 count;
+  final int sharePct;
+
+  /// `always` | `often` | `sometimes`.
+  final String strength;
+  final String strengthLabel;
+  final String detail;
+  final ProfileLineView? line;
+
+  const ProfilePickView({
+    required this.id,
+    required this.name,
+    required this.count,
+    required this.sharePct,
+    required this.strength,
+    required this.strengthLabel,
+    required this.detail,
+    this.line,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      count.hashCode ^
+      sharePct.hashCode ^
+      strength.hashCode ^
+      strengthLabel.hashCode ^
+      detail.hashCode ^
+      line.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfilePickView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          count == other.count &&
+          sharePct == other.sharePct &&
+          strength == other.strength &&
+          strengthLabel == other.strengthLabel &&
+          detail == other.detail &&
+          line == other.line;
 }

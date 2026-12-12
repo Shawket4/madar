@@ -642,6 +642,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// not hold them.
   CustomerView? customerForMember({required String memberId});
 
+  /// A customer's profile: figures, their usual, favourites coloured by how
+  /// strong the habit is, and what is worth knowing. Offline. `None` when
+  /// this till does not hold them. Off the UI thread.
+  Future<CustomerProfileView?> customerProfile({required String customerId});
+
+  /// The customer this till holds under a phone number, however typed:
+  /// "New customer" offers them instead of adding a second one.
+  CustomerView? customerWithPhone({required String phone});
+
+  /// A page of the Customers table: every customer this till holds, most
+  /// recent first, narrowed by a name or phone search. Offline. Off the UI
+  /// thread: it reads the whole list.
+  Future<CustomerPageView> customersPage({
+    required String query,
+    required int offset,
+    required int limit,
+  });
+
   /// The chrome a date-range picker draws itself with: today in the branch
   /// zone, the week start, and the month / weekday words in the till's
   /// language. One cheap local read; always succeeds offline.
@@ -1970,6 +1988,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Localized UI string for `key` (en/ar; falls back to en, then the key).
   String tr({required String key});
 
+  /// [`tr`] in the form a count `n` takes in the till's language (Arabic
+  /// has six); the host fills the placeholders.
+  String trCount({required String key, required PlatformInt64 n});
+
   /// Offline PIN unlock (argon2id against the cached credentials bundle).
   Future<SessionSnapshot> unlockOffline({
     required String name,
@@ -2007,6 +2029,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String version,
     required PlatformInt64 build,
     required bool enabled,
+  });
+
+  /// Edit a customer's name and/or phone (`None` leaves it; an empty phone
+  /// takes it off). Needs `customers.edit`. Shows at once, queued for the
+  /// server, told to LAN peers.
+  CustomerView updateCustomer({
+    required String customerId,
+    String? name,
+    String? phone,
   });
 
   /// Download, check (size, SHA-256) and stage the available release.

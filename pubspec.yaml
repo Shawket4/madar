@@ -36,6 +36,7 @@ workspace:
   - packages/features/dawam_pay
   - packages/features/auth
   - packages/features/checkout
+  - packages/features/customers
   - packages/features/history
   - packages/features/incoming
   - packages/features/kds

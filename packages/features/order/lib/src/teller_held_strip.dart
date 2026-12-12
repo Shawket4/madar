@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_history/feature_history.dart' show askManager;
+import 'package:feature_order/src/customer_picks.dart';
 import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/held_orders_strip.dart';
 import 'package:feature_order/src/order_customer_row.dart';
@@ -584,6 +585,8 @@ Future<void> editLiveOrderName(
                   if (c != null) controller.text = c.name;
                   unawaited(notifier.setCustomer(c));
                 },
+                onAddLines: (lines) =>
+                    addProfileLines(sheetRef, tableId, lines),
               ),
             ),
             if (hasFloor) ...[

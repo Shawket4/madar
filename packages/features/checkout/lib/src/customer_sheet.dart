@@ -19,8 +19,17 @@ class CustomerSheet extends ConsumerStatefulWidget {
     this.initialQuery,
     this.onPicked,
     this.title,
+    this.startAdding = false,
+    this.saveLabel,
     super.key,
   });
+
+  /// Open on the new-customer form (the Customers tab's "New customer").
+  final bool startAdding;
+
+  /// The new-customer form's button; "Save and attach" by default (the sale
+  /// in hand gets them). The Customers tab attaches them to nothing.
+  final String? saveLabel;
 
   /// The sheet's heading; the sale's own by default.
   final String? title;
@@ -46,10 +55,15 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
   bool _adding = false;
   String? _error;
 
+  /// The customer the typed number already belongs to: offered instead of
+  /// a second customer the server would only merge into them.
+  CustomerView? _holder;
+
   @override
   void initState() {
     super.initState();
     _query.text = widget.initialQuery?.trim() ?? '';
+    _adding = widget.startAdding;
     _search(_query.text);
   }
 
@@ -84,6 +98,17 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
   void _save() {
     final bridge = ref.read(bridgeProvider);
     final phone = _phone.text.trim();
+    // A number someone here already has: they are the customer.
+    final holder = phone.isEmpty ? null : _holderOf(phone);
+    if (holder != null) {
+      setState(() {
+        _holder = holder;
+        _error = bridge
+            .tr(key: 'customers.phone_taken')
+            .replaceAll('{name}', holder.name);
+      });
+      return;
+    }
     try {
       final c = bridge.createCustomer(
         name: _name.text,
@@ -92,6 +117,14 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
       _pick(c);
     } on MadarError catch (e) {
       setState(() => _error = bridge.humanMessage(e));
+    }
+  }
+
+  CustomerView? _holderOf(String phone) {
+    try {
+      return ref.read(bridgeProvider).customerWithPhone(phone: phone);
+    } on MadarError {
+      return null;
     }
   }
 
@@ -196,14 +229,34 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
               t('customers.phone'),
               kind: MadarFieldKind.phone,
               focusNode: _phoneFocus,
+              onChanged: (_) {
+                if (_holder != null) {
+                  setState(() {
+                    _holder = null;
+                    _error = null;
+                  });
+                }
+              },
             ),
-            MadarButton(label: t('customers.save'), onTap: _save),
+            MadarButton(
+              key: const ValueKey('customer.add.save'),
+              label: widget.saveLabel ?? t('customers.save'),
+              onTap: _save,
+            ),
           ],
           if (_error != null)
             Text(
               _error!,
               style: MadarType.bodySm.copyWith(color: colors.danger),
               textAlign: TextAlign.center,
+            ),
+          if (_holder case final holder?)
+            MadarButton(
+              key: const ValueKey('customer.add.use-existing'),
+              label: t('customers.use_existing').replaceAll('{name}', holder.name),
+              glyph: MadarGlyph.user,
+              variant: MadarButtonVariant.secondary,
+              onTap: () => _pick(holder),
             ),
         ],
       ),

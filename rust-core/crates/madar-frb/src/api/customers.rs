@@ -5,7 +5,12 @@ use flutter_rust_bridge::frb;
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
+pub use madar_core::customer_profile::{
+    CustomerPageView, CustomerProfileView, CustomerRowView, ProfileInsightView, ProfileLineView, ProfilePickView,
+};
 pub use madar_core::customers::{CustomerAddressView, CustomerView};
+
+use crate::api::cart::AddonSelection;
 
 /// A customer as the till shows it.
 #[frb(mirror(CustomerView))]
@@ -42,6 +47,109 @@ pub struct _CustomerAddressView {
     pub notes: Option<String>,
     /// How many orders went there; the list is most-used first.
     pub use_count: i32,
+}
+
+/// One row of the Customers table.
+#[frb(mirror(CustomerRowView))]
+pub struct _CustomerRowView {
+    pub customer: CustomerView,
+    /// Sales that were not voided (the server's count plus this till's newer ones).
+    pub visits: i64,
+    /// What they spent, minor units.
+    pub spent_minor: i64,
+    /// Their last visit (RFC 3339), `None` before their first.
+    pub last_visit_at: Option<String>,
+    /// "Today", "3 days ago", "Mar 12"; empty before a visit.
+    pub last_visit_label: String,
+    /// When they were added (RFC 3339), when the feed says.
+    pub added_at: Option<String>,
+    /// What they order most, by name.
+    pub favorite: Option<String>,
+    /// `new` | `regular` | `loyal` | `lapsed`, or empty.
+    pub tier: String,
+    /// The tier in the till's language.
+    pub tier_label: String,
+    /// The visits in words: the count, or "3+" / "…" while the server has
+    /// not worked their history out yet.
+    pub visits_label: String,
+    /// The server has not worked their history out yet.
+    pub history_pending: bool,
+}
+
+/// A page of the Customers table.
+#[frb(mirror(CustomerPageView))]
+pub struct _CustomerPageView {
+    pub rows: Vec<CustomerRowView>,
+    /// Customers matching the search in the whole list.
+    pub total: u32,
+    pub has_more: bool,
+    /// The person may see what customers spend (`customers.view`).
+    pub spend_visible: bool,
+}
+
+/// A line the teller can ring again (the usual, the last order, a favourite).
+#[frb(mirror(ProfileLineView))]
+pub struct _ProfileLineView {
+    pub item_id: String,
+    pub name: String,
+    pub size_label: Option<String>,
+    pub addons: Vec<AddonSelection>,
+    pub optional_field_ids: Vec<String>,
+    pub qty: i64,
+    /// Size · add-ons, in the cart line's words.
+    pub words: String,
+    /// The menu still sells the item.
+    pub available: bool,
+}
+
+/// A favourite item or add-on, with how strong the habit is.
+#[frb(mirror(ProfilePickView))]
+pub struct _ProfilePickView {
+    pub id: String,
+    pub name: String,
+    pub count: i64,
+    pub share_pct: u32,
+    /// `always` | `often` | `sometimes`.
+    pub strength: String,
+    pub strength_label: String,
+    pub detail: String,
+    pub line: Option<ProfileLineView>,
+}
+
+/// One thing worth knowing about a customer.
+#[frb(mirror(ProfileInsightView))]
+pub struct _ProfileInsightView {
+    /// `due` | `cadence` | `daypart` | `mode` | `pay` | `new`.
+    pub key: String,
+    pub text: String,
+    /// `warning` | `success` | `accent` | `info` | `neutral`.
+    pub tone: String,
+}
+
+/// A customer's profile: who they are and what they usually have.
+#[frb(mirror(CustomerProfileView))]
+pub struct _CustomerProfileView {
+    pub row: CustomerRowView,
+    pub has_history: bool,
+    pub avg_ticket_minor: i64,
+    pub since_label: String,
+    /// The server has not worked their history out yet; `history_note` says
+    /// what is shown instead.
+    pub history_pending: bool,
+    pub history_note: String,
+    /// The person may see what they spend (`customers.view`).
+    pub spend_visible: bool,
+    pub usual: Option<ProfileLineView>,
+    pub usual_detail: String,
+    /// The usual's share of their visits, 0–100.
+    pub usual_share_pct: u32,
+    pub last_order: Vec<ProfileLineView>,
+    pub last_order_label: String,
+    pub top_items: Vec<ProfilePickView>,
+    pub top_addons: Vec<ProfilePickView>,
+    pub insights: Vec<ProfileInsightView>,
+    pub may_edit: bool,
+    pub includes_local: bool,
 }
 
 impl MadarBridge {
@@ -82,6 +190,13 @@ impl MadarBridge {
         self.inner.create_customer(name, phone).map_err(MadarError::from)
     }
 
+    /// The customer this till holds under a phone number, however typed:
+    /// "New customer" offers them instead of adding a second one.
+    #[frb(sync)]
+    pub fn customer_with_phone(&self, phone: String) -> Result<Option<CustomerView>, MadarError> {
+        self.inner.customer_with_phone(phone).map_err(MadarError::from)
+    }
+
     /// The customer a scanned loyalty member IS, from the till's list — so a
     /// scan attaches the person, not just a balance. `None` when the list does
     /// not hold them.
@@ -102,5 +217,31 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn order_customer(&self, order_id: String) -> Result<Option<CustomerView>, MadarError> {
         self.inner.order_customer(order_id).map_err(MadarError::from)
+    }
+    /// A page of the Customers table: every customer this till holds, most
+    /// recent first, narrowed by a name or phone search. Offline. Off the UI
+    /// thread: it reads the whole list.
+    pub fn customers_page(&self, query: String, offset: u32, limit: u32) -> Result<CustomerPageView, MadarError> {
+        self.inner.customers_page(query, offset, limit).map_err(MadarError::from)
+    }
+
+    /// A customer's profile: figures, their usual, favourites coloured by how
+    /// strong the habit is, and what is worth knowing. Offline. `None` when
+    /// this till does not hold them. Off the UI thread.
+    pub fn customer_profile(&self, customer_id: String) -> Result<Option<CustomerProfileView>, MadarError> {
+        self.inner.customer_profile(customer_id).map_err(MadarError::from)
+    }
+
+    /// Edit a customer's name and/or phone (`None` leaves it; an empty phone
+    /// takes it off). Needs `customers.edit`. Shows at once, queued for the
+    /// server, told to LAN peers.
+    #[frb(sync)]
+    pub fn update_customer(
+        &self,
+        customer_id: String,
+        name: Option<String>,
+        phone: Option<String>,
+    ) -> Result<CustomerView, MadarError> {
+        self.inner.update_customer(customer_id, name, phone).map_err(MadarError::from)
     }
 }

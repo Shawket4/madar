@@ -24,6 +24,10 @@ const ORDER_CUSTOMER_KV: &str = "order_customer:";
 const TICKET_CUSTOMER_KV: &str = "ticket_customer:";
 /// The queued choice for a bill the server already has: one op per bill.
 pub(crate) const TICKET_CUSTOMER_OP: &str = "ticket-customer:";
+/// A customer edited at the till (`update_customer`), queued per edit. Its
+/// row is kept the ledger's way while it is queued (`customer_sync`).
+pub(crate) const EDIT_OP: &str = crate::customer_sync::EDIT_OP;
+pub(crate) const EDIT_OP_PREFIX: &str = "customer-edit:";
 
 /// Who a settle says the bill is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -137,7 +141,7 @@ pub(crate) fn phone_key(phone: &str) -> Option<String> {
 /// The key a ROW is matched by. Derived from its `phone` rather than trusted
 /// from its stored `phone_key`: a server that predates the canonical form still
 /// sends the local `01…` key, and both must meet a query in the same form.
-fn row_key(row: &serde_json::Value) -> Option<String> {
+pub(crate) fn row_key(row: &serde_json::Value) -> Option<String> {
     let s = |k: &str| row.get(k).and_then(|v| v.as_str());
     s("phone")
         .and_then(phone_key)
@@ -184,7 +188,7 @@ fn hint(phone: &str) -> Option<String> {
 
 /// The id a row's loyalty lives under: the one it names, else its own when the
 /// server flags it a member (the shared key).
-fn member_id(row: &serde_json::Value) -> Option<String> {
+pub(crate) fn member_id(row: &serde_json::Value) -> Option<String> {
     let s = |k: &str| row.get(k).and_then(|v| v.as_str()).map(str::to_string);
     s("loyalty_customer_id").or_else(|| {
         row.get("is_member").and_then(|v| v.as_bool()).unwrap_or(false).then(|| s("id")).flatten()
@@ -230,6 +234,23 @@ pub(crate) fn search_rows(
     rows: &[serde_json::Value],
     query: &str,
 ) -> Vec<serde_json::Value> {
+    let mut hits: Vec<(u8, String, serde_json::Value)> = rank_rows(rows, query)
+        .into_iter()
+        .map(|(rank, r)| {
+            let lname = r.get("name").and_then(|v| v.as_str()).unwrap_or_default().to_lowercase();
+            (rank, lname, r)
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    hits.into_iter().map(|(_, _, r)| r).take(MAX_RESULTS).collect()
+}
+
+/// Every row `query` matches, with its rank: 0 is the best (a whole phone
+/// number, or a name that starts with the query), then word prefix (1) and
+/// contains (2); an empty query matches everyone at 3. Unsorted and uncapped:
+/// the picker sorts by rank then name ([`search_rows`]), the Customers tab by
+/// recency (`customer_profile::customers_page`).
+pub(crate) fn rank_rows(rows: &[serde_json::Value], query: &str) -> Vec<(u8, serde_json::Value)> {
     let q = query.trim().to_lowercase();
     let digits = crate::phone::digits(&q);
     // A part of a number typed the international way (`0020…`) sits in the key
@@ -237,8 +258,7 @@ pub(crate) fn search_rows(
     let part = digits.strip_prefix("00").unwrap_or(&digits).to_string();
     let phone_query = digits.len() >= 3 && digits.len() * 2 >= q.chars().filter(|c| !c.is_whitespace()).count();
     let key_q = phone_key(&q);
-    let mut hits: Vec<(u8, String, serde_json::Value)> = rows
-        .iter()
+    rows.iter()
         .filter_map(|r| {
             let name = r.get("name").and_then(|v| v.as_str())?.to_string();
             let lname = name.to_lowercase();
@@ -263,26 +283,52 @@ pub(crate) fn search_rows(
             } else {
                 return None;
             };
-            Some((rank, lname, r.clone()))
+            Some((rank, r.clone()))
         })
-        .collect();
-    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    hits.into_iter().map(|(_, _, r)| r).take(MAX_RESULTS).collect()
+        .collect()
 }
 
 impl MadarCore {
-    fn customer_rows(&self, branch: &str) -> Vec<serde_json::Value> {
-        crate::sync_pull::rows_of_type(&self.store, branch, TYPE)
-    }
-
-    fn pending_customer_ids(&self) -> std::collections::HashSet<String> {
+    /// Every customer row, without the taste profile each carries (the
+    /// picker, the tap and the name lookups read names and numbers only, and
+    /// a profile is a few KB a row: review U1, S7).
+    pub(crate) fn customer_rows(&self, branch: &str) -> Vec<serde_json::Value> {
         self.store
-            .list_active()
+            .with_conn(|c| {
+                let mut st = c.prepare_cached(
+                    "SELECT json_remove(data, '$.profile') FROM sync_rows WHERE branch_id=?1 AND type=?2 ORDER BY id",
+                )?;
+                let v = st
+                    .query_map(rusqlite::params![branch, TYPE], |r| r.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(v)
+            })
             .unwrap_or_default()
             .into_iter()
-            .filter(|i| i.op_type == "create_customer")
-            .filter_map(|i| i.entity_id)
+            .filter_map(|s| serde_json::from_str(&s).ok())
             .collect()
+    }
+
+    /// One customer row by its id (the primary key), without its profile.
+    pub(crate) fn customer_row_slim(&self, branch: &str, id: &str) -> Option<serde_json::Value> {
+        use rusqlite::OptionalExtension;
+        self.store
+            .with_conn(|c| {
+                Ok(c.prepare_cached(
+                    "SELECT json_remove(data, '$.profile') FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+                )?
+                .query_row(rusqlite::params![branch, TYPE, id], |r| r.get::<_, String>(0))
+                .optional()?)
+            })
+            .ok()
+            .flatten()
+            .and_then(|s| serde_json::from_str(&s).ok())
+    }
+
+    /// The customers with an add or an edit of this device's still queued
+    /// (the "not synced" mark).
+    fn pending_customer_ids(&self) -> std::collections::HashSet<String> {
+        self.store.with_conn(crate::customer_sync::pending_ids).unwrap_or_default()
     }
 
     fn require_cap(&self, key: &str) -> Result<(), CoreError> {
@@ -298,7 +344,7 @@ impl MadarCore {
 
     /// What every projection of a row needs: may the phone be shown, which ids
     /// are still queued, and the programme + language a balance is worded in.
-    fn view_of(&self) -> impl Fn(&serde_json::Value) -> Option<CustomerView> {
+    pub(crate) fn view_of(&self) -> impl Fn(&serde_json::Value) -> Option<CustomerView> {
         let see = self.can("customers.view".into());
         let pending = self.pending_customer_ids();
         let locale = self.current_locale();
@@ -328,10 +374,23 @@ impl MadarCore {
     /// One customer from the local list (an attached sale shows its name).
     pub fn customer_by_id(&self, id: String) -> Result<Option<CustomerView>, CoreError> {
         let branch = self.session_branch_id()?;
+        Ok(self.customer_row_slim(&branch, &id).as_ref().and_then(self.view_of()))
+    }
+
+    /// The customer this till holds under a phone number, whichever way it is
+    /// typed: "New customer" offers them instead of adding a second one the
+    /// server would only merge into them (review U1, S10). `None` for a
+    /// number nobody here has, or one the phone rule refuses.
+    pub fn customer_with_phone(&self, phone: String) -> Result<Option<CustomerView>, CoreError> {
+        if !self.can("customers.attach".into()) {
+            self.require_cap("customers.view")?;
+        }
+        let Some(key) = phone_key(phone.trim()) else { return Ok(None) };
+        let branch = self.session_branch_id()?;
         Ok(self
             .customer_rows(&branch)
             .iter()
-            .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(id.as_str()))
+            .find(|r| row_key(r).as_deref() == Some(key.as_str()))
             .and_then(self.view_of()))
     }
 
@@ -843,15 +902,33 @@ impl MadarCore {
             });
         }
         let branch = self.session_branch_id()?;
+        // A number someone here already has: they are the customer (the
+        // server would store this one merged into them, and a later edit of
+        // "this" customer would rename them). Said by name, as an edit says it.
+        if let Some(key) = phone.as_deref().and_then(phone_key) {
+            if let Some(holder) = self.customer_rows(&branch).iter().find(|r| row_key(r).as_deref() == Some(key.as_str())) {
+                let who = holder.get("name").and_then(|v| v.as_str()).unwrap_or_default();
+                return Err(CoreError::Validation {
+                    field: "phone".into(),
+                    detail: crate::i18n::tr(&self.current_locale(), "customers.phone_taken").replace("{name}", who),
+                });
+            }
+        }
         let id = uuid::Uuid::new_v4().to_string();
-        let now = madar_time::OffsetDateTime::now_utc().rfc3339();
+        // The till's clock as corrected against the server, like a sale's: a
+        // peer weighs a later edit against it (review U1, S3).
+        let now = self.corrected_now().rfc3339();
         let row = serde_json::json!({
             "id": id,
             "name": name,
             "phone": phone,
             "phone_key": phone.as_deref().and_then(phone_key),
             "loyalty_customer_id": null,
+            "source": "pos",
+            "created_at": now,
             "updated_at": now,
+            "_name_at": now,
+            "_phone_at": now,
         });
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let payload = serde_json::json!({
@@ -878,8 +955,141 @@ impl MadarCore {
             )?;
             Ok(())
         })?;
-        self.send_in_background(Vec::new());
+        self.store.emit_changes(crate::changes::tables_for_op("create_customer"));
+        // The other devices on the LAN list them at once, and keep a backup of
+        // the create (`lan_mirror_publish`), like a sale.
+        self.send_in_background(vec![format!("customer:{id}")]);
         Ok(self.view_of()(&row).expect("row has id and name"))
+    }
+
+    /// Edit a customer's name and/or phone on the till. Needs `customers.edit`.
+    ///
+    /// `None` leaves a field as it is; an empty phone takes it off (never a
+    /// loyalty member's: their card is found by it). A number another customer
+    /// already has is refused HERE, by name, from this till's own list — the
+    /// server keeps one live customer per number and would otherwise keep the
+    /// old one quietly.
+    ///
+    /// Offline-first, like a sale: the row changes at once, the edit is queued
+    /// (`update_customer`, behind the customer's own create when that has not
+    /// synced yet) and protects the row from the feed until it lands, LAN peers
+    /// show it at once and keep a backup of it, and the server applies it as
+    /// of when it was made (a later edit of the same field wins). Returns the
+    /// customer as the till now shows them.
+    pub fn update_customer(
+        &self,
+        customer_id: String,
+        name: Option<String>,
+        phone: Option<String>,
+    ) -> Result<CustomerView, CoreError> {
+        self.require_cap("customers.edit")?;
+        let locale = self.current_locale();
+        // An older server refuses the op and would dead-letter it on this
+        // till and on every peer that backs it up (review U1, B1).
+        if !self.server_takes(EDIT_OP) {
+            return Err(CoreError::Validation {
+                field: "customer_id".into(),
+                detail: crate::i18n::tr(&locale, "customers.edit_not_yet"),
+            });
+        }
+        let branch = self.session_branch_id()?;
+        let rows = self.customer_rows(&branch);
+        let id_of = |r: &serde_json::Value| r.get("id").and_then(|v| v.as_str()).map(str::to_string);
+        let Some(cur) = rows.iter().find(|r| id_of(r).as_deref() == Some(customer_id.as_str())).cloned() else {
+            return Err(CoreError::Validation {
+                field: "customer_id".into(),
+                detail: crate::i18n::tr(&locale, "customers.not_found"),
+            });
+        };
+        let text = |k: &str| cur.get(k).and_then(|v| v.as_str()).map(str::to_string);
+        let name = name
+            .map(|n| n.trim().chars().take(120).collect::<String>())
+            .filter(|n| Some(n.as_str()) != text("name").as_deref());
+        if name.as_deref() == Some("") {
+            return Err(CoreError::Validation {
+                field: "name".into(),
+                detail: crate::i18n::tr(&locale, "customers.name_required"),
+            });
+        }
+        let old_phone = text("phone").filter(|p| !p.trim().is_empty());
+        let phone = phone.map(|p| p.trim().to_string()).filter(|p| {
+            // The same number, however it is typed, is no edit.
+            match (phone_key(p), old_phone.as_deref().and_then(phone_key)) {
+                (Some(a), Some(b)) => a != b,
+                _ => Some(p.as_str()) != old_phone.as_deref() && !(p.is_empty() && old_phone.is_none()),
+            }
+        });
+        if let Some(p) = &phone {
+            if p.is_empty() {
+                if member_id(&cur).is_some() {
+                    return Err(CoreError::Validation {
+                        field: "phone".into(),
+                        detail: crate::i18n::tr(&locale, "customers.member_needs_phone"),
+                    });
+                }
+            } else {
+                let Some(key) = phone_key(p) else {
+                    return Err(CoreError::Validation {
+                        field: "phone".into(),
+                        detail: crate::i18n::tr(&locale, "customers.phone_invalid"),
+                    });
+                };
+                if let Some(holder) = rows
+                    .iter()
+                    .find(|r| id_of(r).as_deref() != Some(customer_id.as_str()) && row_key(r).as_deref() == Some(key.as_str()))
+                {
+                    let who = holder.get("name").and_then(|v| v.as_str()).unwrap_or_default();
+                    return Err(CoreError::Validation {
+                        field: "phone".into(),
+                        detail: crate::i18n::tr(&locale, "customers.phone_taken").replace("{name}", who),
+                    });
+                }
+            }
+        }
+        if name.is_none() && phone.is_none() {
+            return self.view_of()(&cur).ok_or_else(|| CoreError::Internal { detail: "customer row has no name".into() });
+        }
+
+        let edit_id = uuid::Uuid::new_v4().to_string();
+        let now = self.corrected_now().rfc3339();
+        let mut request = serde_json::Map::new();
+        if let Some(n) = &name {
+            request.insert("name".into(), serde_json::json!(n));
+        }
+        if let Some(p) = &phone {
+            // `""` takes the number off (the server's PATCH rule).
+            request.insert("phone".into(), serde_json::json!(p));
+        }
+        let payload = serde_json::json!({
+            "customer_id": customer_id, "edit_id": edit_id, "branch_id": branch,
+            "edited_at": now, "request": request,
+        });
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        let op_id = format!("{EDIT_OP_PREFIX}{edit_id}");
+        let mut op = crate::store::NewOutboxOp {
+            id: op_id.clone(),
+            op_type: EDIT_OP.into(),
+            idempotency_key: op_id.clone(),
+            payload: payload.to_string(),
+            event_at: now.clone(),
+            user_id,
+            clock_offset_ms,
+            entity_type: Some(TYPE.into()),
+            entity_id: Some(customer_id.clone()),
+            ..Default::default()
+        };
+        self.store.with_tx_touch(|tx, touched| {
+            // Behind whatever is live on the customer: their create (this
+            // device's, or a peer's backup) and any earlier edit.
+            op.depends_on_seq = crate::customer_sync::last_live_seq(tx, &customer_id)?;
+            crate::store::enqueue_on(tx, &op)?;
+            crate::customer_sync::queued(tx, &branch, &customer_id)?;
+            touched.extend(crate::changes::tables_for_op(EDIT_OP));
+            Ok(())
+        })?;
+        self.send_in_background(vec![op_id]);
+        self.customer_by_id(customer_id)?
+            .ok_or_else(|| CoreError::Internal { detail: "customer row has no name".into() })
     }
 }
 

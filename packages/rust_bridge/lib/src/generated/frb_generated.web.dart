@@ -172,6 +172,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComboDraft dco_decode_box_autoadd_combo_draft(dynamic raw);
 
   @protected
+  CustomerProfileView dco_decode_box_autoadd_customer_profile_view(dynamic raw);
+
+  @protected
   CustomerView dco_decode_box_autoadd_customer_view(dynamic raw);
 
   @protected
@@ -234,6 +237,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   OpenBillsNoticeView dco_decode_box_autoadd_open_bills_notice_view(
     dynamic raw,
   );
+
+  @protected
+  ProfileLineView dco_decode_box_autoadd_profile_line_view(dynamic raw);
 
   @protected
   ReceiptView dco_decode_box_autoadd_receipt_view(dynamic raw);
@@ -405,6 +411,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   CustomerAddressView dco_decode_customer_address_view(dynamic raw);
+
+  @protected
+  CustomerPageView dco_decode_customer_page_view(dynamic raw);
+
+  @protected
+  CustomerProfileView dco_decode_customer_profile_view(dynamic raw);
+
+  @protected
+  CustomerRowView dco_decode_customer_row_view(dynamic raw);
 
   @protected
   CustomerView dco_decode_customer_view(dynamic raw);
@@ -653,6 +668,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<CustomerAddressView> dco_decode_list_customer_address_view(dynamic raw);
 
   @protected
+  List<CustomerRowView> dco_decode_list_customer_row_view(dynamic raw);
+
+  @protected
   List<CustomerView> dco_decode_list_customer_view(dynamic raw);
 
   @protected
@@ -803,6 +821,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProfileInsightView> dco_decode_list_profile_insight_view(dynamic raw);
+
+  @protected
+  List<ProfileLineView> dco_decode_list_profile_line_view(dynamic raw);
+
+  @protected
+  List<ProfilePickView> dco_decode_list_profile_pick_view(dynamic raw);
 
   @protected
   List<ReceiptDealView> dco_decode_list_receipt_deal_view(dynamic raw);
@@ -1052,6 +1079,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComboDraft? dco_decode_opt_box_autoadd_combo_draft(dynamic raw);
 
   @protected
+  CustomerProfileView? dco_decode_opt_box_autoadd_customer_profile_view(
+    dynamic raw,
+  );
+
+  @protected
   CustomerView? dco_decode_opt_box_autoadd_customer_view(dynamic raw);
 
   @protected
@@ -1098,6 +1130,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   OpenBillsNoticeView? dco_decode_opt_box_autoadd_open_bills_notice_view(
     dynamic raw,
   );
+
+  @protected
+  ProfileLineView? dco_decode_opt_box_autoadd_profile_line_view(dynamic raw);
 
   @protected
   ServeDraft? dco_decode_opt_box_autoadd_serve_draft(dynamic raw);
@@ -1177,6 +1212,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   PrinterBrand dco_decode_printer_brand(dynamic raw);
+
+  @protected
+  ProfileInsightView dco_decode_profile_insight_view(dynamic raw);
+
+  @protected
+  ProfileLineView dco_decode_profile_line_view(dynamic raw);
+
+  @protected
+  ProfilePickView dco_decode_profile_pick_view(dynamic raw);
 
   @protected
   RealtimeMessage dco_decode_realtime_message(dynamic raw);
@@ -1580,6 +1624,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComboDraft sse_decode_box_autoadd_combo_draft(SseDeserializer deserializer);
 
   @protected
+  CustomerProfileView sse_decode_box_autoadd_customer_profile_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CustomerView sse_decode_box_autoadd_customer_view(
     SseDeserializer deserializer,
   );
@@ -1660,6 +1709,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   OpenBillsNoticeView sse_decode_box_autoadd_open_bills_notice_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProfileLineView sse_decode_box_autoadd_profile_line_view(
     SseDeserializer deserializer,
   );
 
@@ -1877,6 +1931,17 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CustomerAddressView sse_decode_customer_address_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  CustomerPageView sse_decode_customer_page_view(SseDeserializer deserializer);
+
+  @protected
+  CustomerProfileView sse_decode_customer_profile_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CustomerRowView sse_decode_customer_row_view(SseDeserializer deserializer);
 
   @protected
   CustomerView sse_decode_customer_view(SseDeserializer deserializer);
@@ -2193,6 +2258,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<CustomerRowView> sse_decode_list_customer_row_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CustomerView> sse_decode_list_customer_view(
     SseDeserializer deserializer,
   );
@@ -2425,6 +2495,21 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProfileInsightView> sse_decode_list_profile_insight_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProfileLineView> sse_decode_list_profile_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProfilePickView> sse_decode_list_profile_pick_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ReceiptDealView> sse_decode_list_receipt_deal_view(
@@ -2778,6 +2863,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CustomerProfileView? sse_decode_opt_box_autoadd_customer_profile_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CustomerView? sse_decode_opt_box_autoadd_customer_view(
     SseDeserializer deserializer,
   );
@@ -2838,6 +2928,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   OpenBillsNoticeView? sse_decode_opt_box_autoadd_open_bills_notice_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProfileLineView? sse_decode_opt_box_autoadd_profile_line_view(
     SseDeserializer deserializer,
   );
 
@@ -2933,6 +3028,17 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   PrinterBrand sse_decode_printer_brand(SseDeserializer deserializer);
+
+  @protected
+  ProfileInsightView sse_decode_profile_insight_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProfileLineView sse_decode_profile_line_view(SseDeserializer deserializer);
+
+  @protected
+  ProfilePickView sse_decode_profile_pick_view(SseDeserializer deserializer);
 
   @protected
   RealtimeMessage sse_decode_realtime_message(SseDeserializer deserializer);
@@ -3418,6 +3524,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_customer_profile_view(
+    CustomerProfileView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_customer_view(
     CustomerView self,
     SseSerializer serializer,
@@ -3528,6 +3640,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_open_bills_notice_view(
     OpenBillsNoticeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_profile_line_view(
+    ProfileLineView self,
     SseSerializer serializer,
   );
 
@@ -3810,6 +3928,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_customer_address_view(
     CustomerAddressView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_customer_page_view(
+    CustomerPageView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_customer_profile_view(
+    CustomerProfileView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_customer_row_view(
+    CustomerRowView self,
     SseSerializer serializer,
   );
 
@@ -4210,6 +4346,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_customer_row_view(
+    List<CustomerRowView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_customer_view(
     List<CustomerView> self,
     SseSerializer serializer,
@@ -4503,6 +4645,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_insight_view(
+    List<ProfileInsightView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_line_view(
+    List<ProfileLineView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_pick_view(
+    List<ProfilePickView> self,
     SseSerializer serializer,
   );
 
@@ -4951,6 +5111,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_customer_profile_view(
+    CustomerProfileView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_customer_view(
     CustomerView? self,
     SseSerializer serializer,
@@ -5025,6 +5191,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_opt_box_autoadd_open_bills_notice_view(
     OpenBillsNoticeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_profile_line_view(
+    ProfileLineView? self,
     SseSerializer serializer,
   );
 
@@ -5156,6 +5328,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_printer_brand(PrinterBrand self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_profile_insight_view(
+    ProfileInsightView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_profile_line_view(
+    ProfileLineView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_profile_pick_view(
+    ProfilePickView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_realtime_message(

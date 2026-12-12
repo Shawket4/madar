@@ -48,6 +48,8 @@ pub mod catstyle;
 /// Checkout — assemble an order from the cart + place it via the outbox.
 pub mod checkout;
 pub mod customers;
+pub mod customer_profile;
+pub(crate) mod customer_sync;
 pub mod phone;
 pub mod waste;
 /// "N actions need a manager": the till's refused + flagged acts and the one
@@ -1934,10 +1936,33 @@ impl MadarCore {
                     Ok(c) => c,
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
+                // When it was made (re-based like every stamp): a LAN peer
+                // stamps the customer with it, never with when it heard it
+                // (review U1, S3). The server ignores the field.
+                let created_at = time_compat::rebase_text(&item.event_at, delta).unwrap_or_else(|| item.event_at.clone());
                 (
-                    serde_json::json!({ "op": "create_customer", "teller_id": teller_id, "request": request }),
+                    serde_json::json!({ "op": "create_customer", "teller_id": teller_id,
+                                        "created_at": created_at, "request": request }),
                     Idem::Yes(&[]),
                 )
+            }
+            // A customer edited here: the queued payload IS the envelope but
+            // its author; the edit's own time is re-based like every stamp.
+            "update_customer" => {
+                let mut env: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                if let Some(at) = env.get("edited_at").and_then(|v| v.as_str()) {
+                    if let Some(moved) = time_compat::rebase_text(at, delta) {
+                        env["edited_at"] = serde_json::json!(moved);
+                    }
+                }
+                env["op"] = serde_json::json!("update_customer");
+                env["teller_id"] = serde_json::json!(teller_id);
+                // The server applies it as of when it was made, field by
+                // field, so a re-flush is the same edit.
+                (env, Idem::Yes(&[]))
             }
             "attach_customer" => {
                 let cmd: serde_json::Value = match serde_json::from_str(&item.payload) {
@@ -2470,6 +2495,13 @@ impl MadarCore {
                 Err(e) => self.dawam_refusal(item, e),
             };
         }
+        // A customer edit (this device's, or a peer's backup) goes only to a
+        // server that says it takes one: an older one refuses the op with a
+        // 400, which would dead-letter it (review U1, B1). Kept, uncounted.
+        let customer_edit = customer_sync::is_edit(&item.op_type, &item.payload);
+        if customer_edit && !self.server_takes(customer_sync::EDIT_OP) {
+            return SendOutcome::Held("waits for the server to take customer edits".into());
+        }
         let (envelope, idem) = match self.replay_envelope(item) {
             Ok(e) => e,
             Err(outcome) => return outcome,
@@ -2499,10 +2531,17 @@ impl MadarCore {
                 // an empty body OR a real JSON object is the backend's ack. A non-empty
                 // non-object (HTML portal) keeps the backup queued.
                 if item.op_type == "lan_mirror" {
-                    return if body.trim().is_empty() || replay_backend_object(&body).is_some() {
-                        SendOutcome::Acked(None)
-                    } else {
-                        SendOutcome::Offline
+                    if body.trim().is_empty() {
+                        return SendOutcome::Acked(None);
+                    }
+                    return match replay_backend_object(&body) {
+                        Some(v) => {
+                            // A customer backup's answer says what the server
+                            // kept (`customer_sync::acked`).
+                            *body_out = Some(v);
+                            SendOutcome::Acked(None)
+                        }
+                        None => SendOutcome::Offline,
                     };
                 }
                 // Captive-portal / transparent-proxy defense. Our backend ALWAYS
@@ -2632,6 +2671,11 @@ impl MadarCore {
                 Some(untagged) => self.resend_untagged(&untagged, body_out, seq_out, refusal_out).await,
                 None => {
                     let code = raw.as_ref().and_then(|(_, text)| net::extract_error_code(text));
+                    if customer_edit {
+                        if let Some(why) = customer_edit_waits(code.as_deref(), raw.as_ref().map(|(_, t)| t.as_str())) {
+                            return SendOutcome::Held(why);
+                        }
+                    }
                     *refusal_out = raw;
                     classify_send(e, idem, code.as_deref())
                 }
@@ -3010,6 +3054,21 @@ fn replay_backend_object(body: &str) -> Option<serde_json::Value> {
 /// was not signed in on this till, or it is for a branch the bearer cannot
 /// reach (MadarRust `sync::handlers`, the replay author rule).
 pub(crate) const NO_APPROVAL_LIFTS: &[&str] = &["REPLAY_AUTHOR_UNVERIFIED", "REPLAY_WRONG_BRANCH"];
+
+/// A customer edit the server did not take YET, never a refusal: it is kept,
+/// uncounted, and sent again later (`SendOutcome::Held`).
+/// - `CUSTOMER_NOT_YET`: the customer's create (another till's, heard over the
+///   LAN) has not landed (review U1, S2).
+/// - An "unknown variant" 400: a server older than the op, or rolled back to
+///   one, after this till last heard it takes edits (B1).
+pub(crate) fn customer_edit_waits(code: Option<&str>, body: Option<&str>) -> Option<String> {
+    if code == Some("CUSTOMER_NOT_YET") {
+        return Some("waits for the customer to reach the server".into());
+    }
+    let body = body?;
+    (body.contains("unknown variant") && body.contains(customer_sync::EDIT_OP))
+        .then(|| "waits for the server to take customer edits".into())
+}
 
 pub(crate) fn classify_send(err: CoreError, idem: Idem, code: Option<&str>) -> SendOutcome {
     match err {
@@ -3902,7 +3961,7 @@ impl LanBridge {
         }
         if let Some(op) = &e.replay_op {
             if relays_for(&self.store, op) {
-                mirror_replay_op(&self.store, op);
+                mirror_replay_op_at(&self.store, op, Some(self.branch_id.clone()));
             }
         }
     }
@@ -4025,7 +4084,15 @@ fn lan_kds_apply_bump(store: &store::Store, item_id: &str, bumped: bool) {
 /// keyed on the op's idempotency key so a duplicate (we + the originator both drain
 /// it) collapses server-side. Best-effort — a parse/enqueue failure just drops the
 /// backup (the originator's own outbox is still the primary path).
+#[cfg(test)]
 fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
+    mirror_replay_op_at(store, envelope_json, None)
+}
+
+/// [`mirror_replay_op`] on a device signed in at `branch` (the live relay
+/// passes the session's): a peer's customer act names this branch or changes
+/// nothing here (review U1, S5).
+fn mirror_replay_op_at(store: &store::Store, envelope_json: &str, branch: Option<String>) {
     let Ok(env) = serde_json::from_str::<serde_json::Value>(envelope_json) else {
         return;
     };
@@ -4063,6 +4130,8 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
         .and_then(|r| r.get("idempotency_key").or_else(|| r.get("client_ref")).or_else(|| r.get("id")))
         .and_then(|v| v.as_str())
         .or_else(|| env.get("item_id").and_then(|v| v.as_str()))
+        // A customer edit is one per edit (its client-minted id).
+        .or_else(|| env.get("edit_id").and_then(|v| v.as_str()))
         .or_else(|| env.get("order_id").and_then(|v| v.as_str()))
         .or_else(|| env.get("ticket_id").and_then(|v| v.as_str()))
         .unwrap_or(op);
@@ -4130,6 +4199,28 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
         sold_by_name: sold_by_name.as_deref(),
     };
     let str_of = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    // THIS device's branch, read before the transaction (it takes the store):
+    // the session's, else the device's, else where its rows are filed (a
+    // store with no session, in a test), else the frame's own.
+    let own_branch = branch
+        .filter(|b| !b.is_empty())
+        .or_else(|| device::load(store).branch_id.filter(|b| !b.is_empty()))
+        .or_else(|| {
+            use rusqlite::OptionalExtension;
+            store
+                .with_conn(|c| {
+                    Ok(c.query_row(
+                        "SELECT branch_id FROM sync_rows WHERE type IN ('customer','teller') LIMIT 1",
+                        [],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()?)
+                })
+                .ok()
+                .flatten()
+        })
+        .or_else(|| str_of(&env, "branch_id").or_else(|| str_of(&request, "branch_id")))
+        .unwrap_or_default();
     let _ = store.with_tx_touch(|tx, touched| {
         match op {
             "create_order" => {
@@ -4256,9 +4347,15 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
                 backup.till_id = Some(till);
                 ledger::local::commit_order(tx, &backup, &row)?;
             }
+            // A peer's customer, added or edited: the row at once when this
+            // device may take it, held by the backup from the feed until it
+            // lands, behind whatever else is queued on them (`customer_sync`).
+            customer_sync::CREATE_OP | customer_sync::EDIT_OP => {
+                customer_sync::peer_op(tx, &own_branch, &env, &mut backup)?;
+            }
             _ => enqueue_plain(tx, &backup)?,
         }
-        touched.extend(changes::tables_for_op("lan_mirror"));
+        touched.extend(changes::lan_mirror_tables(op));
         Ok(())
     });
 }
@@ -4333,10 +4430,19 @@ impl MadarCore {
             "settle_open_ticket" => "ticket.settled",
             "void_ticket" => "ticket.voided",
             "void_ticket_line" => "ticket.line_voided",
+            // A customer added or edited here: the peers list them at once.
+            "create_customer" => "customer.created",
+            customers::EDIT_OP => "customer.updated",
             _ => return,
         };
         let Ok((envelope, _)) = self.replay_envelope(&item) else { return };
-        let topic = if event.starts_with("ticket.") { "tickets" } else { "orders" };
+        let topic = if event.starts_with("ticket.") {
+            "tickets"
+        } else if event.starts_with("customer.") {
+            "customers"
+        } else {
+            "orders"
+        };
         self.lan_publish(topic, event, "{}".into(), Some(envelope.to_string())).await;
     }
 
@@ -4408,6 +4514,8 @@ impl MadarCore {
                 "cash_movement" => ("orders", "till.cash_movement"),
                 "record_staff_drink" => ("orders", "staff_drink.recorded"),
                 order_flow::OP => ("orders", order_flow::EVENT),
+                "create_customer" => ("customers", "customer.created"),
+                customers::EDIT_OP => ("customers", "customer.updated"),
                 _ => continue,
             };
             let Ok((envelope, _)) = self.replay_envelope(&item) else { continue };
@@ -4675,6 +4783,11 @@ impl MadarCore {
     /// en, then the key). The single source of truth for both hosts.
     pub fn tr(&self, key: String) -> String {
         i18n::tr(&self.current_locale(), &key)
+    }
+    /// [`tr`] for a phrase with a count: the form `n` takes in the till's
+    /// language (Arabic has six), the placeholders left for the host.
+    pub fn tr_count(&self, key: String, n: i64) -> String {
+        i18n::tr_count(&self.current_locale(), &key, n)
     }
     /// The same string in a NAMED locale, whatever the device is set to: a
     /// payslip PDF in Arabic from an English phone (PAY-10).
@@ -7433,14 +7546,14 @@ impl MadarCore {
         // as the server has it (offline plan B §5 "Dead letters").
         let removed = self.store.with_tx_touch(|tx, touched| {
             use rusqlite::OptionalExtension;
-            let op: Option<(String, Option<String>, Option<String>)> = tx
+            let op: Option<(String, Option<String>, Option<String>, String)> = tx
                 .query_row(
-                    "SELECT op_type, entity_type, entity_id FROM outbox WHERE id=?1 AND status='dead'",
+                    "SELECT op_type, entity_type, entity_id, payload FROM outbox WHERE id=?1 AND status='dead'",
                     [&id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .optional()?;
-            let Some((op_type, ty, key)) = op else { return Ok(false) };
+            let Some((op_type, ty, key, payload)) = op else { return Ok(false) };
             tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
             // The owner's record goes with it, in the same transaction.
             if let Some(rec) = &record {
@@ -7466,6 +7579,13 @@ impl MadarCore {
                     // A drink nobody will ever send is a drink the branch never
                     // spent: it stops counting against today's pool too.
                     tx.execute("DELETE FROM ledger_staff_drinks WHERE id=?1 AND origin='local'", [&key])?;
+                }
+                if ty == customer_sync::TYPE {
+                    // The customer row is laid again without it: back to what
+                    // the server has (an edit), or away (a create of this
+                    // device's the server never had).
+                    customer_sync::discarded(tx, &op_type, &payload, &key)?;
+                    touched.push(changes::CUSTOMERS);
                 }
             }
             touched.extend(changes::tables_for_op(&op_type));
@@ -16345,6 +16465,9 @@ mod lifecycle_tests {
             ("void_ticket_line", "device_id"),
             ("refund_order", "request.device_id"),
             ("record_staff_drink", "request.device_id"),
+            // When a customer was added, for a LAN peer (review U1, S3); the
+            // server ignores it.
+            ("create_customer", "created_at"),
         ];
         let committed_shapes = by_op(&committed);
         let mut ours = by_op(&doc);
