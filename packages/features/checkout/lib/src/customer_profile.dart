@@ -242,17 +242,38 @@ class CustomerProfileBody extends ConsumerWidget {
         else if (p.hasHistory) ...[
           _Stats(
             tiles: [
-              (t('customers.stat_visits'), p.row.visitsLabel, null),
-              (t('customers.stat_last'), p.row.lastVisitLabel, null),
+              (
+                label: t('customers.stat_visits'),
+                value: p.row.visitsLabel,
+                caption: null,
+                due: false,
+                figure: true,
+                flex: 2,
+              ),
+              // The day (with the time when this till rang it), then the
+              // date and their rhythm, in the due-back colour when overdue.
+              (
+                label: t('customers.stat_last'),
+                value: p.lastVisitValue.isEmpty
+                    ? p.row.lastVisitLabel
+                    : p.lastVisitValue,
+                caption: p.lastVisitCaption.isEmpty ? null : p.lastVisitCaption,
+                due: p.lastVisitDue,
+                figure: false,
+                flex: 5,
+              ),
               // What they spend: only to someone who may see customers'
               // spend (`customers.view`); everyone else sees what they like.
               if (p.spendVisible)
                 (
-                  t('customers.stat_spent'),
-                  money(p.row.spentMinor),
-                  t(
+                  label: t('customers.stat_spent'),
+                  value: money(p.row.spentMinor),
+                  caption: t(
                     'customers.avg_ticket',
                   ).replaceAll('{amount}', money(p.avgTicketMinor)),
+                  due: false,
+                  figure: true,
+                  flex: 3,
                 ),
             ],
           ),
@@ -279,6 +300,7 @@ class CustomerProfileBody extends ConsumerWidget {
           if (p.topAddons.isNotEmpty)
             _Section(
               title: t('customers.addons_title'),
+              trailing: p.topItems.isEmpty ? _Legend(bridge: bridge) : null,
               child: _Picks(picks: p.topAddons),
             ),
           if (p.lastOrder.isNotEmpty)
@@ -440,77 +462,117 @@ class _Header extends StatelessWidget {
 
 /// The figures, as tiles: three to a row where they fit, else two with the
 /// last one across.
+/// One figure card: a label, the figure, the line under it.
+typedef _Stat = ({
+  String label,
+  String value,
+  String? caption,
+
+  /// Past their usual gap: the caption in the due-back colour.
+  bool due,
+
+  /// A number (set in the figures face) rather than words.
+  bool figure,
+
+  /// Its share of the row's width (the Last visit says the most).
+  int flex,
+});
+
 class _Stats extends StatelessWidget {
   const _Stats({required this.tiles});
 
-  /// (label, figure, the line under it).
-  final List<(String, String, String?)> tiles;
+  final List<_Stat> tiles;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.madarColors;
     return LayoutBuilder(
       builder: (context, box) {
         const gap = Space.sm;
-        // One row where the tiles fit (a cart column's width), else two.
-        final perRow = box.maxWidth >= Responsive.cartColumnWidth
-            ? tiles.length
-            : 2;
-        final width = (box.maxWidth - gap * (perRow - 1)) / perRow;
+        // One row where the cards fit (a cart column's width), each its
+        // share of it; narrower, two a row, the wordiest one alone below.
+        if (box.maxWidth >= Responsive.cartColumnWidth) {
+          return Row(
+            spacing: gap,
+            children: [
+              for (final t in tiles)
+                Expanded(
+                  flex: t.flex,
+                  child: _StatCard(stat: t),
+                ),
+            ],
+          );
+        }
+        final ordered = [...tiles]..sort((a, b) => a.flex.compareTo(b.flex));
+        final half = (box.maxWidth - gap) / 2;
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final (i, (label, value, caption)) in tiles.indexed)
-              Container(
-                // An odd one out on a narrow pane takes the whole row.
-                width:
-                    perRow == 2 && i == tiles.length - 1 && tiles.length.isOdd
+            for (final (i, t) in ordered.indexed)
+              SizedBox(
+                width: i == ordered.length - 1 && ordered.length.isOdd
                     ? box.maxWidth
-                    : width,
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: Space.md,
-                  vertical: Space.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceAlt,
-                  borderRadius: BorderRadius.circular(Radii.control),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: Space.xs,
-                  children: [
-                    MadarClippedText(
-                      label.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MadarType.labelSm.copyWith(
-                        color: colors.textMuted,
-                      ),
-                    ),
-                    MadarClippedText(
-                      value.isEmpty ? '—' : value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: MadarType.numLg.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    if (caption != null)
-                      MadarClippedText(
-                        caption,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: MadarType.labelSm.copyWith(
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                  ],
-                ),
+                    : half,
+                child: _StatCard(stat: t),
               ),
           ],
         );
       },
+    );
+  }
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.stat});
+
+  final _Stat stat;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    return Container(
+      // One height for every card, caption or not: they line up, and long
+      // words ellipsise inside it, never grow it.
+      height: Metrics.amountFieldHeight,
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: Space.md,
+        vertical: Space.xs,
+      ),
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: BorderRadius.circular(Radii.control),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: Space.xs,
+        children: [
+          MadarClippedText(
+            stat.label.toUpperCase(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: MadarType.labelSm.copyWith(color: colors.textMuted),
+          ),
+          MadarClippedText(
+            stat.value.isEmpty ? '—' : stat.value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: (stat.figure ? MadarType.numLg : MadarType.title).copyWith(
+              color: colors.textPrimary,
+            ),
+          ),
+          // Always the line, empty or not: every card the same.
+          MadarClippedText(
+            stat.caption ?? '',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: MadarType.labelSm.copyWith(
+              color: stat.due ? colors.warning : colors.textSecondary,
+              fontWeight: stat.due ? FontWeight.w700 : null,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -654,6 +716,11 @@ class _Legend extends StatelessWidget {
       spacing: Space.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        // The one base of every share here: their visits that had it.
+        Text(
+          bridge.tr(key: 'customers.share_base'),
+          style: MadarType.labelSm.copyWith(color: colors.textMuted),
+        ),
         for (final s in const ['always', 'often', 'sometimes'])
           Row(
             mainAxisSize: MainAxisSize.min,

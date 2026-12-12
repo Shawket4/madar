@@ -140,6 +140,13 @@ pub struct _CustomerProfileView {
     pub history_note: String,
     /// The person may see what they spend (`customers.view`).
     pub spend_visible: bool,
+    /// The Last visit figure ("Today, 09:41 AM" when this till rang it; a
+    /// day word, or the date beyond a week).
+    pub last_visit_value: String,
+    /// The date and their rhythm ("Sat 12 Dec · usually every 6 days").
+    pub last_visit_caption: String,
+    /// Past their usual gap: coloured as due back.
+    pub last_visit_due: bool,
     pub usual: Option<ProfileLineView>,
     pub usual_detail: String,
     /// The usual's share of their visits, 0–100.

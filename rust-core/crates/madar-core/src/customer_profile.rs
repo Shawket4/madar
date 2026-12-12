@@ -284,6 +284,16 @@ pub struct CustomerProfileView {
     pub history_note: String,
     /// The person may see what they spend (`customers.view`).
     pub spend_visible: bool,
+    /// The Last visit figure: "Today", "Yesterday", "3 days ago", the date
+    /// beyond a week; with the time when THIS till rang that sale ("Today,
+    /// 09:41 AM"). The server sends days, never times.
+    pub last_visit_value: String,
+    /// Under it: the date and their rhythm ("Sat 12 Dec · usually every 6
+    /// days"), the due-back words when they are past it, the date alone with
+    /// no rhythm yet. Empty before a first visit.
+    pub last_visit_caption: String,
+    /// Past their usual gap (the Due back standing): the host colours it.
+    pub last_visit_due: bool,
     /// The exact line they keep ordering (at least twice).
     pub usual: Option<ProfileLineView>,
     /// "7 of 10 visits".
@@ -305,22 +315,28 @@ pub struct CustomerProfileView {
 
 // ── Pure rules ──────────────────────────────────────────────────────────────
 
-/// How strong a habit is: on most of their sales, on a good part, or now and
-/// then. Two sightings at least before anything is called a habit.
-pub(crate) fn strength(count: i64, of: i64) -> &'static str {
-    if of <= 0 || count < 2 {
-        return "sometimes";
-    }
-    let pct = count * 100 / of;
-    if pct >= 60 {
+/// A habit is `always` from this share of their visits on.
+pub(crate) const ALWAYS_PCT: u32 = 60;
+/// A habit is `often` from this share of their visits on (`sometimes` below).
+pub(crate) const OFTEN_PCT: u32 = 30;
+
+/// How strong a habit is, from the share SHOWN beside it alone, so a higher
+/// share never wears a lower word. The server's `customer_habit_tier`
+/// (MadarRust migration 20261213090000) has the same thresholds; both suites
+/// pin the same table.
+pub(crate) fn strength_of(share_pct: u32) -> &'static str {
+    if share_pct >= ALWAYS_PCT {
         "always"
-    } else if pct >= 30 {
+    } else if share_pct >= OFTEN_PCT {
         "often"
     } else {
         "sometimes"
     }
 }
 
+/// A habit's share of their visits, a whole percent rounded half up: the ONE
+/// base of every share on the profile (an item, an add-on, the usual). The
+/// server's `customer_habit_share` rounds the same way.
 fn pct(count: i64, of: i64) -> u32 {
     if of <= 0 {
         0
@@ -410,6 +426,9 @@ pub(crate) struct Figures {
     pub added: Option<OffsetDateTime>,
     /// The visits not yet in the server's profile.
     pub local: Vec<LocalVisit>,
+    /// When THIS till rang the last visit, its exact time (the server sends
+    /// the day alone).
+    pub last_exact: Option<OffsetDateTime>,
 }
 
 /// A server date (`YYYY-MM-DD`, shop-local) as the instant the till reasons
@@ -444,6 +463,8 @@ pub(crate) fn figures(
         .collect();
     let last = fresh.iter().map(|v| v.at).chain(server_last_day).max();
     let first = first.or_else(|| fresh.iter().map(|v| v.at).min());
+    // The till's own sale on the last visit's day, synced or not.
+    let last_exact = last.and_then(|l| local.iter().map(|v| v.at).filter(|at| day(*at) == day(l)).max());
     Figures {
         known,
         visits: orders + fresh.len() as i64,
@@ -452,6 +473,7 @@ pub(crate) fn figures(
         first,
         added,
         local: fresh,
+        last_exact,
     }
 }
 
@@ -552,8 +574,6 @@ pub(crate) fn build_profile(
     // The sales the taste figures stand on: the profile's window plus this
     // till's newer sales.
     let window = p.window.max(0) + local.len() as i64;
-    let local_lines: Vec<&SoldLine> = local.iter().flat_map(|v| v.lines.iter()).collect();
-    let lines_total = p.lines.max(0) + local_lines.len() as i64;
 
     // Items: the server's top list, this till's sales counted in, plus any item
     // only this till has seen.
@@ -597,7 +617,7 @@ pub(crate) fn build_profile(
     let top_items: Vec<ProfilePickView> = items
         .iter()
         .map(|(id, name, n, way)| {
-            let s = strength(*n, window);
+            let s = strength_of(pct(*n, window));
             let line = way.as_ref().map(|w| menu.line(id, name, w.size.as_deref(), &selections(&w.addons), 1));
             ProfilePickView {
                 id: id.clone(),
@@ -612,11 +632,18 @@ pub(crate) fn build_profile(
         })
         .collect();
 
-    // Add-ons, the same way, by the lines they were on.
+    // Add-ons, on the same base: their visits that had it (a visit with two
+    // oat lattes is one visit with oat milk). So an add-on of the usual is
+    // never on fewer of their visits than the usual itself.
     let mut addons: Vec<(String, String, i64)> =
         p.addons.iter().filter_map(|a| Some((a.id.clone()?, a.name.clone(), a.n))).collect();
-    for l in &local_lines {
-        for a in &l.addons {
+    for v in local {
+        let mut seen: Vec<&str> = Vec::new();
+        for a in v.lines.iter().flat_map(|l| l.addons.iter()) {
+            if seen.contains(&a.addon_item_id.as_str()) {
+                continue;
+            }
+            seen.push(&a.addon_item_id);
             match addons.iter_mut().find(|x| x.0 == a.addon_item_id) {
                 Some(x) => x.2 += 1,
                 None => addons.push((a.addon_item_id.clone(), menu.addon_name(&a.addon_item_id).unwrap_or_default(), 1)),
@@ -629,17 +656,15 @@ pub(crate) fn build_profile(
     let top_addons: Vec<ProfilePickView> = addons
         .iter()
         .map(|(id, name, n)| {
-            let s = strength(*n, lines_total);
+            let s = strength_of(pct(*n, window));
             ProfilePickView {
                 id: id.clone(),
                 name: menu.addon_name(id).unwrap_or_else(|| name.clone()),
                 count: *n,
-                share_pct: pct(*n, lines_total),
+                share_pct: pct(*n, window),
                 strength: s.into(),
                 strength_label: tr(locale, &format!("customers.strength_{s}")),
-                detail: tr_count(locale, "customers.of_lines", lines_total)
-                    .replace("{n}", &n.to_string())
-                    .replace("{of}", &lines_total.to_string()),
+                detail: visits_word(*n, window),
                 line: None,
             }
         })
@@ -694,6 +719,25 @@ pub(crate) fn build_profile(
     };
 
     let insights = if figs.known { insights(p, figs, window, tz, now, locale, spend_visible, pay_label) } else { Vec::new() };
+
+    // The Last visit figure and its caption: the date and their rhythm.
+    let cadence = p.cadence_days.filter(|c| *c > 0.0 && figs.known);
+    let since_last = figs.last.map(|l| days_between(tz, l, now));
+    let since_first = figs.first.map(|f| days_between(tz, f, now));
+    let last_visit_due = figs.known && tier(figs.visits, since_last, cadence, since_first) == "lapsed";
+    let last_visit_value = match (figs.last_exact, figs.last) {
+        (Some(at), _) => last_visit_value(tz, at, now, true, locale),
+        (None, Some(l)) => last_visit_value(tz, l, now, false, locale),
+        (None, None) => String::new(),
+    };
+    let last_visit_caption = match (figs.last, cadence) {
+        (None, _) => String::new(),
+        (Some(l), None) => weekday_date(tz, l, now, locale),
+        (Some(l), Some(c)) => {
+            let key = if last_visit_due { "customers.last_due" } else { "customers.last_usually" };
+            format!("{} · {}", weekday_date(tz, l, now, locale), tr(locale, key).replace("{every}", &every_days(locale, c)))
+        }
+    };
     let since = figs.first.or(figs.added).filter(|_| figs.known);
     let since_label = since
         .map(|s| {
@@ -711,6 +755,9 @@ pub(crate) fn build_profile(
         history_pending: !figs.known,
         history_note: if figs.known { String::new() } else { tr(locale, "customers.history_pending") },
         spend_visible,
+        last_visit_value,
+        last_visit_caption,
+        last_visit_due,
         usual,
         usual_detail,
         usual_share_pct,
@@ -816,6 +863,44 @@ fn insights(
         }
     }
     out
+}
+
+/// The Last visit figure: a day word up to a week back, the date beyond, and
+/// the time when the visit is one this till rang (`exact`).
+fn last_visit_value(tz: Tz, at: OffsetDateTime, now: OffsetDateTime, exact: bool, locale: &str) -> String {
+    let days = days_between(tz, at, now);
+    let local = madar_time::local_datetime(tz, at);
+    let day = match days {
+        i64::MIN..=0 => tr(locale, "customers.day_today"),
+        1 => tr(locale, "customers.day_yesterday"),
+        2..=6 => tr_count(locale, "customers.days_ago", days).replace("{n}", &days.to_string()),
+        _ => crate::timefmt::strftime_in(local, date_pattern(locale, days > 300), locale),
+    };
+    if exact {
+        tr(locale, "customers.day_at")
+            .replace("{day}", &day)
+            .replace("{time}", &crate::display::hhmm12(local, locale))
+    } else {
+        day
+    }
+}
+
+/// A visit's date with its weekday: "Sat 12 Dec" (the year when not this
+/// one), Arabic "سبت 12 ديسمبر".
+fn weekday_date(tz: Tz, at: OffsetDateTime, now: OffsetDateTime, locale: &str) -> String {
+    let local = madar_time::local_datetime(tz, at);
+    let wd = usize::from(local.weekday().number_days_from_sunday());
+    let weekday = if crate::i18n::is_arabic(locale) {
+        crate::display::AR_WEEKDAYS_SHORT[wd]
+    } else {
+        crate::display::EN_WEEKDAYS_SHORT[wd]
+    };
+    let other_year = local.year() != madar_time::local_datetime(tz, now).year();
+    let pattern = match other_year {
+        true => "%-d %b %Y",
+        false => "%-d %b",
+    };
+    format!("{weekday} {}", crate::timefmt::strftime_in(local, pattern, locale))
 }
 
 /// "every 4 days", "every day", in the till's language and plural forms.
@@ -1133,12 +1218,18 @@ mod tests {
     }
 
     #[test]
-    fn a_habit_needs_two_sightings_and_a_share() {
-        assert_eq!(strength(1, 1), "sometimes", "one visit is not a habit");
-        assert_eq!(strength(6, 10), "always");
-        assert_eq!(strength(3, 10), "often");
-        assert_eq!(strength(2, 10), "sometimes");
-        assert_eq!(strength(2, 0), "sometimes");
+    fn a_habits_strength_is_its_shown_share_alone() {
+        // The same table as MadarRust's `customer_habit_tier` (customers_tests
+        // `tier_of`): a higher share never wears a lower word.
+        for (share, word) in [(0, "sometimes"), (29, "sometimes"), (30, "often"), (59, "often"), (60, "always"), (100, "always")] {
+            assert_eq!(strength_of(share), word, "{share}%");
+        }
+        let rank = |w: &str| ["sometimes", "often", "always"].iter().position(|x| *x == w).unwrap();
+        for share in 0..100 {
+            assert!(rank(strength_of(share)) <= rank(strength_of(share + 1)), "{share}%");
+        }
+        // One base, rounded half up like the server's `customer_habit_share`.
+        assert_eq!((pct(14, 23), pct(1, 2), pct(2, 0)), (61, 50, 0));
     }
 
     #[test]
@@ -1175,6 +1266,21 @@ mod tests {
         let f = figures(false, cairo(), None, 0, 0, None, None, &local);
         assert_eq!(f.visits, 3);
         assert_eq!(f.first, Some(t("2026-12-10T08:00:00Z")));
+    }
+
+    /// The Last visit figure: a day word up to a week, the date beyond, the
+    /// time only for a visit this till rang; its caption the weekday date.
+    #[test]
+    fn the_last_visit_reads_as_a_day_with_the_tills_own_time() {
+        let now = t("2026-12-12T10:00:00Z");
+        let morning = t("2026-12-12T07:41:00Z"); // 09:41 in Cairo
+        assert_eq!(last_visit_value(cairo(), morning, now, true, "en"), "Today, 09:41 AM");
+        assert_eq!(last_visit_value(cairo(), morning, now, true, "ar"), "اليوم، 09:41 ص");
+        assert_eq!(last_visit_value(cairo(), morning, now, false, "en"), "Today");
+        assert_eq!(last_visit_value(cairo(), t("2026-12-09T10:00:00Z"), now, false, "en"), "3 days ago");
+        assert_eq!(last_visit_value(cairo(), t("2026-12-01T10:00:00Z"), now, false, "en"), "Dec 1");
+        assert_eq!(weekday_date(cairo(), morning, now, "en"), "Sat 12 Dec");
+        assert_eq!(weekday_date(cairo(), morning, now, "ar"), "سبت 12 ديسمبر");
     }
 
     #[test]

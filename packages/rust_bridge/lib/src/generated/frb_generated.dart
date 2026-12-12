@@ -19050,8 +19050,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   CustomerProfileView dco_decode_customer_profile_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 20)
+      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
     return CustomerProfileView(
       row: dco_decode_customer_row_view(arr[0]),
       hasHistory: dco_decode_bool(arr[1]),
@@ -19060,16 +19060,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       historyPending: dco_decode_bool(arr[4]),
       historyNote: dco_decode_String(arr[5]),
       spendVisible: dco_decode_bool(arr[6]),
-      usual: dco_decode_opt_box_autoadd_profile_line_view(arr[7]),
-      usualDetail: dco_decode_String(arr[8]),
-      usualSharePct: dco_decode_u_32(arr[9]),
-      lastOrder: dco_decode_list_profile_line_view(arr[10]),
-      lastOrderLabel: dco_decode_String(arr[11]),
-      topItems: dco_decode_list_profile_pick_view(arr[12]),
-      topAddons: dco_decode_list_profile_pick_view(arr[13]),
-      insights: dco_decode_list_profile_insight_view(arr[14]),
-      mayEdit: dco_decode_bool(arr[15]),
-      includesLocal: dco_decode_bool(arr[16]),
+      lastVisitValue: dco_decode_String(arr[7]),
+      lastVisitCaption: dco_decode_String(arr[8]),
+      lastVisitDue: dco_decode_bool(arr[9]),
+      usual: dco_decode_opt_box_autoadd_profile_line_view(arr[10]),
+      usualDetail: dco_decode_String(arr[11]),
+      usualSharePct: dco_decode_u_32(arr[12]),
+      lastOrder: dco_decode_list_profile_line_view(arr[13]),
+      lastOrderLabel: dco_decode_String(arr[14]),
+      topItems: dco_decode_list_profile_pick_view(arr[15]),
+      topAddons: dco_decode_list_profile_pick_view(arr[16]),
+      insights: dco_decode_list_profile_insight_view(arr[17]),
+      mayEdit: dco_decode_bool(arr[18]),
+      includesLocal: dco_decode_bool(arr[19]),
     );
   }
 
@@ -24562,6 +24565,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_historyPending = sse_decode_bool(deserializer);
     var var_historyNote = sse_decode_String(deserializer);
     var var_spendVisible = sse_decode_bool(deserializer);
+    var var_lastVisitValue = sse_decode_String(deserializer);
+    var var_lastVisitCaption = sse_decode_String(deserializer);
+    var var_lastVisitDue = sse_decode_bool(deserializer);
     var var_usual = sse_decode_opt_box_autoadd_profile_line_view(deserializer);
     var var_usualDetail = sse_decode_String(deserializer);
     var var_usualSharePct = sse_decode_u_32(deserializer);
@@ -24580,6 +24586,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       historyPending: var_historyPending,
       historyNote: var_historyNote,
       spendVisible: var_spendVisible,
+      lastVisitValue: var_lastVisitValue,
+      lastVisitCaption: var_lastVisitCaption,
+      lastVisitDue: var_lastVisitDue,
       usual: var_usual,
       usualDetail: var_usualDetail,
       usualSharePct: var_usualSharePct,
@@ -31611,6 +31620,9 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_bool(self.historyPending, serializer);
     sse_encode_String(self.historyNote, serializer);
     sse_encode_bool(self.spendVisible, serializer);
+    sse_encode_String(self.lastVisitValue, serializer);
+    sse_encode_String(self.lastVisitCaption, serializer);
+    sse_encode_bool(self.lastVisitDue, serializer);
     sse_encode_opt_box_autoadd_profile_line_view(self.usual, serializer);
     sse_encode_String(self.usualDetail, serializer);
     sse_encode_u_32(self.usualSharePct, serializer);

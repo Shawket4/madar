@@ -98,6 +98,16 @@ class CustomerProfileView {
 
   /// The person may see what they spend (`customers.view`).
   final bool spendVisible;
+
+  /// The Last visit figure ("Today, 09:41 AM" when this till rang it; a
+  /// day word, or the date beyond a week).
+  final String lastVisitValue;
+
+  /// The date and their rhythm ("Sat 12 Dec · usually every 6 days").
+  final String lastVisitCaption;
+
+  /// Past their usual gap: coloured as due back.
+  final bool lastVisitDue;
   final ProfileLineView? usual;
   final String usualDetail;
 
@@ -119,6 +129,9 @@ class CustomerProfileView {
     required this.historyPending,
     required this.historyNote,
     required this.spendVisible,
+    required this.lastVisitValue,
+    required this.lastVisitCaption,
+    required this.lastVisitDue,
     this.usual,
     required this.usualDetail,
     required this.usualSharePct,
@@ -140,6 +153,9 @@ class CustomerProfileView {
       historyPending.hashCode ^
       historyNote.hashCode ^
       spendVisible.hashCode ^
+      lastVisitValue.hashCode ^
+      lastVisitCaption.hashCode ^
+      lastVisitDue.hashCode ^
       usual.hashCode ^
       usualDetail.hashCode ^
       usualSharePct.hashCode ^
@@ -163,6 +179,9 @@ class CustomerProfileView {
           historyPending == other.historyPending &&
           historyNote == other.historyNote &&
           spendVisible == other.spendVisible &&
+          lastVisitValue == other.lastVisitValue &&
+          lastVisitCaption == other.lastVisitCaption &&
+          lastVisitDue == other.lastVisitDue &&
           usual == other.usual &&
           usualDetail == other.usualDetail &&
           usualSharePct == other.usualSharePct &&

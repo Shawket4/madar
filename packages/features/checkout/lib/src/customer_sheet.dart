@@ -253,7 +253,9 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
           if (_holder case final holder?)
             MadarButton(
               key: const ValueKey('customer.add.use-existing'),
-              label: t('customers.use_existing').replaceAll('{name}', holder.name),
+              label: t(
+                'customers.use_existing',
+              ).replaceAll('{name}', holder.name),
               glyph: MadarGlyph.user,
               variant: MadarButtonVariant.secondary,
               onTap: () => _pick(holder),
