@@ -659,6 +659,10 @@ class _RoleShellState extends ConsumerState<RoleShell> {
               tone: ChipTone.success,
               icon: 'checkmark.circle',
             );
+      case ReauthOutcome.signedOut:
+        // The core signed them out (a manager removed their account): the
+        // shell lands on sign-in, which says so.
+        ref.read(shellProvider.notifier).refresh();
       case ReauthOutcome.switchTeller:
         // A different person signs in: the drawer closes first when one is
         // open (the close screen routes onward); a waiter has none to close.

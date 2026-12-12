@@ -103,10 +103,13 @@ class _RouteHostState extends ConsumerState<_RouteHost> {
     // name is a pattern by construction — it can never carry an order id, so
     // it cannot produce one transaction group per record. On CHANGE, not on
     // every build: `configureScope` is a real SDK call.
-    ref.listen(
-      shellProvider.select((s) => s.route),
-      (_, next) => setRouteTransaction(next.runtimeType.toString()),
-    );
+    ref.listen(shellProvider.select((s) => s.route), (_, next) {
+      setRouteTransaction(next.runtimeType.toString());
+      // Landing on sign-in disarms what a signed-in till runs (the LAN
+      // relay), whoever signed the person out — the core does it itself when
+      // a manager removed their account (P1).
+      if (next == AppRoute.login) ref.read(realtimeArmerProvider)();
+    });
     final screen = _screenFor(ref, route);
     // A customer's tap at the stand is asked about HERE, once, for every
     // surface: the question is a modal on the root navigator, so it stands

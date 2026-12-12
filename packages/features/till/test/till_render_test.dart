@@ -325,6 +325,7 @@ class _FakeBridge implements MadarBridge {
     this.figuresVisible = true,
     this.dawamOn = true,
     this.byPerson = const [],
+    this.branchTills = _branchTills,
   });
 
   /// The till's sales by who served them ("Who's serving?"); empty on a
@@ -356,7 +357,7 @@ class _FakeBridge implements MadarBridge {
   /// The sync opening a till started.
   final TillOpenSyncView? sync;
 
-  final List<BranchOpenTillView> branchTills = _branchTills;
+  final List<BranchOpenTillView> branchTills;
   final List<CloseTillMethodView> methods;
 
   /// What reached the core.
@@ -1247,6 +1248,61 @@ void main() {
     expect(manager.forceClosed, isEmpty);
     await tapButton(tester, _en['till.force_close_elsewhere']!);
     expect(manager.forceClosed, ['sh-9']);
+  });
+
+  // P1: a person the core signed out because a manager removed their account
+  // leaves their drawer open on THIS device. It never blocks the next person,
+  // and a manager closes it from the branch's open tills; the signed-in
+  // person's own till here still closes the ordinary way.
+  testWidgets('a manager closes a till left open here by someone signed out', (
+    tester,
+  ) async {
+    final manager = _FakeBridge(
+      role: 'branch_manager',
+      branchTills: const [
+        BranchOpenTillView(
+          tillId: 'sh-gone',
+          tellerId: 'u-9',
+          tellerName: 'Mona',
+          deviceCode: '36B',
+          openedAt: '2026-09-12T08:00:00Z',
+          isThisDevice: true,
+          source: 'both',
+        ),
+        ..._branchTills,
+      ],
+    );
+    await _shoot(
+      tester,
+      screen: TillScreen(onOpenOrders: () {}),
+      bridge: manager,
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'branch-tills-signed-out',
+      then: (tester) async {
+        await tester.scrollUntilVisible(
+          find.text('Mona').last,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+    final close = find.widgetWithText(
+      MadarButton,
+      _en['till.force_close_elsewhere']!,
+    );
+    // Mona's (here, someone else's) and Hany's (another device); none on
+    // the manager's own till.
+    expect(close, findsNWidgets(2));
+    await tester.ensureVisible(close.first);
+    await tester.pump();
+    await tester.tap(close.first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(manager.forceClosed, isEmpty, reason: 'a confirm first');
+    await tapButton(tester, _en['till.force_close_elsewhere']!);
+    expect(manager.forceClosed, ['sh-gone']);
   });
 
   testWidgets('open_till_screen_shows_open_bills_banner', (tester) async {

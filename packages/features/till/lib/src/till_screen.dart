@@ -520,7 +520,10 @@ class _Links extends ConsumerWidget {
 /// "Open tills in this branch": every person with a till open right now,
 /// on which device, since when — this device's first. The core merges the
 /// server's list with what LAN peers announce. A manager can force-close
-/// another device's till from here (behind a confirm).
+/// another device's till from here (behind a confirm), and a till left open
+/// on THIS device by someone who is no longer signed in on it — a person the
+/// core signed out because a manager removed or turned off their account
+/// (P1): their drawer never blocks the next person, and a manager closes it.
 class _BranchTills extends ConsumerWidget {
   const _BranchTills();
 
@@ -533,6 +536,7 @@ class _BranchTills extends ConsumerWidget {
       tillProvider.select((s) => s.canForceClose),
     );
     final closingId = ref.watch(tillProvider.select((s) => s.forceClosingId));
+    final me = bridge.currentSession()?.userId;
     if (tills.isEmpty) return const SizedBox.shrink();
     final ordered = [
       ...tills.where((b) => b.isThisDevice),
@@ -582,7 +586,7 @@ class _BranchTills extends ConsumerWidget {
                   MadarGlyph.wallet,
                   size: IconSize.xl,
                 ),
-                trailing: canForceClose && !b.isThisDevice
+                trailing: canForceClose && (!b.isThisDevice || b.tellerId != me)
                     ? MadarButton(
                         label: t('till.force_close_elsewhere'),
                         variant: MadarButtonVariant.ghost,
