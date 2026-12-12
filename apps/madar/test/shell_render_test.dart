@@ -1766,7 +1766,7 @@ void main() {
         // The Bills badge is a Text too; the tab words are what is asked.
         .where((d) => d != null && int.tryParse(d) == null)
         .toList();
-    expect(keys, [_en['nav.bills'], _en['nav.me']]);
+    expect(keys, [_en['nav.bills'], _en['nav.customers'], _en['nav.me']]);
     await _shot(tester, 'shell-waiter-nofloor-phone');
   });
 
