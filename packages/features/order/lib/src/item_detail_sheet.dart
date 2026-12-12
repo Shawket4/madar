@@ -1753,18 +1753,11 @@ class ItemDoseDial extends StatelessWidget {
         ),
         if (dose.namedStops.isNotEmpty) ...[
           const SizedBox(height: Space.sm),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              for (final stop in dose.namedStops)
-                MadarChip(
-                  key: ValueKey('dose-stop:${dose.groupId}:${stop.ticks}'),
-                  label: '${stop.label} · ${stop.amountLabel}',
-                  selected: !untouched && stop.ticks == ticks,
-                  onTap: () => onDialled(stop.ticks),
-                ),
-            ],
+          DoseStopRow(
+            groupId: dose.groupId,
+            stops: dose.namedStops,
+            selectedTicks: untouched ? null : ticks,
+            onTap: onDialled,
           ),
         ],
         const SizedBox(height: Space.sm),
@@ -1796,6 +1789,172 @@ class ItemDoseDial extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// A dose's named stops ("Sada", "Mazboot"…), ONE row: chips of one width
+/// that share the sheet's width, each the sheet's own option chip (outlined
+/// on the sunk grey when unpicked, filled with the accent when picked). The
+/// name sits over its amount in the till's language, as the core words them
+/// ("مظبوط" over "1 معلقة" on an Arabic till), in reading order (right to left
+/// in Arabic). A name too wide for its share is scaled down a little; when
+/// even that does not fit, the row scrolls sideways with an inset instead.
+/// Never a wrap: a stop alone on a second line reads as a different thing.
+class DoseStopRow extends StatelessWidget {
+  const DoseStopRow({
+    required this.groupId,
+    required this.stops,
+    required this.selectedTicks,
+    required this.onTap,
+    super.key,
+  });
+
+  final String groupId;
+  final List<DoseNamedStopView> stops;
+
+  /// The picked stop's ticks; `null` when none is (an untouched dose, or a
+  /// dial resting between stops).
+  final int? selectedTicks;
+  final ValueChanged<int> onTap;
+
+  /// Between two chips.
+  static const double gap = Space.sm;
+
+  /// The narrowest a chip may be and still take a thumb.
+  static const double minChipWidth = 64;
+
+  /// How far a name may be scaled down to keep the row in one line.
+  static const double minScale = 0.8;
+
+  static final TextStyle _amountText = MadarType.bodySm;
+
+  /// The widest name or amount, laid out as the chip lays it out.
+  double _widest(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    var widest = 0.0;
+    for (final s in stops) {
+      for (final (text, style) in [
+        (s.label, _chipText),
+        (s.amountLabel, _amountText),
+      ]) {
+        final painter = TextPainter(
+          text: TextSpan(text: text, style: style),
+          textDirection: direction,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout();
+        if (painter.width > widest) widest = painter.width;
+        painter.dispose();
+      }
+    }
+    return widest;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final n = stops.length;
+        // The chip's padding and border around its widest line.
+        final natural = _widest(context) + 2 * Space.sm + 2;
+        final share = (box.maxWidth - gap * (n - 1)) / n;
+        final fits = share >= minChipWidth && share >= natural * minScale;
+        Widget chip(DoseNamedStopView stop) => _DoseStopChip(
+          key: ValueKey('dose-stop:$groupId:${stop.ticks}'),
+          label: stop.label,
+          amount: stop.amountLabel,
+          selected: stop.ticks == selectedTicks,
+          onTap: () => onTap(stop.ticks),
+        );
+        if (fits) {
+          return Row(
+            key: ValueKey('dose-stops-row:$groupId'),
+            children: [
+              for (final (i, stop) in stops.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                Expanded(child: chip(stop)),
+              ],
+            ],
+          );
+        }
+        final width = natural < minChipWidth ? minChipWidth : natural;
+        return SingleChildScrollView(
+          key: ValueKey('dose-stops-scroll:$groupId'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsetsDirectional.only(end: Space.lg),
+          child: Row(
+            children: [
+              for (final (i, stop) in stops.indexed) ...[
+                if (i > 0) const SizedBox(width: gap),
+                SizedBox(width: width, child: chip(stop)),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One named stop: the sheet's option chip ([_optionChipDecoration]), its
+/// name over its amount, both centred.
+class _DoseStopChip extends StatelessWidget {
+  const _DoseStopChip({
+    required this.label,
+    required this.amount,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final String label;
+  final String amount;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    final fg = selected ? colors.textOnAccent : colors.textPrimary;
+    final sub = selected
+        ? colors.textOnAccent.withValues(alpha: 0.85)
+        : colors.textMuted;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label · $amount',
+      excludeSemantics: true,
+      child: TactileScale(
+        onTap: () {
+          MadarHaptics.selection();
+          onTap();
+        },
+        child: Container(
+          constraints: const BoxConstraints(minHeight: kOptionChipMinHeight),
+          padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: Space.sm,
+            vertical: Space.xs,
+          ),
+          alignment: Alignment.center,
+          decoration: _optionChipDecoration(colors, selected: selected),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(label, maxLines: 1, style: _chipText.copyWith(color: fg)),
+                Text(
+                  amount,
+                  maxLines: 1,
+                  style: DoseStopRow._amountText.copyWith(color: sub),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -3254,11 +3413,7 @@ class _AddonOptionChip extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: kOptionChipMinHeight),
         padding: _chipPadding,
-        decoration: BoxDecoration(
-          color: selected ? colors.accent : colors.surfaceAlt,
-          borderRadius: BorderRadius.circular(Radii.xs),
-          border: selected ? null : Border.all(color: colors.border),
-        ),
+        decoration: _optionChipDecoration(colors, selected: selected),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -3554,6 +3709,18 @@ const double kOptionChipMinHeight = 56;
 const EdgeInsetsDirectional _chipPadding = EdgeInsetsDirectional.symmetric(
   horizontal: Space.lg,
   vertical: Space.md,
+);
+
+/// The sheet's option chip, picked or not: filled with the accent when
+/// picked, outlined on the sunk grey when not. One look for every choice on
+/// the sheet (add-ons, a dose's named stops).
+BoxDecoration _optionChipDecoration(
+  MadarColors colors, {
+  required bool selected,
+}) => BoxDecoration(
+  color: selected ? colors.accent : colors.surfaceAlt,
+  borderRadius: BorderRadius.circular(Radii.xs),
+  border: selected ? null : Border.all(color: colors.border),
 );
 
 /// A chip's name, as big as the tiles' was.
