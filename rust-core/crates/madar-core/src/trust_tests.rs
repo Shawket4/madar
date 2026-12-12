@@ -929,3 +929,28 @@ fn an_approval_carrying_envelope_names_its_till() {
     let (env, _) = core.replay_envelope(&rec).ok().unwrap();
     assert_eq!(env["device_id"], core.lan_device_id());
 }
+
+// ── T1b ─────────────────────────────────────────────────────────────────────
+
+/// T1b C0: a kitchen screen's bundle holds its branch's LAN key and nobody
+/// (MadarRust serves a `kds` device exactly this shape). Its sign-in
+/// (`device_sign_in` → `finish_login`) fetches it with the screen's own
+/// credential; the relay then starts from the key, and no PIN opens anything.
+#[tokio::test]
+async fn a_kitchen_screen_reads_its_lan_key_from_a_bundle_with_nobody_on_it() {
+    let stub = keying_server().await;
+    let core = crate::testkit::online_core(&stub.base, "").await;
+    core.store
+        .kv_put(crate::K_DEVICE_CREDENTIAL, "cred-1")
+        .unwrap();
+    sign_in(&core, "00000000-0000-0000-0000-0000000000d5", &[]);
+    core.refresh_offline_bundle(ORG, &snapshot_of(&core)).await;
+    assert!(
+        stub.requests("/devices/me/credential").is_empty(),
+        "the screen is keyed already"
+    );
+    assert_eq!(core.lan_key(BRANCH), Some(vec![0xbb; 32]));
+    assert!(core
+        .unlock_offline(String::new(), "1234".into(), BRANCH.into())
+        .is_err());
+}

@@ -16291,6 +16291,104 @@
         ]
       }
     },
+    "/devices/{id}/credential-seen/reset": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "The owner forgets that this till has shown its own key (T1b, R4-S2): a\ntill rolled back to an app that sends no key, or one that lost its key,\nvouches for who signed in on it again (\"rule 3c\"). The till keeps its key;\nthe next time it shows it, the mark is set again. Owner only (403\n`OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it\nand when are kept on the device (`credential_seen_reset_by/_at`).",
+        "operationId": "reset_credential_seen",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Device id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The mark is cleared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/diag/uploads": {
       "post": {
         "tags": [
@@ -89305,6 +89403,28 @@
               "null"
             ],
             "description": "Who keyed this till by signing in on it (a tablet bound the old way;\nreview round 1, S1), and when. Null for a key an activation code gave."
+          },
+          "credential_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When this till first showed its own key (on replay or the offline\nbundle). From then on its ops vouch for who signed in on it only with\nthe key (review round 3, R3-S2). Null until then, and after a new key\nor the owner's reset (T1b, R4-S2)."
+          },
+          "credential_seen_reset_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "credential_seen_reset_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who last reset that mark (the owner's reset), and when. Null for a\ntill nobody reset (T1b review, N2)."
           },
           "first_seen_at": {
             "type": "string",

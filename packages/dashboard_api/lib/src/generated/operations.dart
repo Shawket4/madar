@@ -693,6 +693,13 @@ const List<ApiOperation> apiOperations = [
     'updateDevice',
   ),
   ApiOperation(
+    'reset_credential_seen',
+    'POST',
+    '/devices/{id}/credential-seen/reset',
+    'devices',
+    'resetCredentialSeen',
+  ),
+  ApiOperation(
     'list_dumps',
     'GET',
     '/admin/diag/dumps',

@@ -2361,21 +2361,25 @@ impl MadarCore {
             }
             other => return Err(SendOutcome::Dead(format!("unknown op_type {other}"))),
         };
-        // Every op that carries an approval names the till that rang it, so a
-        // LAN peer relaying it keeps the approval that till took (MadarRust
-        // review round 3, R3-S3). Sales, refunds, wastes, drinks and spot
-        // views already name it; these did not.
+        // Every op that carries an approval names the till that rang it, where
+        // the server reads it, so a LAN peer relaying it keeps the approval
+        // that till took (MadarRust review round 3, R3-S3; T1b, R4-S1). Sales,
+        // wastes, spot views and cash movements already name it; these did
+        // not. A bill's void is queued as `void_ticket` (its envelope's op is
+        // `void_open_ticket`).
+        let device = || item.device_id.clone().unwrap_or_else(|| self.lan_device_id());
         if matches!(
             item.op_type.as_str(),
-            "void_order"
-                | "settle_open_ticket"
-                | "void_open_ticket"
-                | "void_ticket_line"
-                | "record_discard"
+            "void_order" | "settle_open_ticket" | "void_ticket" | "void_ticket_line" | "record_discard"
         ) && envelope.get("device_id").is_none_or(serde_json::Value::is_null)
         {
-            let device = item.device_id.clone().unwrap_or_else(|| self.lan_device_id());
-            envelope["device_id"] = serde_json::json!(device);
+            envelope["device_id"] = serde_json::json!(device());
+        }
+        if matches!(item.op_type.as_str(), "refund_order" | "record_staff_drink")
+            && envelope["request"].get("device_id").is_none_or(serde_json::Value::is_null)
+            && envelope["request"].is_object()
+        {
+            envelope["request"]["device_id"] = serde_json::json!(device());
         }
         Ok((envelope, idem))
     }
@@ -9947,6 +9951,9 @@ impl MadarCore {
         request.note = Some(note);
         request.issued_at = Some(Some(time_compat::serde_text(issued_at)));
         request.client_ref = Some(Some(client_ref));
+        // The till that took it (and any approval for it): a LAN peer relaying
+        // the refund keeps that till's approval (MadarRust T1b, R4-S1).
+        request.device_id = uuid::Uuid::parse_str(&self.lan_device_id()).ok().map(Some);
         request.till_id = Some(Some(uuid::Uuid::parse_str(&open_till.id).map_err(
             |_| CoreError::Validation {
                 field: "till_id".into(),
@@ -16188,12 +16195,15 @@ mod lifecycle_tests {
         // fixture does not have yet (follow-up: regenerate it with
         // MADAR_WRITE_REPLAY_FIXTURE and tag madar-shared): the till's own
         // device on the approval-carrying envelopes (MadarRust review round 3,
-        // R3-S3). Every other difference still fails.
+        // R3-S3; T1b R4-S1: a bill's void, a refund, and a staff drink queued
+        // by an older build). Every other difference still fails.
         const NOT_YET_SHARED: &[(&str, &str)] = &[
             ("void_order", "device_id"),
             ("settle_open_ticket", "device_id"),
             ("void_open_ticket", "device_id"),
             ("void_ticket_line", "device_id"),
+            ("refund_order", "request.device_id"),
+            ("record_staff_drink", "request.device_id"),
         ];
         let committed_shapes = by_op(&committed);
         let mut ours = by_op(&doc);
@@ -16288,6 +16298,142 @@ mod lifecycle_tests {
             .expect("a queued settle");
         let cmd = serde_json::from_str(&item.payload).unwrap();
         (item, cmd)
+    }
+
+    /// MadarRust T1b, R4-S1: every op that carries an approval names the till
+    /// that rang it WHERE THE SERVER READS IT (`ReplayOp::device_hint`), in the
+    /// envelope this core builds from what its own actions queued. A LAN peer
+    /// relays that envelope as built, so the approval the till took holds on
+    /// the relayed copy. A bill's void (queued as `void_ticket`) and a refund
+    /// did not name it.
+    ///
+    /// `MADAR_WRITE_RELAY_FIXTURE=<path>` writes these envelopes for the
+    /// server's test (MadarRust `tests/fixtures/core_relay_envelopes.json`).
+    #[tokio::test]
+    async fn every_approval_carrying_envelope_names_its_till_where_the_server_reads_it() {
+        use crate::trust_tests::approval;
+        let core = signed_in_offline_core().await;
+        let dev = core.lan_device_id();
+        let u = |n: u64| format!("00000000-0000-4000-8000-{n:012}");
+        seed_priced_bill(&core, 20_000);
+        core.open_till(50_000, None).await.unwrap();
+        // A sale, a bill settled, a sale voided, a sale refunded, a bill
+        // voided, a line taken off, a spot look and a refused sale thrown
+        // away: each by the till's own action, with a manager's approval where
+        // one is asked.
+        core.cart_add(None, u(36), "Tea".into(), 3_000).unwrap();
+        core.checkout(
+            None,
+            checkout::CheckoutInput {
+                sold_by: None,
+                serve_split: None,
+                payment_method_id: S_CASH.into(),
+                amount_tendered_minor: 10_000,
+                tip_minor: 0,
+                tip_payment_method_id: None,
+                customer_name: None,
+                notes: None,
+                splits: vec![],
+                loyalty_customer_id: None,
+                dine_in: false,
+                customer_id: None,
+                loyalty_redemptions: vec![],
+            },
+        )
+        .await
+        .unwrap();
+        settle_cash(&core, Some(20_000), None).await;
+        let reason = |r: &str| r.to_string();
+        core.void_order_approved(u(30), reason("customer_request"), None, true, Some(approval("orders.void")))
+            .await
+            .unwrap();
+        let refund = Some(approval("refunds.create"));
+        core.refund_order_approved(u(31), 20, "Cash".into(), reason("quality_issue"), None, refund)
+            .await
+            .unwrap();
+        core.void_ticket(u(33), Some("wrong_order".into()), Some(approval("tickets.void")))
+            .await
+            .unwrap();
+        core.void_ticket_line(u(34), u(35), Some("quality_issue".into()), Some(approval("tickets.void")))
+            .await
+            .unwrap();
+        // The unlock `approve_cash_spot` keeps until the look spends it.
+        let unlock = approval("till.cash_spot_check");
+        core.store
+            .kv_put(&format!("cash_spot:approval:{}", unlock.id), &serde_json::to_string(&unlock).unwrap())
+            .unwrap();
+        core.cash_spot_view(Some(unlock)).await.unwrap();
+        let dead = u(39);
+        let seq = core
+            .store
+            .enqueue(&store::NewOutboxOp {
+                id: dead.clone(),
+                op_type: "create_order".into(),
+                idempotency_key: dead.clone(),
+                payload: serde_json::json!({ "request": { "branch_id": core.session_branch_id().unwrap(),
+                    "total_amount": 500, "payment_method": "Cash", "items": [] } })
+                .to_string(),
+                event_at: "2026-12-12T09:00:00Z".into(),
+                user_id: core.current_session().map(|s| s.user_id),
+                ..Default::default()
+            })
+            .unwrap();
+        core.store.mark_dead(seq, "the till was closed").unwrap();
+        core.discard_outbox_item(dead, Some(approval("approvals.review"))).unwrap();
+
+        let mut envelopes = Vec::new();
+        for op_type in [
+            "create_order",
+            "settle_open_ticket",
+            "void_order",
+            "refund_order",
+            "void_ticket",
+            "void_ticket_line",
+            "spot_report_view",
+            "record_discard",
+        ] {
+            let item = core
+                .store
+                .list_active()
+                .unwrap()
+                .into_iter()
+                .find(|i| i.op_type == op_type)
+                .unwrap_or_else(|| panic!("{op_type} queued"));
+            let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("{op_type} builds"));
+            let named = match env["op"].as_str().unwrap() {
+                "refund_order" | "record_waste" | "record_staff_drink" => &env["request"]["device_id"],
+                _ => &env["device_id"],
+            };
+            assert_eq!(named, &serde_json::json!(dev), "{op_type}: {env}");
+            envelopes.push(env);
+        }
+        // A refund queued before this release named no till: its envelope
+        // names it now.
+        let mut old = core
+            .store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|i| i.op_type == "refund_order")
+            .unwrap();
+        let mut cmd: serde_json::Value = serde_json::from_str(&old.payload).unwrap();
+        cmd["request"].as_object_mut().unwrap().remove("device_id");
+        old.payload = cmd.to_string();
+        let (env, _) = core.replay_envelope(&old).unwrap_or_else(|_| panic!("old refund builds"));
+        assert_eq!(env["request"]["device_id"], serde_json::json!(dev));
+
+        if let Ok(path) = std::env::var("MADAR_WRITE_RELAY_FIXTURE") {
+            let doc = serde_json::json!({
+                "about": "Approval-carrying /sync/replay envelopes exactly as madar-core builds them \
+                          from what its own actions queued (madar-core lib.rs, \
+                          every_approval_carrying_envelope_names_its_till_where_the_server_reads_it). \
+                          The server test swaps in real ids and a server-minted token; the till's \
+                          device stays where the core put it.",
+                "device_id": dev,
+                "envelopes": envelopes,
+            });
+            std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap() + "\n").unwrap();
+        }
     }
 
     /// A queued refund's `issued_at` is re-based for clock skew like every
