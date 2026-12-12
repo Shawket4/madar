@@ -114,6 +114,19 @@ const MIGRATIONS: &[&str] = &[
 /// told and later shifts stop waiting behind it (staff review r2 S2).
 pub(crate) const DAWAM_STUCK_MS: i64 = 60 * 60 * 1000;
 
+/// And how many counted server failures it needs by then (review r3 N4): one
+/// 502 followed by an hour offline, or a clock moved forward, is not "stuck".
+pub(crate) const DAWAM_STUCK_ATTEMPTS: i64 = 4;
+
+/// A live Dawam op of `alias` that has kept failing at the server since
+/// before `before_ms` (the SQL both the queue rule and the notice read).
+fn dawam_stuck_sql(alias: &str, before_ms: i64) -> String {
+    format!(
+        "{alias}.status IN ('pending','inflight') AND {alias}.failing_since IS NOT NULL \
+         AND {alias}.failing_since <= {before_ms} AND {alias}.attempts >= {DAWAM_STUCK_ATTEMPTS}"
+    )
+}
+
 /// Tables + indexes created AFTER the column migrations (they reference them).
 const POST_MIGRATION_SCHEMA: &str = r#"
 CREATE INDEX IF NOT EXISTS outbox_till_seq ON outbox(till_id, status, seq);
@@ -812,50 +825,34 @@ impl Store {
         Ok(blocking > 0)
     }
 
-    /// One person's Dawam queue (staff review r2 S2): FIFO, so a check-out
-    /// never overtakes its check-in, with two ways past an op the server has
-    /// kept failing since before `stuck_before_ms`:
+    /// One person's Dawam queue (staff review r2 S2, r3 S1): FIFO, so a
+    /// check-out never overtakes its check-in, with two ways past an op the
+    /// server has kept failing since before `stuck_before_ms`:
     /// - a stuck PING holds nothing (a location is never worth a punch);
-    /// - a later SHIFT goes: the ops from the next check-in or cover on (that
-    ///   shift's own punches, in their order) stop waiting for an earlier
-    ///   shift that is held by a stuck op. Ops of the held shift still wait.
+    /// - a later SHIFT goes, all of it: every op carries its shift's key (the
+    ///   id of the check-in or cover that opened it, `shift_key` in the
+    ///   payload), and an earlier op of ANOTHER shift holds this one only
+    ///   while its own shift has no stuck op. The held shift's ops still wait
+    ///   for it, in order. Ops from before the key existed share one key, so
+    ///   they keep plain FIFO.
     ///
     /// The server places each punch by its own time, so a later shift sent
     /// first changes nothing about the held one when it lands.
     fn dawam_must_wait(&self, till: &str, seq: i64, stuck_before_ms: i64) -> CoreResult<bool> {
         let conn = self.lock();
-        let live = "status IN ('pending','inflight')";
-        let stuck = format!(
-            "{live} AND failing_since IS NOT NULL AND failing_since <= {stuck_before_ms}"
-        );
-        // Where this op's shift starts: the newest check-in or cover at or
-        // before it.
-        let boundary: Option<i64> = conn.query_row(
-            &format!(
-                "SELECT MAX(seq) FROM outbox WHERE till_id = ?1 AND seq <= ?2 AND {live} \
-                   AND op_type IN ('dawam_check_in','dawam_cover')"
-            ),
-            params![till, seq],
-            |r| r.get(0),
-        )?;
-        let held_before = |from: i64| -> CoreResult<bool> {
-            Ok(conn.query_row(
-                &format!("SELECT COUNT(*) FROM outbox WHERE till_id = ?1 AND seq < ?2 AND {stuck}"),
-                params![till, from],
-                |r| r.get::<_, i64>(0),
-            )? > 0)
-        };
-        // Only the ops of its own shift hold it when an earlier shift is held.
-        let from = match boundary {
-            Some(b) if held_before(b)? => b,
-            _ => i64::MIN,
-        };
+        let key = |a: &str| format!("COALESCE(json_extract({a}.payload, '$.shift_key'), '')");
+        let (ke, ks, km) = (key("e"), key("s"), key("m"));
+        let (stuck_e, stuck_s) = (dawam_stuck_sql("e", stuck_before_ms), dawam_stuck_sql("s", stuck_before_ms));
         let blocking: i64 = conn.query_row(
             &format!(
-                "SELECT COUNT(*) FROM outbox WHERE till_id = ?1 AND seq < ?2 AND seq >= ?3 AND {live} \
-                   AND NOT (op_type = 'dawam_ping' AND {stuck})"
+                "SELECT COUNT(*) FROM outbox e, (SELECT {km} AS k FROM outbox m WHERE m.seq = ?2) mine \
+                  WHERE e.till_id = ?1 AND e.seq < ?2 AND e.status IN ('pending','inflight') \
+                    AND NOT (e.op_type = 'dawam_ping' AND {stuck_e}) \
+                    AND ({ke} = mine.k \
+                         OR NOT EXISTS (SELECT 1 FROM outbox s WHERE s.till_id = ?1 AND s.seq <= e.seq \
+                                          AND {ks} = {ke} AND {stuck_s}))"
             ),
-            params![till, seq, from],
+            params![till, seq],
             |r| r.get(0),
         )?;
         Ok(blocking > 0)
@@ -1024,18 +1021,25 @@ impl Store {
         Ok(())
     }
 
+    /// An attempt failed for a reason that is not the server (the network
+    /// down, a session park, the server pacing us): the op is no longer
+    /// "failing at the server" (review r3 N4).
+    pub fn clear_failing(&self, seq: i64) -> CoreResult<()> {
+        self.lock().execute("UPDATE outbox SET failing_since = NULL WHERE seq = ?1", params![seq])?;
+        Ok(())
+    }
+
     /// The person's Dawam ops (pending or in flight) that have kept failing
     /// at the server since before `before_ms`: `(op_type, event_at)`, oldest
     /// first (staff review r2 S2).
     pub fn dawam_failing(&self, till_id: &str, before_ms: i64) -> CoreResult<Vec<(String, String)>> {
         let conn = self.lock();
-        let mut stmt = conn.prepare(
-            "SELECT op_type, event_at FROM outbox \
-              WHERE till_id = ?1 AND status IN ('pending','inflight') \
-                AND failing_since IS NOT NULL AND failing_since <= ?2 ORDER BY seq",
-        )?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT o.op_type, o.event_at FROM outbox o WHERE o.till_id = ?1 AND {} ORDER BY o.seq",
+            dawam_stuck_sql("o", before_ms)
+        ))?;
         let rows = stmt
-            .query_map(params![till_id, before_ms], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .query_map(params![till_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }

@@ -1405,6 +1405,7 @@ impl MadarCore {
                 SendOutcome::AuthExpired => {
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
+                    self.store.clear_failing(item.seq)?;
                     // A rejected BORROWED (foreign) token is no good — drop it and
                     // require this teller's own relogin; otherwise just park.
                     if self.borrowed_token.load(Relaxed) {
@@ -1439,6 +1440,8 @@ impl MadarCore {
                     }
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
+                    // The network, not the server (review r3 N4).
+                    self.store.clear_failing(item.seq)?;
                     return Ok(());
                 }
                 // Paced by the server: wait a moment, uncounted, and stop the pass
@@ -1446,6 +1449,7 @@ impl MadarCore {
                 SendOutcome::Throttled(err) => {
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_THROTTLE_RETRY_MS)?;
+                    self.store.clear_failing(item.seq)?;
                     self.push_diag("warn", format!("sync paced by the server: {err}"));
                     self.nudge_sync_after(std::time::Duration::from_millis(K_THROTTLE_RETRY_MS as u64));
                     if acked_any {
