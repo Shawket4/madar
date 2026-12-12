@@ -797,14 +797,25 @@ impl Store {
     ///   what the till took and flags the gap.
     pub fn must_wait(&self, item: &OutboxItem) -> CoreResult<bool> {
         if let Some(dep) = item.depends_on_seq {
-            if matches!(
-                self.status_of_seq(dep)?.as_deref(),
-                Some("pending") | Some("inflight") | Some("dead")
-            ) {
-                return Ok(true);
+            let held = self
+                .lock()
+                .query_row("SELECT status, op_type FROM outbox WHERE seq=?1", [dep], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .optional()?;
+            match held.as_ref().map(|(s, op)| (s.as_str(), op.as_str())) {
+                Some(("pending" | "inflight", _)) => return Ok(true),
+                // A DEAD backup of a peer's op holds nothing (kitchen review
+                // round 3): nobody on this device made it, so nobody here would
+                // clear it, and the op gets the server's own answer instead.
+                Some(("dead", op)) if op != "lan_mirror" => return Ok(true),
+                _ => {}
             }
         }
         if item.op_type == "settle_open_ticket" && self.bill_edit_in_flight(item)? {
+            return Ok(true);
+        }
+        if self.bill_backup_in_flight(item)? {
             return Ok(true);
         }
         let Some(till) = item.till_id.as_deref() else {
@@ -819,6 +830,37 @@ impl Store {
             |r| r.get(0),
         )?;
         Ok(blocking > 0)
+    }
+
+    /// An op on a bill (a round, a settle, a bill or line void) whose bill this
+    /// device knows only from a peer's LAN copy waits, at drain time, while its
+    /// backup of that peer's fire is on its way, so it never reaches the server
+    /// before the bill (kitchen review rounds 2 and 3). Decided here and not by
+    /// the op's one `depends_on_seq`: that may name the till's open or a new
+    /// customer instead, and the backup can arrive after the op was queued. A
+    /// dead backup holds nothing.
+    fn bill_backup_in_flight(&self, item: &OutboxItem) -> CoreResult<bool> {
+        if !matches!(
+            item.op_type.as_str(),
+            "ticket_add_round" | "settle_open_ticket" | "void_ticket" | "void_ticket_line"
+        ) {
+            return Ok(false);
+        }
+        let Some(bill) = serde_json::from_str::<serde_json::Value>(&item.payload)
+            .ok()
+            .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(str::to_string))
+        else {
+            return Ok(false);
+        };
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT 1 FROM outbox WHERE id=?1 AND status IN ('pending','inflight')",
+                [format!("lanmirror:fire_open_ticket:{bill}")],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
     }
 
     /// A round or line void of `settle`'s bill queued before it and still

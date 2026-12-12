@@ -2388,18 +2388,6 @@ impl MadarCore {
         Ok((envelope, idem))
     }
 
-    /// The queued op a bill waits behind here: its own fire, or, for a bill a
-    /// peer opened while the internet was down that this device knows only
-    /// from the peer's LAN copy, this device's backup of that fire (review
-    /// round 2, B1). Without it a round, settle or void on such a bill went
-    /// out before the bill existed on the server: a 404, and the sale lost.
-    fn bill_seq(&self, ticket_id: &str) -> crate::error::CoreResult<Option<i64>> {
-        Ok(match self.store.live_seq_of(ticket_id)? {
-            Some(seq) => Some(seq),
-            None => self.store.live_seq_of(&format!("lanmirror:fire_open_ticket:{ticket_id}"))?,
-        })
-    }
-
     /// The server's id for a bill this device fired (`open_ticket` ack), else the
     /// id as given: a bill fired elsewhere carries the server's id, or (a peer's
     /// LAN-only bill) the peer's client key, which the server resolves.
@@ -10770,8 +10758,8 @@ impl MadarCore {
             payload: serde_json::to_string(&cmd)?,
             event_at: self.corrected_now().rfc3339(),
             // The round can't land before the ticket exists — gate on the queued
-            // fire, this device's or its backup of a peer's.
-            depends_on_seq: self.bill_seq(&ticket_id)?,
+            // fire (a peer's bill: `Store::bill_backup_in_flight`).
+            depends_on_seq: self.store.live_seq_of(&ticket_id)?,
             user_id,
             clock_offset_ms,
             till_id: None,
@@ -10871,7 +10859,7 @@ impl MadarCore {
             idempotency_key: op_id.clone(),
             payload: serde_json::to_string(&cmd)?,
             event_at: self.corrected_now().rfc3339(),
-            depends_on_seq: self.bill_seq(&ticket_id)?,
+            depends_on_seq: self.store.live_seq_of(&ticket_id)?,
             user_id,
             clock_offset_ms,
             till_id: None,
@@ -10928,7 +10916,7 @@ impl MadarCore {
             payload: serde_json::to_string(&cmd)?,
             // After the fire that created the line: voiding a line the server
             // has not been told about yet would 404 and dead-letter.
-            depends_on_seq: self.bill_seq(&ticket_id)?,
+            depends_on_seq: self.store.live_seq_of(&ticket_id)?,
             event_at: self.corrected_now().rfc3339(),
             user_id,
             clock_offset_ms,
@@ -11455,11 +11443,12 @@ impl MadarCore {
             // first under FIFO). When the fire was rung on another device it isn't in
             // this outbox and is server-side, so the shift gate alone applies, unless
             // this device holds its LAN backup (a peer's bill not landed yet): then
-            // the settle waits for that (`bill_seq`, review round 2). The bill's own queued rounds and line voids
+            // the settle waits for that at drain time while it is on its way
+            // (`Store::bill_backup_in_flight`, kitchen review rounds 2 and 3). The bill's own queued rounds and line voids
             // are waited for by `Store::must_wait` (SYNC-5), and only while they can
             // still land.
             depends_on_seq: [
-                self.bill_seq(&ticket_id)?,
+                self.store.live_seq_of(&ticket_id)?,
                 self.store.live_seq_of(&till_id)?,
                 // … and a customer added on this till must reach the server
                 // before the settle that names them.

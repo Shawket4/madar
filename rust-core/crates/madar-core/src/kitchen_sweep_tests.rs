@@ -1313,3 +1313,309 @@ async fn a_queued_fire_and_round_say_when_they_were_fired() {
         );
     }
 }
+
+// ── Review round 3 ──────────────────────────────────────────────────────────
+
+/// A stub server for till B: the till's own ops land; a peer's fire is
+/// answered `fire`, a settle `settle`; while `down`, everything is a 503.
+fn till_server(
+    down: Arc<std::sync::atomic::AtomicBool>,
+    fire: u16,
+    settle: u16,
+    seen: Arc<Mutex<Vec<(String, u16)>>>,
+) -> impl Fn(&testkit::SeenRequest) -> Option<StubResponse> + Send + Sync + 'static {
+    move |r| {
+        if !r.path.starts_with("/sync/replay") {
+            return None;
+        }
+        let body = r.json();
+        let op = body["op"].as_str().unwrap_or("").to_string();
+        let status = match op.as_str() {
+            _ if down.load(std::sync::atomic::Ordering::SeqCst) => 503,
+            "fire_open_ticket" => fire,
+            "settle_open_ticket" => settle,
+            _ => 201,
+        };
+        seen.lock().unwrap().push((op.clone(), status));
+        Some(match (op.as_str(), status) {
+            (_, 503) => StubResponse::text(503, "busy"),
+            (_, 404) => StubResponse::json(
+                404,
+                serde_json::json!({ "error": "Not found: Open ticket not found" }),
+            ),
+            (_, 409) => StubResponse::json(
+                409,
+                serde_json::json!({ "error": "Conflict: the table is taken" }),
+            ),
+            ("open_till", _) => StubResponse::json(
+                201,
+                serde_json::json!({
+                    "id": body["request"]["id"], "branch_id": testkit::BRANCH, "teller_id": testkit::TELLER,
+                    "teller_name": "Sara", "status": "open", "opening_cash": body["request"]["opening_cash"],
+                    "opened_at": body["request"]["opened_at"], "opening_cash_was_edited": false,
+                    "verification": "unverified", "opened_while_another_open": false, "disagreement_count": 0
+                }),
+            ),
+            ("create_order", _) => {
+                let req = &body["request"];
+                StubResponse::json(
+                    201,
+                    serde_json::json!({
+                        "id": uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, req["idempotency_key"].as_str().unwrap().as_bytes()),
+                        "branch_id": req["branch_id"], "till_id": req["till_id"], "shift_id": req["till_id"],
+                        "teller_id": testkit::TELLER, "teller_name": "Sara", "order_number": 7, "order_ref": req["order_ref"],
+                        "status": "completed", "order_type": "takeaway", "payment_method": req["payment_method"],
+                        "payment_legs": [], "subtotal": req["subtotal"], "tax_amount": req["tax_amount"],
+                        "total_amount": req["total_amount"], "discount_amount": 0, "discount_value": 0, "delivery_fee": 0,
+                        "created_at": req["created_at"], "items": []
+                    }),
+                )
+            }
+            _ => StubResponse::json(
+                status,
+                serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+            ),
+        })
+    }
+}
+
+/// Drain every op as far as it will go (backoffs skipped).
+async fn drain_all(core: &Arc<MadarCore>) {
+    for _ in 0..200 {
+        let _ = core.drain_outbox().await;
+        let live = core
+            .store
+            .list_active()
+            .unwrap()
+            .iter()
+            .any(|o| o.status == "pending" || o.status == "inflight");
+        if !live {
+            return;
+        }
+        core.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET next_attempt_at = 0", [])?))
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Till A opens table 5 while the internet is down; till B hears it (its
+/// backup of A's fire) and takes the payment for it, then rings on.
+async fn till_b_settles_a_peers_bill(
+    stub: &Stub,
+    down: &Arc<std::sync::atomic::AtomicBool>,
+) -> (Arc<MadarCore>, String, String) {
+    let a = testkit::offline_core("http://127.0.0.1:1", "").await;
+    a.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = a
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let fire_env = logged(&a, "kitchen.fired")[0].replay_op.clone().unwrap();
+    let b = testkit::online_core(&stub.base, "").await;
+    seed_methods(&b);
+    let till = b.open_till(0, None).await.unwrap().till.unwrap();
+    drain_all(&b).await;
+    down.store(true, std::sync::atomic::Ordering::SeqCst);
+    crate::mirror_replay_op(&b.store, &fire_env);
+    b.settle_ticket(
+        bill.ticket_id.clone(),
+        till.id.clone(),
+        "00000000-0000-0000-0000-0000000000e1".into(),
+        Some(5_000),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        vec![],
+        vec![],
+        false,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("settled on B");
+    (b, bill.ticket_id, till.id)
+}
+
+fn status_of(core: &MadarCore, op_type: &str) -> Vec<String> {
+    core.store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .filter(|o| o.op_type == op_type)
+        .map(|o| o.status)
+        .collect()
+}
+
+/// Round 3 blocker: the server refuses A's fire (a table race), so B's
+/// backup of it goes dead. A dead backup holds nothing: B's settle gets the
+/// server's own answer (here a 404: the bill is not there), and every later
+/// op of B's till (a sale, a refund, cash, the close) drains.
+#[tokio::test]
+async fn a_dead_backup_of_a_peers_refused_fire_holds_nothing() {
+    let down = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let stub = Stub::start(till_server(down.clone(), 409, 404, seen.clone())).await;
+    let (b, _bill, _till) = till_b_settles_a_peers_bill(&stub, &down).await;
+    b.cart_add(None, uid("cola"), "Cola".into(), 1_000).unwrap();
+    let sale = b.checkout(None, cash_sale()).await.unwrap();
+    b.refund_order(
+        sale.local_order_id.clone(),
+        500,
+        "Cash".into(),
+        "customer_request".into(),
+        None,
+    )
+    .await
+    .unwrap();
+    b.record_cash_movement(-300, "change run".into(), Some("pay_out".into()), None)
+        .await
+        .unwrap();
+    b.close_till(0, None, vec![]).await.unwrap();
+    // The internet returns.
+    down.store(false, std::sync::atomic::Ordering::SeqCst);
+    drain_all(&b).await;
+    assert_eq!(
+        status_of(&b, "lan_mirror"),
+        vec!["dead"],
+        "the refused fire's backup"
+    );
+    assert_eq!(
+        status_of(&b, "settle_open_ticket"),
+        vec!["dead"],
+        "the settle had its answer"
+    );
+    for op in [
+        "create_order",
+        "refund_order",
+        "cash_movement",
+        "close_till",
+    ] {
+        assert!(
+            status_of(&b, op).is_empty(),
+            "{op} drained: {:?}",
+            b.store.list_active().unwrap()
+        );
+    }
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|(op, st)| op == "settle_open_ticket" && *st == 404));
+}
+
+/// Round 3 blocker: A's fire landed, but B's backup ran out of retries first.
+/// The dead backup holds nothing; B's settle lands under A's key (the server
+/// resolves it).
+#[tokio::test]
+async fn a_settle_behind_a_backup_that_ran_out_of_retries_lands() {
+    let down = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let stub = Stub::start(till_server(down.clone(), 503, 201, seen.clone())).await;
+    let (b, bill, _till) = till_b_settles_a_peers_bill(&stub, &down).await;
+    down.store(false, std::sync::atomic::Ordering::SeqCst);
+    let backup = format!("lanmirror:fire_open_ticket:{bill}");
+    drain_to_the_end(&b, &backup, true).await;
+    assert_eq!(status_of(&b, "lan_mirror"), vec!["dead"], "retries used up");
+    drain_all(&b).await;
+    assert!(
+        status_of(&b, "settle_open_ticket").is_empty(),
+        "the settle landed"
+    );
+    let sent = stub.requests("/sync/replay");
+    let settle = sent
+        .iter()
+        .map(|r| r.json())
+        .find(|e| e["op"] == "settle_open_ticket")
+        .unwrap();
+    assert_eq!(settle["ticket_id"], bill.as_str(), "under A's key");
+}
+
+/// Round 3 (the small gap): the settle waited on whichever of its
+/// dependencies was queued last, so with B's till open still queued the
+/// backup was not waited for, and the settle could reach the server before
+/// the bill. A bill op now waits at drain time for the bill's live backup,
+/// whatever else it waits on, and also when the backup arrived after it.
+#[tokio::test]
+async fn a_bill_op_waits_for_the_bills_live_backup_at_drain_time() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let enqueue =
+        |id: &str, op: &str, till: Option<&str>, payload: serde_json::Value, dep: Option<i64>| {
+            core.store
+                .enqueue(&store::NewOutboxOp {
+                    id: id.into(),
+                    op_type: op.into(),
+                    idempotency_key: id.into(),
+                    payload: payload.to_string(),
+                    event_at: core.corrected_now().rfc3339(),
+                    depends_on_seq: dep,
+                    till_id: till.map(str::to_string),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+    let backup = enqueue(
+        "lanmirror:fire_open_ticket:K",
+        "lan_mirror",
+        None,
+        serde_json::json!({ "op": "fire_open_ticket", "request": { "idempotency_key": "K" } }),
+        None,
+    );
+    let open = enqueue(
+        "till-b",
+        "open_till",
+        Some("till-b"),
+        serde_json::json!({}),
+        None,
+    );
+    let settle_seq = enqueue(
+        "K:settle",
+        "settle_open_ticket",
+        Some("till-b"),
+        serde_json::json!({ "ticket_id": "K", "request": {} }),
+        Some(open),
+    );
+    let item = |seq: i64| {
+        core.store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.seq == seq)
+            .unwrap()
+    };
+    core.store.mark_acked(open, None).unwrap();
+    assert!(
+        core.store.must_wait(&item(settle_seq)).unwrap(),
+        "the backup is still on its way"
+    );
+    core.store.mark_dead(backup, "409").unwrap();
+    assert!(
+        !core.store.must_wait(&item(settle_seq)).unwrap(),
+        "a dead backup holds nothing"
+    );
+    // A round queued BEFORE its bill's backup arrived waits once it is here.
+    let round = enqueue(
+        "r2",
+        "ticket_add_round",
+        None,
+        serde_json::json!({ "ticket_id": "K2", "round_id": "r2", "request": { "items": [] } }),
+        None,
+    );
+    assert!(!core.store.must_wait(&item(round)).unwrap());
+    enqueue(
+        "lanmirror:fire_open_ticket:K2",
+        "lan_mirror",
+        None,
+        serde_json::json!({ "op": "fire_open_ticket", "request": { "idempotency_key": "K2" } }),
+        None,
+    );
+    assert!(
+        core.store.must_wait(&item(round)).unwrap(),
+        "behind the backup that came later"
+    );
+}

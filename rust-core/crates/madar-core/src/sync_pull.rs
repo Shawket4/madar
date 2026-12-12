@@ -1406,6 +1406,7 @@ impl MadarCore {
             let cursor = self.store.kv_get(&format!("{K_NEXT}{branch}"))?.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
             let purged = self.store.with_tx_touch(|tx, touched| {
                 let k = crate::lan_sync::purge_unconfirmed(tx, &branch, cursor)?;
+                crate::lan_sync::reset_after_pull(tx, &branch)?;
                 if k > 0 {
                     touched.push(crate::changes::ALL);
                 }

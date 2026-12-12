@@ -86,9 +86,10 @@ pub(crate) const PEER_REFUSED_TYPES: &[&str] = &[
 ];
 
 /// Of [`PEER_REFUSED_TYPES`], those whose REMOVAL grants (review round 2): no
-/// payment-method list means every method, and no settings row means the
-/// defaults. A peer's tombstone of these is refused; of the others it spreads.
-pub(crate) const PEER_TOMB_REFUSED: &[&str] = &["branch_settings", "payment_availability"];
+/// payment-method list means every method, no settings row means the
+/// defaults, and (round 3) no device row lifts a till's plan block. A peer's
+/// tombstone of these is refused; of the others it spreads.
+pub(crate) const PEER_TOMB_REFUSED: &[&str] = &["branch_settings", "payment_availability", "device"];
 
 /// Fields of a peer's row only the cloud may say (review S9): a customer's
 /// loyalty balances. Dropped from the row before it is stored; the ones this
@@ -474,8 +475,48 @@ pub(crate) fn complete_through(conn: &Connection, branch: &str) -> CoreResult<i6
 
 pub(crate) const K_COMPLETE: &str = "lan:complete_through:";
 /// `<from>:<seq>`: the lowest seq a catch-up range starting at `from` has
-/// refused so far, carried across its pages.
+/// held back so far, carried across its pages.
 pub(crate) const K_HOLE: &str = "lan:rows_hole:";
+/// The highest `complete_through` a peer advertised to us: a range is never
+/// taken as complete past it (review round 3).
+pub(crate) const K_ASKED: &str = "lan:rows_asked:";
+/// `<next_at_ms>:<n>`: after a range ended short of a held row, when this
+/// device may ask again (backoff, review round 3).
+pub(crate) const K_RETRY: &str = "lan:rows_retry:";
+/// The first re-ask after a held row, doubled per try up to [`RETRY_MAX_MS`].
+const RETRY_BASE_MS: i64 = 10_000;
+const RETRY_MAX_MS: i64 = 5 * 60_000;
+
+/// Is a refusal decided by rule, and so final for this device until its own
+/// pull (round 3)? Such a row is skipped past: the device cannot take it from
+/// any peer, so asking again only re-sends the range. A row held for a reason
+/// that can change (this device's own queued op) is not.
+fn refused_by_rule(why: Refused) -> bool {
+    matches!(why, Refused::CloudOnly | Refused::UnknownType | Refused::Malformed | Refused::ForeignBranch)
+}
+
+fn kv_get(conn: &Connection, k: &str) -> CoreResult<Option<String>> {
+    Ok(conn.query_row("SELECT v FROM kv WHERE k=?1", [k], |r| r.get(0)).optional()?)
+}
+
+fn kv_set(conn: &Connection, k: &str, v: &str) -> CoreResult<()> {
+    conn.execute(
+        "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+         ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+        params![k, v, madar_time::OffsetDateTime::now_utc().rfc3339()],
+    )?;
+    Ok(())
+}
+
+/// After a pull that caught up with the feed, the cloud cursor is the horizon
+/// again: a peer-delivered mark (forged or not), a hole and a backoff are
+/// forgotten (review round 3).
+pub(crate) fn reset_after_pull(conn: &Connection, branch: &str) -> CoreResult<()> {
+    for k in [K_COMPLETE, K_HOLE, K_ASKED, K_RETRY] {
+        conn.execute("DELETE FROM kv WHERE k=?1", [format!("{k}{branch}")])?;
+    }
+    Ok(())
+}
 
 /// Rows (and tombstones) with an effective seq in `(since, until]`, one page.
 pub(crate) fn rows_page(conn: &Connection, branch: &str, since: i64, until: i64) -> CoreResult<(Vec<PeerRow>, Vec<Tombstone>, i64, bool)> {
@@ -950,7 +991,17 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                     }
                 }
                 let ours = complete_through(tx, branch)?;
-                if *theirs > ours {
+                // After a range ended short of a held row, not again until the
+                // backoff is over (round 3).
+                let retry_at = kv_get(tx, &format!("{K_RETRY}{branch}"))?
+                    .and_then(|v| v.split_once(':').and_then(|(at, _)| at.parse::<i64>().ok()))
+                    .unwrap_or(0);
+                if *theirs > ours && now_ms >= retry_at {
+                    let asked_key = format!("{K_ASKED}{branch}");
+                    let asked = kv_get(tx, &asked_key)?.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+                    if *theirs > asked {
+                        kv_set(tx, &asked_key, &theirs.to_string())?;
+                    }
                     out.replies.push(SyncBody::RowsWant { from: ours, since: ours, until: *theirs });
                 }
             }
@@ -1021,8 +1072,9 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                 // Tills first, so a movement or refund can find its till's branch.
                 let mut ordered: Vec<&PeerRow> = rows.iter().collect();
                 ordered.sort_by_key(|r| if r.ty == "till" { 0 } else { 1 });
-                // The lowest seq refused for any reason but "not newer": this
-                // device is not complete through it (review round 2, B2).
+                // The lowest seq held back for a reason that can change: this
+                // device is not complete through it (review round 2, B2). A row
+                // refused by rule is skipped past (round 3).
                 let mut hole: Option<i64> = None;
                 let mut note = |seq: i64| hole = Some(hole.map_or(seq, |h| h.min(seq)));
                 for r in ordered {
@@ -1035,10 +1087,11 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                             out.rows_applied += 1;
                             seen_tables.insert(crate::changes::table_for_sync_type(&r.ty));
                         }
-                        Err(Refused::NotNewer) => out.refused += 1,
-                        Err(_) => {
+                        Err(why) => {
                             out.refused += 1;
-                            note(r.seq);
+                            if why != Refused::NotNewer && !refused_by_rule(why) {
+                                note(r.seq);
+                            }
                         }
                     }
                 }
@@ -1052,10 +1105,12 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                             out.rows_applied += 1;
                             seen_tables.insert(crate::changes::table_for_sync_type(&t.ty));
                         }
-                        Ok(false) | Err(Refused::NotNewer) => {}
-                        Err(_) => {
+                        Ok(false) => {}
+                        Err(why) => {
                             out.refused += 1;
-                            note(t.seq);
+                            if why != Refused::NotNewer && !refused_by_rule(why) {
+                                note(t.seq);
+                            }
                         }
                     }
                 }
@@ -1073,15 +1128,23 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                 if *done {
                     tx.execute("DELETE FROM kv WHERE k=?1", [&hole_key])?;
                     // A range delivered in full, starting inside what we already
-                    // held completely, extends it, up to the first row refused.
+                    // held completely, extends it, up to the first row held back,
+                    // and never past what a peer advertised (round 3).
                     let ours = complete_through(tx, branch)?;
-                    let reach = hole.map_or(*until, |h| (h - 1).min(*until));
+                    let asked = kv_get(tx, &format!("{K_ASKED}{branch}"))?.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+                    let reach = hole.map_or(*until, |h| (h - 1).min(*until)).min(asked);
                     if *from <= ours && reach > ours {
-                        tx.execute(
-                            "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
-                             ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-                            params![format!("{K_COMPLETE}{branch}"), reach.to_string(), madar_time::OffsetDateTime::now_utc().rfc3339()],
-                        )?;
+                        kv_set(tx, &format!("{K_COMPLETE}{branch}"), &reach.to_string())?;
+                    }
+                    let retry_key = format!("{K_RETRY}{branch}");
+                    if hole.is_some() {
+                        let tries = kv_get(tx, &retry_key)?
+                            .and_then(|v| v.split_once(':').and_then(|(_, n)| n.parse::<u32>().ok()))
+                            .unwrap_or(0);
+                        let wait = RETRY_BASE_MS.saturating_mul(1i64 << tries.min(16)).min(RETRY_MAX_MS);
+                        kv_set(tx, &retry_key, &format!("{}:{}", now_ms.saturating_add(wait), tries + 1))?;
+                    } else {
+                        tx.execute("DELETE FROM kv WHERE k=?1", [&retry_key])?;
                     }
                 } else {
                     if let Some(h) = hole {
@@ -1784,10 +1847,14 @@ mod sweep_kitchen_tests {
             .unwrap();
     }
 
-    /// B2: a device that refused a row (here a price change only the cloud
-    /// may make) is not complete through it, so it never tells a peer it is.
+    /// Round 3: a row refused BY RULE (here a price change only the cloud may
+    /// make) is final for this device until its own pull, so it is skipped
+    /// past: re-asking for it every 10 s cost a full re-send of the range.
+    /// A row held for a reason that can change (this device's own queued op)
+    /// still keeps the device from claiming it, and is asked for again with a
+    /// backoff, not at every digest.
     #[test]
-    fn a_device_is_not_complete_through_a_row_it_refused() {
+    fn a_row_refused_by_rule_is_skipped_past_and_a_held_one_is_re_asked_with_backoff() {
         let (tablet, till_a) = (Store::open("").unwrap(), Store::open("").unwrap());
         let latte = |price: i64| serde_json::json!({ "id": "m1", "sizes": [{ "id": "s1", "price": price, "is_available": true }] });
         tablet
@@ -1801,6 +1868,7 @@ mod sweep_kitchen_tests {
                 cloud_row(c, "open_ticket", "t1", 1, serde_json::json!({ "id": "t1" }));
                 cloud_row(c, "menu_item", "m1", 3, latte(4_000));
                 cloud_row(c, "open_ticket", "t2", 4, serde_json::json!({ "id": "t2" }));
+                cloud_row(c, "open_ticket", "t5", 5, serde_json::json!({ "id": "t5", "v": "new" }));
                 set_cursor(c, 10);
                 Ok(())
             })
@@ -1808,9 +1876,82 @@ mod sweep_kitchen_tests {
         catch_up(&tablet, &till_a, T0);
         tablet
             .with_conn(|c| {
-                assert!(held(c, "open_ticket", "t1").is_some() && held(c, "open_ticket", "t2").is_some());
                 assert_eq!(held(c, "menu_item", "m1").unwrap().1["sizes"][0]["price"], 5_000, "the price stays");
-                assert_eq!(complete_through(c, "B")?, 2, "complete only up to the refused row");
+                assert_eq!(complete_through(c, "B")?, 10, "skipped past the row refused by rule");
+                Ok(())
+            })
+            .unwrap();
+
+        // The tablet's own queued edit of bill t5 holds that row.
+        let held_tablet = Store::open("").unwrap();
+        held_tablet
+            .with_conn(|c| {
+                cloud_row(c, "open_ticket", "t5", 2, serde_json::json!({ "id": "t5", "v": "mine" }));
+                Ok(())
+            })
+            .unwrap();
+        held_tablet
+            .enqueue(&crate::store::NewOutboxOp {
+                id: "edit-t5".into(),
+                op_type: "set_ticket_customer".into(),
+                idempotency_key: "edit-t5".into(),
+                payload: "{}".into(),
+                event_at: "2026-12-12T10:00:00Z".into(),
+                entity_type: Some("open_ticket".into()),
+                entity_id: Some("t5".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        catch_up(&held_tablet, &till_a, T0);
+        assert_eq!(held_tablet.with_conn(|c| complete_through(c, "B")).unwrap(), 4, "not past the held row");
+        let asks = |now: i64| {
+            let digest = till_a.with_conn(|c| digest(c, "B")).unwrap();
+            handle(&held_tablet, "B", &digest, now)
+                .unwrap()
+                .replies
+                .iter()
+                .any(|r| matches!(r, SyncBody::RowsWant { .. }))
+        };
+        assert!(!asks(T0 + 1_000), "not again at the next digest");
+        assert!(asks(T0 + 11_000), "again after the first backoff");
+    }
+
+    /// Round 3: a peer's removal of a till's DEVICE row would lift its plan
+    /// block offline (the block is read from that row): refused.
+    #[test]
+    fn a_peer_cannot_lift_a_till_out_of_its_plan_by_removing_its_row() {
+        let s = Store::open("").unwrap();
+        s.with_conn(|c| {
+            cloud_row(c, "device", "d1", 10, serde_json::json!({ "id": "d1", "kind": "pos", "plan_inactive": true }));
+            let gone = Tombstone { ty: "device".into(), id: "d1".into(), seq: 20 };
+            assert_eq!(apply_peer_tombstone(c, "B", &gone)?, Err(Refused::CloudOnly));
+            assert!(held(c, "device", "d1").is_some());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// Round 3: "complete through" never passes what a peer advertised (a
+    /// `Rows` frame claiming more is capped), and a pull resets it, so a forged
+    /// mark cannot stop the device asking for ever.
+    #[test]
+    fn complete_through_is_capped_at_what_a_peer_advertised_and_reset_by_a_pull() {
+        let tablet = Store::open("").unwrap();
+        let advertised = |n: i64| SyncBody::Digest { complete_through: n, log_count: 0, buckets: vec![String::new(); BUCKETS] };
+        let rows = |until: i64| SyncBody::Rows { from: 0, since: 0, until, rows: vec![], tombstones: vec![], next_since: until, done: true };
+        handle(&tablet, "B", &advertised(10), T0).unwrap();
+        handle(&tablet, "B", &rows(1_000_000_000), T0).unwrap();
+        assert_eq!(tablet.with_conn(|c| complete_through(c, "B")).unwrap(), 10, "capped at the advertised 10");
+        // A forged digest and a forged range move it far ahead…
+        handle(&tablet, "B", &advertised(1_000_000_000), T0 + 60_000).unwrap();
+        handle(&tablet, "B", &SyncBody::Rows { from: 10, since: 10, until: 1_000_000_000, rows: vec![], tombstones: vec![], next_since: 0, done: true }, T0 + 60_000).unwrap();
+        assert_eq!(tablet.with_conn(|c| complete_through(c, "B")).unwrap(), 1_000_000_000);
+        // …until the next pull: the cloud cursor is the horizon again.
+        tablet
+            .with_conn(|c| {
+                set_cursor(c, 40);
+                reset_after_pull(c, "B")?;
+                assert_eq!(complete_through(c, "B")?, 40);
                 Ok(())
             })
             .unwrap();
