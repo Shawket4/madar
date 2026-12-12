@@ -1,6 +1,7 @@
 /// The Edit device dialog (web `devices-page.tsx` `DeviceDialog`,
 /// ADM-DEV-010..013, -029): the code (mono, uppercase, at most 6), the
-/// name, the Retired switch; Save sends `{code, label, retired}`.
+/// name, the Retired switch; Save sends `{code, label, retired}`. The owner
+/// also sees the till's key check, with a reset (web `KeyCheck`).
 ///
 /// Page state, never the URL: a fresh dialog per open, filled from the
 /// device. Escape, a tap outside, the × and Cancel close it; Cancel stays
@@ -204,6 +205,7 @@ class _DeviceDialogState extends ConsumerState<DeviceDialog> {
                 ),
               ),
             ),
+            _KeyCheck(device: fresh ?? widget.device, host: widget.host),
           ],
         ),
         actions: [
@@ -218,6 +220,86 @@ class _DeviceDialogState extends ConsumerState<DeviceDialog> {
             label: t('common.save'),
             loading: _saving,
             onPressed: _save,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A till that has shown its own key must keep showing it to vouch for who
+/// signed in on it. The owner resets that when the till was put back on an
+/// older app or lost its key (owner only; the server says the same).
+class _KeyCheck extends ConsumerStatefulWidget {
+  const _KeyCheck({required this.device, this.host});
+
+  final Device device;
+  final BuildContext? host;
+
+  @override
+  ConsumerState<_KeyCheck> createState() => _KeyCheckState();
+}
+
+class _KeyCheckState extends ConsumerState<_KeyCheck> {
+  bool _busy = false;
+
+  Future<void> _reset() async {
+    if (_busy) return;
+    final t = ref.read(tProvider);
+    final api = ref.read(apiProvider);
+    final invalidate = ref.devicesInvalidate;
+    final host = widget.host;
+    setState(() => _busy = true);
+    try {
+      await api.devices.resetCredentialSeen(id: widget.device.id);
+      invalidate.deviceSaved();
+      final at = mounted ? context : host;
+      if (at != null && at.mounted) {
+        DashToast.success(at, t('devices.keyCheck.done'));
+      }
+      if (mounted) Navigator.of(context).pop();
+    } on Object catch (e) {
+      final at = mounted ? context : host;
+      if (at != null && at.mounted) DashToast.error(at, orgErrorWords(e, t));
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ref.watch(tProvider);
+    final fmt = ref.watch(formatProvider);
+    final owner = ref.watch(authzProvider.select((a) => a.owner));
+    final seen = widget.device.credentialSeenAt;
+    if (!owner || seen == null || widget.device.retiredAt != null) {
+      return const SizedBox.shrink();
+    }
+    final c = context.madarColors;
+    return Container(
+      key: const ValueKey('device-key-check'),
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.sm),
+        border: Border.all(color: c.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.sm,
+        children: [
+          Text(
+            t('devices.keyCheck.title'),
+            style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+          ),
+          Text(
+            t('devices.keyCheck.hint', args: {'when': fmt.fmtStamp(seen)}),
+            style: DashType.small.copyWith(color: c.textSecondary),
+          ),
+          DashButton(
+            key: const ValueKey('device-key-check-reset'),
+            label: t('devices.keyCheck.reset'),
+            variant: DashButtonVariant.outline,
+            loading: _busy,
+            onPressed: _reset,
           ),
         ],
       ),

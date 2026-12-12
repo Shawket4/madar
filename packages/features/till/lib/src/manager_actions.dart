@@ -169,7 +169,7 @@ class _ManagerActionsScreenState extends ConsumerState<ManagerActionsScreen> {
             ),
             const SizedBox(height: Space.xl),
           ],
-          if (view.count == 0)
+          if (view.items.isEmpty)
             EmptyState(icon: 'checkmark.circle', title: t('review.cleared'))
           else if (pickable.isNotEmpty)
             MadarCard.column(
@@ -217,9 +217,9 @@ class _ManagerActionsScreenState extends ConsumerState<ManagerActionsScreen> {
                 ),
               ),
           ],
-          if (view.count > 0) ...[
+          if (pickable.isNotEmpty) ...[
             const SizedBox(height: Space.md),
-            for (final item in view.items)
+            for (final item in pickable)
               Padding(
                 padding: const EdgeInsetsDirectional.only(bottom: Space.xs),
                 child: Text(

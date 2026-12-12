@@ -1419,6 +1419,16 @@ final List<OperationCall> operationCalls = [
     ),
   ),
   OperationCall(
+    'reset_credential_seen',
+    'POST',
+    '/devices/{id}/credential-seen/reset',
+    '/devices/p-id/credential-seen/reset',
+    [],
+    [],
+    'json',
+    (api, s) => api.devices.resetCredentialSeen(id: 'p-id'),
+  ),
+  OperationCall(
     'list_dumps',
     'GET',
     '/admin/diag/dumps',
