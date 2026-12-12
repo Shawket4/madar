@@ -20,6 +20,7 @@ class StocktakeItem {
     required this.stocktakeId,
     required this.unit,
     this.unitCost,
+    this.unitCostExact,
     this.variance,
     this.varianceReason,
     this.explicitNulls = const {},
@@ -50,6 +51,10 @@ class StocktakeItem {
     stocktakeId: decString(json['stocktake_id'], 'StocktakeItem.stocktake_id'),
     unit: decString(json['unit'], 'StocktakeItem.unit'),
     unitCost: decIntN(json['unit_cost'], 'StocktakeItem.unit_cost'),
+    unitCostExact: decDoubleN(
+      json['unit_cost_exact'],
+      'StocktakeItem.unit_cost_exact',
+    ),
     variance: decDoubleN(json['variance'], 'StocktakeItem.variance'),
     varianceReason: decStringN(
       json['variance_reason'],
@@ -90,8 +95,13 @@ class StocktakeItem {
 
   final String unit;
 
-  /// Piastres per unit snapshot; `null` ⟺ unknown.
+  /// Piastres per unit snapshot, whole; `null` ⟺ unknown.
   final int? unitCost;
+
+  /// Piastres per unit snapshot at full precision; prefer it over
+  /// `unit_cost` when present (a gram of flour costs 0.4, which the whole
+  /// figure reads as 0). `null` on counts opened before it was kept.
+  final double? unitCostExact;
 
   /// counted − book; `null` until counted.
   final double? variance;
@@ -122,6 +132,8 @@ class StocktakeItem {
     'unit': unit,
     if (unitCost != null || explicitNulls.contains('unit_cost'))
       'unit_cost': unitCost,
+    if (unitCostExact != null || explicitNulls.contains('unit_cost_exact'))
+      'unit_cost_exact': unitCostExact,
     if (variance != null || explicitNulls.contains('variance'))
       'variance': variance,
     if (varianceReason != null || explicitNulls.contains('variance_reason'))

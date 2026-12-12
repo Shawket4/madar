@@ -3168,6 +3168,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -4367,6 +4368,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -6814,6 +6816,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -16789,6 +16792,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -16868,6 +16872,7 @@
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text",
      "variance_value": 7
@@ -31702,6 +31707,7 @@
      "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text"
     }
@@ -31734,6 +31740,7 @@
    "stocktake_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "unit": "text",
    "unit_cost": 7,
+   "unit_cost_exact": 1.5,
    "variance": 1.5,
    "variance_reason": "text"
   },
@@ -33341,6 +33348,7 @@
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "unit": "text",
      "unit_cost": 7,
+     "unit_cost_exact": 1.5,
      "variance": 1.5,
      "variance_reason": "text",
      "variance_value": 7
@@ -33362,6 +33370,7 @@
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "unit": "text",
    "unit_cost": 7,
+   "unit_cost_exact": 1.5,
    "variance": 1.5,
    "variance_reason": "text",
    "variance_value": 7

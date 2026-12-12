@@ -59,7 +59,7 @@ pub struct StocktakeItem {
     pub stocktake_id: uuid::Uuid,
     #[serde(rename = "unit")]
     pub unit: String,
-    /// Piastres per unit snapshot; `null` ⟺ unknown.
+    /// Piastres per unit snapshot, whole; `null` ⟺ unknown.
     #[serde(
         rename = "unit_cost",
         default,
@@ -67,6 +67,14 @@ pub struct StocktakeItem {
         skip_serializing_if = "Option::is_none"
     )]
     pub unit_cost: Option<Option<i64>>,
+    /// Piastres per unit snapshot at full precision; prefer it over `unit_cost` when present (a gram of flour costs 0.4, which the whole figure reads as 0). `null` on counts opened before it was kept.
+    #[serde(
+        rename = "unit_cost_exact",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unit_cost_exact: Option<Option<f64>>,
     /// counted − book; `null` until counted.
     #[serde(
         rename = "variance",
@@ -115,6 +123,7 @@ impl StocktakeItem {
             stocktake_id,
             unit,
             unit_cost: None,
+            unit_cost_exact: None,
             variance: None,
             variance_reason: None,
         }

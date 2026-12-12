@@ -114165,7 +114165,15 @@
               "null"
             ],
             "format": "int64",
-            "description": "Piastres per unit snapshot; `null` ⟺ unknown."
+            "description": "Piastres per unit snapshot, whole; `null` ⟺ unknown."
+          },
+          "unit_cost_exact": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Piastres per unit snapshot at full precision; prefer it over\n`unit_cost` when present (a gram of flour costs 0.4, which the whole\nfigure reads as 0). `null` on counts opened before it was kept."
           },
           "variance": {
             "type": [
@@ -119371,6 +119379,14 @@
               "null"
             ],
             "format": "int64"
+          },
+          "unit_cost_exact": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The unit cost at full precision, when the count kept it (see\n`StocktakeItem::unit_cost_exact`); `variance_value` uses it."
           },
           "variance": {
             "type": [

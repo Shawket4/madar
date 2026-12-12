@@ -13,6 +13,7 @@ Name | Type | Description | Notes
 **org_ingredient_id** | **uuid::Uuid** |  | 
 **unit** | **String** |  | 
 **unit_cost** | Option<**i64**> |  | [optional]
+**unit_cost_exact** | Option<**f64**> | The unit cost at full precision, when the count kept it (see `StocktakeItem::unit_cost_exact`); `variance_value` uses it. | [optional]
 **variance** | Option<**f64**> | counted − book. | [optional]
 **variance_reason** | Option<**String**> |  | [optional]
 **variance_value** | Option<**i64**> | variance × unit_cost in piastres; `null` when cost unknown. | [optional]
