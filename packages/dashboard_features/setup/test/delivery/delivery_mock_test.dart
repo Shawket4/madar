@@ -528,7 +528,24 @@ void main() {
         currency: 'EGP',
       );
       expect(discountLabel(pct, 'en', en), 'Student Discount · 15%');
-      expect(discountLabel(pct, 'ar', ar), 'خصم الطلاب · 15%');
+      expect(
+        discountLabel(pct, 'ar', ar),
+        'خصم الطلاب · ${ar.fmtPercent(0.15)}',
+      );
+      // The stored rate, never the legacy integer: 12.5% read as 13% (WEB-U12).
+      final half = Discount(
+        createdAt: DateTime.utc(2026),
+        dtype: 'percentage',
+        id: 'c',
+        isActive: true,
+        name: 'Half step',
+        nameTranslations: const {},
+        orgId: SeedIds.sabahOrg,
+        updatedAt: DateTime.utc(2026),
+        value: 13,
+        valueRate: 0.125,
+      );
+      expect(discountLabel(half, 'en', en), 'Half step · 12.5%');
       expect(discountLabel(fixed, 'en', en), 'Loyalty Welcome · EGP 25.00');
       expect(
         discountLabel(fixed, 'ar', ar),

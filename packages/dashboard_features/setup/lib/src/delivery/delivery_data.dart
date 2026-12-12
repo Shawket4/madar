@@ -73,10 +73,15 @@ String translatedName(
   return lang.startsWith('ar') && ar is String ? ar : name;
 }
 
-/// A discount as the channel select lists it: `<name> · 15%` for a
-/// percentage, `<name> · EGP 25.00` for a fixed amount (the legacy `value`).
+/// A discount as the channel select lists it: `<name> · 12.5%` for a
+/// percentage, `<name> · EGP 25.00` for a fixed amount. The stored value
+/// (`rateOf`), never the legacy integer `value`, which read 12.5% as 13%
+/// (sweep WEB-U12).
 String discountLabel(Discount d, String lang, DashFormat fmt) {
-  final value = d.dtype == 'percentage' ? '${d.value}%' : fmt.fmtMoney(d.value);
+  final rate = rateOf(value: d.value, valueRate: d.valueRate, dtype: d.dtype);
+  final value = d.dtype == 'percentage'
+      ? fmt.fmtPercent(rate)
+      : fmt.fmtMoney(rate);
   return '${translatedName(d.name, d.nameTranslations, lang)} · $value';
 }
 
