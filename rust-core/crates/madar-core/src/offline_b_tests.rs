@@ -944,7 +944,7 @@ async fn the_parity_guard_compares_every_field_and_closed_unreviewed_tills() {
         |v: &mut crate::till::TillReportView| v.open_bills_count = Some(2),
         |v: &mut crate::till::TillReportView| v.held_orders_left_open = Some(1),
         |v: &mut crate::till::TillReportView| v.verification = "lan".into(),
-        |v: &mut crate::till::TillReportView| v.cash_movements.push(crate::till::TillReportCashLine { amount_minor: 5, note: "n".into(), moved_by_name: "m".into(), created_at: "2026-09-14T09:00:00Z".into() }),
+        |v: &mut crate::till::TillReportView| v.cash_movements.push(crate::till::TillReportCashLine { amount_minor: 5, note: "n".into(), moved_by_name: "m".into(), created_at: "2026-09-14T09:00:00Z".into(), payout_type: None, payout_item_name: None }),
         |v: &mut crate::till::TillReportView| v.reconciliation.push(crate::till::ReconciliationLineView { method: "card".into(), label: "Card".into(), is_cash: false, system_total_minor: 1, status: "disagreed".into(), declared_amount_minor: Some(0), note: None, changed_after_close: false }),
     ] {
         let mut c = a.clone();

@@ -30,6 +30,8 @@ const DashArea reportsArea = DashArea(
     'packages/dashboard_reports/assets/i18n/basira.ar.json',
     'packages/dashboard_reports/assets/i18n/tills_report.en.json',
     'packages/dashboard_reports/assets/i18n/tills_report.ar.json',
+    'packages/dashboard_reports/assets/i18n/payouts.en.json',
+    'packages/dashboard_reports/assets/i18n/payouts.ar.json',
     'packages/dashboard_reports/assets/i18n/staff_pool_bundles.en.json',
     'packages/dashboard_reports/assets/i18n/staff_pool_bundles.ar.json',
     'packages/dashboard_reports/assets/i18n/loyalty_inventory_staff.en.json',

@@ -781,6 +781,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<PaymentMethodView> dco_decode_list_payment_method_view(dynamic raw);
 
   @protected
+  List<PayoutItemView> dco_decode_list_payout_item_view(dynamic raw);
+
+  @protected
+  List<PayoutTypeView> dco_decode_list_payout_type_view(dynamic raw);
+
+  @protected
   List<PickPerson> dco_decode_list_pick_person(dynamic raw);
 
   @protected
@@ -1147,6 +1153,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   PaymentMethodView dco_decode_payment_method_view(dynamic raw);
+
+  @protected
+  PayoutItemView dco_decode_payout_item_view(dynamic raw);
+
+  @protected
+  PayoutTypeView dco_decode_payout_type_view(dynamic raw);
 
   @protected
   PickMode dco_decode_pick_mode(dynamic raw);
@@ -2377,6 +2389,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<PayoutItemView> sse_decode_list_payout_item_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PayoutTypeView> sse_decode_list_payout_type_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<PickPerson> sse_decode_list_pick_person(SseDeserializer deserializer);
 
   @protected
@@ -2877,6 +2899,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   PaymentMethodView sse_decode_payment_method_view(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PayoutItemView sse_decode_payout_item_view(SseDeserializer deserializer);
+
+  @protected
+  PayoutTypeView sse_decode_payout_type_view(SseDeserializer deserializer);
 
   @protected
   PickMode sse_decode_pick_mode(SseDeserializer deserializer);
@@ -4418,6 +4446,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_payout_item_view(
+    List<PayoutItemView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_payout_type_view(
+    List<PayoutTypeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_pick_person(
     List<PickPerson> self,
     SseSerializer serializer,
@@ -5059,6 +5099,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_payment_method_view(
     PaymentMethodView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_payout_item_view(
+    PayoutItemView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_payout_type_view(
+    PayoutTypeView self,
     SseSerializer serializer,
   );
 

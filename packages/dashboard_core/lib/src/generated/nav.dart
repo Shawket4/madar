@@ -281,6 +281,15 @@ const List<NavGroup> dashNav = <NavGroup>[
         module: 'pos',
       ),
       NavLeaf(
+        to: '/reports/payouts',
+        labelKey: 'nav.reportsPayouts',
+        fallback: 'Pay-outs',
+        icon: 'banknote',
+        lucide: 'hand-coins',
+        caps: <String>['till.read.branch'],
+        module: 'pos',
+      ),
+      NavLeaf(
         to: '/reports/order-flow',
         labelKey: 'nav.reportsOrderFlow',
         fallback: 'Order speed',

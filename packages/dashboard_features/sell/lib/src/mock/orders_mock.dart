@@ -110,6 +110,23 @@ void registerOrdersMocks(MockServer server, MockDb db) {
 
 // ── Ingredients and recipes ──────────────────────────────────────────────
 
+/// The name of the org's inventory item [id], as the catalog read lists it
+/// (the db's `org_ingredients` when another area seeded them, else this
+/// unit's own list); null when the org has no such item. A pay-out's
+/// "What was bought" is checked against it.
+String? catalogItemName(MockDb db, String orgId, String id) {
+  if (db.hasTable('org_ingredients') && db['org_ingredients'].length > 0) {
+    final row = db['org_ingredients'].find(id);
+    return row != null && row['org_id'] == orgId
+        ? row['name'] as String?
+        : null;
+  }
+  for (final (key, name, _, _, _) in _ingredients) {
+    if (OrderSeedIds.ingredient(key) == id) return name;
+  }
+  return null;
+}
+
 /// (key, name, category, unit, piastres per unit or null) — the same
 /// catalogue the menu area seeds.
 const List<(String, String, String, String, double?)> _ingredients = [

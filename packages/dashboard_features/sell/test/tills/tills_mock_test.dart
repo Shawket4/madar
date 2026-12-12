@@ -3,6 +3,7 @@
 // and delete guard (MadarRust `src/tills/handlers.rs`, `reconcile.rs`).
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_sell/src/mock/orders_mock.dart' show OrderSeedIds;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'tills_support.dart';
@@ -142,6 +143,100 @@ void main() {
     expect(report.cashMovements.last.note, 'Bank run');
     expect(report.cashMovementsOut, 8500 + 2500);
     expect(report.cashMovementsIn, 20000);
+  });
+
+  test("P2 a pay-out's type and item: labels only, MadarRust's combination "
+      'checks; an untyped one is still taken (old clients)', () async {
+    final m = _api();
+    m.db['tills'].get(TillIds.helioMorning)['teller_id'] = SeedIds.owner;
+    final before = await m.api.tills.closePreview(tillId: TillIds.helioMorning);
+    final milk = OrderSeedIds.ingredient('full_milk');
+    Future<CashMovement> add(CashMovementRequest body) =>
+        m.api.tills.addCashMovement(tillId: TillIds.helioMorning, body: body);
+    // A pay-in has no type; only a stock purchase names an item; an item
+    // the org does not have is not found.
+    await expectLater(
+      add(
+        const CashMovementRequest(
+          amount: 500,
+          note: 'x',
+          payoutType: PayoutType.expense,
+        ),
+      ),
+      throwsA(_status(400)),
+    );
+    await expectLater(
+      add(
+        CashMovementRequest(
+          amount: -500,
+          note: 'x',
+          payoutType: PayoutType.expense,
+          payoutItemId: milk,
+        ),
+      ),
+      throwsA(_status(400)),
+    );
+    await expectLater(
+      add(CashMovementRequest(amount: -500, note: 'x', payoutItemId: milk)),
+      throwsA(_status(400)),
+    );
+    await expectLater(
+      add(
+        CashMovementRequest(
+          amount: -500,
+          note: 'x',
+          payoutType: PayoutType.stockPurchase,
+          payoutItemId: mockUuid('ingredient:nope'),
+        ),
+      ),
+      throwsA(_status(404)),
+    );
+    await expectLater(
+      add(
+        CashMovementRequest(
+          amount: -500,
+          note: 'x',
+          payoutType: PayoutType.fromJson('tips'),
+        ),
+      ),
+      throwsA(_status(400)),
+    );
+    final bought = await add(
+      CashMovementRequest(
+        amount: -3000,
+        note: 'Milk',
+        payoutType: PayoutType.stockPurchase,
+        payoutItemId: milk,
+      ),
+    );
+    expect(bought.payoutType, 'stock_purchase');
+    expect(bought.payoutItemId, milk);
+    expect(bought.payoutItemName, 'Full cream milk');
+    final rent = await add(
+      const CashMovementRequest(
+        amount: -2000,
+        note: 'Rent',
+        payoutType: PayoutType.ownerWithdrawal,
+      ),
+    );
+    expect(rent.payoutItemId, isNull);
+    final untyped = await add(
+      const CashMovementRequest(amount: -1000, note: 'Old till'),
+    );
+    expect(untyped.payoutType, isNull);
+    // The drawer moves by the amounts only.
+    final after = await m.api.tills.closePreview(tillId: TillIds.helioMorning);
+    expect(after.expectedCash, before.expectedCash - 3000 - 2000 - 1000);
+    final report = await m.api.tills.getTillReport(
+      tillId: TillIds.helioMorning,
+    );
+    final byNote = {for (final r in report.cashMovements) r.note: r};
+    expect(byNote['Milk']!.payoutType, 'stock_purchase');
+    expect(byNote['Milk']!.payoutItemName, 'Full cream milk');
+    expect(byNote['Rent']!.payoutType, 'owner_withdrawal');
+    expect(byNote['Old till']!.payoutType, isNull);
+    expect(byNote['Change float from the safe']!.payoutType, isNull);
+    expect(report.cashMovementsOut, 8500 + 3000 + 2000 + 1000);
   });
 
   test(

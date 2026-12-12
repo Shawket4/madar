@@ -60,6 +60,22 @@ pub struct CashMovementRequest {
     pub kind: Option<Option<models::CashMovementKind>>,
     #[serde(rename = "note")]
     pub note: String,
+    /// For a stock purchase only: the org inventory item it bought. A label: no stock movement, no cost, no PO. Live, another org's item is a 404; on replay it is dropped.
+    #[serde(
+        rename = "payout_item_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_item_id: Option<Option<uuid::Uuid>>,
+    /// What a pay-out was for: a LABEL for the pay-outs analytics, never a cost (owner, 2026-12-12). Only with `kind` pay_out. Absent = Unspecified (every client before it). Read as a word, not a strict enum, so an unknown one never fails a queued envelope: live it is refused (400), on replay the label is dropped and the money booked.
+    #[serde(
+        rename = "payout_type",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_type: Option<Option<models::PayoutType>>,
 }
 
 impl CashMovementRequest {
@@ -73,6 +89,8 @@ impl CashMovementRequest {
             expense_advance_to: None,
             kind: None,
             note,
+            payout_item_id: None,
+            payout_type: None,
         }
     }
 }

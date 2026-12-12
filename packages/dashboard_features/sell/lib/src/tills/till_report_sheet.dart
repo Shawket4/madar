@@ -6,10 +6,15 @@
 /// Section order: info, Sales, Payment summary, By person (only when someone
 /// on the till was picked at checkout), Payment check, Cash reconciliation,
 /// Spot reports viewed, Stock used, Cash movements.
+///
+/// A pay-out in Cash movements says what it was for (its type, and for a
+/// stock purchase the item it names); one with no type says "Unspecified".
+/// Pay-ins, safe drops and corrections read as before.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
+        CashMovementSummaryRow,
         DeductionLogRow,
         ShiftSummary,
         TillPersonLine,
@@ -1292,6 +1297,16 @@ class TillDeductions extends ConsumerWidget {
   }
 }
 
+/// What a pay-out was for, "Stock purchase · Milk" (the item only on a
+/// stock purchase that names one), "Unspecified" for none; null for any
+/// other movement.
+String? payoutLine(Translator t, CashMovementSummaryRow m) {
+  if (m.kind != 'pay_out') return null;
+  final type = payoutTypeLabel(t, m.payoutType);
+  final item = m.payoutItemName;
+  return item == null || item.isEmpty ? type : '$type · $item';
+}
+
 class _MovementsSection extends ConsumerWidget {
   const _MovementsSection({required this.report});
 
@@ -1312,12 +1327,18 @@ class _MovementsSection extends ConsumerWidget {
           children: [
             for (final m in moves)
               DashListRow(
+                key: ValueKey('till-movement:${m.id}'),
                 variant: DashListRowVariant.ledger,
                 signIn: m.amount >= 0,
                 title: m.note.isNotEmpty
                     ? m.note
                     : t(m.amount < 0 ? 'tills.cashOut' : 'tills.cashIn'),
-                meta: '${m.movedByName} · ${fmt.fmtDateTime(m.createdAt)}',
+                meta: [
+                  ?payoutLine(t, m),
+                  m.movedByName,
+                  fmt.fmtDateTime(m.createdAt),
+                ].join(' · '),
+                wrapMeta: m.kind == 'pay_out',
                 value: fmt.fmtMoneySigned(m.amount),
                 numericValue: true,
               ),

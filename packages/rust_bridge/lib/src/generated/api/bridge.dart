@@ -477,6 +477,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// `send_to_printer` right after a CASH sale's receipt so the till pops.
   Future<Uint8List> cashDrawerKick({required PrinterBrand brand});
 
+  /// How a movement line reads (Z report, movement list): a typed pay-out
+  /// leads with its type and item, then its note; anything else reads as it
+  /// always did (the note, else who moved it).
+  String cashLineLabel({
+    String? payoutType,
+    String? item,
+    required String note,
+    required String movedByName,
+  });
+
   /// Place the current cart as an order: price it (client-authoritative),
   /// queue an idempotent `create_order` command, clear the cart, and try to
   /// send now. Works offline — the order stays queued and `queued_offline`
@@ -1258,6 +1268,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A payment method code in the till's language — never a raw code.
   String paymentMethodLabel({required String code});
 
+  /// The branch's inventory items matching `query` (offline): what a stock
+  /// purchase may name.
+  List<PayoutItemView> payoutItems({required String query});
+
+  /// The pay-out types, in the sheet's order, in the till's language.
+  List<PayoutTypeView> payoutTypes();
+
   /// Everything at this till that needs a manager. Offline — the outbox and
   /// the last pulled flags, never the network.
   ManagerActionsView pendingManagerActions();
@@ -1355,6 +1372,19 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required PlatformInt64 amountMinor,
     required String note,
     required String person,
+  });
+
+  /// A pay-out from the cash sheet saying what it was for (owner,
+  /// 2026-12-12): `payout_type` is a `payout_types()` key; `item` (stock
+  /// purchase only, optional) a `payout_items()` id; `advance_to` tags it
+  /// as an employee's expense advance. `amount_minor` is positive. Labels
+  /// only: nothing touches stock, cost or the drawer figures.
+  Future<CashMovementView> recordPayOut({
+    required PlatformInt64 amountMinor,
+    required String note,
+    required String payoutType,
+    String? item,
+    String? advanceTo,
   });
 
   /// Put the drink on the branch's pool (queued; works offline).

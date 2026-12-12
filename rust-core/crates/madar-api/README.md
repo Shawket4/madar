@@ -142,6 +142,7 @@ Class | Method | HTTP request | Description
 *DevicesApi* | [**list_devices**](docs/DevicesApi.md#list_devices) | **GET** /devices | 
 *DevicesApi* | [**mint_credential**](docs/DevicesApi.md#mint_credential) | **POST** /devices/me/credential | A credential for a tablet bound the old way (`/devices/register`, which never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11, AUTH-3: the offline bundle and a till's word on who signed in on it now need the device's credential, never a bare id or a teller's token).
 *DevicesApi* | [**register_device**](docs/DevicesApi.md#register_device) | **POST** /devices/register | 
+*DevicesApi* | [**reset_credential_seen**](docs/DevicesApi.md#reset_credential_seen) | **POST** /devices/{id}/credential-seen/reset | The owner forgets that this till has shown its own key (T1b, R4-S2): a till rolled back to an app that sends no key, or one that lost its key, vouches for who signed in on it again (\"rule 3c\"). The till keeps its key; the next time it shows it, the mark is set again. Owner only (403 `OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it and when are kept on the device (`credential_seen_reset_by/_at`).
 *DevicesApi* | [**revoke_code**](docs/DevicesApi.md#revoke_code) | **POST** /devices/activation-codes/{id}/revoke | 
 *DevicesApi* | [**update_device**](docs/DevicesApi.md#update_device) | **PATCH** /devices/{id} | 
 *DiagnosticsApi* | [**close_request**](docs/DiagnosticsApi.md#close_request) | **POST** /admin/diag/requests/{id}/close | 
@@ -523,6 +524,8 @@ Class | Method | HTTP request | Description
 *ReportsApi* | [**branch_inventory_valuation**](docs/ReportsApi.md#branch_inventory_valuation) | **GET** /reports/branches/{branch_id}/inventory-valuation | 
 *ReportsApi* | [**branch_low_stock**](docs/ReportsApi.md#branch_low_stock) | **GET** /reports/branches/{branch_id}/low-stock | 
 *ReportsApi* | [**branch_material_cost_trend**](docs/ReportsApi.md#branch_material_cost_trend) | **GET** /reports/branches/{branch_id}/material-cost-trend | 
+*ReportsApi* | [**branch_payout_rows**](docs/ReportsApi.md#branch_payout_rows) | **GET** /reports/branches/{branch_id}/payouts/rows | 
+*ReportsApi* | [**branch_payouts**](docs/ReportsApi.md#branch_payouts) | **GET** /reports/branches/{branch_id}/payouts | 
 *ReportsApi* | [**branch_po_lead_time**](docs/ReportsApi.md#branch_po_lead_time) | **GET** /reports/branches/{branch_id}/po-lead-time | 
 *ReportsApi* | [**branch_pos_metrics**](docs/ReportsApi.md#branch_pos_metrics) | **GET** /reports/branches/{branch_id}/pos-metrics | 
 *ReportsApi* | [**branch_sales**](docs/ReportsApi.md#branch_sales) | **GET** /reports/branches/{branch_id}/sales | 
@@ -1339,6 +1342,15 @@ Class | Method | HTTP request | Description
  - [PaymentMethodAvailability](docs/PaymentMethodAvailability.md)
  - [PaymentSplitInput](docs/PaymentSplitInput.md)
  - [PaymentSummaryRow](docs/PaymentSummaryRow.md)
+ - [PayoutBranchTotal](docs/PayoutBranchTotal.md)
+ - [PayoutItemTotal](docs/PayoutItemTotal.md)
+ - [PayoutRow](docs/PayoutRow.md)
+ - [PayoutTellerTotal](docs/PayoutTellerTotal.md)
+ - [PayoutTrendPoint](docs/PayoutTrendPoint.md)
+ - [PayoutType](docs/PayoutType.md)
+ - [PayoutTypeTotal](docs/PayoutTypeTotal.md)
+ - [PayoutsCashFlow](docs/PayoutsCashFlow.md)
+ - [PayoutsReport](docs/PayoutsReport.md)
  - [PayrollAdjustment](docs/PayrollAdjustment.md)
  - [PayrollHistoryRow](docs/PayrollHistoryRow.md)
  - [PayrollPeriod](docs/PayrollPeriod.md)
