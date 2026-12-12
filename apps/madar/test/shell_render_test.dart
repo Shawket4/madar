@@ -734,6 +734,20 @@ class _FakeBridge implements MadarBridge {
       final key = invocation.namedArguments[#key] as String? ?? '';
       return (rtl ? _ar[key] : null) ?? _en[key] ?? key;
     }
+    // What a pay-out was for (owner, 2026-12-12): the cash sheet's chips.
+    if (name == #payoutTypes) {
+      String word(String key) => (rtl ? _ar[key] : null) ?? _en[key] ?? key;
+      return [
+        for (final t in const [
+          'expense',
+          'stock_purchase',
+          'owner_withdrawal',
+          'staff_payment',
+          'bank_deposit',
+        ])
+          PayoutTypeView(key: t, label: word('cash.payout_type.$t')),
+      ];
+    }
     if (name == #isRtl) return rtl;
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) return null;

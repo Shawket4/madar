@@ -602,7 +602,14 @@ class _Report extends ConsumerWidget {
                 MadarColumn(
                   id: 'note',
                   label: t('cash.note_col'),
-                  text: (m) => m.note.trim().isEmpty ? m.movedByName : m.note,
+                  // A typed pay-out leads with its type and item (the core's
+                  // rule, as the printed Z report).
+                  text: (m) => bridge.cashLineLabel(
+                    payoutType: m.payoutType,
+                    item: m.payoutItemName,
+                    note: m.note,
+                    movedByName: m.movedByName,
+                  ),
                   flex: 3,
                   phone: MadarPhoneRole.title,
                 ),

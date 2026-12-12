@@ -242,13 +242,16 @@ const _movements = <CashMovementView>[
     movedByName: 'Sara',
     createdAt: '2026-09-12T16:05:00Z',
   ),
+  // A pay-out that says what it was for (owner, 2026-12-12).
   CashMovementView(
     id: 'cm-1',
     kind: 'pay_out',
     amountMinor: -9000,
-    note: 'Milk, Seoudi',
+    note: 'Seoudi',
     movedByName: 'Sara',
     createdAt: '2026-09-12T15:40:00Z',
+    payoutType: 'stock_purchase',
+    payoutItemName: 'Milk',
   ),
 ];
 
@@ -444,6 +447,31 @@ class _FakeBridge implements MadarBridge {
       return (arabic ? _ar[key] : _en[key]) ?? key;
     }
     if (name == #locale) return arabic ? 'ar' : 'en';
+    String word(String key) => (arabic ? _ar[key] : _en[key]) ?? key;
+    if (name == #payoutTypes) {
+      return [
+        for (final t in const [
+          'expense',
+          'stock_purchase',
+          'owner_withdrawal',
+          'staff_payment',
+          'bank_deposit',
+        ])
+          PayoutTypeView(key: t, label: word('cash.payout_type.$t')),
+      ];
+    }
+    // The core's line rule (pay_out.rs `cash_line_label`), in miniature.
+    if (name == #cashLineLabel) {
+      final a = invocation.namedArguments;
+      final type = a[#payoutType] as String?;
+      final note = (a[#note] as String).trim();
+      if (type == null) return note.isEmpty ? a[#movedByName] as String : note;
+      return [
+        word('cash.payout_type.$type'),
+        ?(a[#item] as String?),
+        if (note.isNotEmpty) note,
+      ].join(' · ');
+    }
     final lang = arabic ? 'ar' : 'en';
     if (name == #formatMoney) {
       final a = invocation.namedArguments;
@@ -1091,6 +1119,49 @@ void main() {
     );
     expect(record.enabled, isFalse);
   });
+
+  // Owner, 2026-12-12: a pay-out says what it was for. Five chips, none
+  // picked, Record off until one is; a stock purchase may name its item. The
+  // movement list reads the type (and item) of a typed pay-out.
+  for (final (label, arabic) in [('en', false), ('ar', true)]) {
+    testWidgets('a pay-out asks what it was for, $label', (tester) async {
+      String w(String key) => (arabic ? _ar[key] : _en[key])!;
+      await _shoot(
+        tester,
+        screen: const CashMovementsScreen(),
+        bridge: _FakeBridge(arabic: arabic),
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'cash-payout-type-$label',
+      );
+      // The section header shows its label in capitals.
+      expect(find.text(w('cash.payout_type').toUpperCase()), findsOneWidget);
+      for (final t in [
+        'expense',
+        'stock_purchase',
+        'owner_withdrawal',
+        'staff_payment',
+        'bank_deposit',
+      ]) {
+        expect(find.text(w('cash.payout_type.$t')), findsOneWidget, reason: t);
+      }
+      // A typed pay-out in the list leads with its type and item.
+      expect(
+        find.textContaining(
+          '${w('cash.payout_type.stock_purchase')} · Milk · Seoudi',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(w('cash.payout_item')), findsNothing);
+
+      await tester.tap(find.text(w('cash.payout_type.stock_purchase')).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text(w('cash.payout_item')), findsOneWidget);
+      expect(find.text(w('cash.payout_item_none')), findsOneWidget);
+      await _capture(tester, 'cash-payout-type-$label-picked');
+    });
+  }
 
   // ── Tills rework flows ────────────────────────────────────────────────
 

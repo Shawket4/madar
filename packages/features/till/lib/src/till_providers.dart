@@ -1176,7 +1176,25 @@ class CashMovementsState {
     this.loadError,
     this.advanceTo,
     this.advanceToName,
+    this.payoutType,
+    this.payoutItem,
+    this.payoutItemName,
   });
+
+  /// What a pay-out was for (`payoutTypes()` key; owner, 2026-12-12). A
+  /// label for the pay-outs analytics only. Asked of every pay-out, never
+  /// pre-selected: null keeps Record off.
+  final String? payoutType;
+
+  /// A stock purchase's inventory item (`payoutItems()` id), optional.
+  final String? payoutItem;
+
+  /// [payoutItem]'s name, for the form.
+  final String? payoutItemName;
+
+  /// The form asks what the pay-out was for: an ordinary pay-out (not a pay-
+  /// in, a safe drop or a correction).
+  bool get asksPayoutType => !isIn && kind == 'pay_out';
 
   /// A pay-out handed to this person for shop purchases: their expense
   /// advance in Dawam (AV-8). Null = an ordinary pay-out.
@@ -1220,7 +1238,11 @@ class CashMovementsState {
   final UiText? error;
 
   /// The Record CTA is enabled: an amount, a note, nothing in flight.
-  bool get canRecord => amountMinor > 0 && note.trim().isNotEmpty && !busy;
+  bool get canRecord =>
+      amountMinor > 0 &&
+      note.trim().isNotEmpty &&
+      !busy &&
+      (!asksPayoutType || payoutType != null);
 
   /// Copies with the given overrides ([error] clears through the sentinel).
   CashMovementsState copyWith({
@@ -1236,8 +1258,20 @@ class CashMovementsState {
     Object? loadError = _unset,
     Object? advanceTo = _unset,
     Object? advanceToName = _unset,
+    Object? payoutType = _unset,
+    Object? payoutItem = _unset,
+    Object? payoutItemName = _unset,
   }) {
     return CashMovementsState(
+      payoutType: payoutType == _unset
+          ? this.payoutType
+          : payoutType as String?,
+      payoutItem: payoutItem == _unset
+          ? this.payoutItem
+          : payoutItem as String?,
+      payoutItemName: payoutItemName == _unset
+          ? this.payoutItemName
+          : payoutItemName as String?,
       advanceTo: advanceTo == _unset ? this.advanceTo : advanceTo as String?,
       advanceToName: advanceToName == _unset
           ? this.advanceToName
@@ -1277,7 +1311,21 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
     kind: isIn ? 'pay_in' : 'pay_out',
     advanceTo: isIn ? null : state.advanceTo,
     advanceToName: isIn ? null : state.advanceToName,
+    payoutType: isIn ? null : state.payoutType,
+    payoutItem: isIn ? null : state.payoutItem,
+    payoutItemName: isIn ? null : state.payoutItemName,
   );
+
+  /// What the pay-out was for. Only a stock purchase keeps an item.
+  void setPayoutType(String? type) => state = state.copyWith(
+    payoutType: type,
+    payoutItem: type == 'stock_purchase' ? state.payoutItem : null,
+    payoutItemName: type == 'stock_purchase' ? state.payoutItemName : null,
+  );
+
+  /// The stock purchase's inventory item, or none (null).
+  void setPayoutItem(String? id, String? name) =>
+      state = state.copyWith(payoutItem: id, payoutItemName: name);
 
   /// Show an error on the form (a picker that could not load).
   void fail(UiText error) => state = state.copyWith(error: error);
@@ -1333,7 +1381,18 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
       // sign follows the money, the kind says what it means.
       final signed = state.isIn ? state.amountMinor : -state.amountMinor;
       final advanceTo = state.advanceTo;
-      if (!state.isIn && state.kind == 'pay_out' && advanceTo != null) {
+      final payoutType = state.payoutType;
+      if (state.asksPayoutType && payoutType != null) {
+        // What it was for rides the queued pay-out (a label only), with the
+        // expense-advance tag when there is one.
+        await _bridge.recordPayOut(
+          amountMinor: state.amountMinor,
+          note: state.note.trim(),
+          payoutType: payoutType,
+          item: state.payoutItem,
+          advanceTo: advanceTo,
+        );
+      } else if (!state.isIn && state.kind == 'pay_out' && advanceTo != null) {
         await _bridge.recordExpenseAdvance(
           amountMinor: state.amountMinor,
           note: state.note.trim(),
@@ -1355,6 +1414,9 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
         note: '',
         advanceTo: null,
         advanceToName: null,
+        payoutType: null,
+        payoutItem: null,
+        payoutItemName: null,
       );
       shell.refresh();
       // The cash moved through the drawer (TILL-4): it opens, as it does for
