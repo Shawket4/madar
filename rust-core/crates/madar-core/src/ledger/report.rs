@@ -280,7 +280,7 @@ fn payout_labels(conn: &Connection, till_id: &str) -> CoreResult<std::collection
         .into_iter()
         .filter_map(|(ckey, sid, raw)| {
             let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
-            let label = crate::till::payout_label_of(&v);
+            let label = crate::pay_out::current_label(conn, &v);
             (label.0.is_some() || label.1.is_some()).then(|| (sid.unwrap_or(ckey), label))
         })
         .collect())

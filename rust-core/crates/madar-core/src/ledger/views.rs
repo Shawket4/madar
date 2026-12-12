@@ -167,7 +167,7 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
             .map(|(ckey, raw)| {
                 let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
                 let amount = i(&v, "amount");
-                let (payout_type, payout_item_name) = crate::till::payout_label_of(&v);
+                let (payout_type, payout_item_name) = crate::pay_out::current_label(c, &v);
                 CashMovementView {
                     // The client_ref (the key) is the movement's identity across
                     // the boundary, as `till::cash_movement_view` has it.

@@ -1392,13 +1392,10 @@ class CashMovementsNotifier extends Notifier<CashMovementsState> {
           item: state.payoutItem,
           advanceTo: advanceTo,
         );
-      } else if (!state.isIn && state.kind == 'pay_out' && advanceTo != null) {
-        await _bridge.recordExpenseAdvance(
-          amountMinor: state.amountMinor,
-          note: state.note.trim(),
-          person: advanceTo,
-        );
       } else {
+        // A pay-in, a safe drop, a correction: never asked what it was for.
+        // (Every recordable pay-out takes the branch above: `canRecord`
+        // needs its type, so an advance always rides `recordPayOut`.)
         await _bridge.recordCashMovement(
           amountMinor: signed,
           note: state.note.trim(),

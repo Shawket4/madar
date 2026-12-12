@@ -70,20 +70,35 @@ pub fn cash_line_label(
 /// An inventory item's name from the feed (any branch this device holds),
 /// for a peer's stock purchase that names it by id.
 pub(crate) fn feed_item_name(store: &crate::store::Store, id: &str) -> Option<String> {
-    store
-        .with_conn(|c| {
-            use rusqlite::OptionalExtension as _;
-            Ok(c.query_row(
-                "SELECT data FROM sync_rows WHERE type='ingredient' AND id=?1 LIMIT 1",
-                [id],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()?)
-        })
-        .ok()
+    store.with_conn(|c| Ok(feed_item_name_on(c, id))).ok().flatten()
+}
+
+/// [`feed_item_name`] on a connection already held (inside a read).
+pub(crate) fn feed_item_name_on(c: &rusqlite::Connection, id: &str) -> Option<String> {
+    use rusqlite::OptionalExtension as _;
+    c.query_row(
+        "SELECT data FROM sync_rows WHERE type='ingredient' AND id=?1 LIMIT 1",
+        [id],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .and_then(|d| serde_json::from_str::<serde_json::Value>(&d).ok())
+    .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(str::to_string))
+}
+
+/// A movement row's label as this till shows it: the type, and a stock
+/// purchase's item by its CURRENT name in this device's feed (renamed on
+/// the dashboard since the row was written: the server's reports read the
+/// new name too), else the name the row carries (review N3).
+pub(crate) fn current_label(c: &rusqlite::Connection, row: &serde_json::Value) -> (Option<String>, Option<String>) {
+    let (ty, stored) = crate::till::payout_label_of(row);
+    let current = (ty.as_deref() == Some("stock_purchase"))
+        .then(|| row.get("payout_item_id").and_then(|v| v.as_str()))
         .flatten()
-        .and_then(|d| serde_json::from_str::<serde_json::Value>(&d).ok())
-        .and_then(|v| v.get("name").and_then(|n| n.as_str()).map(str::to_string))
+        .and_then(|id| feed_item_name_on(c, id));
+    (ty, current.or(stored))
 }
 
 impl MadarCore {
@@ -268,6 +283,32 @@ mod tests {
             report.cash_movements[0].payout_item_name.as_deref(),
             Some("Milk")
         );
+    }
+
+    /// Review N3: an item renamed on the dashboard reads by its current name
+    /// on the till too, as the server's reports read it (the row keeps the
+    /// name it was written with only as a fallback).
+    #[tokio::test]
+    async fn a_renamed_item_reads_by_its_current_name() {
+        let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+        seed_milk(&core);
+        core.open_till(0, None).await.unwrap();
+        core.record_pay_out(500, "weekly".into(), "stock_purchase".into(), Some(MILK.into()), None)
+            .await
+            .unwrap();
+        core.store
+            .with_conn(|c| {
+                c.execute(
+                    "UPDATE sync_rows SET data = ?1 WHERE type = 'ingredient' AND id = ?2",
+                    rusqlite::params![json!({ "id": MILK, "name": "Whole milk", "unit": "l", "is_active": true }).to_string(), MILK],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        let listed = core.list_cash_movements().await.unwrap();
+        assert_eq!(listed[0].payout_item_name.as_deref(), Some("Whole milk"));
+        let report = core.till_report().await.unwrap();
+        assert_eq!(report.cash_movements[0].payout_item_name.as_deref(), Some("Whole milk"));
     }
 
     /// A movement that says nothing (a pay-in, the old pay-out call) puts no
