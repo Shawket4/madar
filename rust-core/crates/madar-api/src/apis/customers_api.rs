@@ -64,6 +64,8 @@ pub struct ListCustomersParams {
     pub offset: Option<i64>,
     /// `recent` (default): latest activity first, the list on screen. `created`: oldest first, an order no new activity changes, for a file walked page by page: a customer who ordered mid-walk used to repeat in the file and push another out of it (sweep 2026-12-12, WEB-U14).
     pub sort: Option<String>,
+    /// With `sort=created`: continue after this row, `<created_at>,<id>` of the last one received (a keyset walk; `offset` is then ignored). A row that leaves the list mid-walk (merged, erased, a member joining during a non-members export) can no longer push another out of the file, as it could with offsets (review F6).
+    pub after: Option<String>,
 }
 
 /// struct for passing parameters to the method [`merge_customer`]
@@ -441,6 +443,9 @@ pub async fn list_customers(
     }
     if let Some(ref param_value) = params.sort {
         req_builder = req_builder.query(&[("sort", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.after {
+        req_builder = req_builder.query(&[("after", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());

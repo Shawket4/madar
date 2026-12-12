@@ -11853,6 +11853,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "With `sort=created`: continue after this row, `<created_at>,<id>` of\nthe last one received (a keyset walk; `offset` is then ignored). A row\nthat leaves the list mid-walk (merged, erased, a member joining during a\nnon-members export) can no longer push another out of the file, as it\ncould with offsets (review F6).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -26985,6 +26994,15 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Continue after this row, `<enrolled_at>,<id>` of the last one received\n(a keyset walk in the list's order, newest joined first; `offset` is\nthen ignored), so a member leaving mid-export cannot push another out\nof the file (review F6).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -27214,6 +27232,15 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Continue after this row, `<enrolled_at>,<id>` of the last one received\n(a keyset walk in the list's order, newest joined first; `offset` is\nthen ignored), so a member leaving mid-export cannot push another out\nof the file (review F6).",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],

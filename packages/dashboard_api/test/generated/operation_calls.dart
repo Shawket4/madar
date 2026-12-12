@@ -866,7 +866,7 @@ final List<OperationCall> operationCalls = [
     'GET',
     '/customers',
     '/customers',
-    ['q', 'member', 'source', 'limit', 'offset', 'sort'],
+    ['q', 'member', 'source', 'limit', 'offset', 'sort', 'after'],
     [],
     'json',
     (api, s) => api.customers.listCustomers(
@@ -876,6 +876,7 @@ final List<OperationCall> operationCalls = [
       limit: 7,
       offset: 7,
       sort: 'text',
+      after: 'text',
     ),
   ),
   OperationCall(
@@ -2697,7 +2698,7 @@ final List<OperationCall> operationCalls = [
     'GET',
     '/loyalty/members',
     '/loyalty/members',
-    ['branch_id', 'q', 'limit', 'offset'],
+    ['branch_id', 'q', 'limit', 'offset', 'after'],
     [],
     'json',
     (api, s) => api.loyalty.listLoyaltyMembers(
@@ -2705,6 +2706,7 @@ final List<OperationCall> operationCalls = [
       q: 'text',
       limit: 7,
       offset: 7,
+      after: 'text',
     ),
   ),
   OperationCall(
@@ -2734,7 +2736,7 @@ final List<OperationCall> operationCalls = [
     'GET',
     '/loyalty/members/{id}',
     '/loyalty/members/p-id',
-    ['branch_id', 'q', 'limit', 'offset'],
+    ['branch_id', 'q', 'limit', 'offset', 'after'],
     [],
     'json',
     (api, s) => api.loyalty.getLoyaltyMember(
@@ -2743,6 +2745,7 @@ final List<OperationCall> operationCalls = [
       q: 'text',
       limit: 7,
       offset: 7,
+      after: 'text',
     ),
   ),
   OperationCall(

@@ -16,6 +16,7 @@ class CustomersApi {
     int? limit,
     int? offset,
     String? sort,
+    String? after,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -28,6 +29,7 @@ class CustomersApi {
           if (limit != null) 'limit': [queryValue(limit)],
           if (offset != null) 'offset': [queryValue(offset)],
           if (sort != null) 'sort': [queryValue(sort)],
+          if (after != null) 'after': [queryValue(after)],
         },
       ),
     );

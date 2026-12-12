@@ -515,6 +515,7 @@ class LoyaltyApi {
     String? q,
     int? limit,
     int? offset,
+    String? after,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -525,6 +526,7 @@ class LoyaltyApi {
           if (q != null) 'q': [queryValue(q)],
           if (limit != null) 'limit': [queryValue(limit)],
           if (offset != null) 'offset': [queryValue(offset)],
+          if (after != null) 'after': [queryValue(after)],
         },
       ),
     );
@@ -581,6 +583,7 @@ class LoyaltyApi {
     String? q,
     int? limit,
     int? offset,
+    String? after,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -591,6 +594,7 @@ class LoyaltyApi {
           if (q != null) 'q': [queryValue(q)],
           if (limit != null) 'limit': [queryValue(limit)],
           if (offset != null) 'offset': [queryValue(offset)],
+          if (after != null) 'after': [queryValue(after)],
         },
       ),
     );

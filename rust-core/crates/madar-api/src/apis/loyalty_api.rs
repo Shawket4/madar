@@ -140,6 +140,8 @@ pub struct GetLoyaltyMemberParams {
     pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    /// Continue after this row, `<enrolled_at>,<id>` of the last one received (a keyset walk in the list's order, newest joined first; `offset` is then ignored), so a member leaving mid-export cannot push another out of the file (review F6).
+    pub after: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_loyalty_member_wallet`]
@@ -208,6 +210,8 @@ pub struct ListLoyaltyMembersParams {
     pub q: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    /// Continue after this row, `<enrolled_at>,<id>` of the last one received (a keyset walk in the list's order, newest joined first; `offset` is then ignored), so a member leaving mid-export cannot push another out of the file (review F6).
+    pub after: Option<String>,
 }
 
 /// struct for passing parameters to the method [`loyalty_adjust`]
@@ -1768,6 +1772,9 @@ pub async fn get_loyalty_member(
     if let Some(ref param_value) = params.offset {
         req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
     }
+    if let Some(ref param_value) = params.after {
+        req_builder = req_builder.query(&[("after", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -2241,6 +2248,9 @@ pub async fn list_loyalty_members(
     }
     if let Some(ref param_value) = params.offset {
         req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.after {
+        req_builder = req_builder.query(&[("after", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
