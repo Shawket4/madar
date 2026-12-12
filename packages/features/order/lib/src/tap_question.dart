@@ -26,8 +26,10 @@ import 'package:feature_checkout/feature_checkout.dart'
         lastSaleProvider,
         loyaltyTrackProgress,
         loyaltyUnit,
+        showCustomerProfile,
         tapMemberId,
         tapQueueProvider;
+import 'package:feature_order/src/customer_picks.dart' show addProfileLines;
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:flutter/foundation.dart';
@@ -166,6 +168,18 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
       if (!ref.mounted) return;
       final done = bridge.tr(key: 'tap.attached');
       _say(name.isEmpty ? done : '$name · $done', ok: true);
+      // Their profile opens over the sale they are now on: their usual and
+      // their favourites, one tap from the cart (owner, 2026-12-12).
+      final onScreen = ref.read(saleOnScreenProvider);
+      ref
+          .read(tapProfileProvider.notifier)
+          .ask(
+            TapProfileRequest(
+              customer.id,
+              tableId: onScreen is CartOnScreen ? onScreen.tableId : null,
+              addsToCart: onScreen is CartOnScreen,
+            ),
+          );
     } on MadarError catch (e) {
       // Expired, or answered on another till: the core cleared the tap and
       // the question moves on. No connection: the tap is still there, and
@@ -234,6 +248,43 @@ class TapQuestionNotifier extends Notifier<TapQuestionState> {
   }
 }
 
+/// A profile to open after a tap was accepted onto the sale on screen.
+@immutable
+class TapProfileRequest {
+  const TapProfileRequest(
+    this.customerId, {
+    this.tableId,
+    this.addsToCart = false,
+  });
+
+  final String customerId;
+
+  /// The cart a line from the profile goes on (its table; null: the
+  /// counter's).
+  final String? tableId;
+
+  /// A line can be added: the sale on screen is a cart. A bill on screen
+  /// only shows the profile.
+  final bool addsToCart;
+}
+
+class TapProfileNotifier extends Notifier<TapProfileRequest?> {
+  @override
+  TapProfileRequest? build() => null;
+
+  // A request, not a property: the host opens the profile and calls done.
+  // ignore: use_setters_to_change_properties
+  void ask(TapProfileRequest request) => state = request;
+
+  void done() => state = null;
+}
+
+/// The profile [TapQuestionHost] opens once the question has gone.
+final tapProfileProvider =
+    NotifierProvider<TapProfileNotifier, TapProfileRequest?>(
+      TapProfileNotifier.new,
+    );
+
 /// The taps waiting for an answer. See [TapQuestionNotifier].
 final tapQuestionProvider =
     NotifierProvider<TapQuestionNotifier, TapQuestionState>(
@@ -270,9 +321,41 @@ class _TapQuestionHostState extends ConsumerState<TapQuestionHost> {
   @override
   void initState() {
     super.initState();
-    ref.listenManual(tapQuestionDueProvider, (_, due) {
-      if (due) _raise();
-    }, fireImmediately: true);
+    ref
+      ..listenManual(tapQuestionDueProvider, (_, due) {
+        if (due) _raise();
+      }, fireImmediately: true)
+      ..listenManual(tapProfileProvider, (_, request) {
+        if (request != null) _openProfile(request);
+      });
+  }
+
+  /// After an accepted tap: the customer's profile over the sale, once the
+  /// question has gone, when there is something to show (their usual, their
+  /// favourites). Another tap waiting comes first.
+  void _openProfile(TapProfileRequest request) {
+    scheduleMicrotask(() async {
+      ref.read(tapProfileProvider.notifier).done();
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || ref.read(tapQuestionDueProvider)) return;
+      final CustomerProfileView? profile;
+      try {
+        profile = await ref
+            .read(bridgeProvider)
+            .customerProfile(customerId: request.customerId);
+      } on Object {
+        return;
+      }
+      if (!mounted || profile == null || !profile.hasHistory) return;
+      if (ref.read(tapQuestionDueProvider)) return;
+      await showCustomerProfile(
+        context,
+        request.customerId,
+        onAddLines: request.addsToCart
+            ? (lines) => addProfileLines(ref, request.tableId, lines)
+            : null,
+      );
+    });
   }
 
   void _raise() {
@@ -379,8 +462,10 @@ class TapQuestion extends ConsumerWidget {
                   tone: MadarTone.success,
                 ),
               // Who they are to this shop, and what they usually have, from
-              // the till's own list: the teller knows before answering.
-              _TapProfileLine(customerId: tap.customerId),
+              // the till's own list: the teller knows before answering. The
+              // member is found the way accepting finds them (their own row,
+              // else the row an older server linked to them).
+              _TapProfileLine(customerId: _memberRow(bridge, tap.customerId)),
               Text(stand.isEmpty ? left : '$stand · $left', style: muted),
               if (others > 0)
                 Text('$others ${tr('tap.more_waiting')}', style: muted),
@@ -409,7 +494,19 @@ class TapQuestion extends ConsumerWidget {
   }
 }
 
-/// The tapper's standing and usual, when this till's list knows them.
+/// The till's row for a tapped member: `customerForMember`, as accepting
+/// finds them; their own id when the list holds neither.
+String _memberRow(MadarBridge bridge, String memberId) {
+  if (memberId.isEmpty) return memberId;
+  try {
+    return bridge.customerForMember(memberId: memberId)?.id ?? memberId;
+  } on MadarError {
+    return memberId;
+  }
+}
+
+/// The tapper's standing and usual, when this till's list knows them, and
+/// their whole profile one tap away.
 class _TapProfileLine extends ConsumerWidget {
   const _TapProfileLine({required this.customerId});
 
@@ -418,7 +515,7 @@ class _TapProfileLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (customerId.isEmpty) return const SizedBox.shrink();
-    final p = ref.watch(customerProfileProvider(customerId));
+    final p = ref.watch(customerProfileProvider(customerId)).value;
     if (p == null || !p.hasHistory) return const SizedBox.shrink();
     final bridge = ref.bridge;
     final colors = context.madarColors;
@@ -458,6 +555,14 @@ class _TapProfileLine extends ConsumerWidget {
               ),
             ],
           ),
+        MadarButton(
+          key: const ValueKey('tap.view-profile'),
+          label: bridge.tr(key: 'customers.view_profile'),
+          glyph: MadarGlyph.user,
+          size: MadarButtonSize.compact,
+          variant: MadarButtonVariant.secondary,
+          onTap: () => unawaited(showCustomerProfile(context, customerId)),
+        ),
       ],
     );
   }

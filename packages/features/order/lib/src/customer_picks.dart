@@ -85,7 +85,7 @@ class CustomerPicksBar extends ConsumerWidget {
       cartProvider(tableId).select((c) => c.meta.customerId),
     );
     if (customerId == null) return const SizedBox.shrink();
-    final p = ref.watch(customerProfileProvider(customerId));
+    final p = ref.watch(customerProfileProvider(customerId)).value;
     if (p == null) return const SizedBox.shrink();
     final bridge = ref.bridge;
     final colors = context.madarColors;
@@ -97,9 +97,11 @@ class CustomerPicksBar extends ConsumerWidget {
     final canAdd = usual != null && usual.available;
     Future<void> add(List<ProfileLineView> lines) =>
         addProfileLines(ref, tableId, lines);
-    if (named && !canAdd) return const SizedBox.shrink();
+    // Named by the tap queue's bar already: the profile stays one tap away
+    // (a tapped customer's usual and favourites, review U1 S12).
+    final viewOnly = named && !canAdd;
     return Material(
-      color: colors.brand.withValues(alpha: 0.08),
+      color: colors.brand.withValues(alpha: Opacities.press),
       child: InkWell(
         key: const ValueKey('cart.customer-picks'),
         onTap: () => unawaited(
@@ -116,6 +118,33 @@ class CustomerPicksBar extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: Space.xs,
             children: [
+              if (viewOnly)
+                Row(
+                  spacing: Space.sm,
+                  children: [
+                    MadarGlyphIcon(
+                      MadarGlyph.user,
+                      size: IconSize.xs,
+                      color: colors.brand,
+                    ),
+                    Expanded(
+                      child: MadarClippedText(
+                        bridge.tr(key: 'customers.view_profile'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: MadarType.bodySm.copyWith(
+                          color: colors.brand,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    MadarGlyphIcon(
+                      MadarGlyph.chevronForward,
+                      size: IconSize.xs,
+                      color: colors.brand,
+                    ),
+                  ],
+                ),
               if (!named)
                 Row(
                   spacing: Space.sm,

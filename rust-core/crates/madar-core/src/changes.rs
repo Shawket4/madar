@@ -91,7 +91,8 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "create_order" => &[ORDERS, TILLS, ORDER_FLOW, CUSTOMERS][..],
         "void_order" => &[ORDERS, TILLS, CUSTOMERS][..],
         "order_flow_event" => &[ORDER_FLOW][..],
-        "refund_order" => &[REFUNDS, ORDERS, TILLS][..],
+        // A refund changes what the customer it names spent.
+        "refund_order" => &[REFUNDS, ORDERS, TILLS, CUSTOMERS][..],
         "cash_movement" => &[CASH_MOVEMENTS, TILLS][..],
         "spot_report_view" | "drawer_opened" => &[TILLS][..],
         // The pool count lives on the order screen, beside the cart it is spent from.
@@ -108,10 +109,27 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "seat_booking" | "no_show_booking" => &[BOOKINGS, FLOOR][..],
         "swap_tables" | "create_table_transfer" | "cancel_table_transfer" | "fulfill_table_transfer"
         | "clear_table" | "hold_table" | "release_table" => &[FLOOR][..],
-        // A LAN peer's op mirrored here: its bills and kitchen work overlay the boards.
-        "lan_mirror" => &[OPEN_TICKETS, KITCHEN, FLOOR, ORDERS, TILLS, CASH_MOVEMENTS, REFUNDS, ORDER_FLOW, CUSTOMERS][..],
+        // A LAN peer's op mirrored here: its bills and kitchen work overlay the
+        // boards. The Customers tab only for a customer op or a sale
+        // (`lan_mirror_tables`), not for every bump.
+        "lan_mirror" => &[OPEN_TICKETS, KITCHEN, FLOOR, ORDERS, TILLS, CASH_MOVEMENTS, REFUNDS, ORDER_FLOW][..],
         _ => &[][..],
     });
+    t
+}
+
+/// The tables a LAN peer's mirrored op touches: the boards, and the Customers
+/// tab when the op is a customer's add or edit or a sale that may name one
+/// (review U1, S7: a busy kitchen's bumps must not re-read the customers).
+pub fn lan_mirror_tables(inner_op: &str) -> Vec<&'static str> {
+    let mut t = tables_for_op("lan_mirror");
+    if matches!(
+        inner_op,
+        "create_customer" | "update_customer" | "create_order" | "void_order" | "refund_order" | "settle_open_ticket"
+            | "attach_customer"
+    ) {
+        t.push(CUSTOMERS);
+    }
     t
 }
 

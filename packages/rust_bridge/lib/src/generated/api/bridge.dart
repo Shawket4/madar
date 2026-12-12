@@ -634,12 +634,17 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// A customer's profile: figures, their usual, favourites coloured by how
   /// strong the habit is, and what is worth knowing. Offline. `None` when
-  /// this till does not hold them.
-  CustomerProfileView? customerProfile({required String customerId});
+  /// this till does not hold them. Off the UI thread.
+  Future<CustomerProfileView?> customerProfile({required String customerId});
+
+  /// The customer this till holds under a phone number, however typed:
+  /// "New customer" offers them instead of adding a second one.
+  CustomerView? customerWithPhone({required String phone});
 
   /// A page of the Customers table: every customer this till holds, most
-  /// recent first, narrowed by a name or phone search. Offline.
-  CustomerPageView customersPage({
+  /// recent first, narrowed by a name or phone search. Offline. Off the UI
+  /// thread: it reads the whole list.
+  Future<CustomerPageView> customersPage({
     required String query,
     required int offset,
     required int limit,
@@ -1947,6 +1952,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Localized UI string for `key` (en/ar; falls back to en, then the key).
   String tr({required String key});
+
+  /// [`tr`] in the form a count `n` takes in the till's language (Arabic
+  /// has six); the host fills the placeholders.
+  String trCount({required String key, required PlatformInt64 n});
 
   /// Offline PIN unlock (argon2id against the cached credentials bundle).
   Future<SessionSnapshot> unlockOffline({

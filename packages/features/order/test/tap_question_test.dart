@@ -134,11 +134,15 @@ CustomerProfileView _monaProfile() => const CustomerProfileView(
     lastVisitLabel: 'Yesterday',
     tier: 'regular',
     tierLabel: 'Regular',
+    visitsLabel: '9',
+    historyPending: false,
   ),
   hasHistory: true,
   avgTicketMinor: 20000,
-  visitsMonth: 4,
   sinceLabel: 'Customer since Mar 3, 2025',
+  historyPending: false,
+  historyNote: '',
+  spendVisible: true,
   usual: _usual,
   usualDetail: '6 of 9 visits',
   usualSharePct: 67,
@@ -204,7 +208,9 @@ class _Fake implements MadarBridge {
     if (name == #can) return a[#cap] != Cap.loyaltyUse || mayUseLoyalty;
     if (name == #currentSession) return null;
     if (name == #pendingTaps) return List<TapView>.of(taps);
-    if (name == #customerProfile) return profile;
+    if (name == #customerProfile) {
+      return Future<CustomerProfileView?>.value(profile);
+    }
     if (name == #cartAddConfigured) {
       configured.add((
         a[#itemId] as String,
@@ -276,6 +282,12 @@ class _Fake implements MadarBridge {
       return null;
     }
     if (name == #listOpenTickets) return Future.value(List.of(tickets));
+    // What the customer's profile reads to show itself.
+    if (name == #customerForMember) return null;
+    if (name == #formatMoney) return 'EGP ${a[#minor]}';
+    if (name == #locale) return 'en';
+    if (name == #isRtl) return false;
+    if (name == #appRoute) return AppRoute.order;
     // Anything else: a read this device cannot answer here.
     throw const MadarError.offline(detail: 'fake');
   }
@@ -367,7 +379,6 @@ void main() {
       0,
       reason: 'a tap arriving asks the server nothing',
     );
-    expect(bridge.calls.keys, isNot(contains(#customerForMember)));
   });
 
   testWidgets('a reward already earned is said, and the others waiting '
@@ -914,6 +925,45 @@ void main() {
     expect(find.text('REGULAR'), findsOneWidget);
     expect(find.text('Usually: Iced Latte · Large · Oat milk'), findsOneWidget);
     expect(bridge.networkCalls(), 0, reason: 'the profile is a local read');
+  });
+
+  testWidgets('their whole profile is one tap away from the question', (
+    tester,
+  ) async {
+    final bridge = _Fake()..profile = _monaProfile();
+    final c = await _mount(tester, bridge);
+    bridge.taps.add(_tap('t-1'));
+    await _tick(tester, c);
+    await tester.tap(find.byKey(const ValueKey('tap.view-profile')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
+  });
+
+  testWidgets('an accepted tap opens their profile over the sale: the usual '
+      'and the favourites, one tap onto the cart', (tester) async {
+    final bridge = _Fake()
+      ..profile = _monaProfile()
+      ..taps.add(_tap('t-1'));
+    await _mount(tester, bridge);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.cartCustomers, [(null, 'c-mona')]);
+    expect(_question, findsNothing);
+    expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('profile.add_usual')));
+    await _settle(tester);
+    expect(bridge.configured, [('latte', 'Large', 'oat', 1)]);
+  });
+
+  testWidgets('an accepted tap of someone with no history opens nothing', (
+    tester,
+  ) async {
+    final bridge = _Fake()..taps.add(_tap('t-1'));
+    await _mount(tester, bridge);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.cartCustomers, [(null, 'c-mona')]);
+    expect(find.byKey(const ValueKey('profile.usual')), findsNothing);
   });
 
   testWidgets('the cart names its customer and adds their usual in one tap', (

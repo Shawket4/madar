@@ -22,17 +22,19 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderFamily;
+import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
 import 'package:rust_bridge/rust_bridge.dart';
 
 /// Puts lines on the sale in hand; resolves when they are on it.
 typedef AddProfileLines = Future<void> Function(List<ProfileLineView> lines);
 
-/// A customer's profile from the core, re-read when the customers move or
-/// the language changes. Null when this till does not hold them (or the
-/// person may not see customers at all).
-final ProviderFamily<CustomerProfileView?, String> customerProfileProvider =
-    Provider.autoDispose.family<CustomerProfileView?, String>((ref, id) {
+/// A customer's profile from the core, read off the UI thread and again when
+/// the customers move or the language changes (the last one stays shown
+/// while it reads: watch `.value`). Null when this till does not hold them
+/// (or the person may not see customers at all).
+final FutureProviderFamily<CustomerProfileView?, String>
+customerProfileProvider = FutureProvider.autoDispose
+    .family<CustomerProfileView?, String>((ref, id) async {
       ref.watch(customersTickProvider);
       // The words in it follow the language. A language that cannot be read
       // is still watched (the watch subscribes before it throws).
@@ -44,7 +46,7 @@ final ProviderFamily<CustomerProfileView?, String> customerProfileProvider =
       // A profile that cannot be read is no profile: it must never be what
       // breaks the cart, the card or the tap question it sits in.
       try {
-        return ref.read(bridgeProvider).customerProfile(customerId: id);
+        return await ref.read(bridgeProvider).customerProfile(customerId: id);
       } on Object {
         return null;
       }
@@ -58,6 +60,10 @@ typedef ProfileHue = ({Color ink, Color wash});
 
 ProfileHue _hue(Color ink, Color wash) => (ink: ink, wash: wash);
 
+/// The brand's teal as a wash (the theme has no brand wash of its own):
+/// tinted with the press-overlay strength.
+Color brandWash(MadarColors c) => c.brand.withValues(alpha: Opacities.press);
+
 /// The colour a habit wears: Always green, Often blue, Sometimes quiet.
 ProfileHue strengthHue(MadarColors c, String strength) => switch (strength) {
   'always' => _hue(c.success, c.successBg),
@@ -70,7 +76,7 @@ ProfileHue strengthHue(MadarColors c, String strength) => switch (strength) {
 ProfileHue tierHue(MadarColors c, String tier) => switch (tier) {
   'loyal' => _hue(c.success, c.successBg),
   'regular' => _hue(c.info, c.infoBg),
-  'new' => _hue(c.brand, c.brand.withValues(alpha: 0.12)),
+  'new' => _hue(c.brand, brandWash(c)),
   'lapsed' => _hue(c.warning, c.warningBg),
   _ => _hue(c.textSecondary, c.surfaceAlt),
 };
@@ -158,9 +164,17 @@ class CustomerProfileBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
-    final p = ref.watch(customerProfileProvider(customerId));
+    final read = ref.watch(customerProfileProvider(customerId));
+    final p = read.value;
     String t(String k) => bridge.tr(key: k);
     if (p == null) {
+      // The first read is still on its way (it runs off the UI thread).
+      if (read.isLoading) {
+        return const Padding(
+          padding: EdgeInsetsDirectional.all(Space.xl),
+          child: Center(child: MadarSpinner()),
+        );
+      }
       return EmptyState(icon: 'person', title: t('customers.not_found'));
     }
     final currency = ref.watch(
@@ -193,7 +207,16 @@ class CustomerProfileBody extends ConsumerWidget {
         ),
         if (actions.isNotEmpty)
           Wrap(spacing: Space.sm, runSpacing: Space.sm, children: actions),
-        if (!p.hasHistory)
+        // The server's history is not in yet: what follows is this till's
+        // own sales, and says so; never a month shown as a lifetime.
+        if (p.historyPending)
+          NoticeBanner(
+            key: const ValueKey('customers.history-pending'),
+            text: p.historyNote,
+            tone: ChipTone.info,
+            icon: 'clock',
+          ),
+        if (!p.hasHistory && !p.historyPending)
           MadarCard(
             child: Column(
               spacing: Space.xs,
@@ -216,24 +239,21 @@ class CustomerProfileBody extends ConsumerWidget {
               ],
             ),
           )
-        else ...[
+        else if (p.hasHistory) ...[
           _Stats(
             tiles: [
-              (
-                t('customers.stat_visits'),
-                '${p.row.visits}',
-                t(
-                  'customers.visits_month',
-                ).replaceAll('{n}', MadarFormat.ltr('${p.visitsMonth}')),
-              ),
+              (t('customers.stat_visits'), p.row.visitsLabel, null),
               (t('customers.stat_last'), p.row.lastVisitLabel, null),
-              (
-                t('customers.stat_spent'),
-                money(p.row.spentMinor),
-                t(
-                  'customers.avg_ticket',
-                ).replaceAll('{amount}', money(p.avgTicketMinor)),
-              ),
+              // What they spend: only to someone who may see customers'
+              // spend (`customers.view`); everyone else sees what they like.
+              if (p.spendVisible)
+                (
+                  t('customers.stat_spent'),
+                  money(p.row.spentMinor),
+                  t(
+                    'customers.avg_ticket',
+                  ).replaceAll('{amount}', money(p.avgTicketMinor)),
+                ),
             ],
           ),
           if (p.usual case final usual?)
@@ -321,7 +341,7 @@ class _Header extends StatelessWidget {
     final c = profile.row.customer;
     final phone = c.phone ?? c.phoneHint;
     final hue = profile.row.tier.isEmpty
-        ? _hue(colors.brand, colors.brand.withValues(alpha: 0.12))
+        ? _hue(colors.brand, brandWash(colors))
         : tierHue(colors, profile.row.tier);
     final name = c.name.trim();
     // The phone on its own line; a member's balance, in the programme's own
@@ -379,9 +399,11 @@ class _Header extends StatelessWidget {
                       tone: MadarTone.accent,
                       glyph: MadarGlyph.bookmark,
                     ),
+                  // Added or edited here and not synced yet.
                   if (c.pending)
                     MadarTag(
-                      label: bridge.tr(key: 'customers.pending'),
+                      key: const ValueKey('customers.not-synced'),
+                      label: bridge.tr(key: 'customers.not_synced'),
                       tone: MadarTone.warning,
                       glyph: MadarGlyph.half,
                     ),
@@ -430,7 +452,10 @@ class _Stats extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         const gap = Space.sm;
-        final perRow = box.maxWidth >= 420 ? tiles.length : 2;
+        // One row where the tiles fit (a cart column's width), else two.
+        final perRow = box.maxWidth >= Responsive.cartColumnWidth
+            ? tiles.length
+            : 2;
         final width = (box.maxWidth - gap * (perRow - 1)) / perRow;
         return Wrap(
           spacing: gap,
@@ -453,7 +478,7 @@ class _Stats extends StatelessWidget {
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 2,
+                  spacing: Space.xs,
                   children: [
                     MadarClippedText(
                       label.toUpperCase(),
@@ -461,16 +486,14 @@ class _Stats extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: MadarType.labelSm.copyWith(
                         color: colors.textMuted,
-                        letterSpacing: 0.3,
                       ),
                     ),
                     MadarClippedText(
                       value.isEmpty ? '—' : value,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: MadarType.moneyMd.copyWith(
+                      style: MadarType.numLg.copyWith(
                         color: colors.textPrimary,
-                        fontSize: 17,
                       ),
                     ),
                     if (caption != null)
@@ -565,9 +588,11 @@ class _UsualCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(Radii.pill),
                     child: LinearProgressIndicator(
                       value: share,
-                      minHeight: 6,
+                      minHeight: Space.xs,
                       color: colors.brand,
-                      backgroundColor: colors.brand.withValues(alpha: 0.15),
+                      backgroundColor: colors.brand.withValues(
+                        alpha: Opacities.border,
+                      ),
                     ),
                   ),
                 ),
@@ -632,11 +657,11 @@ class _Legend extends StatelessWidget {
         for (final s in const ['always', 'often', 'sometimes'])
           Row(
             mainAxisSize: MainAxisSize.min,
-            spacing: 4,
+            spacing: Space.xs,
             children: [
               Container(
-                width: 8,
-                height: 8,
+                width: Space.sm,
+                height: Space.sm,
                 decoration: BoxDecoration(
                   color: strengthHue(colors, s).ink,
                   shape: BoxShape.circle,
@@ -722,8 +747,8 @@ class _PickChip extends StatelessWidget {
         spacing: Space.sm,
         children: [
           Container(
-            width: 8,
-            height: 8,
+            width: Space.sm,
+            height: Space.sm,
             decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
           ),
           Column(
@@ -1016,14 +1041,14 @@ class _HueTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     height: Metrics.tagHeight,
-    padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+    padding: const EdgeInsetsDirectional.symmetric(horizontal: Space.sm),
     decoration: BoxDecoration(
       color: hue.wash,
       borderRadius: BorderRadius.circular(Radii.xs),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
-      spacing: 6,
+      spacing: Space.xs,
       children: [
         if (glyph case final g?)
           MadarGlyphIcon(g, size: IconSize.xs, color: hue.ink),

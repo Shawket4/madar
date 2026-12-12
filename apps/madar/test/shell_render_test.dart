@@ -736,6 +736,13 @@ class _FakeBridge implements MadarBridge {
       final key = invocation.namedArguments[#key] as String? ?? '';
       return (rtl ? _ar[key] : null) ?? _en[key] ?? key;
     }
+    if (name == #trCount) {
+      return coreWordCount(
+        invocation.namedArguments[#key] as String,
+        invocation.namedArguments[#n] as int,
+        arabic: rtl,
+      );
+    }
     if (name == #isRtl) return rtl;
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) return null;

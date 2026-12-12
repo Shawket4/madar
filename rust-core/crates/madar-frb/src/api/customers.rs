@@ -69,6 +69,11 @@ pub struct _CustomerRowView {
     pub tier: String,
     /// The tier in the till's language.
     pub tier_label: String,
+    /// The visits in words: the count, or "3+" / "…" while the server has
+    /// not worked their history out yet.
+    pub visits_label: String,
+    /// The server has not worked their history out yet.
+    pub history_pending: bool,
 }
 
 /// A page of the Customers table.
@@ -78,6 +83,8 @@ pub struct _CustomerPageView {
     /// Customers matching the search in the whole list.
     pub total: u32,
     pub has_more: bool,
+    /// The person may see what customers spend (`customers.view`).
+    pub spend_visible: bool,
 }
 
 /// A line the teller can ring again (the usual, the last order, a favourite).
@@ -125,8 +132,13 @@ pub struct _CustomerProfileView {
     pub row: CustomerRowView,
     pub has_history: bool,
     pub avg_ticket_minor: i64,
-    pub visits_month: i64,
     pub since_label: String,
+    /// The server has not worked their history out yet; `history_note` says
+    /// what is shown instead.
+    pub history_pending: bool,
+    pub history_note: String,
+    /// The person may see what they spend (`customers.view`).
+    pub spend_visible: bool,
     pub usual: Option<ProfileLineView>,
     pub usual_detail: String,
     /// The usual's share of their visits, 0–100.
@@ -178,6 +190,13 @@ impl MadarBridge {
         self.inner.create_customer(name, phone).map_err(MadarError::from)
     }
 
+    /// The customer this till holds under a phone number, however typed:
+    /// "New customer" offers them instead of adding a second one.
+    #[frb(sync)]
+    pub fn customer_with_phone(&self, phone: String) -> Result<Option<CustomerView>, MadarError> {
+        self.inner.customer_with_phone(phone).map_err(MadarError::from)
+    }
+
     /// The customer a scanned loyalty member IS, from the till's list — so a
     /// scan attaches the person, not just a balance. `None` when the list does
     /// not hold them.
@@ -200,16 +219,15 @@ impl MadarBridge {
         self.inner.order_customer(order_id).map_err(MadarError::from)
     }
     /// A page of the Customers table: every customer this till holds, most
-    /// recent first, narrowed by a name or phone search. Offline.
-    #[frb(sync)]
+    /// recent first, narrowed by a name or phone search. Offline. Off the UI
+    /// thread: it reads the whole list.
     pub fn customers_page(&self, query: String, offset: u32, limit: u32) -> Result<CustomerPageView, MadarError> {
         self.inner.customers_page(query, offset, limit).map_err(MadarError::from)
     }
 
     /// A customer's profile: figures, their usual, favourites coloured by how
     /// strong the habit is, and what is worth knowing. Offline. `None` when
-    /// this till does not hold them.
-    #[frb(sync)]
+    /// this till does not hold them. Off the UI thread.
     pub fn customer_profile(&self, customer_id: String) -> Result<Option<CustomerProfileView>, MadarError> {
         self.inner.customer_profile(customer_id).map_err(MadarError::from)
     }

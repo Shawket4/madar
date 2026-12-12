@@ -64,6 +64,20 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
   final TextEditingController _search = TextEditingController();
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Read only while the tab is in front: a hidden tab notes that the
+    // customers moved and reads once shown (review U1, S7). Told after the
+    // frame: a provider is not written while widgets build.
+    final shown = MadarPages.isActive(context);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(customersProvider.notifier).setShown(shown: shown);
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
@@ -89,11 +103,11 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
     builder: (_) => CustomerSheet(
       title: ref.read(bridgeProvider).tr(key: 'customers.new'),
       startAdding: true,
-      saveLabel: ref.read(bridgeProvider).tr(key: 'customers.save_changes'),
+      saveLabel: ref.read(bridgeProvider).tr(key: 'customers.add_customer'),
       onPicked: (c) {
-        ref.read(customersProvider.notifier)
-          ..reload()
-          ..select(c.id);
+        final notifier = ref.read(customersProvider.notifier);
+        unawaited(notifier.reload());
+        notifier.select(c.id);
       },
     ),
   );
@@ -125,7 +139,11 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
             onTap: () => unawaited(_addCustomer(context)),
           )
         : null;
-    final count = (query.isEmpty ? t('customers.count') : t('customers.found'))
+    final count = bridge
+        .trCount(
+          key: query.isEmpty ? 'customers.count' : 'customers.found',
+          n: total,
+        )
         .replaceAll('{count}', MadarFormat.ltr('$total'));
 
     return MadarPageScaffold(
@@ -148,7 +166,7 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
       // Pulled: the manual sync, then the local rows again.
       body: MadarRefresh(
         nested: true,
-        onRefresh: () => pullThenReread(ref, () async => notifier.reload()),
+        onRefresh: () => pullThenReread(ref, notifier.reload),
         child: MadarPullable(
           child: Padding(
             padding: const EdgeInsetsDirectional.only(bottom: Space.xl),
@@ -265,6 +283,7 @@ List<MadarColumn<CustomerRowView>> customerColumns(
   MadarBridge bridge, {
   required String currency,
   bool compact = false,
+  bool spendVisible = true,
 }) {
   String t(String k) => bridge.tr(key: k);
   final columns = <MadarColumn<CustomerRowView>>[
@@ -302,7 +321,9 @@ List<MadarColumn<CustomerRowView>> customerColumns(
     MadarColumn(
       id: 'visits',
       label: t('customers.col_visits'),
-      text: (r) => '${r.visits}',
+      // "3+" while their history is still on its way (the server's count
+      // not in yet): at least this till's.
+      text: (r) => r.visitsLabel,
       width: 72,
       align: MadarColumnAlign.end,
       mono: true,
@@ -327,15 +348,17 @@ List<MadarColumn<CustomerRowView>> customerColumns(
       priority: 5,
       phone: MadarPhoneRole.hidden,
     ),
-    MadarColumn.money(
-      id: 'spent',
-      label: t('customers.col_spent'),
-      minor: (r) => r.spentMinor,
-      currency: currency,
-      width: 140,
-      priority: 2,
-      phone: MadarPhoneRole.value,
-    ),
+    // What they spend: only to someone who may see customers' spend.
+    if (spendVisible)
+      MadarColumn.money(
+        id: 'spent',
+        label: t('customers.col_spent'),
+        minor: (r) => r.spentMinor,
+        currency: currency,
+        width: 140,
+        priority: 2,
+        phone: MadarPhoneRole.value,
+      ),
   ];
   if (!compact) return columns;
   const keep = {'name', 'visits', 'last'};
@@ -374,12 +397,13 @@ class _NameCell extends ConsumerWidget {
             filled: true,
             semanticLabel: ref.bridge.tr(key: 'customers.member'),
           ),
+        // Added or edited here and not synced yet.
         if (c.pending)
           MadarGlyphIcon(
             MadarGlyph.half,
             size: IconSize.xs,
             color: colors.warning,
-            semanticLabel: ref.bridge.tr(key: 'customers.pending'),
+            semanticLabel: ref.bridge.tr(key: 'customers.not_synced'),
           ),
       ],
     );
@@ -402,6 +426,9 @@ class _Table extends ConsumerWidget {
     final error = ref.watch(customersProvider.select((s) => s.error));
     final query = ref.watch(customersProvider.select((s) => s.query));
     final selectedId = ref.watch(customersProvider.select((s) => s.selectedId));
+    final spendVisible = ref.watch(
+      customersProvider.select((s) => s.spendVisible),
+    );
     final currency = ref.watch(
       shellProvider.select((s) => s.session?.currencyCode ?? ''),
     );
@@ -413,7 +440,7 @@ class _Table extends ConsumerWidget {
       state = MadarTableState.error(
         message: error.of(bridge),
         retryLabel: t('history.retry'),
-        onRetry: notifier.reload,
+        onRetry: () => unawaited(notifier.reload()),
       );
     } else {
       state = MadarTableState.data(
@@ -438,6 +465,7 @@ class _Table extends ConsumerWidget {
         currency: currency,
         // Beside the open profile on a tablet or a desktop.
         compact: split && selectedId != null,
+        spendVisible: spendVisible,
       ),
       state: state,
       rowKey: (r) => r.customer.id,

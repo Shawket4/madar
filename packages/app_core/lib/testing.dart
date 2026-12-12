@@ -32,6 +32,30 @@ String coreWord(String key, {bool arabic = false}) {
   return coreWordTable('en')[key] ?? key;
 }
 
+/// `bridge.trCount` as the core resolves it: the form a count [n] takes
+/// (`<key>_<form>`, Arabic's six by the core's `plural_of`), else the key.
+String coreWordCount(String key, int n, {bool arabic = false}) {
+  final c = n.abs();
+  final String form;
+  if (!arabic) {
+    form = c == 1 ? 'one' : 'other';
+  } else if (c == 0) {
+    form = 'zero';
+  } else if (c == 1) {
+    form = 'one';
+  } else if (c == 2) {
+    form = 'two';
+  } else if (c % 100 >= 3 && c % 100 <= 10) {
+    form = 'few';
+  } else if (c % 100 >= 11) {
+    form = 'many';
+  } else {
+    form = 'other';
+  }
+  final own = coreWordTable(arabic ? 'ar' : 'en')['${key}_$form'];
+  return own ?? coreWord(key, arabic: arabic);
+}
+
 String _i18nSource() {
   var dir = Directory.current.absolute;
   while (true) {

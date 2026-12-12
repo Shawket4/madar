@@ -24,176 +24,10 @@ const ORDER_CUSTOMER_KV: &str = "order_customer:";
 const TICKET_CUSTOMER_KV: &str = "ticket_customer:";
 /// The queued choice for a bill the server already has: one op per bill.
 pub(crate) const TICKET_CUSTOMER_OP: &str = "ticket-customer:";
-/// A customer edited at the till (`update_customer`), queued per edit.
-pub(crate) const EDIT_OP: &str = "update_customer";
+/// A customer edited at the till (`update_customer`), queued per edit. Its
+/// row is kept the ledger's way while it is queued (`customer_sync`).
+pub(crate) const EDIT_OP: &str = crate::customer_sync::EDIT_OP;
 pub(crate) const EDIT_OP_PREFIX: &str = "customer-edit:";
-/// kv prefix: the server's copy of a customer this device edited, kept while
-/// an edit of theirs is queued, so a discarded edit puts the row back as the
-/// server has it (the feed does not re-send a row that did not change).
-const SERVER_COPY_KV: &str = "customer_srv:";
-
-/// Is an edit of `customer` (this device's, or a LAN peer's backup) still
-/// queued? `except_seq` leaves one op out (the one being acked).
-fn edit_waiting(tx: &rusqlite::Connection, customer: &str, except_seq: i64) -> Result<bool, CoreError> {
-    Ok(tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND seq<>?3
-                         AND status IN ('pending','inflight','dead')
-                         AND (op_type=?4 OR (op_type='lan_mirror' AND json_extract(payload,'$.op')=?4)))",
-        rusqlite::params![TYPE, customer, except_seq, EDIT_OP],
-        |r| r.get(0),
-    )?)
-}
-
-/// Before the first queued edit of a customer: keep the server's copy of their
-/// row. A row only this device has (a create still queued) has none to keep.
-pub(crate) fn keep_server_copy(tx: &rusqlite::Connection, branch: &str, customer: &str) -> Result<(), CoreError> {
-    use rusqlite::OptionalExtension;
-    if edit_waiting(tx, customer, -1)? {
-        return Ok(());
-    }
-    let row: Option<(i64, String)> = tx
-        .query_row(
-            "SELECT seq, data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
-            rusqlite::params![branch, TYPE, customer],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()?;
-    if let Some((seq, data)) = row.filter(|(seq, _)| *seq > 0) {
-        let _ = seq;
-        tx.execute(
-            "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
-             ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-            rusqlite::params![
-                format!("{SERVER_COPY_KV}{customer}"),
-                serde_json::json!({ "branch_id": branch, "data": data }).to_string(),
-                madar_time::OffsetDateTime::now_utc().rfc3339()
-            ],
-        )?;
-    }
-    Ok(())
-}
-
-/// Inside the ack's transaction: an edit landed. Once no other edit of the
-/// customer waits, the server's copy is not needed — the feed brings the row
-/// as the server stored it.
-pub(crate) fn edit_acked(tx: &rusqlite::Connection, item: &crate::store::OutboxItem) -> Result<(), CoreError> {
-    let Some(customer) = item.entity_id.as_deref() else { return Ok(()) };
-    if !edit_waiting(tx, customer, item.seq)? {
-        tx.execute("DELETE FROM kv WHERE k=?1", [format!("{SERVER_COPY_KV}{customer}")])?;
-    }
-    Ok(())
-}
-
-/// Inside a discard's transaction (the op is already gone): a customer edit
-/// that will never be sent. With no other edit of theirs waiting, the row goes
-/// back to the server's copy. A create that will never be sent takes its
-/// local row with it: the server never had the customer.
-pub(crate) fn discarded(tx: &rusqlite::Connection, op: &str, customer: &str) -> Result<(), CoreError> {
-    use rusqlite::OptionalExtension;
-    match op {
-        EDIT_OP => {
-            if edit_waiting(tx, customer, -1)? {
-                return Ok(());
-            }
-            let key = format!("{SERVER_COPY_KV}{customer}");
-            let kept: Option<String> = tx.query_row("SELECT v FROM kv WHERE k=?1", [&key], |r| r.get(0)).optional()?;
-            if let Some(v) = kept.and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()) {
-                if let (Some(branch), Some(data)) =
-                    (v.get("branch_id").and_then(|b| b.as_str()), v.get("data").and_then(|d| d.as_str()))
-                {
-                    tx.execute(
-                        "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
-                        rusqlite::params![branch, TYPE, customer, data],
-                    )?;
-                }
-            }
-            tx.execute("DELETE FROM kv WHERE k=?1", [&key])?;
-        }
-        "create_customer" => {
-            tx.execute("DELETE FROM sync_rows WHERE type=?1 AND id=?2 AND seq=0", rusqlite::params![TYPE, customer])?;
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-/// A LAN peer's customer op, mirrored here: the row it stands for, at once
-/// (inside the mirror's own transaction; the backup op holds it from the feed
-/// until it lands). A create is a new row only this branch's devices know
-/// yet; an edit changes the row this device holds.
-pub(crate) fn apply_peer_op(
-    tx: &rusqlite::Connection,
-    branch: &str,
-    env: &serde_json::Value,
-    heard_at: &str,
-) -> Result<Option<String>, CoreError> {
-    use rusqlite::OptionalExtension;
-    let op = env.get("op").and_then(|v| v.as_str()).unwrap_or_default();
-    let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
-    match op {
-        "create_customer" => {
-            let Some(req) = env.get("request") else { return Ok(None) };
-            let (Some(id), Some(name)) = (s(req, "id"), s(req, "name")) else { return Ok(None) };
-            let phone = s(req, "phone").filter(|p| !p.trim().is_empty());
-            let row = serde_json::json!({
-                "id": id, "name": name, "phone": phone,
-                "phone_key": phone.as_deref().and_then(phone_key),
-                "loyalty_customer_id": null, "source": "pos",
-                "created_at": heard_at, "updated_at": heard_at,
-            });
-            tx.execute(
-                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,0,?4)
-                 ON CONFLICT(branch_id,type,id) DO NOTHING",
-                rusqlite::params![TYPE, id, branch, row.to_string()],
-            )?;
-            Ok(Some(id))
-        }
-        EDIT_OP => {
-            let Some(id) = s(env, "customer_id") else { return Ok(None) };
-            let Some(req) = env.get("request") else { return Ok(None) };
-            let data: Option<String> = tx
-                .query_row(
-                    "SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
-                    rusqlite::params![branch, TYPE, id],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let Some(mut row) = data.and_then(|d| serde_json::from_str::<serde_json::Value>(&d).ok()) else {
-                return Ok(Some(id));
-            };
-            // An edit older than what the row already says is not applied
-            // over it (the server weighs it the same way).
-            let at = s(env, "edited_at");
-            let row_at = s(&row, "updated_at");
-            if let (Some(at), Some(row_at)) = (
-                at.as_deref().and_then(madar_time::wire::parse_rfc3339),
-                row_at.as_deref().and_then(madar_time::wire::parse_rfc3339),
-            ) {
-                if at < row_at {
-                    return Ok(Some(id));
-                }
-            }
-            keep_server_copy(tx, branch, &id)?;
-            if let Some(n) = s(req, "name").filter(|n| !n.trim().is_empty()) {
-                row["name"] = serde_json::json!(n);
-            }
-            if let Some(p) = req.get("phone").and_then(|p| p.as_str()) {
-                let p = Some(p).filter(|p| !p.trim().is_empty());
-                row["phone"] = serde_json::json!(p);
-                row["phone_key"] = serde_json::json!(p.and_then(phone_key));
-            }
-            if let Some(at) = at {
-                row["updated_at"] = serde_json::json!(at);
-            }
-            tx.execute(
-                "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
-                rusqlite::params![branch, TYPE, id, row.to_string()],
-            )?;
-            Ok(Some(id))
-        }
-        _ => Ok(None),
-    }
-}
 
 /// Who a settle says the bill is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -307,7 +141,7 @@ pub(crate) fn phone_key(phone: &str) -> Option<String> {
 /// The key a ROW is matched by. Derived from its `phone` rather than trusted
 /// from its stored `phone_key`: a server that predates the canonical form still
 /// sends the local `01…` key, and both must meet a query in the same form.
-fn row_key(row: &serde_json::Value) -> Option<String> {
+pub(crate) fn row_key(row: &serde_json::Value) -> Option<String> {
     let s = |k: &str| row.get(k).and_then(|v| v.as_str());
     s("phone")
         .and_then(phone_key)
@@ -354,7 +188,7 @@ fn hint(phone: &str) -> Option<String> {
 
 /// The id a row's loyalty lives under: the one it names, else its own when the
 /// server flags it a member (the shared key).
-fn member_id(row: &serde_json::Value) -> Option<String> {
+pub(crate) fn member_id(row: &serde_json::Value) -> Option<String> {
     let s = |k: &str| row.get(k).and_then(|v| v.as_str()).map(str::to_string);
     s("loyalty_customer_id").or_else(|| {
         row.get("is_member").and_then(|v| v.as_bool()).unwrap_or(false).then(|| s("id")).flatten()
@@ -455,18 +289,46 @@ pub(crate) fn rank_rows(rows: &[serde_json::Value], query: &str) -> Vec<(u8, ser
 }
 
 impl MadarCore {
-    fn customer_rows(&self, branch: &str) -> Vec<serde_json::Value> {
-        crate::sync_pull::rows_of_type(&self.store, branch, TYPE)
-    }
-
-    fn pending_customer_ids(&self) -> std::collections::HashSet<String> {
+    /// Every customer row, without the taste profile each carries (the
+    /// picker, the tap and the name lookups read names and numbers only, and
+    /// a profile is a few KB a row: review U1, S7).
+    pub(crate) fn customer_rows(&self, branch: &str) -> Vec<serde_json::Value> {
         self.store
-            .list_active()
+            .with_conn(|c| {
+                let mut st = c.prepare_cached(
+                    "SELECT json_remove(data, '$.profile') FROM sync_rows WHERE branch_id=?1 AND type=?2 ORDER BY id",
+                )?;
+                let v = st
+                    .query_map(rusqlite::params![branch, TYPE], |r| r.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                Ok(v)
+            })
             .unwrap_or_default()
             .into_iter()
-            .filter(|i| i.op_type == "create_customer")
-            .filter_map(|i| i.entity_id)
+            .filter_map(|s| serde_json::from_str(&s).ok())
             .collect()
+    }
+
+    /// One customer row by its id (the primary key), without its profile.
+    pub(crate) fn customer_row_slim(&self, branch: &str, id: &str) -> Option<serde_json::Value> {
+        use rusqlite::OptionalExtension;
+        self.store
+            .with_conn(|c| {
+                Ok(c.prepare_cached(
+                    "SELECT json_remove(data, '$.profile') FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+                )?
+                .query_row(rusqlite::params![branch, TYPE, id], |r| r.get::<_, String>(0))
+                .optional()?)
+            })
+            .ok()
+            .flatten()
+            .and_then(|s| serde_json::from_str(&s).ok())
+    }
+
+    /// The customers with an add or an edit of this device's still queued
+    /// (the "not synced" mark).
+    fn pending_customer_ids(&self) -> std::collections::HashSet<String> {
+        self.store.with_conn(crate::customer_sync::pending_ids).unwrap_or_default()
     }
 
     fn require_cap(&self, key: &str) -> Result<(), CoreError> {
@@ -512,10 +374,23 @@ impl MadarCore {
     /// One customer from the local list (an attached sale shows its name).
     pub fn customer_by_id(&self, id: String) -> Result<Option<CustomerView>, CoreError> {
         let branch = self.session_branch_id()?;
+        Ok(self.customer_row_slim(&branch, &id).as_ref().and_then(self.view_of()))
+    }
+
+    /// The customer this till holds under a phone number, whichever way it is
+    /// typed: "New customer" offers them instead of adding a second one the
+    /// server would only merge into them (review U1, S10). `None` for a
+    /// number nobody here has, or one the phone rule refuses.
+    pub fn customer_with_phone(&self, phone: String) -> Result<Option<CustomerView>, CoreError> {
+        if !self.can("customers.attach".into()) {
+            self.require_cap("customers.view")?;
+        }
+        let Some(key) = phone_key(phone.trim()) else { return Ok(None) };
+        let branch = self.session_branch_id()?;
         Ok(self
             .customer_rows(&branch)
             .iter()
-            .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(id.as_str()))
+            .find(|r| row_key(r).as_deref() == Some(key.as_str()))
             .and_then(self.view_of()))
     }
 
@@ -1027,8 +902,22 @@ impl MadarCore {
             });
         }
         let branch = self.session_branch_id()?;
+        // A number someone here already has: they are the customer (the
+        // server would store this one merged into them, and a later edit of
+        // "this" customer would rename them). Said by name, as an edit says it.
+        if let Some(key) = phone.as_deref().and_then(phone_key) {
+            if let Some(holder) = self.customer_rows(&branch).iter().find(|r| row_key(r).as_deref() == Some(key.as_str())) {
+                let who = holder.get("name").and_then(|v| v.as_str()).unwrap_or_default();
+                return Err(CoreError::Validation {
+                    field: "phone".into(),
+                    detail: crate::i18n::tr(&self.current_locale(), "customers.phone_taken").replace("{name}", who),
+                });
+            }
+        }
         let id = uuid::Uuid::new_v4().to_string();
-        let now = madar_time::OffsetDateTime::now_utc().rfc3339();
+        // The till's clock as corrected against the server, like a sale's: a
+        // peer weighs a later edit against it (review U1, S3).
+        let now = self.corrected_now().rfc3339();
         let row = serde_json::json!({
             "id": id,
             "name": name,
@@ -1038,6 +927,8 @@ impl MadarCore {
             "source": "pos",
             "created_at": now,
             "updated_at": now,
+            "_name_at": now,
+            "_phone_at": now,
         });
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let payload = serde_json::json!({
@@ -1093,6 +984,14 @@ impl MadarCore {
     ) -> Result<CustomerView, CoreError> {
         self.require_cap("customers.edit")?;
         let locale = self.current_locale();
+        // An older server refuses the op and would dead-letter it on this
+        // till and on every peer that backs it up (review U1, B1).
+        if !self.server_takes(EDIT_OP) {
+            return Err(CoreError::Validation {
+                field: "customer_id".into(),
+                detail: crate::i18n::tr(&locale, "customers.edit_not_yet"),
+            });
+        }
         let branch = self.session_branch_id()?;
         let rows = self.customer_rows(&branch);
         let id_of = |r: &serde_json::Value| r.get("id").and_then(|v| v.as_str()).map(str::to_string);
@@ -1165,26 +1064,14 @@ impl MadarCore {
             "customer_id": customer_id, "edit_id": edit_id, "branch_id": branch,
             "edited_at": now, "request": request,
         });
-        let mut row = cur.clone();
-        if let Some(n) = &name {
-            row["name"] = serde_json::json!(n);
-        }
-        if let Some(p) = &phone {
-            let p = Some(p.as_str()).filter(|p| !p.is_empty());
-            row["phone"] = serde_json::json!(p);
-            row["phone_key"] = serde_json::json!(p.and_then(phone_key));
-        }
-        row["updated_at"] = serde_json::json!(now);
         let (user_id, clock_offset_ms) = self.outbox_meta();
         let op_id = format!("{EDIT_OP_PREFIX}{edit_id}");
-        let op = crate::store::NewOutboxOp {
+        let mut op = crate::store::NewOutboxOp {
             id: op_id.clone(),
             op_type: EDIT_OP.into(),
             idempotency_key: op_id.clone(),
             payload: payload.to_string(),
             event_at: now.clone(),
-            // Behind the customer's own create, when this till queued it.
-            depends_on_seq: self.store.live_seq_of(&format!("customer:{customer_id}"))?,
             user_id,
             clock_offset_ms,
             entity_type: Some(TYPE.into()),
@@ -1192,17 +1079,17 @@ impl MadarCore {
             ..Default::default()
         };
         self.store.with_tx_touch(|tx, touched| {
-            keep_server_copy(tx, &branch, &customer_id)?;
+            // Behind whatever is live on the customer: their create (this
+            // device's, or a peer's backup) and any earlier edit.
+            op.depends_on_seq = crate::customer_sync::last_live_seq(tx, &customer_id)?;
             crate::store::enqueue_on(tx, &op)?;
-            tx.execute(
-                "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
-                rusqlite::params![branch, TYPE, customer_id, row.to_string()],
-            )?;
+            crate::customer_sync::queued(tx, &branch, &customer_id)?;
             touched.extend(crate::changes::tables_for_op(EDIT_OP));
             Ok(())
         })?;
         self.send_in_background(vec![op_id]);
-        self.view_of()(&row).ok_or_else(|| CoreError::Internal { detail: "customer row has no name".into() })
+        self.customer_by_id(customer_id)?
+            .ok_or_else(|| CoreError::Internal { detail: "customer row has no name".into() })
     }
 }
 

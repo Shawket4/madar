@@ -3,11 +3,21 @@
 //!
 //! Everything here is a LOCAL read. The list is the feed's `customer` rows
 //! (org-wide, as for the picker). Each row carries the server's figures —
-//! `orders_count`, `total_spent`, `last_order_at`, `created_at` — and a taste
+//! `visit_count`, `total_spent`, `last_order_at`, `created_at` — and a taste
 //! `profile` built from the customer's last 50 sales (MadarRust
 //! `customer_profile_compute`): the items they order most and how, the add-ons
 //! they pick, the exact line they keep ordering ("the usual"), their last
-//! order, the time of day, pickup or dine in, how they pay.
+//! order, their usual time of day and how often they come (derived: no visit
+//! times travel), pickup or dine in, how they pay.
+//!
+//! `visit_count` null (or absent: an older server) means the server has not
+//! worked their history out yet. Then nothing here pretends this till's own
+//! sales are the whole of it: no standing, no "customer since", no cadence,
+//! and the count reads as "at least" (review U1, S11).
+//!
+//! What they spend (the totals, the average, how they pay) is shown only to
+//! someone who may see customers on the dashboard (`customers.view`, the
+//! dashboard's own gate); everyone else sees what they like (S6).
 //!
 //! The server folds a sale in a minute or so after it lands. Until then, and
 //! all the while this till is offline, the sales rung HERE (or mirrored here
@@ -33,38 +43,38 @@ use serde_json::Value;
 use crate::cart::{self, AddonSelection};
 use crate::customers::CustomerView;
 use crate::error::CoreError;
-use crate::i18n::tr;
+use crate::i18n::{tr, tr_count};
 use crate::MadarCore;
 
 /// Rows per page of the Customers table.
 pub const PAGE_DEFAULT: u32 = 60;
-/// The most a page asks for.
-const PAGE_MAX: u32 = 200;
+/// The most a page asks for: a re-read keeps every row already shown.
+const PAGE_MAX: u32 = 2_000;
 
 // ── The server's profile, as it rides the feed row ──────────────────────────
 
 #[derive(Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(default)]
 pub(crate) struct ServerProfile {
-    pub orders: i64,
+    pub visits: i64,
     pub spent: i64,
     pub avg: i64,
     pub first_at: Option<String>,
     pub last_at: Option<String>,
     /// Sales the taste figures were built from (at most 50).
     pub window: i64,
-    pub window_from: Option<String>,
     /// Lines in those sales.
     pub lines: i64,
+    /// The mean gap between those sales, in days (three sales at least).
+    pub cadence_days: Option<f64>,
+    /// The part of the day half their visits fall in, when one does.
+    pub daypart: Option<String>,
     pub items: Vec<SrvItem>,
     pub addons: Vec<SrvAddon>,
     pub usual: Option<SrvLine>,
     pub last: Vec<SrvLine>,
-    pub dayparts: BTreeMap<String, i64>,
     pub modes: BTreeMap<String, i64>,
     pub pay: BTreeMap<String, i64>,
-    /// The last sales' times, unix seconds, newest first.
-    pub stamps: Vec<i64>,
 }
 
 #[derive(Deserialize, Default, Clone, Debug, PartialEq)]
@@ -119,7 +129,7 @@ pub(crate) fn server_profile(row: &Value) -> Option<ServerProfile> {
     row.get("profile")
         .filter(|p| p.is_object())
         .and_then(|p| serde_json::from_value::<ServerProfile>(p.clone()).ok())
-        .filter(|p| p.orders > 0)
+        .filter(|p| p.visits > 0)
 }
 
 // ── The sales this till holds that the profile has not counted ──────────────
@@ -178,6 +188,12 @@ pub struct CustomerRowView {
     pub tier: String,
     /// The tier in the till's language (empty with it).
     pub tier_label: String,
+    /// The visits, in words for the table: the count, or, while the server
+    /// has not worked their history out yet, "at least" this till's ("3+"),
+    /// "…" with none.
+    pub visits_label: String,
+    /// The server has not worked their history out yet (`visit_count` null).
+    pub history_pending: bool,
 }
 
 /// A page of the Customers table.
@@ -188,6 +204,9 @@ pub struct CustomerPageView {
     /// Customers matching the search in the whole list (all of them, unsearched).
     pub total: u32,
     pub has_more: bool,
+    /// The person may see what customers spend (`customers.view`); without it
+    /// `spent_minor` is 0 and the column is not shown.
+    pub spend_visible: bool,
 }
 
 /// A line the teller can ring again: the usual, a line of the last order, or
@@ -247,11 +266,17 @@ pub struct CustomerProfileView {
     pub row: CustomerRowView,
     /// They have bought something (the rest is empty otherwise).
     pub has_history: bool,
+    /// 0 without `spend_visible`.
     pub avg_ticket_minor: i64,
-    /// Visits in the last 30 days.
-    pub visits_month: i64,
-    /// "Customer since Mar 12, 2025" (their first visit, else when added).
+    /// "Customer since Mar 12, 2025" (their first visit, else when added);
+    /// empty while their history is pending.
     pub since_label: String,
+    /// The server has not worked their history out yet: what is shown is this
+    /// till's own sales, and `history_note` says so.
+    pub history_pending: bool,
+    pub history_note: String,
+    /// The person may see what they spend (`customers.view`).
+    pub spend_visible: bool,
     /// The exact line they keep ordering (at least twice).
     pub usual: Option<ProfileLineView>,
     /// "7 of 10 visits".
@@ -264,7 +289,8 @@ pub struct CustomerProfileView {
     pub top_items: Vec<ProfilePickView>,
     pub top_addons: Vec<ProfilePickView>,
     pub insights: Vec<ProfileInsightView>,
-    /// The person signed in may edit the name and phone (`customers.edit`).
+    /// The person signed in may edit the name and phone (`customers.edit`),
+    /// and the server takes a till's edit (`server_features`).
     pub may_edit: bool,
     /// Some of it is from this till's sales the server has not counted yet.
     pub includes_local: bool,
@@ -338,8 +364,8 @@ pub(crate) fn relative_day(tz: Tz, at: OffsetDateTime, now: OffsetDateTime, loca
     match days {
         i64::MIN..=0 => tr(locale, "customers.day_today"),
         1 => tr(locale, "customers.day_yesterday"),
-        2..=13 => tr(locale, "customers.days_ago").replace("{n}", &days.to_string()),
-        14..=55 => tr(locale, "customers.weeks_ago").replace("{n}", &(days / 7).to_string()),
+        2..=13 => tr_count(locale, "customers.days_ago", days).replace("{n}", &days.to_string()),
+        14..=55 => tr_count(locale, "customers.weeks_ago", days / 7).replace("{n}", &(days / 7).to_string()),
         _ => crate::timefmt::strftime_in(madar_time::local_datetime(tz, at), date_pattern(locale, days > 300), locale),
     }
 }
@@ -368,6 +394,8 @@ fn rfc(at: OffsetDateTime) -> String {
 /// What a row and the sales this till holds for it say together.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Figures {
+    /// The server's figures are in (`visit_count` on the row).
+    pub known: bool,
     pub visits: i64,
     pub spent: i64,
     pub last: Option<OffsetDateTime>,
@@ -381,11 +409,12 @@ pub(crate) struct Figures {
 /// and the counts come from the row itself (cheap, for the whole list);
 /// `local` holds every sale this till has for the customer, and only those
 /// newer than the server's last visit are added.
-pub(crate) fn figures(server_last: Option<OffsetDateTime>, orders: i64, spent: i64, first: Option<OffsetDateTime>, added: Option<OffsetDateTime>, local: &[LocalVisit]) -> Figures {
+pub(crate) fn figures(known: bool, server_last: Option<OffsetDateTime>, orders: i64, spent: i64, first: Option<OffsetDateTime>, added: Option<OffsetDateTime>, local: &[LocalVisit]) -> Figures {
     let fresh: Vec<LocalVisit> = local.iter().filter(|v| server_last.is_none_or(|l| v.at > l)).cloned().collect();
     let last = fresh.iter().map(|v| v.at).chain(server_last).max();
     let first = first.or_else(|| fresh.iter().map(|v| v.at).min());
     Figures {
+        known,
         visits: orders + fresh.len() as i64,
         spent: spent + fresh.iter().map(|v| v.total).sum::<i64>(),
         last,
@@ -474,6 +503,7 @@ pub(crate) fn build_profile(
     now: OffsetDateTime,
     locale: &str,
     may_edit: bool,
+    spend_visible: bool,
     pay_label: &dyn Fn(&str) -> String,
 ) -> CustomerProfileView {
     let empty = ServerProfile::default();
@@ -496,10 +526,15 @@ pub(crate) fn build_profile(
 
     // Items: the server's top list, this till's sales counted in, plus any item
     // only this till has seen.
+    // How they have each: the server's way, else (a server that sends none)
+    // its usual size alone, so a favourite is always one tap (review U1, S9).
     let mut items: Vec<(String, String, i64, Option<SrvWay>)> = p
         .items
         .iter()
-        .filter_map(|i| Some((i.id.clone()?, i.name.clone(), i.n, i.way.clone())))
+        .filter_map(|i| {
+            let way = i.way.clone().or_else(|| Some(SrvWay { size: i.size.clone(), addons: Vec::new() }));
+            Some((i.id.clone()?, i.name.clone(), i.n, way))
+        })
         .collect();
     for v in local {
         let mut seen: Vec<&str> = Vec::new();
@@ -524,9 +559,9 @@ pub(crate) fn build_profile(
     }
     items.retain(|i| !i.1.trim().is_empty() || menu.item_name(&i.0).is_some());
     items.sort_by_key(|a| std::cmp::Reverse(a.2));
-    items.truncate(6);
+    items.truncate(5);
     let visits_word = |n: i64, of: i64| {
-        tr(locale, "customers.of_visits").replace("{n}", &n.to_string()).replace("{of}", &of.to_string())
+        tr_count(locale, "customers.of_visits", of).replace("{n}", &n.to_string()).replace("{of}", &of.to_string())
     };
     let top_items: Vec<ProfilePickView> = items
         .iter()
@@ -559,7 +594,7 @@ pub(crate) fn build_profile(
     }
     addons.retain(|a| !a.1.trim().is_empty() || menu.addon_name(&a.0).is_some());
     addons.sort_by_key(|a| std::cmp::Reverse(a.2));
-    addons.truncate(6);
+    addons.truncate(5);
     let top_addons: Vec<ProfilePickView> = addons
         .iter()
         .map(|(id, name, n)| {
@@ -571,7 +606,9 @@ pub(crate) fn build_profile(
                 share_pct: pct(*n, lines_total),
                 strength: s.into(),
                 strength_label: tr(locale, &format!("customers.strength_{s}")),
-                detail: tr(locale, "customers.of_lines").replace("{n}", &n.to_string()).replace("{of}", &lines_total.to_string()),
+                detail: tr_count(locale, "customers.of_lines", lines_total)
+                    .replace("{n}", &n.to_string())
+                    .replace("{of}", &lines_total.to_string()),
                 line: None,
             }
         })
@@ -619,24 +656,14 @@ pub(crate) fn build_profile(
         _ => String::new(),
     };
 
-    // Visits in the last 30 days: the profile's stamps and this till's sales.
-    let month_ago = now - madar_time::Duration::days(30);
-    let visits_month = p
-        .stamps
-        .iter()
-        .filter_map(|s| OffsetDateTime::from_unix_timestamp(*s).ok())
-        .filter(|t| *t >= month_ago)
-        .count() as i64
-        + local.iter().filter(|v| v.at >= month_ago).count() as i64;
-
-    let avg = if figs.visits > 0 {
+    let avg = if figs.visits > 0 && spend_visible {
         if p.avg > 0 && local.is_empty() { p.avg } else { figs.spent / figs.visits.max(1) }
     } else {
         0
     };
 
-    let insights = insights(p, figs, window, tz, now, locale, pay_label);
-    let since = figs.first.or(figs.added);
+    let insights = if figs.known { insights(p, figs, window, tz, now, locale, spend_visible, pay_label) } else { Vec::new() };
+    let since = figs.first.or(figs.added).filter(|_| figs.known);
     let since_label = since
         .map(|s| {
             tr(locale, "customers.since").replace(
@@ -649,8 +676,10 @@ pub(crate) fn build_profile(
     CustomerProfileView {
         has_history: figs.visits > 0,
         avg_ticket_minor: avg,
-        visits_month,
         since_label,
+        history_pending: !figs.known,
+        history_note: if figs.known { String::new() } else { tr(locale, "customers.history_pending") },
+        spend_visible,
         usual,
         usual_detail,
         usual_share_pct,
@@ -675,6 +704,7 @@ fn top_of(m: &BTreeMap<String, i64>, local: &[(String, i64)]) -> Option<(String,
     Some((k, n, total))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn insights(
     p: &ServerProfile,
     figs: &Figures,
@@ -682,39 +712,41 @@ fn insights(
     tz: Tz,
     now: OffsetDateTime,
     locale: &str,
+    spend_visible: bool,
     pay_label: &dyn Fn(&str) -> String,
 ) -> Vec<ProfileInsightView> {
     let mut out = Vec::new();
     let mut say = |key: &str, text: String, tone: &str| {
         out.push(ProfileInsightView { key: key.into(), text, tone: tone.into() })
     };
-    let first_window = parse(p.window_from.as_deref()).or(figs.first);
-    let cadence = cadence_days(first_window, figs.last, window);
+    let cadence = p.cadence_days.filter(|c| *c > 0.0).or_else(|| {
+        let first_local = figs.local.iter().map(|v| v.at).min();
+        cadence_days(first_local, figs.last, figs.local.len() as i64)
+    });
     let since_last = figs.last.map(|l| days_between(tz, l, now));
     let since_first = figs.first.map(|f| days_between(tz, f, now));
     let standing = tier(figs.visits, since_last, cadence, since_first);
     match (standing, cadence, since_last) {
         ("lapsed", c, Some(days)) => {
+            let ago = tr_count(locale, "customers.days_ago", days).replace("{n}", &days.to_string());
             let text = match c {
                 Some(c) => tr(locale, "customers.insight_due")
-                    .replace("{every}", &(c.round().max(1.0) as i64).to_string())
-                    .replace("{days}", &days.to_string()),
-                None => tr(locale, "customers.insight_away").replace("{days}", &days.to_string()),
+                    .replace("{every}", &every_days(locale, c))
+                    .replace("{ago}", &ago),
+                None => tr(locale, "customers.insight_away").replace("{ago}", &ago),
             };
             say("due", text, "warning");
         }
         (_, Some(c), _) if c < 1.5 => say("cadence", tr(locale, "customers.insight_daily"), "success"),
-        (_, Some(c), _) => say(
-            "cadence",
-            tr(locale, "customers.insight_every").replace("{every}", &(c.round().max(1.0) as i64).to_string()),
-            "accent",
-        ),
+        (_, Some(c), _) => say("cadence", tr(locale, "customers.insight_every").replace("{every}", &every_days(locale, c)), "accent"),
         _ => {}
     }
     if standing == "new" {
         say("new", tr(locale, "customers.insight_new"), "info");
     }
     if window >= 3 {
+        // Their usual time of day: the server's (it alone saw every visit),
+        // else this till's own, when half its sales fall in one part.
         let local_parts: Vec<(String, i64)> = figs
             .local
             .iter()
@@ -729,10 +761,12 @@ fn insights(
                 (part.to_string(), 1)
             })
             .collect();
-        if let Some((part, n, total)) = top_of(&p.dayparts, &local_parts) {
-            if n * 2 >= total {
-                say("daypart", tr(locale, &format!("customers.insight_{part}")), "info");
-            }
+        let part = p.daypart.clone().filter(|d| !d.is_empty()).or_else(|| {
+            let (part, n, total) = top_of(&BTreeMap::new(), &local_parts)?;
+            (total >= 3 && n * 2 >= total).then_some(part)
+        });
+        if let Some(part) = part.filter(|d| ["morning", "afternoon", "evening", "night"].contains(&d.as_str())) {
+            say("daypart", tr(locale, &format!("customers.insight_{part}")), "info");
         }
         if let Some((mode, n, total)) = top_of(&p.modes, &[]) {
             if n * 10 >= total * 6 {
@@ -744,7 +778,7 @@ fn insights(
                 say("mode", tr(locale, key), "neutral");
             }
         }
-        if let Some((method, n, total)) = top_of(&p.pay, &[]) {
+        if let Some((method, n, total)) = top_of(&p.pay, &[]).filter(|_| spend_visible) {
             if n * 10 >= total * 6 {
                 say("pay", tr(locale, "customers.insight_pays").replace("{method}", &pay_label(&method)), "neutral");
             }
@@ -753,30 +787,52 @@ fn insights(
     out
 }
 
-/// A row for the table, from the feed row and its figures.
-pub(crate) fn row_view(customer: CustomerView, row: &Value, figs: &Figures, tz: Tz, now: OffsetDateTime, locale: &str) -> CustomerRowView {
+/// "every 4 days", "every day", in the till's language and plural forms.
+fn every_days(locale: &str, cadence: f64) -> String {
+    let n = cadence.round().max(1.0) as i64;
+    tr_count(locale, "customers.every_n_days", n).replace("{n}", &n.to_string())
+}
+
+/// A row for the table, from the feed row and its figures. `spend_visible`:
+/// the person may see what customers spend.
+pub(crate) fn row_view(
+    customer: CustomerView,
+    row: &Value,
+    figs: &Figures,
+    tz: Tz,
+    now: OffsetDateTime,
+    locale: &str,
+    spend_visible: bool,
+) -> CustomerRowView {
     let srv = server_profile(row);
-    let first_window = srv.as_ref().and_then(|p| parse(p.window_from.as_deref())).or(figs.first);
-    let window = srv.as_ref().map(|p| p.window).unwrap_or(0) + figs.local.len() as i64;
-    let cadence = cadence_days(first_window, figs.last, window);
+    let cadence = srv.as_ref().and_then(|p| p.cadence_days).filter(|c| *c > 0.0);
     let since_last = figs.last.map(|l| days_between(tz, l, now));
     let since_first = figs.first.map(|f| days_between(tz, f, now));
-    let t = tier(figs.visits, since_last, cadence, since_first);
+    // No standing until the server's figures are in: two visits here in a
+    // fortnight is not "new" for a customer of years.
+    let t = if figs.known { tier(figs.visits, since_last, cadence, since_first) } else { "" };
     let favorite = srv
         .as_ref()
         .and_then(|p| p.items.first())
         .map(|i| i.name.clone())
         .filter(|n| !n.trim().is_empty());
+    let visits_label = match (figs.known, figs.visits) {
+        (true, n) => n.to_string(),
+        (false, 0) => "…".to_string(),
+        (false, n) => format!("{n}+"),
+    };
     CustomerRowView {
         customer,
         visits: figs.visits,
-        spent_minor: figs.spent,
+        spent_minor: if spend_visible { figs.spent } else { 0 },
         last_visit_at: figs.last.map(rfc),
         last_visit_label: figs.last.map(|l| relative_day(tz, l, now, locale)).unwrap_or_default(),
         added_at: figs.added.map(rfc),
         favorite,
         tier: t.into(),
         tier_label: if t.is_empty() { String::new() } else { tr(locale, &format!("customers.tier_{t}")) },
+        visits_label,
+        history_pending: !figs.known,
     }
 }
 
@@ -798,21 +854,28 @@ impl MadarCore {
     /// teller's own choice on a sale (an attach still queued, or one the
     /// server's row does not carry) over the row's own `customer_id`. Voided
     /// and refunded sales are not visits.
+    ///
+    /// For the whole list (`only` = `None`) a sale is read slim: who, when and
+    /// how much, never its lines (review U1, S7). With `only`, that customer's
+    /// sales are read whole, lines and all, for their profile.
     pub(crate) fn local_visits(&self, only: Option<&str>) -> HashMap<String, Vec<LocalVisit>> {
         // Only the sales that name somebody (or that a teller attached
-        // someone to) are read and parsed; with `only`, that one customer's.
-        let rows: Vec<(String, String, String, i64, String)> = self
+        // someone to) are read; with `only`, that one customer's.
+        let rows: Vec<(String, Option<String>, Option<String>, String, i64)> = self
             .store
             .with_conn(|c| {
-                let mut st = c.prepare(
-                    "SELECT okey, raw, created_at, total_amount, status FROM ledger_orders
+                let mut st = c.prepare_cached(
+                    "SELECT okey, json_extract(raw,'$.customer_id'), CASE WHEN ?2 THEN raw END, created_at, total_amount
+                       FROM ledger_orders
                       WHERE status NOT IN ('voided','cancelled','refunded','failed')
                         AND ((json_extract(raw,'$.customer_id') IS NOT NULL
                               AND (?1 IS NULL OR json_extract(raw,'$.customer_id') = ?1))
                              OR EXISTS (SELECT 1 FROM kv WHERE kv.k = 'order_customer:' || ledger_orders.okey))",
                 )?;
                 let rows = st
-                    .query_map([only], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+                    .query_map(params![only, only.is_some()], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                    })?
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(rows)
             })
@@ -829,15 +892,18 @@ impl MadarCore {
             })
             .collect();
         let mut out: HashMap<String, Vec<LocalVisit>> = HashMap::new();
-        for (okey, raw, created_at, total, _status) in rows {
+        for (okey, named, raw, created_at, total) in rows {
             let Some(at) = wire::parse_rfc3339(&created_at) else { continue };
-            let Ok(raw) = serde_json::from_str::<Value>(&raw) else { continue };
             let who = match choices.get(&okey) {
                 Some(choice) => choice.clone(),
-                None => raw.get("customer_id").and_then(Value::as_str).map(str::to_string),
+                None => named,
             };
             let Some(who) = who.filter(|w| !w.is_empty()) else { continue };
-            out.entry(who).or_default().push(LocalVisit { at, total, lines: sold_lines(&raw) });
+            if only.is_some_and(|o| o != who) {
+                continue;
+            }
+            let lines = raw.and_then(|r| serde_json::from_str::<Value>(&r).ok()).map(|r| sold_lines(&r)).unwrap_or_default();
+            out.entry(who).or_default().push(LocalVisit { at, total, lines });
         }
         out
     }
@@ -890,8 +956,9 @@ impl MadarCore {
         let s = |k: &str| row.get(k).and_then(Value::as_str);
         let srv = server_profile(row);
         figures(
+            row.get("visit_count").is_some_and(Value::is_i64),
             parse(s("last_order_at")).or_else(|| srv.as_ref().and_then(|p| parse(p.last_at.as_deref()))),
-            n("orders_count").max(srv.as_ref().map(|p| p.orders).unwrap_or(0)),
+            n("visit_count").max(srv.as_ref().map(|p| p.visits).unwrap_or(0)),
             n("total_spent").max(srv.as_ref().map(|p| p.spent).unwrap_or(0)),
             srv.as_ref().and_then(|p| parse(p.first_at.as_deref())),
             parse(s("created_at")),
@@ -952,6 +1019,7 @@ impl MadarCore {
         keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)).then_with(|| a.2.cmp(&b.2)));
         let total = keyed.len() as u32;
         let limit = if limit == 0 { PAGE_DEFAULT } else { limit.min(PAGE_MAX) };
+        let spend_visible = self.can("customers.view".into());
         let view = self.view_of();
         let rows: Vec<CustomerRowView> = keyed
             .iter()
@@ -961,13 +1029,14 @@ impl MadarCore {
                 let row = self.customer_row(&branch, &h.id)?;
                 let customer = view(&row)?;
                 let figs = self.figures_of(&row, local.get(&h.id).map(Vec::as_slice).unwrap_or_default());
-                Some(row_view(customer, &row, &figs, tz, now, &locale))
+                Some(row_view(customer, &row, &figs, tz, now, &locale, spend_visible))
             })
             .collect();
         Ok(CustomerPageView {
             has_more: (offset as usize + rows.len()) < keyed.len(),
             rows,
             total,
+            spend_visible,
         })
     }
 
@@ -987,7 +1056,8 @@ impl MadarCore {
         let local = self.local_visits(Some(&customer_id)).remove(&customer_id).unwrap_or_default();
         let figs = self.figures_of(&row, &local);
         let srv = server_profile(&row);
-        let rv = row_view(customer, &row, &figs, tz, now, &locale);
+        let spend_visible = self.can("customers.view".into());
+        let rv = row_view(customer, &row, &figs, tz, now, &locale, spend_visible);
         let catalog = self.catalog().ok();
         let (items, addons) = match &catalog {
             Some(c) => (c.items.as_slice(), c.addons.as_slice()),
@@ -1003,7 +1073,8 @@ impl MadarCore {
             tz,
             now,
             &locale,
-            self.can("customers.edit".into()),
+            self.can("customers.edit".into()) && self.server_takes(crate::customer_sync::EDIT_OP),
+            spend_visible,
             &pay,
         )))
     }
@@ -1050,13 +1121,13 @@ mod tests {
             LocalVisit { at: t("2026-12-10T08:00:00Z"), total: 900, lines: vec![] }, // already counted
             LocalVisit { at: t("2026-12-12T09:00:00Z"), total: 500, lines: vec![] },
         ];
-        let f = figures(Some(srv_last), 4, 4000, None, Some(t("2026-01-01T00:00:00Z")), &local);
+        let f = figures(true, Some(srv_last), 4, 4000, None, Some(t("2026-01-01T00:00:00Z")), &local);
         assert_eq!(f.visits, 5);
         assert_eq!(f.spent, 4500);
         assert_eq!(f.last, Some(t("2026-12-12T09:00:00Z")));
         assert_eq!(f.local.len(), 1);
         // No server profile yet: every local sale counts.
-        let f = figures(None, 0, 0, None, None, &local);
+        let f = figures(false, None, 0, 0, None, None, &local);
         assert_eq!(f.visits, 2);
         assert_eq!(f.first, Some(t("2026-12-10T08:00:00Z")));
     }
@@ -1073,6 +1144,11 @@ mod tests {
         assert_eq!(relative_day(cairo(), t("2026-09-01T10:00:00Z"), now, "en"), "Sep 1");
         assert_eq!(relative_day(cairo(), t("2025-09-01T10:00:00Z"), now, "en"), "Sep 1, 2025");
         assert!(relative_day(cairo(), t("2025-09-01T10:00:00Z"), now, "ar").starts_with("1 "), "the day first in Arabic");
+        // Arabic counts read in their own forms (review U1, N1).
+        assert_eq!(relative_day(cairo(), t("2026-12-10T10:00:00Z"), now, "ar"), "منذ يومين");
+        assert_eq!(relative_day(cairo(), t("2026-12-07T10:00:00Z"), now, "ar"), "منذ 5 أيام");
+        assert_eq!(relative_day(cairo(), t("2026-12-01T10:00:00Z"), now, "ar"), "منذ 11 يومًا");
+        assert_eq!(relative_day(cairo(), t("2026-11-26T10:00:00Z"), now, "ar"), "منذ أسبوعين");
     }
 
     fn menu_items() -> Vec<crate::menu::MenuItemView> {
@@ -1104,17 +1180,17 @@ mod tests {
     #[test]
     fn the_profile_puts_this_tills_sale_on_top_of_the_servers() {
         let srv: ServerProfile = serde_json::from_value(json!({
-            "v": 1, "orders": 4, "spent": 4000, "avg": 1000,
+            "v": 1, "visits": 4, "spent": 4000, "avg": 1000,
             "first_at": "2026-11-01T08:00:00.000Z", "last_at": "2026-12-08T08:00:00.000Z",
-            "window": 4, "window_from": "2026-11-01T08:00:00.000Z", "lines": 5,
+            "window": 4, "lines": 5, "cadence_days": 12.3, "daypart": "morning",
             "items": [{"id": "latte", "name": "Latte", "size": "Large", "n": 4, "qty": 4,
                        "way": {"size": "Large", "addons": [{"id": "oat", "qty": 1}]}},
-                      {"id": "gone", "name": "Old cake", "size": null, "n": 1, "qty": 1, "way": null}],
+                      {"id": "gone", "name": "Old cake", "size": null, "n": 1, "qty": 1, "way": null},
+                      {"id": "latte2", "name": "Latte", "size": "Large", "n": 1, "qty": 1}],
             "addons": [{"id": "oat", "name": "Oat milk", "n": 3, "qty": 3}],
             "usual": {"id": "latte", "name": "Latte", "size": "Large", "addons": [{"id": "oat", "qty": 1}], "n": 3},
             "last": [{"id": "latte", "name": "Latte", "size": "Large", "addons": [], "qty": 1}],
-            "dayparts": {"morning": 4}, "modes": {"takeaway": 4}, "pay": {"card": 4},
-            "stamps": [1796716800]
+            "modes": {"takeaway": 4}, "pay": {"card": 4}
         }))
         .unwrap();
         let oat = AddonSelection { addon_item_id: "oat".into(), qty: 1 };
@@ -1123,7 +1199,7 @@ mod tests {
             total: 1100,
             lines: vec![SoldLine { item_id: "latte".into(), size: Some("Large".into()), addons: vec![oat.clone()], qty: 1, plain: true }],
         }];
-        let figs = figures(parse(srv.last_at.as_deref()), srv.orders, srv.spent, parse(srv.first_at.as_deref()), None, &local);
+        let figs = figures(true, parse(srv.last_at.as_deref()), srv.visits, srv.spent, parse(srv.first_at.as_deref()), None, &local);
         let items = menu_items();
         let addons: Vec<crate::menu::AddonItemView> = vec![crate::menu::AddonItemView {
             id: "oat".into(),
@@ -1146,8 +1222,8 @@ mod tests {
             source: None,
         };
         let now = t("2026-12-12T10:00:00Z");
-        let row = row_view(customer, &json!({}), &figs, cairo(), now, "en");
-        let p = build_profile(row, Some(&srv), &figs, &menu, cairo(), now, "en", false, &|m| m.to_uppercase());
+        let row = row_view(customer.clone(), &json!({}), &figs, cairo(), now, "en", true);
+        let p = build_profile(row, Some(&srv), &figs, &menu, cairo(), now, "en", false, true, &|m| m.to_uppercase());
         assert!(p.has_history && p.includes_local);
         assert_eq!(p.row.visits, 5);
         assert_eq!(p.row.last_visit_label, "Today");
@@ -1168,22 +1244,71 @@ mod tests {
         assert_eq!(p.last_order[0].words, "Large · Oat milk", "the newest sale is this till's");
         assert!(p.insights.iter().any(|i| i.key == "daypart"));
         assert!(p.insights.iter().any(|i| i.key == "pay" && i.text.contains("CARD")));
-        assert_eq!(p.visits_month, 2);
+        assert!(p.insights.iter().any(|i| i.key == "cadence" && i.text.contains("every 12 days")), "{:?}", p.insights);
+        assert!(!p.history_pending && p.history_note.is_empty());
+        assert_eq!(p.avg_ticket_minor, 5100 / 5);
+
+        // Without `customers.view`: what she likes, never what she spends (S6).
+        let row = row_view(customer.clone(), &json!({}), &figs, cairo(), now, "en", false);
+        let p = build_profile(row, Some(&srv), &figs, &menu, cairo(), now, "en", false, false, &|m| m.to_uppercase());
+        assert_eq!((p.row.spent_minor, p.avg_ticket_minor, p.spend_visible), (0, 0, false));
+        assert!(!p.insights.iter().any(|i| i.key == "pay"));
+        assert!(p.usual.is_some());
+
+        // The server's history not in yet: this till's sale is all there is,
+        // and nothing pretends it is the whole of it (S11).
+        let figs = figures(false, None, 0, 0, None, Some(t("2026-12-11T08:00:00Z")), &local);
+        let row = row_view(customer, &json!({}), &figs, cairo(), now, "en", true);
+        assert_eq!((row.tier.as_str(), row.visits_label.as_str(), row.history_pending), ("", "1+", true));
+        let p = build_profile(row, None, &figs, &menu, cairo(), now, "en", false, true, &|m| m.to_uppercase());
+        assert!(p.history_pending && !p.history_note.is_empty());
+        assert!(p.since_label.is_empty() && p.insights.is_empty());
+    }
+
+    /// A favourite the server sends without a `way` is still one tap: its
+    /// usual size, no add-ons (review U1, S9).
+    #[test]
+    fn a_favourite_without_a_way_is_still_one_tap() {
+        let srv: ServerProfile = serde_json::from_value(json!({
+            "visits": 3, "window": 3, "lines": 3,
+            "items": [{"id": "latte", "name": "Latte", "size": "Large", "n": 3, "qty": 3}]
+        }))
+        .unwrap();
+        let figs = figures(true, None, 3, 0, None, None, &[]);
+        let items = menu_items();
+        let menu = Menu { items: &items, addons: &[] };
+        let customer = CustomerView {
+            id: "c1".into(),
+            name: "Mona".into(),
+            phone: None,
+            phone_hint: None,
+            loyalty_customer_id: None,
+            pending: false,
+            is_member: false,
+            balance_label: None,
+            source: None,
+        };
+        let now = t("2026-12-12T10:00:00Z");
+        let row = row_view(customer, &json!({}), &figs, cairo(), now, "en", true);
+        let p = build_profile(row, Some(&srv), &figs, &menu, cairo(), now, "en", false, true, &|m| m.to_string());
+        let line = p.top_items[0].line.as_ref().expect("addable");
+        assert_eq!(line.size_label.as_deref(), Some("Large"));
     }
 
     #[test]
     fn a_lapsed_regular_is_said_with_their_usual_gap() {
         let srv: ServerProfile = serde_json::from_value(json!({
-            "orders": 6, "spent": 6000, "first_at": "2026-09-01T08:00:00.000Z",
-            "last_at": "2026-10-01T08:00:00.000Z", "window": 6,
-            "window_from": "2026-09-01T08:00:00.000Z"
+            "visits": 6, "spent": 6000, "first_at": "2026-09-01T08:00:00.000Z",
+            "last_at": "2026-10-01T08:00:00.000Z", "window": 6, "cadence_days": 6.0
         }))
         .unwrap();
-        let figs = figures(parse(srv.last_at.as_deref()), 6, 6000, parse(srv.first_at.as_deref()), None, &[]);
+        let figs = figures(true, parse(srv.last_at.as_deref()), 6, 6000, parse(srv.first_at.as_deref()), None, &[]);
         let now = t("2026-12-12T10:00:00Z");
-        let out = insights(&srv, &figs, 6, cairo(), now, "en", &|m| m.to_string());
+        let out = insights(&srv, &figs, 6, cairo(), now, "en", true, &|m| m.to_string());
         assert_eq!(out[0].key, "due");
         assert_eq!(out[0].tone, "warning");
         assert!(out[0].text.contains("every 6 days"), "{}", out[0].text);
+        let ar = insights(&srv, &figs, 6, cairo(), now, "ar", true, &|m| m.to_string());
+        assert!(ar[0].text.contains("كل 6 أيام"), "{}", ar[0].text);
     }
 }

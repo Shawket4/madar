@@ -56,6 +56,7 @@ CustomerRowView _row(
   String tier = '',
   String tierLabel = '',
   String? favorite,
+  bool pending = false,
 }) => CustomerRowView(
   customer: c,
   visits: visits,
@@ -66,6 +67,8 @@ CustomerRowView _row(
   favorite: favorite,
   tier: tier,
   tierLabel: tierLabel,
+  visitsLabel: pending ? (visits == 0 ? '…' : '$visits+') : '$visits',
+  historyPending: pending,
 );
 
 final CustomerView _mona = _customer(
@@ -163,15 +166,21 @@ final ProfileLineView _usual = _line(
   addons: const [_oat],
 );
 
-CustomerProfileView _profile(CustomerRowView row, {required bool arabic}) {
+CustomerProfileView _profile(
+  CustomerRowView row, {
+  required bool arabic,
+  bool spendVisible = true,
+}) {
   String w(String k) => coreWord(k, arabic: arabic);
   if (row.visits == 0) {
     return CustomerProfileView(
       row: row,
       hasHistory: false,
       avgTicketMinor: 0,
-      visitsMonth: 0,
       sinceLabel: w('customers.since').replaceAll('{date}', 'Dec 12, 2026'),
+      historyPending: false,
+      historyNote: '',
+      spendVisible: true,
       usualDetail: '',
       usualSharePct: 0,
       lastOrder: const [],
@@ -186,12 +195,16 @@ CustomerProfileView _profile(CustomerRowView row, {required bool arabic}) {
   return CustomerProfileView(
     row: row,
     hasHistory: true,
-    avgTicketMinor: 19800,
-    visitsMonth: 7,
+    avgTicketMinor: spendVisible ? 19800 : 0,
     sinceLabel: w('customers.since').replaceAll('{date}', 'Mar 3, 2025'),
+    historyPending: false,
+    historyNote: '',
+    spendVisible: spendVisible,
     usual: _usual,
-    usualDetail: w(
+    usualDetail: coreWordCount(
       'customers.of_visits',
+      23,
+      arabic: arabic,
     ).replaceAll('{n}', '17').replaceAll('{of}', '23'),
     usualSharePct: 74,
     lastOrder: [
@@ -231,7 +244,14 @@ CustomerProfileView _profile(CustomerRowView row, {required bool arabic}) {
     insights: [
       ProfileInsightView(
         key: 'cadence',
-        text: w('customers.insight_every').replaceAll('{every}', '3'),
+        text: w('customers.insight_every').replaceAll(
+          '{every}',
+          coreWordCount(
+            'customers.every_n_days',
+            3,
+            arabic: arabic,
+          ).replaceAll('{n}', '3'),
+        ),
         tone: 'accent',
       ),
       ProfileInsightView(
@@ -253,14 +273,23 @@ CustomerProfileView _profile(CustomerRowView row, {required bool arabic}) {
 // ── The fake core ──────────────────────────────────────────────────────
 
 class _FakeBridge implements MadarBridge {
-  _FakeBridge({this.arabic = false});
+  _FakeBridge({this.arabic = false, this.spendVisible = true});
 
   final bool arabic;
+
+  /// The person may see what customers spend (`customers.view`).
+  final bool spendVisible;
+
+  /// Every `customersPage` call: (query, offset, limit).
+  final List<(String, int, int)> pages = [];
+
+  /// More rows than one page, for paging.
+  List<CustomerRowView>? many;
 
   /// Every `customersPage` query, in order.
   final List<String> queries = [];
 
-  List<CustomerRowView> get rows => _rows(arabic);
+  List<CustomerRowView> get rows => many ?? _rows(arabic);
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -274,23 +303,39 @@ class _FakeBridge implements MadarBridge {
           '';
       return coreWord(key, arabic: arabic);
     }
+    if (name == #trCount) {
+      return coreWordCount(
+        a[#key] as String,
+        a[#n] as int,
+        arabic: arabic,
+      );
+    }
     if (name == #customersPage) {
       final q = (a[#query] as String).toLowerCase();
       queries.add(q);
+      final offset = a[#offset] as int;
+      final limit = a[#limit] as int;
+      pages.add((q, offset, limit));
       final hits = rows
           .where((r) => q.isEmpty || r.customer.name.toLowerCase().contains(q))
           .toList();
-      final limit = a[#limit] as int;
-      return CustomerPageView(
-        rows: hits.take(limit).toList(),
-        total: hits.length,
-        hasMore: hits.length > limit,
+      return Future.value(
+        CustomerPageView(
+          rows: hits.skip(offset).take(limit).toList(),
+          total: hits.length,
+          hasMore: hits.length > offset + limit,
+          spendVisible: spendVisible,
+        ),
       );
     }
     if (name == #customerProfile) {
       final id = a[#customerId] as String;
       final row = rows.where((r) => r.customer.id == id).firstOrNull;
-      return row == null ? null : _profile(row, arabic: arabic);
+      return Future<CustomerProfileView?>.value(
+        row == null
+            ? null
+            : _profile(row, arabic: arabic, spendVisible: spendVisible),
+      );
     }
     if (name == #customerById) {
       final id = a[#id] as String;
@@ -374,6 +419,9 @@ Future<void> _frames(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump(const Duration(milliseconds: 400));
+  // The reads run off the UI thread: one frame more for their answers.
+  await tester.pump();
+  await tester.pump();
 }
 
 Future<void> _capture(WidgetTester tester, String name) async {
@@ -489,6 +537,23 @@ void main() {
     expect(find.text('No orders yet'), findsOneWidget);
     // A waiter's shell starts no counter order: nothing offers one.
     expect(find.byKey(const ValueKey('customers.start_order')), findsNothing);
+  });
+
+  testWidgets('without customers.view: what they like, never what they spend', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: CustomersScreen(onStartOrder: (_, _) async {}),
+      bridge: _FakeBridge(spendVisible: false),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-no-spend',
+      then: (t) => _openRow(t, 'Mona Adel'),
+    );
+    expect(find.text('Spent'), findsNothing);
+    expect(find.text('Spent'.toUpperCase()), findsNothing);
+    expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
   });
 
   testWidgets('the phone in Arabic: the table, then the profile pushed', (

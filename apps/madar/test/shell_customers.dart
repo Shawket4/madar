@@ -131,8 +131,16 @@ String _dayLabel(int? days, bool ar) => switch (days) {
   null => '',
   0 => _w('customers.day_today', ar),
   1 => _w('customers.day_yesterday', ar),
-  final d when d < 14 => _w('customers.days_ago', ar).replaceAll('{n}', '$d'),
-  final d => _w('customers.weeks_ago', ar).replaceAll('{n}', '${d ~/ 7}'),
+  final d when d < 14 => coreWordCount(
+    'customers.days_ago',
+    d,
+    arabic: ar,
+  ).replaceAll('{n}', '$d'),
+  final d => coreWordCount(
+    'customers.weeks_ago',
+    d ~/ 7,
+    arabic: ar,
+  ).replaceAll('{n}', '${d ~/ 7}'),
 };
 
 CustomerView _customerOf(_Fx f, {bool ar = false}) => CustomerView(
@@ -162,6 +170,10 @@ CustomerRowView _rowOf(_Fx f, bool ar) => CustomerRowView(
   favorite: f.favorite,
   tier: f.tier,
   tierLabel: f.tier.isEmpty ? '' : _w('customers.tier_${f.tier}', ar),
+  // Added at the till a minute ago: the server has not worked their
+  // history out yet.
+  visitsLabel: f.pending ? '…' : '${f.visits}',
+  historyPending: f.pending,
 );
 
 const _oat = AddonSelection(addonItemId: 'a-oat', qty: 1);
@@ -208,9 +220,10 @@ ProfilePickView _pp(
     sharePct: pct,
     strength: strength,
     strengthLabel: _w('customers.strength_$strength', ar),
-    detail: _w(
+    detail: coreWordCount(
       addon ? 'customers.of_lines' : 'customers.of_visits',
-      ar,
+      of,
+      arabic: ar,
     ).replaceAll('{n}', '$n').replaceAll('{of}', '$of'),
     line: line,
   );
@@ -231,8 +244,10 @@ CustomerProfileView _profileOf(_Fx f, bool ar) {
       row: row,
       hasHistory: false,
       avgTicketMinor: 0,
-      visitsMonth: 0,
-      sinceLabel: since,
+      sinceLabel: f.pending ? '' : since,
+      historyPending: f.pending,
+      historyNote: f.pending ? _w('customers.history_pending', ar) : '',
+      spendVisible: true,
       usualDetail: '',
       usualSharePct: 0,
       lastOrder: const [],
@@ -250,12 +265,15 @@ CustomerProfileView _profileOf(_Fx f, bool ar) {
       row: row,
       hasHistory: true,
       avgTicketMinor: 15100,
-      visitsMonth: 0,
       sinceLabel: since,
+      historyPending: false,
+      historyNote: '',
+      spendVisible: true,
       usual: espresso,
-      usualDetail: _w(
+      usualDetail: coreWordCount(
         'customers.of_visits',
-        ar,
+        8,
+        arabic: ar,
       ).replaceAll('{n}', '6').replaceAll('{of}', '8'),
       usualSharePct: 75,
       lastOrder: [espresso],
@@ -271,10 +289,23 @@ CustomerProfileView _profileOf(_Fx f, bool ar) {
       insights: [
         _ins(
           'due',
-          _w(
-            'customers.insight_due',
-            ar,
-          ).replaceAll('{every}', '6').replaceAll('{days}', '36'),
+          _w('customers.insight_due', ar)
+              .replaceAll(
+                '{every}',
+                coreWordCount(
+                  'customers.every_n_days',
+                  6,
+                  arabic: ar,
+                ).replaceAll('{n}', '6'),
+              )
+              .replaceAll(
+                '{ago}',
+                coreWordCount(
+                  'customers.days_ago',
+                  36,
+                  arabic: ar,
+                ).replaceAll('{n}', '36'),
+              ),
           'warning',
         ),
         _ins('daypart', _w('customers.insight_morning', ar), 'info'),
@@ -303,12 +334,15 @@ CustomerProfileView _profileOf(_Fx f, bool ar) {
     row: row,
     hasHistory: true,
     avgTicketMinor: 19800,
-    visitsMonth: 7,
     sinceLabel: since,
+    historyPending: false,
+    historyNote: '',
+    spendVisible: true,
     usual: usual,
-    usualDetail: _w(
+    usualDetail: coreWordCount(
       'customers.of_visits',
-      ar,
+      23,
+      arabic: ar,
     ).replaceAll('{n}', '14').replaceAll('{of}', '23'),
     usualSharePct: 61,
     lastOrder: [
@@ -334,7 +368,14 @@ CustomerProfileView _profileOf(_Fx f, bool ar) {
     insights: [
       _ins(
         'cadence',
-        _w('customers.insight_every', ar).replaceAll('{every}', '3'),
+        _w('customers.insight_every', ar).replaceAll(
+          '{every}',
+          coreWordCount(
+            'customers.every_n_days',
+            3,
+            arabic: ar,
+          ).replaceAll('{n}', '3'),
+        ),
         'accent',
       ),
       _ins('daypart', _w('customers.insight_morning', ar), 'info'),
@@ -379,16 +420,42 @@ class _CustomersShellBridge extends _FakeBridge {
               (digits.length >= 3 && (f.phone ?? '').contains(digits)))
             _rowOf(f, rtl),
       ];
+      final offset = a[#offset] as int;
       final limit = a[#limit] as int;
-      return CustomerPageView(
-        rows: hits.take(limit).toList(),
-        total: hits.length,
-        hasMore: hits.length > limit,
+      return Future.value(
+        CustomerPageView(
+          rows: hits.skip(offset).take(limit).toList(),
+          total: hits.length,
+          hasMore: hits.length > offset + limit,
+          spendVisible: true,
+        ),
       );
     }
     if (name == #customerProfile) {
       final f = _fx(a[#customerId] as String);
-      return f == null ? null : _profileOf(f, rtl);
+      return Future<CustomerProfileView?>.value(
+        f == null ? null : _profileOf(f, rtl),
+      );
+    }
+    if (name == #trCount) {
+      return coreWordCount(a[#key] as String, a[#n] as int, arabic: rtl);
+    }
+    if (name == #customerWithPhone) {
+      final digits = (a[#phone] as String).replaceAll(RegExp('[^0-9]'), '');
+      final f = _shop
+          .where((f) => f.phone != null && digits.endsWith(f.phone!.substring(1)))
+          .firstOrNull;
+      return f == null ? null : _customerOf(f, ar: rtl);
+    }
+    if (name == #acceptTap) {
+      final id = a[#tapId] as String;
+      taps.removeWhere((t) => t.tapId == id);
+      return Future.value(
+        TapAccepted(
+          customerId: 'c-mona',
+          customer: _customerOf(_fx('c-mona')!, ar: rtl),
+        ),
+      );
     }
     if (name == #customerById) {
       final f = _fx(a[#id] as String);
@@ -547,6 +614,17 @@ Future<void> _customersSet(
     await tester.enterText(form.at(1), '0155 667 7889');
     await _settle(tester);
     await _customersShot(tester, n('09-add-customer'));
+    // A number someone here already has: they are offered instead of a
+    // second customer the server would only merge into them.
+    await tester.enterText(form.at(1), '0100 123 4567');
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('customer.add.save')));
+    await _settle(tester);
+    expect(
+      find.byKey(const ValueKey('customer.add.use-existing')),
+      findsOneWidget,
+    );
+    await _customersShot(tester, n('13-add-known-number'));
 
     // 4. A tap at the stand: who it is, and their usual, before answering.
     bridge = _CustomersShellBridge(rtl: ar)..taps.add(_monaTap());
@@ -566,6 +644,14 @@ Future<void> _customersSet(
     await tester.tap(find.byKey(const ValueKey('cart.customer-picks')));
     await _settle(tester);
     await _customersShot(tester, n('12-profile-from-tap'));
+    // Accepting a tap opens their profile over the sale by itself.
+    bridge = _CustomersShellBridge(rtl: ar)..taps.add(_monaTap());
+    await _remount(tester, bridge, size);
+    await tester.tap(find.text(_w('tap.accept', ar)));
+    await _settle(tester);
+    expect(find.byType(TapQuestion), findsNothing);
+    expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
+    await _customersShot(tester, n('14-profile-after-accept'));
   } finally {
     debugDefaultTargetPlatformOverride = null;
   }

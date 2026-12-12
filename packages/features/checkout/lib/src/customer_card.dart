@@ -95,7 +95,7 @@ class _CustomerCardSheetState extends ConsumerState<CustomerCardSheet> {
     final phone = c.phone ?? c.phoneHint;
     final muted = MadarType.bodySm.copyWith(color: colors.textMuted);
 
-    final profiled = ref.watch(customerProfileProvider(c.id)) != null;
+    final profiled = ref.watch(customerProfileProvider(c.id)).value != null;
     return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(

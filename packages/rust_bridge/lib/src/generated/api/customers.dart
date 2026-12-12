@@ -59,14 +59,19 @@ class CustomerPageView {
   final int total;
   final bool hasMore;
 
+  /// The person may see what customers spend (`customers.view`).
+  final bool spendVisible;
+
   const CustomerPageView({
     required this.rows,
     required this.total,
     required this.hasMore,
+    required this.spendVisible,
   });
 
   @override
-  int get hashCode => rows.hashCode ^ total.hashCode ^ hasMore.hashCode;
+  int get hashCode =>
+      rows.hashCode ^ total.hashCode ^ hasMore.hashCode ^ spendVisible.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -75,7 +80,8 @@ class CustomerPageView {
           runtimeType == other.runtimeType &&
           rows == other.rows &&
           total == other.total &&
-          hasMore == other.hasMore;
+          hasMore == other.hasMore &&
+          spendVisible == other.spendVisible;
 }
 
 /// A customer's profile: who they are and what they usually have.
@@ -83,8 +89,15 @@ class CustomerProfileView {
   final CustomerRowView row;
   final bool hasHistory;
   final PlatformInt64 avgTicketMinor;
-  final PlatformInt64 visitsMonth;
   final String sinceLabel;
+
+  /// The server has not worked their history out yet; `history_note` says
+  /// what is shown instead.
+  final bool historyPending;
+  final String historyNote;
+
+  /// The person may see what they spend (`customers.view`).
+  final bool spendVisible;
   final ProfileLineView? usual;
   final String usualDetail;
 
@@ -102,8 +115,10 @@ class CustomerProfileView {
     required this.row,
     required this.hasHistory,
     required this.avgTicketMinor,
-    required this.visitsMonth,
     required this.sinceLabel,
+    required this.historyPending,
+    required this.historyNote,
+    required this.spendVisible,
     this.usual,
     required this.usualDetail,
     required this.usualSharePct,
@@ -121,8 +136,10 @@ class CustomerProfileView {
       row.hashCode ^
       hasHistory.hashCode ^
       avgTicketMinor.hashCode ^
-      visitsMonth.hashCode ^
       sinceLabel.hashCode ^
+      historyPending.hashCode ^
+      historyNote.hashCode ^
+      spendVisible.hashCode ^
       usual.hashCode ^
       usualDetail.hashCode ^
       usualSharePct.hashCode ^
@@ -142,8 +159,10 @@ class CustomerProfileView {
           row == other.row &&
           hasHistory == other.hasHistory &&
           avgTicketMinor == other.avgTicketMinor &&
-          visitsMonth == other.visitsMonth &&
           sinceLabel == other.sinceLabel &&
+          historyPending == other.historyPending &&
+          historyNote == other.historyNote &&
+          spendVisible == other.spendVisible &&
           usual == other.usual &&
           usualDetail == other.usualDetail &&
           usualSharePct == other.usualSharePct &&
@@ -184,6 +203,13 @@ class CustomerRowView {
   /// The tier in the till's language.
   final String tierLabel;
 
+  /// The visits in words: the count, or "3+" / "…" while the server has
+  /// not worked their history out yet.
+  final String visitsLabel;
+
+  /// The server has not worked their history out yet.
+  final bool historyPending;
+
   const CustomerRowView({
     required this.customer,
     required this.visits,
@@ -194,6 +220,8 @@ class CustomerRowView {
     this.favorite,
     required this.tier,
     required this.tierLabel,
+    required this.visitsLabel,
+    required this.historyPending,
   });
 
   @override
@@ -206,7 +234,9 @@ class CustomerRowView {
       addedAt.hashCode ^
       favorite.hashCode ^
       tier.hashCode ^
-      tierLabel.hashCode;
+      tierLabel.hashCode ^
+      visitsLabel.hashCode ^
+      historyPending.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -221,7 +251,9 @@ class CustomerRowView {
           addedAt == other.addedAt &&
           favorite == other.favorite &&
           tier == other.tier &&
-          tierLabel == other.tierLabel;
+          tierLabel == other.tierLabel &&
+          visitsLabel == other.visitsLabel &&
+          historyPending == other.historyPending;
 }
 
 /// A customer as the till shows it.

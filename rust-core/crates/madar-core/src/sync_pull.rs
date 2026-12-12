@@ -652,6 +652,12 @@ fn upsert_row(
             return Ok(false); // A2
         }
     }
+    // A customer with changes of this device's (or a peer's backup) queued:
+    // the feed row becomes its base and the queued changes are laid over it
+    // again (`customer_sync`, the ledger's `srv_raw`), never dropped.
+    if ty == crate::customer_sync::TYPE && (protected || crate::customer_sync::shadowed(tx, branch, id)?) {
+        return crate::customer_sync::feed_row(tx, branch, id, seq, data);
+    }
     if protected {
         // A3: keep local data, advance the seq only when a row exists.
         if cur.is_some() {
@@ -711,17 +717,31 @@ pub(crate) type RawRows<'a> = std::collections::HashMap<String, Vec<&'a serde_js
 /// Decode a pull body: everything but `data` into the generated response, and
 /// `data`'s rows left raw (parsed one at a time as they are applied).
 pub(crate) fn decode_pull(body: &str) -> CoreResult<(PullResponse, Option<RawRows<'_>>)> {
+    decode_pull_ex(body).map(|(resp, raw, _)| (resp, raw))
+}
+
+/// [`decode_pull`], plus the replay ops the server says it takes
+/// (`server_features`; empty from a server that predates the field). Read
+/// apart from the generated model, which does not know the field.
+pub(crate) fn decode_pull_ex(body: &str) -> CoreResult<(PullResponse, Option<RawRows<'_>>, Vec<String>)> {
     use serde_json::value::RawValue;
     let decode = |e: serde_json::Error| CoreError::Internal { detail: format!("decode: {e}") };
     let mut top: std::collections::HashMap<&str, &RawValue> = serde_json::from_str(body).map_err(decode)?;
+    let features: Vec<String> = top
+        .remove("server_features")
+        .and_then(|f| serde_json::from_str(f.get()).ok())
+        .unwrap_or_default();
     let raw: Option<RawRows<'_>> = match top.remove("data") {
         Some(d) if d.get() != "null" => Some(serde_json::from_str(d.get()).map_err(decode)?),
         _ => None,
     };
     let rest = serde_json::to_string(&top).map_err(decode)?;
     let resp: PullResponse = serde_json::from_str(&rest).map_err(decode)?;
-    Ok((resp, raw))
+    Ok((resp, raw, features))
 }
+
+/// kv: the replay ops the server last said it takes (a JSON list).
+pub(crate) const K_SERVER_FEATURES: &str = "sync:server_features";
 
 /// Run `f` over each snapshot row of `ty`, from the raw rows when given, else
 /// from the response's own `data` (tests build responses in memory).
@@ -929,7 +949,10 @@ pub(crate) fn apply_page_with(
                 let prot = is_prot(&c.r#type, &id);
                 if c.op == "delete" || c.data.is_null() {
                     crate::lan_sync::record_tombstone(tx, branch, &c.r#type, &id, c.seq)?;
-                    if !prot {
+                    if prot && c.r#type == crate::customer_sync::TYPE {
+                        // Goes once what is queued on it resolves.
+                        crate::customer_sync::feed_delete(tx, branch, &id, c.seq)?;
+                    } else if !prot {
                         let k = tx.execute(
                             "DELETE FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
                             rusqlite::params![branch, c.r#type, id],
@@ -1309,7 +1332,8 @@ impl MadarCore {
             self.set_phase("pulling");
             let page = since.is_none().then(|| page_cursor.clone());
             let body = self.post_pull(since, &branch, None, page).await?;
-            let (resp, raw) = decode_pull(&body)?;
+            let (resp, raw, features) = decode_pull_ex(&body)?;
+            self.remember_server_features(&features);
             self.remember_retention(&branch, &resp);
             if resp.resync_required.unwrap_or(false) {
                 if since.is_none() {
@@ -1441,6 +1465,27 @@ impl MadarCore {
     }
 
     /// Keep the server's latest retention hint (written only when it changes).
+    /// What the server last said it takes, kept for the next pull: a server
+    /// rolled back to one that does not say it takes an op is heard at once.
+    fn remember_server_features(&self, features: &[String]) {
+        let v = serde_json::json!(features).to_string();
+        if self.store.kv_get(K_SERVER_FEATURES).ok().flatten().as_deref() != Some(v.as_str()) {
+            let _ = self.store.kv_put(K_SERVER_FEATURES, &v);
+        }
+    }
+
+    /// Does the server take this replay op (`server_features` on its last
+    /// pull answer)? An op an older server would refuse, and so dead-letter,
+    /// is offered and queued only when it does (review U1, B1).
+    pub fn server_takes(&self, feature: &str) -> bool {
+        self.store
+            .kv_get(K_SERVER_FEATURES)
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
+            .is_some_and(|f| f.iter().any(|x| x == feature))
+    }
+
     fn remember_retention(&self, branch: &str, resp: &PullResponse) {
         let key = format!("{K_RETENTION_H}{branch}");
         let held = self.store.kv_get(&key).ok().flatten();

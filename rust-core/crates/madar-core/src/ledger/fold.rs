@@ -208,14 +208,15 @@ pub(crate) fn fold(conn: &Connection, item: &OutboxItem, body: Option<&Value>, m
             }
             touched.push(c::TILLS);
         }
-        ("update_customer", _) => {
-            // The edit landed; the feed brings the row as the server stored it.
-            crate::customers::edit_acked(conn, item)?;
+        // A customer added or edited here, or a LAN peer's add or edit this
+        // device backed up, landed: folded into the row's base as the server
+        // answered it (`customer_sync`).
+        ("create_customer" | "update_customer", b) => {
+            crate::customer_sync::acked(conn, item, b)?;
             touched.push(c::CUSTOMERS);
         }
-        // A LAN peer's customer create or edit this device backed up landed.
-        ("lan_mirror", _) if ty == "customer" => {
-            crate::customers::edit_acked(conn, item)?;
+        ("lan_mirror", b) if ty == crate::customer_sync::TYPE => {
+            crate::customer_sync::acked(conn, item, b)?;
             touched.push(c::CUSTOMERS);
         }
         (_, _) => {
