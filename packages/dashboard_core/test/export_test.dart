@@ -169,9 +169,8 @@ void main() {
     });
 
     test('Arabic words in the generated sheet', () async {
-      await exporter(
-        'ar',
-      ).exportFile(ExcelConfig(filename: 'o', sheets: [sheet]));
+      await exporter('ar')
+          .exportFile(ExcelConfig(filename: 'o', sheets: [sheet]));
       final s = exports.built.single.sheets.single;
       expect(s.totalsRow![0], strings.translate('ar', 'excel.totals'));
       expect(s.subtitle, contains(strings.translate('ar', 'excel.generated')));
@@ -703,9 +702,8 @@ void main() {
       );
       expect(pdfs.printed, isEmpty);
       expect(
-        (await pdf.exportFile(
-          const ExcelConfig(filename: 'r', sheets: [book]),
-        )).message(Translator(strings, 'en')),
+        (await pdf.exportFile(const ExcelConfig(filename: 'r', sheets: [book])))
+            .message(Translator(strings, 'en')),
         'Exported 1 row',
         reason: 'a sheet of tables counts its tables, as the workbook',
       );
@@ -1005,6 +1003,26 @@ void main() {
         });
         expect(all, List.generate(450, (i) => i));
         expect(asked, [(0, 500), (200, 500), (400, 500), (450, 500)]);
+      },
+    );
+
+    test(
+      'with idOf, a row that moved up mid-walk is written once (FDASH-U4)',
+      () async {
+        // Page 2 repeats row 1 (it moved after page 1 was read).
+        final pages = [
+          ['a', 'b'],
+          ['b', 'c'],
+          <String>[],
+        ];
+        var n = 0;
+        final asked = <int>[];
+        final all = await fetchAllPages<String>(idOf: (r) => r, (o, l) async {
+          asked.add(o);
+          return ExportPage(pages[n++]);
+        });
+        expect(all, ['a', 'b', 'c']);
+        expect(asked, [0, 2, 4], reason: 'it still advances by what arrived');
       },
     );
 

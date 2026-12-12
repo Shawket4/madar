@@ -290,9 +290,10 @@ List<MockRow> _members(MockDb db) => [
     if (c['is_member'] == true)
       {
         'id': c['id'],
-        'enrolled_at': DateTime.parse(
-          c['created_at']! as String,
-        ).add(const Duration(days: 1)).toUtc().toIso8601String(),
+        'enrolled_at': DateTime.parse(c['created_at']! as String)
+            .add(const Duration(days: 1))
+            .toUtc()
+            .toIso8601String(),
       },
 ];
 
@@ -604,10 +605,25 @@ class _Handlers {
     });
     String lastSeen(MockRow c) =>
         (c['last_order_at'] ?? c['created_at'])! as String;
+    // `sort=created` (an export walk, sweep FDASH-U4): oldest first, an order
+    // no activity changes; otherwise latest activity first.
+    final sort = req.q('sort')?.trim();
+    if (sort != null &&
+        sort.isNotEmpty &&
+        sort != 'recent' &&
+        sort != 'created') {
+      req.badRequest('Unknown sort `$sort` (recent or created)');
+    }
     rows.sort((a, b) {
-      final byLast = DateTime.parse(
-        lastSeen(b),
-      ).compareTo(DateTime.parse(lastSeen(a)));
+      if (sort == 'created') {
+        final byCreated = DateTime.parse(a['created_at']! as String)
+            .compareTo(DateTime.parse(b['created_at']! as String));
+        return byCreated != 0
+            ? byCreated
+            : (a['id']! as String).compareTo(b['id']! as String);
+      }
+      final byLast = DateTime.parse(lastSeen(b))
+          .compareTo(DateTime.parse(lastSeen(a)));
       return byLast != 0
           ? byLast
           : (a['id']! as String).compareTo(b['id']! as String);

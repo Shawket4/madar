@@ -1716,18 +1716,26 @@ Future<T> _paced<T>(Future<T> Function() read, ExportRun? run) async {
 /// arrived, and never refuses or stops on a row count (owner, 2026-12-04: a
 /// large export is confirmed first, never capped). With [run] (`ref.read(exportRunProvider.notifier)`) each
 /// page is reported and the walk can be cancelled ([ExportCancelled]).
+///
+/// With [idOf], a row whose id the walk already holds is dropped: a row that
+/// moves up while the walk runs (a customer who orders mid-export) used to be
+/// written twice (sweep FDASH-U4). The walk still advances by what arrived.
 Future<List<T>> fetchAllPages<T>(
   Future<ExportPage<T>> Function(int offset, int limit) page, {
   ExportRun? run,
+  Object? Function(T row)? idOf,
 }) async {
   final out = <T>[];
+  final seen = <Object?>{};
   var offset = 0;
   try {
     run?._start();
     for (;;) {
       final p = await _paced(() => page(offset, exportPageSize), run);
       final total = p.total;
-      out.addAll(p.rows);
+      for (final row in p.rows) {
+        if (idOf == null || seen.add(idOf(row))) out.add(row);
+      }
       run?._report(out.length, total);
       if (p.rows.isEmpty) break;
       if (total != null && out.length >= total) break;

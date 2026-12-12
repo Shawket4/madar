@@ -325,18 +325,30 @@ class _CustomersListState extends ConsumerState<CustomersList>
     setState(() => _exporting = true);
     try {
       final api = apiWithHeaders(transport, exportRequestHeaders);
+      // Walked in an order no activity changes (`sort: created`), each id
+      // once, then put back in the list's order (latest activity first): a
+      // customer who ordered mid-walk used to be written twice and push
+      // another out of the file (sweep FDASH-U4).
       final people = await fetchAllPages<Customer>(
         run: ref.read(exportRunProvider.notifier),
+        idOf: (c) => c.id,
         (offset, limit) async => ExportPage(
           await api.customers.listCustomers(
             q: key.q.isEmpty ? null : key.q,
             member: key.member,
             source: key.source,
+            sort: 'created',
             limit: limit,
             offset: offset,
           ),
         ),
       );
+      people.sort((a, b) {
+        final byActivity = (b.lastOrderAt ?? b.createdAt).compareTo(
+          a.lastOrderAt ?? a.createdAt,
+        );
+        return byActivity != 0 ? byActivity : a.id.compareTo(b.id);
+      });
       final rows = [for (final p in people) PersonRow(customer: p, mode: mode)];
       String yesNo(bool v) => v ? t('common.yes') : t('common.no');
       final columns = <ExcelColumn<PersonRow>>[

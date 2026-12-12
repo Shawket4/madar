@@ -581,7 +581,13 @@ void main() {
         },
         {'/customers'},
       );
-      expect(q1(walk[0]), {'member': 'true', 'limit': '500', 'offset': '0'});
+      // An order no activity changes (sweep FDASH-U4).
+      expect(q1(walk[0]), {
+        'member': 'true',
+        'sort': 'created',
+        'limit': '500',
+        'offset': '0',
+      });
       final first = walk[0].status;
       expect(first, 200);
       final members = h.db!['customers'].rows
