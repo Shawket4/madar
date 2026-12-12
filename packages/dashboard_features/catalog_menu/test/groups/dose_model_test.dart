@@ -530,4 +530,52 @@ void main() {
       expect(dialOfDraft(long), isNotNull);
     });
   });
+
+  group('a server from before named stops (review S1)', () {
+    test('a stored rule says it itself: this server always answers stops', () {
+      const newer = GroupAmount(default_: 0, max: 4, stops: []);
+      const older = GroupAmount(default_: 0, max: 4);
+      expect(serverNamesStops(newer, presetsRead: false), isTrue);
+      expect(serverNamesStops(older, presetsRead: true), isFalse);
+    });
+
+    test('not a dose yet: only once GET /dose-presets has answered', () {
+      expect(serverNamesStops(null, presetsRead: true), isTrue);
+      expect(
+        serverNamesStops(null, presetsRead: false),
+        isFalse,
+        reason: 'a 404, a failure, or not answered yet',
+      );
+    });
+
+    test('its body leaves out the Arabic word, optional and the stops', () {
+      final d = _draft()
+        ..unitAr = 'جم'
+        ..optional = true
+        ..stops = [StopDraft(label: 'Half', amount: '10')];
+      expect(doseBody(d, namedStops: false).toJson(), {
+        'decimals': 0,
+        'default': 16.0,
+        'max': 20.0,
+        'min': 0.0,
+        'step': 1.0,
+        'unit': 'g',
+      });
+      // What that server answers back (none of them) is the same rule: an
+      // unchanged form writes nothing.
+      const stored = GroupAmount(
+        min: 0,
+        max: 20,
+        step: 1,
+        default_: 16,
+        decimals: 0,
+        unit: 'g',
+      );
+      expect(
+        sameRule(stored, doseBody(doseDraftOf(stored), namedStops: false)),
+        isTrue,
+      );
+      expect(doseBody(d).toJson(), containsPair('optional', true));
+    });
+  });
 }

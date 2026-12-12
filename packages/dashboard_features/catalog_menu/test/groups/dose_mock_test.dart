@@ -3,10 +3,13 @@
 // a swap group, state across calls, the per-size amounts a new rule drops,
 // the deducted-twice flag, and the named stops at three levels (the
 // organisation's on the rule, a branch's, a drink's) with the sugar preset,
-// and the unit's Arabic word.
+// and the unit's Arabic word; and today's production server, from before
+// named stops (review S1).
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/mock/dose_mock.dart'
+    show registerDoseServerBeforeStops;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -381,7 +384,7 @@ void main() {
       expect((await listed(sweetnessId)).amount?.stops, hasLength(2));
       // The item's dose says where its dial's names come from.
       final dose = (await api.menu.getMenuItemDoses(id: turkish)).single;
-      expect((dose.stopsSource, dose.stops.length), ('organisation', 2));
+      expect((dose.stopsSource, dose.stops?.length), ('organisation', 2));
       expect(dose.rule.optional, isTrue);
       // `[]` clears them.
       final cleared = await api.menu.putModifierGroupAmount(
@@ -555,7 +558,7 @@ void main() {
         ),
       );
       expect(own.single.stopsSource, 'drink');
-      expect([for (final x in own.single.stops) x.label], ['Ziyada']);
+      expect([for (final x in own.single.stops!) x.label], ['Ziyada']);
       // The rule still carries the organisation's.
       expect(own.single.rule.stops, hasLength(2));
       final none = await api.menu.putMenuItemDoseStops(
@@ -563,7 +566,10 @@ void main() {
         gid: sweetnessId,
         body: const DoseStopsInput(stops: []),
       );
-      expect((none.single.stopsSource, none.single.stops.length), ('drink', 0));
+      expect(
+        (none.single.stopsSource, none.single.stops?.length),
+        ('drink', 0),
+      );
       final back = await api.menu.deleteMenuItemDoseStops(
         id: turkish,
         gid: sweetnessId,
@@ -746,6 +752,89 @@ void main() {
           ('Ziyada', 'زيادة', 2),
         ],
       );
+    });
+  });
+
+  group('a server from before named stops (review S1)', () {
+    final turkish = MenuSeedIds.item('turkish');
+    // A rule stored before the feature: none of its fields.
+    void storeOld(String gid) => s.db[MenuTables.groups].update(gid, {
+      'effect': 'adds',
+      'amount': {
+        'min': 0.0,
+        'max': 4.0,
+        'step': 0.5,
+        'default': 0.0,
+        'decimals': 1,
+        'unit': 'tsp',
+      },
+    });
+
+    test('this server answers a stored rule with optional and stops, even one '
+        'stored before them', () async {
+      storeOld(sweetnessId);
+      final rule = (await listed(sweetnessId)).amount!;
+      expect((rule.optional, rule.stops?.length), (false, 0));
+      final dose = (await api.menu.getMenuItemDoses(id: turkish)).single;
+      expect((dose.stopsSource, dose.stops?.length), ('none', 0));
+    });
+
+    test('the older one: no new field on a rule or a dose, a save\'s copy of '
+        'them dropped, the named-stop routes 404', () async {
+      registerDoseServerBeforeStops(s.server, s.db);
+      storeOld(sweetnessId);
+      final listedRule = (await listed(sweetnessId)).amount!;
+      expect((listedRule.optional, listedRule.stops), (null, null));
+      final saved = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: const GroupAmount(
+          min: 0,
+          max: 4,
+          step: 0.5,
+          default_: 0,
+          decimals: 1,
+          unit: 'tsp',
+          unitAr: 'معلقة',
+          optional: true,
+          stops: [DoseStop(label: 'Sada', amount: 0)],
+        ),
+      );
+      // serde drops what it does not know, and answers 200.
+      expect(saved.toJson(), {
+        'decimals': 1,
+        'default': 0.0,
+        'max': 4.0,
+        'min': 0.0,
+        'step': 0.5,
+        'unit': 'tsp',
+      });
+      final stored = s.db[MenuTables.groups].find(sweetnessId)!['amount']!;
+      expect((stored as Map).keys, isNot(contains('stops')));
+      final dose = (await api.menu.getMenuItemDoses(id: turkish)).single;
+      expect((dose.stops, dose.stopsSource), (null, null));
+      expect(dose.rule.toJson().keys, isNot(contains('optional')));
+      // Each call made only when its turn comes.
+      for (final call in <Future<Object?> Function()>[
+        () => api.menu.listDosePresets(),
+        () => api.menu.listBranchDoseStops(branchId: SeedIds.zamalek),
+        () => api.menu.putBranchDoseStops(
+          bid: SeedIds.zamalek,
+          gid: sweetnessId,
+          body: const DoseStopsInput(stops: []),
+        ),
+        () => api.menu.deleteBranchDoseStops(
+          bid: SeedIds.zamalek,
+          gid: sweetnessId,
+        ),
+        () => api.menu.putMenuItemDoseStops(
+          id: turkish,
+          gid: sweetnessId,
+          body: const DoseStopsInput(stops: []),
+        ),
+        () => api.menu.deleteMenuItemDoseStops(id: turkish, gid: sweetnessId),
+      ]) {
+        expect((await refused(call())).status, 404);
+      }
     });
   });
 }

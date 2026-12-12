@@ -212,8 +212,11 @@ Map<String, String> validateDose(
   return errors;
 }
 
-/// The `PUT /modifier-groups/{gid}/amount` body of a VALID draft.
-GroupAmount doseBody(DoseDraft d) {
+/// The `PUT /modifier-groups/{gid}/amount` body of a VALID draft. With
+/// [namedStops] false (a server from before named stops, see
+/// [serverNamesStops]) the Arabic unit word, `optional` and `stops` are left
+/// out: that server would drop them and answer "saved".
+GroupAmount doseBody(DoseDraft d, {bool namedStops = true}) {
   final unit = d.unit.trim();
   return GroupAmount(
     min: _number(d.min) ?? 0,
@@ -224,13 +227,22 @@ GroupAmount doseBody(DoseDraft d) {
     unit: unit.isEmpty ? null : unit,
     // Always sent, like the two below: this editor shows it, so what it
     // shows is what is stored (`""` clears the Arabic word).
-    unitAr: d.unitAr.trim(),
+    unitAr: namedStops ? d.unitAr.trim() : null,
     // Always sent: this editor shows both, so what it shows is what is
     // stored (`[]` clears the organisation's stops).
-    optional: d.optional,
-    stops: stopsBody(d.stops),
+    optional: namedStops ? d.optional : null,
+    stops: namedStops ? stopsBody(d.stops) : null,
   );
 }
+
+/// Whether the server knows named stops, the optional dose and the unit's
+/// Arabic word (review S1: this dashboard may ship before its backend). A
+/// stored rule says so itself: such a server always answers its `stops`.
+/// For a group that is not a dose yet, [presetsRead] says whether
+/// `GET /dose-presets` answered (an older server has no such route: 404).
+/// Until it has, the controls wait and nothing new is sent.
+bool serverNamesStops(GroupAmount? stored, {required bool presetsRead}) =>
+    stored != null ? stored.stops != null : presetsRead;
 
 /// Two rules that say the same thing (a stored one may leave out what
 /// defaults; stops in any order).

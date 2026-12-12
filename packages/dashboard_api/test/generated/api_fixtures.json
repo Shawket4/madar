@@ -17696,6 +17696,7 @@
   "AddonInput": {
    "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "amount": 1.5,
+   "amount_asked": true,
    "quantity": 7,
    "unit_price": 7
   },
@@ -19868,6 +19869,7 @@
     {
      "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 1.5,
+     "amount_asked": true,
      "quantity": 7,
      "unit_price": 7
     }
@@ -20655,6 +20657,7 @@
     {
      "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 1.5,
+     "amount_asked": true,
      "quantity": 7,
      "unit_price": 7
     }
@@ -26977,6 +26980,7 @@
     {
      "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 1.5,
+     "amount_asked": true,
      "quantity": 7,
      "unit_price": 7
     }

@@ -2,12 +2,16 @@
 // bar, each dose group's named stops as its dials show them and where they
 // come from; the branch's own list (`PUT /branch-dose-stops/{bid}/{gid}`)
 // and "Reset to the organisation's" (`DELETE`); how many drinks keep their
-// own list there too; nothing at all for an org with no dose group.
+// own list there too; nothing at all for an org with no dose group, nor on
+// today's production server, from before named stops (review S1: its 404
+// is silent).
 //
 // Seed facts: Zamalek is the branch picked by default; Sweetness is on the
 // Turkish coffee. No seeded group is a dose: a test makes one.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/mock/dose_mock.dart'
+    show registerDoseServerBeforeStops;
 import 'package:dashboard_catalog_menu/src/pricing/branch_dose_stops.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -151,5 +155,33 @@ void main() {
     );
     expect(source('من المؤسسة'), findsOneWidget);
     await h.shot('menu-pricing/dose-stops-branch');
+  });
+
+  testWidgets('DOSE-BR-007 a server from before named stops: its 404 is '
+      'silent, no error and no Retry', (tester) async {
+    final s = sugarPricing();
+    registerDoseServerBeforeStops(s.server, s.db);
+    final h = await pumpPricing(tester, seeded: s);
+    expect(h.server.callsTo(branchStopsT), isNotEmpty);
+    expect(find.byKey(BranchDoseStopsSection.sectionKey), findsNothing);
+    expect(find.widgetWithText(DashButton, h.t('common.retry')), findsNothing);
+    expect(find.text(h.t('errors.notFound')), findsNothing);
+  });
+
+  testWidgets('DOSE-BR-008 any other failure says so, with Retry', (
+    tester,
+  ) async {
+    final s = sugarPricing();
+    s.server.fail('GET', branchStopsT, MockResponse.error(500, 'boom'));
+    final h = await pumpPricing(tester, seeded: s);
+    expect(find.byKey(BranchDoseStopsSection.sectionKey), findsOneWidget);
+    final retry = find.descendant(
+      of: find.byKey(BranchDoseStopsSection.sectionKey),
+      matching: find.widgetWithText(DashButton, h.t('common.retry')),
+    );
+    expect(retry, findsOneWidget);
+    await h.tap(retry);
+    await h.flushTimers();
+    expect(source('From the organisation'), findsOneWidget);
   });
 }

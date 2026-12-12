@@ -236,7 +236,8 @@ class StudioModifiersSection extends ConsumerWidget {
                 readOnly: !canEditGroups,
                 onGoToRecipe: onGoToRecipe,
               ),
-            if (dose != null)
+            // A server from before named stops says nothing of them (S1).
+            if (dose != null && dose.stopsSource != null)
               StudioDoseStops(
                 itemId: itemId,
                 dose: dose,

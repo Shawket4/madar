@@ -76352,6 +76352,13 @@
             "format": "double",
             "description": "THE DOSE, for the option of a dose group (`madar_catalog::dose`): the\namount that was dialled, in real units and to at most one decimal\n(`17.5`), zero included. Only an app that shows the\ndial sends it. A line that names a dose option WITHOUT it (an older\ntill or the online menu, where the dose looks like an ordinary add-on\nand is merely ticked) says nothing about the dose, and is made at the\nsize's own amount: a tick must never be read as \"one gram\". Ignored for\nevery other option."
           },
+          "amount_asked": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The dose's `amount` was ASKED FOR: an app that knows named stops and\noptional doses (tills and the storefront from this release) sends\n`true` with every dose someone dialled. On an OPTIONAL dose, an\n`amount` of 0 WITHOUT it is a dial left at its start by an older app\n(every till before named stops sends every dose, untouched ones at\ntheir start; so does a cached storefront tab, and a sale queued by one\nand replayed later): nothing was said, and no line is sold. With it,\n0 is an asked-for \"none\" (\"Sugar: Sada\"). Ignored for every other\ndose and every other amount."
+          },
           "quantity": {
             "type": "integer",
             "format": "int32"
@@ -93770,9 +93777,7 @@
           "rule",
           "by_size",
           "max_by_size",
-          "doubles_up",
-          "stops",
-          "stops_source"
+          "doubles_up"
         ],
         "properties": {
           "by_size": {
@@ -93830,11 +93835,11 @@
             "items": {
               "$ref": "#/components/schemas/DoseStop"
             },
-            "description": "The named stops this drink's dial shows wherever a branch has no list\nof its own: the drink's own list, else the organisation's (`rule.stops`)."
+            "description": "The named stops this drink's dial shows wherever a branch has no list\nof its own: the drink's own list, else the organisation's (`rule.stops`).\nAlways answered by this server; optional in the schema so a client\nstill reads a server that predates named stops."
           },
           "stops_source": {
             "type": "string",
-            "description": "Where `stops` come from: `drink` (its own list, which also wins over\nany branch's), `organisation`, or `none`."
+            "description": "Where `stops` come from: `drink` (its own list, which also wins over\nany branch's), `organisation`, or `none`. Always answered by this\nserver; optional in the schema, like `stops`."
           }
         }
       },

@@ -4,13 +4,17 @@
 // with the open-above-zero hint, suggested and never forced; the
 // organisation's stops editor with the server's checks said first; the
 // server's DOSE_STOP_INVALID in words; the list's Optional and stop-count
-// marks; the unit's Arabic word (optional, always sent, "" clears it).
+// marks; the unit's Arabic word (optional, always sent, "" clears it); and
+// against today's production server, from before named stops (review S1),
+// none of those is offered or sent.
 //
 // Seed facts: Sweetness (four options that deduct nothing) is on the Turkish
 // coffee. No seeded group is a dose: a test makes one.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/groups/group_editor_dialog.dart';
+import 'package:dashboard_catalog_menu/src/mock/dose_mock.dart'
+    show registerDoseServerBeforeStops;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
@@ -384,6 +388,91 @@ void main() {
         tester.widget<DashTextField>(stopField('amount', 0)).label,
         'Amount (tsp)',
       );
+    });
+  });
+
+  group('DOSE-S1 a server from before named stops', () {
+    /// Today's production server, with Sweetness already a dose when
+    /// [dose] (stored before named stops: none of their fields).
+    ({MockServer server, MockDb db}) olderServer({bool dose = true}) {
+      final s = groupsServer();
+      registerDoseServerBeforeStops(s.server, s.db);
+      if (dose) {
+        s.db[MenuTables.groups].update(sweetnessId, {
+          'effect': 'adds',
+          'amount': {
+            'min': 0.0,
+            'max': 4.0,
+            'step': 0.5,
+            'default': 0.0,
+            'decimals': 1,
+            'unit': 'tsp',
+          },
+        });
+      }
+      return s;
+    }
+
+    void expectNoNamedStops() {
+      expect(switchNamed('Optional'), findsNothing);
+      expect(field('Unit in Arabic'), findsNothing);
+      expect(inEditor(find.text('Named stops')), findsNothing);
+      expect(find.byKey(const ValueKey('dose-stops-org-add')), findsNothing);
+      expect(find.byKey(const ValueKey('dose-preset-sugar')), findsNothing);
+    }
+
+    testWidgets('DOSE-S1-001 a stored dose: its rule shows, none of the new '
+        'controls; a change is saved without their fields', (tester) async {
+      final s = olderServer();
+      final h = await openSweetness(tester, seeded: s);
+      expect(valueOf(tester, field('Most')), '4.0');
+      expectNoNamedStops();
+      await h.enterText(field('Most'), '5');
+      await save(h);
+      expect(body(callsTo(h, 'PUT', amountT).single), {
+        'decimals': 1,
+        'default': 0.0,
+        'max': 5.0,
+        'min': 0.0,
+        'step': 0.5,
+        'unit': 'tsp',
+      });
+      await h.expectToast('Changes saved');
+      expect(storedRule(s.db)['max'], 5.0);
+    });
+
+    testWidgets('DOSE-S1-002 not a dose yet: GET /dose-presets is a 404, so '
+        'switched on it offers the rule alone and sends only that', (
+      tester,
+    ) async {
+      final h = await openSweetness(tester, seeded: olderServer(dose: false));
+      await h.tap(switchNamed('Sold as an amount'));
+      expect(callsTo(h, 'GET', '/dose-presets'), isNotEmpty);
+      expect(field('Most'), findsOneWidget);
+      expectNoNamedStops();
+      await h.enterText(field('Most'), '20');
+      await h.enterText(field('Starts at'), '16');
+      await h.enterText(field('Unit'), 'g');
+      await save(h);
+      expect(body(callsTo(h, 'PUT', amountT).single), {
+        'decimals': 0,
+        'default': 16.0,
+        'max': 20.0,
+        'min': 0.0,
+        'step': 1.0,
+        'unit': 'g',
+      });
+      await h.expectToast('Changes saved');
+    });
+
+    testWidgets('DOSE-S1-003 the same new dose on this server: offered once '
+        'GET /dose-presets answers', (tester) async {
+      final h = await openSweetness(tester);
+      await h.tap(switchNamed('Sold as an amount'));
+      expect(switchNamed('Optional'), findsOneWidget);
+      expect(field('Unit in Arabic'), findsOneWidget);
+      expect(find.byKey(const ValueKey('dose-stops-org-add')), findsOneWidget);
+      expect(find.byKey(const ValueKey('dose-preset-sugar')), findsOneWidget);
     });
   });
 }

@@ -357,8 +357,10 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
 
 /// The named stops this drink's dial shows (the web's drink override in
 /// the studio's dose block): the organisation's, or the drink's own list,
-/// which then wins at every branch; "Reset to the organisation's" drops it.
-/// It saves on its own, like the amounts above it.
+/// which then wins at every branch; "Remove this drink's own stops" drops
+/// it. It saves on its own, like the amounts above it. Shown only for a dose
+/// the server answered with `stops_source`: a server from before named
+/// stops leaves it out, and the per-size amounts above still work (S1).
 class StudioDoseStops extends ConsumerWidget {
   const StudioDoseStops({
     required this.itemId,
@@ -385,8 +387,8 @@ class StudioDoseStops extends ConsumerWidget {
         ownerId: itemId,
         groupId: dose.groupId,
         rule: dose.rule,
-        stops: dose.stops,
-        source: dose.stopsSource,
+        stops: dose.stops ?? const [],
+        source: dose.stopsSource ?? 'none',
         readOnly: readOnly,
         help: t('menu.dose.stops.drinkHelp'),
       ),

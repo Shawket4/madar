@@ -45,6 +45,12 @@
 /// drops them all.
 ///
 /// Seeded with no dose group: a test (or a person in mock mode) makes one.
+///
+/// [registerDoseServerBeforeStops] turns the unit into today's production
+/// server, from before named stops (review S1: a dashboard may ship before
+/// its backend): no `optional`, `stops` or `unit_ar` on a rule (a save's copy
+/// is dropped, as serde drops a field it does not know), no `stops` or
+/// `stops_source` on an item's doses, and no named-stop route (404).
 library;
 
 import 'package:dashboard_api/mock.dart';
@@ -63,8 +69,64 @@ const String doseStopInvalid = 'DOSE_STOP_INVALID';
 const int _maxTicks = 100000;
 
 void registerDoseMocks(MockServer server, MockDb db) {
-  final b = DoseBackend(db);
+  _registerDoseRoutes(server, DoseBackend(db));
+}
 
+/// The dose unit as a server from before named stops answers it (see the
+/// library note): registered over [registerDoseMocks]' routes, so a test
+/// calls it on a server already built. `GET /modifier-groups` answers each
+/// rule without the new fields too.
+void registerDoseServerBeforeStops(MockServer server, MockDb db) {
+  final b = DoseBackend(db, beforeStops: true);
+  _registerDoseRoutes(server, b);
+  for (final (method, path) in const [
+    ('GET', '/dose-presets'),
+    ('GET', '/branch-dose-stops'),
+    ('PUT', '/branch-dose-stops/{bid}/{gid}'),
+    ('DELETE', '/branch-dose-stops/{bid}/{gid}'),
+    ('PUT', '/menu-items/{id}/doses/{gid}/stops'),
+    ('DELETE', '/menu-items/{id}/doses/{gid}/stops'),
+  ]) {
+    // No such route: actix's 404.
+    server.on(method, path, (req) => req.notFound());
+  }
+  server.on('GET', '/modifier-groups', (req) {
+    final rows = listedGroups(req, db);
+    return MockResponse.ok([
+      for (final g in rows)
+        if (g['amount'] case final Map<Object?, Object?> rule)
+          {...g, 'amount': b.answeredRule(rule)}
+        else
+          g,
+    ]);
+  });
+}
+
+/// `GET /modifier-groups?org_id[&include_inactive]` (require_same_org): the
+/// org's groups by sort, then name, as stored (the shared read answers each
+/// dose rule with [answeredRuleOf]).
+List<MockRow> listedGroups(MockRequest req, MockDb db) {
+  final org = req.q('org_id');
+  req.requireSameOrg(org);
+  final all = req.qBool('include_inactive') ?? false;
+  return db[MenuTables.groups].query(
+    filters: {'org_id': org},
+    where: (g) => all || g['is_active'] == true,
+  )..sort((a, b) {
+    final c = ((a['sort'] as int?) ?? 0) - ((b['sort'] as int?) ?? 0);
+    return c != 0 ? c : compareJson(a['name'], b['name']);
+  });
+}
+
+/// A stored rule as the API answers it (`amounts_of`): `optional` and
+/// `stops` always, `unit_ar` when set.
+Map<String, Object?> answeredRuleOf(Map<Object?, Object?> stored) => {
+  ...stored.cast<String, Object?>(),
+  'optional': stored['optional'] as bool? ?? false,
+  'stops': stored['stops'] as List? ?? const [],
+};
+
+void _registerDoseRoutes(MockServer server, DoseBackend b) {
   server.on('PUT', '/modifier-groups/{gid}/amount', (req) {
     req.requireCap(_edit);
     final g = b.group(req.param('gid'));
@@ -170,9 +232,13 @@ const Map<String, Object?> sugarPresetRule = {
 
 /// The dose endpoints' rules over the mock tables.
 class DoseBackend {
-  DoseBackend(this.db);
+  DoseBackend(this.db, {this.beforeStops = false});
 
   final MockDb db;
+
+  /// A server from before named stops: a rule knows no `optional`, `stops`
+  /// or `unit_ar`, and an item's doses say nothing of stops.
+  final bool beforeStops;
 
   MockTable get _groups => db[MenuTables.groups];
   MockTable get _links => db[MenuTables.groupLinks];
@@ -231,15 +297,15 @@ class DoseBackend {
       bad('The unit is at most 12 characters');
     }
     // Sent: trimmed, and an empty word is none (cleared); left out (or
-    // null, as serde reads it): kept.
-    final unitAr = (body['unit_ar'] as String?)?.trim();
+    // null, as serde reads it): kept. An older server drops it unread.
+    final unitAr = beforeStops ? null : (body['unit_ar'] as String?)?.trim();
     if (unitAr != null && unitAr.runes.length > 12) {
       bad('The unit is at most 12 characters');
     }
     final dial = (decimals: decimals, min: min, max: max, step: step);
     // The organisation's stops, when this save names them, checked against
     // the rule being saved; left out, what is stored stays.
-    final sent = body['stops'];
+    final sent = beforeStops ? null : body['stops'];
     final orgStops = sent == null ? null : tidyStops(req, dial, sent);
     if (g['effect'] == 'swaps') {
       req.conflict(
@@ -259,11 +325,13 @@ class DoseBackend {
       'default': n(start),
       'decimals': decimals,
       if (unit != null && unit.isNotEmpty) 'unit': unit,
-      if (arabic != null && arabic.isNotEmpty) 'unit_ar': arabic,
-      'optional':
-          body['optional'] as bool? ?? stored?['optional'] as bool? ?? false,
-      // A stored stop the new dial cannot rest on is dropped.
-      'stops': orgStops ?? fitting(dial, stored?['stops']),
+      if (!beforeStops) ...{
+        if (arabic != null && arabic.isNotEmpty) 'unit_ar': arabic,
+        'optional':
+            body['optional'] as bool? ?? stored?['optional'] as bool? ?? false,
+        // A stored stop the new dial cannot rest on is dropped.
+        'stops': orgStops ?? fitting(dial, stored?['stops']),
+      },
     };
     _groups.update(g['id'] as String, {'amount': rule, 'effect': 'adds'});
     _refit(g['id']! as String, dial);
@@ -360,7 +428,7 @@ class DoseBackend {
                 (r) =>
                     r['menu_item_id'] == item['id'] && r['group_id'] == g['id'],
               );
-              final org = rule['stops']! as List;
+              final org = rule['stops'] as List? ?? const [];
               return <String, Object?>{
                 'group_id': g['id'],
                 'group_name': g['name'],
@@ -372,12 +440,15 @@ class DoseBackend {
                 'doubles_up': deducts.any(recipe.contains),
                 // What the dial shows outside a branch's own list: the
                 // drink's own, else the organisation's (only what fits).
-                'stops': fitting(dial, own?['stops'] ?? org),
-                'stops_source': own != null
-                    ? 'drink'
-                    : org.isEmpty
-                    ? 'none'
-                    : 'organisation',
+                // An older server says nothing of stops.
+                if (!beforeStops) ...{
+                  'stops': fitting(dial, own?['stops'] ?? org),
+                  'stops_source': own != null
+                      ? 'drink'
+                      : org.isEmpty
+                      ? 'none'
+                      : 'organisation',
+                },
               };
             }(),
     ];
@@ -461,12 +532,16 @@ class DoseBackend {
 typedef MockDial = ({int decimals, int min, int max, int step});
 
 extension _DoseStops on DoseBackend {
-  /// A stored rule as the API answers it: `optional` and `stops` always.
-  Map<String, Object?> answeredRule(Map<Object?, Object?> stored) => {
-    ...stored.cast<String, Object?>(),
-    'optional': stored['optional'] as bool? ?? false,
-    'stops': stored['stops'] as List? ?? const [],
-  };
+  /// A stored rule as the API answers it: `optional` and `stops` always
+  /// ([answeredRuleOf]); a server from before named stops answers none of
+  /// `optional`, `stops` and `unit_ar`.
+  Map<String, Object?> answeredRule(Map<Object?, Object?> stored) => beforeStops
+      ? {
+          for (final e in stored.cast<String, Object?>().entries)
+            if (!const {'optional', 'stops', 'unit_ar'}.contains(e.key))
+              e.key: e.value,
+        }
+      : answeredRuleOf(stored);
 
   MockDial dialOf(Map<String, Object?> rule) {
     final decimals = (rule['decimals'] as num?)?.toInt() ?? 0;

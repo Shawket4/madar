@@ -7,6 +7,7 @@ class AddonInput {
   const AddonInput({
     required this.addonItemId,
     this.amount,
+    this.amountAsked,
     this.quantity,
     this.unitPrice,
     this.explicitNulls = const {},
@@ -15,6 +16,7 @@ class AddonInput {
   factory AddonInput.fromJson(Map<String, Object?> json) => AddonInput(
     addonItemId: decString(json['addon_item_id'], 'AddonInput.addon_item_id'),
     amount: decDoubleN(json['amount'], 'AddonInput.amount'),
+    amountAsked: decBoolN(json['amount_asked'], 'AddonInput.amount_asked'),
     quantity: decIntN(json['quantity'], 'AddonInput.quantity'),
     unitPrice: decIntN(json['unit_price'], 'AddonInput.unit_price'),
   );
@@ -31,6 +33,17 @@ class AddonInput {
   /// every other option.
   final double? amount;
 
+  /// The dose's `amount` was ASKED FOR: an app that knows named stops and
+  /// optional doses (tills and the storefront from this release) sends
+  /// `true` with every dose someone dialled. On an OPTIONAL dose, an
+  /// `amount` of 0 WITHOUT it is a dial left at its start by an older app
+  /// (every till before named stops sends every dose, untouched ones at
+  /// their start; so does a cached storefront tab, and a sale queued by one
+  /// and replayed later): nothing was said, and no line is sold. With it,
+  /// 0 is an asked-for "none" ("Sugar: Sada"). Ignored for every other
+  /// dose and every other amount.
+  final bool? amountAsked;
+
   final int? quantity;
 
   /// Charged unit price (piastres) the POS applied for this addon. When present
@@ -45,6 +58,8 @@ class AddonInput {
   Map<String, Object?> toJson() => <String, Object?>{
     'addon_item_id': addonItemId,
     if (amount != null || explicitNulls.contains('amount')) 'amount': amount,
+    if (amountAsked != null || explicitNulls.contains('amount_asked'))
+      'amount_asked': amountAsked,
     if (quantity != null || explicitNulls.contains('quantity'))
       'quantity': quantity,
     if (unitPrice != null || explicitNulls.contains('unit_price'))

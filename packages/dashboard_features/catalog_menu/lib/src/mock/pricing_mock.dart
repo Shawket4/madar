@@ -11,7 +11,9 @@
 /// all over the one unified override table ([MenuTables.priceOverrides]),
 /// which the legacy add-on lists are views of on the backend
 /// (`deploy/menu_unification_shim.sql`). The page's named-stops section
-/// (`/branch-dose-stops`) is served by the dose unit (`dose_mock.dart`).
+/// (`/branch-dose-stops`) is served by the dose unit (`dose_mock.dart`);
+/// `registerDoseServerBeforeStops` makes it today's production server, which
+/// has no such route (404), so a test sees the section stay silent.
 library;
 
 import 'package:dashboard_api/mock.dart';

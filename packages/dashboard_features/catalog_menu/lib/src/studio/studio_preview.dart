@@ -234,9 +234,11 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
                     args: {'name': g.name},
                   ),
                   // Empty = the size's start. Kept left to right: "16 g"
-                  // must not read "g 16" in Arabic.
-                  placeholder:
-                      '\u2066${[amount(dial.start, dial.places), if (dial.unit.isNotEmpty) dial.unit].join(' ')}\u2069',
+                  // must not read "g 16" in Arabic. An optional dose left
+                  // empty sells none: "Not set".
+                  placeholder: dial.optional
+                      ? t('modeling.preview.doseNotSet')
+                      : '\u2066${[amount(dial.start, dial.places), if (dial.unit.isNotEmpty) dial.unit].join(' ')}\u2069',
                   mono: true,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -251,7 +253,9 @@ class _StudioPreviewPanelState extends ConsumerState<StudioPreviewPanel> {
                 padding: const EdgeInsets.only(top: Space.md),
                 child: Text(
                   t(
-                    'modeling.preview.doseRange',
+                    dial.optional
+                        ? 'modeling.preview.doseOptionalRange'
+                        : 'modeling.preview.doseRange',
                     args: {
                       'start': amount(dial.start, dial.places),
                       'max': amount(dial.max, dial.places),
