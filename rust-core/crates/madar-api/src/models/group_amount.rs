@@ -52,6 +52,14 @@ pub struct GroupAmount {
         skip_serializing_if = "Option::is_none"
     )]
     pub unit: Option<Option<String>>,
+    /// The unit's Arabic word (\"معلقة\"): Arabic lines read it in place of `unit`; without one `unit` is read in every language. Answered when set; left out of a save (an older editor), what is stored stays; `\"\"` clears it.
+    #[serde(
+        rename = "unit_ar",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unit_ar: Option<Option<String>>,
 }
 
 impl GroupAmount {
@@ -66,6 +74,7 @@ impl GroupAmount {
             step: None,
             stops: None,
             unit: None,
+            unit_ar: None,
         }
     }
 }

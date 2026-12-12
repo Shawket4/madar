@@ -80,7 +80,8 @@ pub struct ItemDoseView {
     pub name: String,
     /// The option the group sells: what a [`DoseSelection`] names.
     pub option_id: String,
-    /// What one unit is called ("g"); `None` when the shop named none.
+    /// What one unit is called ("g"), in the till's language (its Arabic word
+    /// on an Arabic till, where the shop gave one); `None` when it has none.
     pub unit: Option<String>,
     /// Every amount the wheel can rest on, least first.
     pub stops: Vec<DoseStopView>,
@@ -133,7 +134,7 @@ pub(crate) fn named(option_name: &str, rule: &AmountView, size: Option<&str>, ti
 /// each named in `locale`.
 fn named_stops(rule: &AmountView, size: Option<&str>, locale: &str) -> Vec<DoseNamedStopView> {
     let max = madar_catalog::dose::max_for(rule, size);
-    let unit = rule.unit.as_deref().map(str::trim).filter(|u| !u.is_empty());
+    let unit = madar_catalog::dose::unit_in(rule, locale);
     rule.stops
         .iter()
         .filter(|s| s.amount <= max && madar_catalog::dose::fits(rule, s.amount))
@@ -200,12 +201,9 @@ pub(crate) fn item_doses(
                 group_id: group.id.clone(),
                 name,
                 option_id: option.to_string(),
-                unit: rule
-                    .unit
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|u| !u.is_empty())
-                    .map(str::to_string),
+                // In the till's language: the unit's Arabic word on an Arabic
+                // till where the shop gave one.
+                unit: madar_catalog::dose::unit_in(rule, locale).map(str::to_string),
                 stops: stops(rule, size),
                 start_ticks: madar_catalog::dose::default_for(rule, size),
                 unit_price_minor: view.option(option).map_or(0, |o| o.price),

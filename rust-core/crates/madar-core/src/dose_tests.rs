@@ -700,7 +700,8 @@ fn a_stored_line_from_before_the_dose_still_loads() {
 /// 0, the four Egyptian stops (the effective list, already resolved), in
 /// ticks at one decimal. A Small may be sweetened up to 1.5 tsp.
 fn sugar() -> Value {
-    json!({ "min": 0, "max": 40, "step": 5, "default": 0, "decimals": 1, "unit": "tsp", "optional": true,
+    json!({ "min": 0, "max": 40, "step": 5, "default": 0, "decimals": 1, "unit": "tsp", "unit_ar": "معلقة",
+            "optional": true,
             "by_size": [{ "label": "Small", "amount": 0, "max": 15 }],
             "stops": [
                 { "label": "Sada", "label_ar": "سادة", "amount": 0 },
@@ -730,6 +731,9 @@ async fn the_wheel_carries_the_named_stops_and_says_it_is_optional() {
     core.invalidate_catalog_cache();
     let ar = core.list_item_doses(LATTE.into(), Some("Large".into())).unwrap().remove(0);
     assert_eq!(ar.named_stops[2].label, "مظبوط");
+    assert_eq!(ar.named_stops[2].amount_label, "1 معلقة", "the unit's Arabic word");
+    assert_eq!(ar.unit.as_deref(), Some("معلقة"));
+    assert_eq!(d.unit.as_deref(), Some("tsp"), "and the English one on an English till");
     // A dose with no stops and not optional: as before.
     let plain = core_with(Some(rule())).await.list_item_doses(LATTE.into(), None).unwrap().remove(0);
     assert!(!plain.optional && plain.named_stops.is_empty());
@@ -771,7 +775,7 @@ async fn a_stop_names_the_amount_and_off_a_stop_the_amount_alone() {
     core.invalidate_catalog_cache();
     core.cart_clear(None).unwrap();
     let ar = add(&core, "Large", vec![], dial(20));
-    assert_eq!(coffee(&ar).name, "قهوة: زيادة (2 tsp)");
+    assert_eq!(coffee(&ar).name, "قهوة: زيادة (2 معلقة)");
     // The same words as madar-shared's own vectors say for it.
     let rule: madar_catalog::view::AmountView = serde_json::from_value(sugar()).unwrap();
     assert_eq!(madar_catalog::dose::line_name("قهوة", &rule, Some("Large"), 20, "ar"), coffee(&ar).name);
