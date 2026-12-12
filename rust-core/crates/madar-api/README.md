@@ -312,6 +312,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**delete_base**](docs/MenuApi.md#delete_base) | **DELETE** /recipe-bases/{id} | 
 *MenuApi* | [**delete_branch_addon_override**](docs/MenuApi.md#delete_branch_addon_override) | **DELETE** /branch-addon-overrides | 
 *MenuApi* | [**delete_branch_channels**](docs/MenuApi.md#delete_branch_channels) | **DELETE** /settings/combos/branches/{branch_id} | 
+*MenuApi* | [**delete_branch_dose_stops**](docs/MenuApi.md#delete_branch_dose_stops) | **DELETE** /branch-dose-stops/{bid}/{gid} | The branch goes back to the organisation's named stops for a dose group. Answers the branch's dose groups.
 *MenuApi* | [**delete_branch_menu_override**](docs/MenuApi.md#delete_branch_menu_override) | **DELETE** /branch-menu-overrides | 
 *MenuApi* | [**delete_category**](docs/MenuApi.md#delete_category) | **DELETE** /categories/{id} | 
 *MenuApi* | [**delete_combined_category**](docs/MenuApi.md#delete_combined_category) | **DELETE** /combined-categories/{id} | 
@@ -319,7 +320,8 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**delete_deal_branch**](docs/MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**delete_group**](docs/MenuApi.md#delete_group) | **DELETE** /modifier-groups/{gid} | 
 *MenuApi* | [**delete_menu_item**](docs/MenuApi.md#delete_menu_item) | **DELETE** /menu-items/{id} | 
-*MenuApi* | [**delete_modifier_group_amount**](docs/MenuApi.md#delete_modifier_group_amount) | **DELETE** /modifier-groups/{gid}/amount | Make a dose group an ordinary choice group again. Its starting amounts per size go with it.
+*MenuApi* | [**delete_menu_item_dose_stops**](docs/MenuApi.md#delete_menu_item_dose_stops) | **DELETE** /menu-items/{id}/doses/{gid}/stops | The drink goes back to the branch's or the organisation's named stops. Answers the item's doses.
+*MenuApi* | [**delete_modifier_group_amount**](docs/MenuApi.md#delete_modifier_group_amount) | **DELETE** /modifier-groups/{gid}/amount | Make a dose group an ordinary choice group again. Its starting amounts per size and its named stops, at every level, go with it.
 *MenuApi* | [**delete_option**](docs/MenuApi.md#delete_option) | **DELETE** /modifier-options/{oid} | 
 *MenuApi* | [**delete_optional_field**](docs/MenuApi.md#delete_optional_field) | **DELETE** /menu-items/{id}/optionals/{field_id} | 
 *MenuApi* | [**delete_price_override**](docs/MenuApi.md#delete_price_override) | **DELETE** /menu-price-overrides | 
@@ -346,12 +348,14 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**list_addon_slots**](docs/MenuApi.md#list_addon_slots) | **GET** /menu-items/{id}/addon-slots | 
 *MenuApi* | [**list_bases**](docs/MenuApi.md#list_bases) | **GET** /recipe-bases | 
 *MenuApi* | [**list_branch_addon_overrides**](docs/MenuApi.md#list_branch_addon_overrides) | **GET** /branch-addon-overrides | 
+*MenuApi* | [**list_branch_dose_stops**](docs/MenuApi.md#list_branch_dose_stops) | **GET** /branch-dose-stops | Every dose group of the organisation, with the named stops a branch's dials show and where they come from.
 *MenuApi* | [**list_branch_menu_overrides**](docs/MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 *MenuApi* | [**list_categories**](docs/MenuApi.md#list_categories) | **GET** /categories | 
 *MenuApi* | [**list_category_images**](docs/MenuApi.md#list_category_images) | **GET** /category-images | 
 *MenuApi* | [**list_combined_categories**](docs/MenuApi.md#list_combined_categories) | **GET** /combined-categories | 
 *MenuApi* | [**list_combos**](docs/MenuApi.md#list_combos) | **GET** /combos | 
 *MenuApi* | [**list_deals**](docs/MenuApi.md#list_deals) | **GET** /deals | 
+*MenuApi* | [**list_dose_presets**](docs/MenuApi.md#list_dose_presets) | **GET** /dose-presets | The built-in starting points a shop may fill a dose group from (the standard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One copy, madar-shared's; nothing is applied until the group is saved.
 *MenuApi* | [**list_groups**](docs/MenuApi.md#list_groups) | **GET** /modifier-groups | 
 *MenuApi* | [**list_menu_catalog**](docs/MenuApi.md#list_menu_catalog) | **GET** /costing/catalog | 
 *MenuApi* | [**list_menu_items**](docs/MenuApi.md#list_menu_items) | **GET** /menu-items | 
@@ -365,10 +369,12 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**put_allowed_addons**](docs/MenuApi.md#put_allowed_addons) | **PUT** /menu-items/{id}/allowed-addons | 
 *MenuApi* | [**put_base_lines**](docs/MenuApi.md#put_base_lines) | **PUT** /recipe-bases/{id}/lines | 
 *MenuApi* | [**put_branch_channels**](docs/MenuApi.md#put_branch_channels) | **PUT** /settings/combos/branches/{branch_id} | 
+*MenuApi* | [**put_branch_dose_stops**](docs/MenuApi.md#put_branch_dose_stops) | **PUT** /branch-dose-stops/{bid}/{gid} | A branch's own named stops for a dose group: they replace the organisation's at this branch (a drink's own list still wins). Answers the branch's dose groups.
 *MenuApi* | [**put_deal_branch**](docs/MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**put_item_options**](docs/MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 *MenuApi* | [**put_meal**](docs/MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
 *MenuApi* | [**put_menu_item_dose**](docs/MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
+*MenuApi* | [**put_menu_item_dose_stops**](docs/MenuApi.md#put_menu_item_dose_stops) | **PUT** /menu-items/{id}/doses/{gid}/stops | A drink's own named stops for one of its dose groups: they replace the organisation's and any branch's for this drink. Answers the item's doses.
 *MenuApi* | [**put_modifier_group_amount**](docs/MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 *MenuApi* | [**put_modifier_groups**](docs/MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 *MenuApi* | [**put_option_recipe**](docs/MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
@@ -838,6 +844,7 @@ Class | Method | HTTP request | Description
  - [BranchChannelOverride](docs/BranchChannelOverride.md)
  - [BranchComparison](docs/BranchComparison.md)
  - [BranchDeliverySettings](docs/BranchDeliverySettings.md)
+ - [BranchDoseStops](docs/BranchDoseStops.md)
  - [BranchFairness](docs/BranchFairness.md)
  - [BranchKind](docs/BranchKind.md)
  - [BranchMenuOverride](docs/BranchMenuOverride.md)
@@ -1080,6 +1087,9 @@ Class | Method | HTTP request | Description
  - [DisciplineRow](docs/DisciplineRow.md)
  - [Discount](docs/Discount.md)
  - [DiscountAuditEntry](docs/DiscountAuditEntry.md)
+ - [DosePreset](docs/DosePreset.md)
+ - [DoseStop](docs/DoseStop.md)
+ - [DoseStopsInput](docs/DoseStopsInput.md)
  - [DrinkRecipe](docs/DrinkRecipe.md)
  - [EarningItem](docs/EarningItem.md)
  - [EarningItemList](docs/EarningItemList.md)

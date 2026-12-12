@@ -44,6 +44,12 @@ pub struct ItemDose {
     pub option_name: Option<Option<String>>,
     #[serde(rename = "rule")]
     pub rule: Box<models::GroupAmount>,
+    /// The named stops this drink's dial shows wherever a branch has no list of its own: the drink's own list, else the organisation's (`rule.stops`).
+    #[serde(rename = "stops")]
+    pub stops: Vec<models::DoseStop>,
+    /// Where `stops` come from: `drink` (its own list, which also wins over any branch's), `organisation`, or `none`.
+    #[serde(rename = "stops_source")]
+    pub stops_source: String,
 }
 
 impl ItemDose {
@@ -55,6 +61,8 @@ impl ItemDose {
         group_name: String,
         max_by_size: std::collections::HashMap<String, f64>,
         rule: models::GroupAmount,
+        stops: Vec<models::DoseStop>,
+        stops_source: String,
     ) -> ItemDose {
         ItemDose {
             by_size,
@@ -65,6 +73,8 @@ impl ItemDose {
             option_id: None,
             option_name: None,
             rule: Box::new(rule),
+            stops,
+            stops_source,
         }
     }
 }

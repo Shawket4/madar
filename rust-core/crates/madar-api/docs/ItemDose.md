@@ -12,6 +12,8 @@ Name | Type | Description | Notes
 **option_id** | Option<**uuid::Uuid**> | The option the dose sells: one unit of it is what one unit of the dose deducts. Absent when the group has no live option yet (nothing can be sold or deducted until it has one with a recipe). | [optional]
 **option_name** | Option<**String**> |  | [optional]
 **rule** | [**models::GroupAmount**](GroupAmount.md) |  | 
+**stops** | [**Vec<models::DoseStop>**](DoseStop.md) | The named stops this drink's dial shows wherever a branch has no list of its own: the drink's own list, else the organisation's (`rule.stops`). | 
+**stops_source** | **String** | Where `stops` come from: `drink` (its own list, which also wins over any branch's), `organisation`, or `none`. | 
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

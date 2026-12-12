@@ -25,9 +25,25 @@ pub struct GroupAmount {
     /// The least a dose may be. 0 lets the drink be made without.
     #[serde(rename = "min", skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
+    /// An OPTIONAL dose (sugar in a Turkish coffee): a line that says nothing about it sells none, not the default (the default is only where the dial opens); a dialled zero is sold as a free line, so \"no sugar\" is on the chit. Always answered; left out of a save (an editor that predates it), what is stored stays.
+    #[serde(
+        rename = "optional",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub optional: Option<Option<bool>>,
     /// The dial moves in multiples of this, counted from `min` (1, 0.5, 0.1…).
     #[serde(rename = "step", skip_serializing_if = "Option::is_none")]
     pub step: Option<f64>,
+    /// The organisation's named stops on the dial, least first. A branch or a drink may replace them (`/branch-dose-stops`, `/menu-items/{id}/doses/{gid}/stops`). Always answered; left out of a save, what is stored stays; `[]` clears them. Each must be inside the range and on the step (400 `DOSE_STOP_INVALID`).
+    #[serde(
+        rename = "stops",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stops: Option<Option<Vec<models::DoseStop>>>,
     /// What one unit is called on the till and the chit (\"g\"). Display only.
     #[serde(
         rename = "unit",
@@ -46,7 +62,9 @@ impl GroupAmount {
             default,
             max,
             min: None,
+            optional: None,
             step: None,
+            stops: None,
             unit: None,
         }
     }
