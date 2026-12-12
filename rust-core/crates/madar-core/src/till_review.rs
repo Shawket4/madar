@@ -62,7 +62,9 @@ pub struct ManagerActionView {
     /// Opaque; pass back to [`MadarCore::authorize_manager_actions`].
     pub id: String,
     /// `refused` (still queued, will be re-sent) | `flagged` (already on the
-    /// books, waiting to be approved after the fact).
+    /// books, waiting to be approved after the fact) | `dashboard` (a flag
+    /// about trust: the owner reviews it on the dashboard; a PIN here does not
+    /// clear it).
     pub kind: String,
     /// What it was, in the till's language: "Void", "Refund", "Discount over
     /// the cap", "Waste", "Resumed someone else's held order".
@@ -199,6 +201,22 @@ fn what_key(capability: &str, op: &str) -> &'static str {
 }
 
 /// The i18n key for why the server would not back it.
+/// Flag reasons a manager's PIN on the till does not clear: they are about
+/// trust, and the owner clears them on the dashboard (the server's
+/// `authz::api::DASHBOARD_ONLY_REASONS`; review round 3, R3-S4).
+pub(crate) const DASHBOARD_ONLY_REASONS: &[&str] = &[
+    "author_not_on_device",
+    "approved_offline",
+    "value_unknown",
+    "discarded",
+    "bill_mismatch",
+    "settled_twice",
+    "pin_wrong_branch",
+];
+
+/// The `kind` of a listed flag only the dashboard clears.
+pub(crate) const KIND_DASHBOARD: &str = "dashboard";
+
 fn why_key(kind: &str, reason: &str) -> &'static str {
     match (kind, reason) {
         (_, "stale_snapshot") => "review.why_stale",
@@ -258,9 +276,12 @@ impl MadarCore {
             });
         }
         for f in self.cached_flags() {
+            // A flag about trust is the owner's, on the dashboard; a manager's
+            // PIN here does not clear it (review round 3, R3-S4).
+            let dashboard = DASHBOARD_ONLY_REASONS.contains(&f.reason.as_str());
             items.push(ManagerActionView {
                 id: format!("{P_FLAG}{}", f.id),
-                kind: "flagged".into(),
+                kind: if dashboard { KIND_DASHBOARD } else { "flagged" }.into(),
                 what: tr(what_key(&f.capability, &f.op)),
                 why: tr(why_key("flagged", &f.reason)),
                 capability: f.capability,
@@ -273,10 +294,11 @@ impl MadarCore {
         items.sort_by(|a, b| a.occurred_at.cmp(&b.occurred_at));
 
         let online = self.current_session().map(|s| s.online).unwrap_or(false);
+        let clearable = items.iter().any(|i| i.kind != KIND_DASHBOARD);
         ManagerActionsView {
             count: items.len() as u32,
             headline: format!("{} {}", items.len(), tr("review.needs_manager")),
-            can_authorize: online && !items.is_empty(),
+            can_authorize: online && clearable,
             blocked_reason: if online { String::new() } else { tr("review.needs_connection") },
             items,
         }
@@ -397,6 +419,10 @@ impl MadarCore {
         let mut flag_items: Vec<ManagerActionView> = Vec::new();
 
         for item in wanted {
+            if item.kind == KIND_DASHBOARD {
+                left.push(with_why(item, tr("review.on_dashboard")));
+                continue;
+            }
             let Some(cap) = Cap::from_key(&item.capability) else {
                 left.push(with_why(item, tr("review.unknown_capability")));
                 continue;

@@ -541,7 +541,10 @@ fn go_online(core: &MadarCore) {
 fn the_bulk_clear_asks_the_server_and_its_no_is_not_a_device_miss() {
     let (url, _) = approver_server_by(|text| {
         if text.contains(r#""pin":"2468""#) {
-            (200, r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona"}"#)
+            (
+                200,
+                r#"{"user_id":"00000000-0000-0000-0000-0000000000c3","name":"Mona"}"#,
+            )
         } else {
             (401, r#"{"error":"PIN not recognized."}"#)
         }
@@ -549,11 +552,18 @@ fn the_bulk_clear_asks_the_server_and_its_no_is_not_a_device_miss() {
     let core = core_at(&url);
     sign_in(&core, TELLER, &["pos.sign_in"]);
     go_online(&core);
-    assert_eq!(core.whose_pin("2468").unwrap(), (MANAGER.to_string(), "Mona".to_string()));
+    assert_eq!(
+        core.whose_pin("2468").unwrap(),
+        (MANAGER.to_string(), "Mona".to_string())
+    );
     for _ in 0..8 {
         assert!(core.whose_pin("0000").is_err());
     }
-    assert_eq!(core.pin_wait_seconds(), 0, "the server's no is not a device miss");
+    assert_eq!(
+        core.pin_wait_seconds(),
+        0,
+        "the server's no is not a device miss"
+    );
     // Offline, the device's list decides, and its misses do count.
     {
         let mut g = core.session.write().unwrap();
@@ -588,12 +598,25 @@ fn a_refusal_no_approval_lifts_is_dead_and_says_why() {
         );
         for locale in ["en", "ar"] {
             let said = crate::outbox_words::refusal(locale, "void_order", 403, &body);
-            assert!(said.contains(if locale == "en" { "manager" } else { "المدير" }), "{code} {locale}: {said}");
+            assert!(
+                said.contains(if locale == "en" {
+                    "manager"
+                } else {
+                    "المدير"
+                }),
+                "{code} {locale}: {said}"
+            );
         }
     }
     // Any other permission refusal still goes to the manager.
-    let e = CoreError::Forbidden { resource: "api".into(), action: "no".into() };
-    assert!(matches!(classify_send(e, Idem::No, Some("FORBIDDEN")), SendOutcome::Refused(_)));
+    let e = CoreError::Forbidden {
+        resource: "api".into(),
+        action: "no".into(),
+    };
+    assert!(matches!(
+        classify_send(e, Idem::No, Some("FORBIDDEN")),
+        SendOutcome::Refused(_)
+    ));
 }
 
 /// S3: what the owner reads as thrown away is the sale's total, never the
@@ -604,18 +627,37 @@ fn a_discard_names_the_sales_total_not_the_approvals_figure() {
         "approver_id": MANAGER, "approver_name": "Mona", "amount_minor": 3000, "value_minor": 3000 });
     let sale = serde_json::json!({ "approval": approval,
         "request": { "total_amount": 45000, "discount_amount": 3000, "subtotal": 48000 } });
-    assert_eq!(crate::discard_amount("create_order", &sale.to_string()), Some(45000));
-    assert_eq!(crate::discard_amount("settle_open_ticket", &sale.to_string()), Some(45000));
+    assert_eq!(
+        crate::discard_amount("create_order", &sale.to_string()),
+        Some(45000)
+    );
+    assert_eq!(
+        crate::discard_amount("settle_open_ticket", &sale.to_string()),
+        Some(45000)
+    );
     let refund = serde_json::json!({ "approval": approval, "request": { "amount": 5000 } });
-    assert_eq!(crate::discard_amount("refund_order", &refund.to_string()), Some(5000));
-    let close = serde_json::json!({ "till_id": "t", "request": { "closing_cash_declared": 120000 } });
-    assert_eq!(crate::discard_amount("close_till", &close.to_string()), Some(120000));
+    assert_eq!(
+        crate::discard_amount("refund_order", &refund.to_string()),
+        Some(5000)
+    );
+    let close =
+        serde_json::json!({ "till_id": "t", "request": { "closing_cash_declared": 120000 } });
+    assert_eq!(
+        crate::discard_amount("close_till", &close.to_string()),
+        Some(120000)
+    );
     let mirror = serde_json::json!({ "op": "refund_order", "teller_id": TELLER, "request": { "amount": 700 },
         "approval": { "amount_minor": 1 } });
-    assert_eq!(crate::discard_amount("lan_mirror", &mirror.to_string()), Some(700));
+    assert_eq!(
+        crate::discard_amount("lan_mirror", &mirror.to_string()),
+        Some(700)
+    );
     // A waste names no amount of its own: none, rather than the approval's.
     let waste = serde_json::json!({ "approval": approval, "request": { "lines": [] } });
-    assert_eq!(crate::discard_amount("record_waste", &waste.to_string()), None);
+    assert_eq!(
+        crate::discard_amount("record_waste", &waste.to_string()),
+        None
+    );
 }
 
 /// N6: throwing away an undeliverable discard notice is still a manager's
@@ -625,14 +667,23 @@ fn throwing_away_a_dead_discard_notice_does_not_chain() {
     let core = core();
     sign_in(&core, TELLER, &["orders.create", "orders.void"]);
     let sale = dead_sale(&core);
-    core.discard_outbox_item(sale, Some(approval("approvals.review"))).unwrap();
+    core.discard_outbox_item(sale, Some(approval("approvals.review")))
+        .unwrap();
     let notice = queued(&core, "record_discard").pop().unwrap();
-    core.store.mark_dead(notice.seq, "the server does not know this op").unwrap();
-    assert!(core.discard_outbox_item(notice.id.clone(), None).is_err(), "still a manager's act");
+    core.store
+        .mark_dead(notice.seq, "the server does not know this op")
+        .unwrap();
+    assert!(
+        core.discard_outbox_item(notice.id.clone(), None).is_err(),
+        "still a manager's act"
+    );
     assert!(core
         .discard_outbox_item(notice.id, Some(approval("approvals.review")))
         .unwrap());
-    assert!(queued(&core, "record_discard").is_empty(), "no notice of the notice");
+    assert!(
+        queued(&core, "record_discard").is_empty(),
+        "no notice of the notice"
+    );
 }
 
 /// S6: a peer's op is relayed under this till's credential only for someone
@@ -640,8 +691,13 @@ fn throwing_away_a_dead_discard_notice_does_not_chain() {
 #[test]
 fn a_peer_frame_is_relayed_only_for_someone_on_this_tills_list() {
     let core = core();
-    let frame = |who: &str| serde_json::json!({ "op": "void_order", "teller_id": who, "order_id": "o" }).to_string();
-    assert!(!crate::relays_for(&core.store, &frame(TELLER)), "no list on the device: nobody");
+    let frame = |who: &str| {
+        serde_json::json!({ "op": "void_order", "teller_id": who, "order_id": "o" }).to_string()
+    };
+    assert!(
+        !crate::relays_for(&core.store, &frame(TELLER)),
+        "no list on the device: nobody"
+    );
     core.store
         .kv_put(
             crate::session::BUNDLE_KEY,
@@ -652,8 +708,14 @@ fn a_peer_frame_is_relayed_only_for_someone_on_this_tills_list() {
         )
         .unwrap();
     assert!(crate::relays_for(&core.store, &frame(TELLER)));
-    assert!(!crate::relays_for(&core.store, &frame(MANAGER)), "someone not on the list");
-    assert!(!crate::relays_for(&core.store, "{\"op\":\"void_order\"}"), "nobody named");
+    assert!(
+        !crate::relays_for(&core.store, &frame(MANAGER)),
+        "someone not on the list"
+    );
+    assert!(
+        !crate::relays_for(&core.store, "{\"op\":\"void_order\"}"),
+        "nobody named"
+    );
 }
 
 /// N3: the carryover is read from the till rows whatever is queued (a queued
@@ -662,7 +724,12 @@ fn a_peer_frame_is_relayed_only_for_someone_on_this_tills_list() {
 async fn the_carryover_follows_the_rows_with_a_backlog_queued() {
     let core = crate::testkit::online_core("http://127.0.0.1:1", "").await;
     let b = crate::testkit::BRANCH;
-    core.store.kv_put(&format!("{}{b}", crate::sync_pull::K_LAST_FULL), "2026-12-11T08:00:00Z").unwrap();
+    core.store
+        .kv_put(
+            &format!("{}{b}", crate::sync_pull::K_LAST_FULL),
+            "2026-12-11T08:00:00Z",
+        )
+        .unwrap();
     let raw = serde_json::json!({ "id": "t-closed", "branch_id": b, "teller_id": crate::testkit::TELLER,
         "status": "closed", "opening_cash": 1000, "closing_cash_declared": 0,
         "opened_at": "2026-12-11T06:00:00Z", "closed_at": "2026-12-11T07:00:00Z" });
@@ -688,7 +755,11 @@ async fn the_carryover_follows_the_rows_with_a_backlog_queued() {
         })
         .unwrap();
     let _ = core.refresh_till().await;
-    assert_eq!(core.opening_cash_carryover_minor().unwrap(), Some(0), "closed at 0, backlog or not");
+    assert_eq!(
+        core.opening_cash_carryover_minor().unwrap(),
+        Some(0),
+        "closed at 0, backlog or not"
+    );
 }
 
 /// N4: a bill void refused before the upgrade was stored wanting
@@ -709,7 +780,9 @@ fn an_old_refused_bill_void_is_listed_with_todays_capability() {
             ..Default::default()
         })
         .unwrap();
-    core.store.mark_dead_refused(seq, "no", "orders.void").unwrap();
+    core.store
+        .mark_dead_refused(seq, "no", "orders.void")
+        .unwrap();
     let items = core.pending_manager_actions().items;
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].capability, "tickets.void");
@@ -720,14 +793,23 @@ fn an_old_refused_bill_void_is_listed_with_todays_capability() {
 #[tokio::test]
 async fn the_flag_lists_approval_is_a_header_not_the_url() {
     use crate::testkit::{Stub, StubResponse};
-    let stub = Stub::start(|req| req.path.starts_with("/authz/flags").then(|| StubResponse::text(200, "[]"))).await;
+    let stub = Stub::start(|req| {
+        req.path
+            .starts_with("/authz/flags")
+            .then(|| StubResponse::text(200, "[]"))
+    })
+    .await;
     let core = crate::testkit::online_core(&stub.base, "").await;
     let mut a = approval("approvals.review");
     a.token = Some("v1.secret.sig".into());
     core.pull_flags(Some(&a)).await.unwrap();
     let seen = stub.requests("/authz/flags");
     assert_eq!(seen.len(), 1);
-    assert!(!seen[0].path.contains("approval"), "nothing in the URL: {}", seen[0].path);
+    assert!(
+        !seen[0].path.contains("approval"),
+        "nothing in the URL: {}",
+        seen[0].path
+    );
     let header = seen[0].header("x-madar-approval").expect("the header");
     assert!(header.contains("v1.secret.sig"));
 }
@@ -740,13 +822,19 @@ async fn the_device_credential_does_not_follow_a_redirect_to_another_host() {
     let other = Stub::start(|_| Some(StubResponse::json(200, serde_json::json!({})))).await;
     let to = format!("{}/sync/replay", other.base);
     let ours = Stub::start(move |req| {
-        req.path.starts_with("/sync/replay").then(|| StubResponse::text(301, "").with_header("location", &to))
+        req.path
+            .starts_with("/sync/replay")
+            .then(|| StubResponse::text(301, "").with_header("location", &to))
     })
     .await;
     let core = crate::testkit::online_core(&ours.base, "").await;
     let _ = core
         .api
-        .post_json_seq_raw_with("/sync/replay", &serde_json::json!({}), &[("X-Madar-Device-Token", "cred-1")])
+        .post_json_seq_raw_with(
+            "/sync/replay",
+            &serde_json::json!({}),
+            &[("X-Madar-Device-Token", "cred-1")],
+        )
         .await;
     assert_eq!(ours.requests("/sync/replay").len(), 1);
     assert!(other.requests("/").is_empty(), "the other host saw nothing");
@@ -763,7 +851,11 @@ fn a_drawer_opened_with_no_till_open_is_filed_under_this_devices_last_till() {
     let closed = "00000000-0000-0000-0000-0000000071b2";
     for (id, device, opened) in [
         (closed, dev.as_str(), "2026-12-11T08:00:00Z"),
-        ("00000000-0000-0000-0000-0000000071b3", "another-tablet", "2026-12-11T09:00:00Z"),
+        (
+            "00000000-0000-0000-0000-0000000071b3",
+            "another-tablet",
+            "2026-12-11T09:00:00Z",
+        ),
     ] {
         crate::till::save(
             &core.store,
@@ -782,7 +874,10 @@ fn a_drawer_opened_with_no_till_open_is_filed_under_this_devices_last_till() {
     core.record_drawer_open().unwrap();
     let item = queued(&core, "drawer_opened").pop().unwrap();
     let (env, _) = core.replay_envelope(&item).ok().unwrap();
-    assert_eq!(env["till_id"], closed, "this device's till, not another tablet's");
+    assert_eq!(
+        env["till_id"], closed,
+        "this device's till, not another tablet's"
+    );
 }
 
 /// TILL-U4: a manager's approval kept with the cart covers the figures it
@@ -796,12 +891,41 @@ fn a_kept_discount_approval_covers_only_the_figures_it_was_given_for() {
     let req = |amount: Option<i64>, percent: Option<i64>| {
         crate::discounts::discount_request(crate::discounts::KIND_PRESET, amount, percent).unwrap()
     };
-    assert!(approval_covers(&a, &req(Some(1000), Some(1000))), "what it was given for");
-    assert!(approval_covers(&a, &req(Some(600), Some(1000))), "less is covered");
-    assert!(!approval_covers(&a, &req(Some(10000), Some(1000))), "10% of a cart ten times bigger");
-    assert!(!approval_covers(&a, &req(Some(1000), Some(8300))), "50.00 that became 83%");
+    assert!(
+        approval_covers(&a, &req(Some(1000), Some(1000))),
+        "what it was given for"
+    );
+    assert!(
+        approval_covers(&a, &req(Some(600), Some(1000))),
+        "less is covered"
+    );
+    assert!(
+        !approval_covers(&a, &req(Some(10000), Some(1000))),
+        "10% of a cart ten times bigger"
+    );
+    assert!(
+        !approval_covers(&a, &req(Some(1000), Some(8300))),
+        "50.00 that became 83%"
+    );
     let mut open = approval("orders.discount");
     open.amount_minor = None;
     open.percent_bps = None;
-    assert!(approval_covers(&open, &req(Some(99999), Some(5000))), "a figure it names none of sets none");
+    assert!(
+        approval_covers(&open, &req(Some(99999), Some(5000))),
+        "a figure it names none of sets none"
+    );
+}
+
+/// R3-S3 (server review round 3): an approval-carrying envelope names the
+/// till that rang it, so a LAN peer relaying it keeps the approval.
+#[test]
+fn an_approval_carrying_envelope_names_its_till() {
+    let core = core();
+    sign_in(&core, TELLER, &["orders.create", "orders.void"]);
+    let sale = dead_sale(&core);
+    core.discard_outbox_item(sale, Some(approval("approvals.review")))
+        .unwrap();
+    let rec = queued(&core, "record_discard").pop().unwrap();
+    let (env, _) = core.replay_envelope(&rec).ok().unwrap();
+    assert_eq!(env["device_id"], core.lan_device_id());
 }
