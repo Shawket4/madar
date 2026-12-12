@@ -910,6 +910,24 @@ final NotifierProvider<_VoidFormNotifier, _VoidFormState> _voidFormProvider =
 
 // ── The refund sheet ────────────────────────────────────────────────────────
 
+/// The refund sheet's amount after a pick changes: the picked units' shares,
+/// within what is left ([cap]). With nothing picked it is what is left — the
+/// figure the sheet opened with — not the last sum, which a money-only refund
+/// would otherwise have used without anyone choosing it.
+@visibleForTesting
+int refundAmountForPicks({
+  required List<RefundableLineView>? lines,
+  required Map<String, int> picked,
+  required int cap,
+}) {
+  if (picked.isEmpty) return cap;
+  var sum = 0;
+  for (final l in lines ?? const <RefundableLineView>[]) {
+    sum += l.unitShareMinor * (picked[l.orderItemId] ?? 0);
+  }
+  return sum > cap ? cap : sum;
+}
+
 /// How much goes back, by what route, and why. Pops `true` on success.
 ///
 /// The amount defaults to the whole sale because most refunds are the whole
@@ -984,14 +1002,11 @@ class _RefundSheetState extends ConsumerState<_RefundSheet> {
       } else {
         _picked[line.orderItemId] = qty;
       }
-      // The amount follows the picked items, within what is left.
-      if (_picked.isNotEmpty) {
-        var sum = 0;
-        for (final l in _lines ?? const <RefundableLineView>[]) {
-          sum += l.unitShareMinor * (_picked[l.orderItemId] ?? 0);
-        }
-        _amountMinor = sum > _cap ? _cap : sum;
-      }
+      _amountMinor = refundAmountForPicks(
+        lines: _lines,
+        picked: _picked,
+        cap: _cap,
+      );
       _error = null;
     });
   }
