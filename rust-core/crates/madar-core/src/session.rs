@@ -518,7 +518,8 @@ pub(crate) fn unlock_from_bundle(
     // Only people the feed still lists (CORE-U4): someone deactivated today
     // drops out of the teller rows at the next pull, though the list this
     // device fetched still has them.
-    let name = name.trim();
+    let name = madar_ids::person_name::tidy(name);
+    let name = name.as_str();
     let live = |t: &&models::OfflineTellerCredential| {
         t.is_active && feed_lists_live(store, branch_id, &t.user_id.to_string())
     };
@@ -548,11 +549,15 @@ pub(crate) fn unlock_from_bundle(
     // "PIN not recognized" — a user who simply hasn't synced an offline verifier
     // yet would otherwise be told their (correct) PIN is wrong. The bundle carries
     // every PIN-login role (teller, waiter, kitchen), so this path serves all three.
+    // Compared by ONE key on both sides (P1, 2026-12-12): the list holds names
+    // as the server stores them, a stray space or a no-break one included, and
+    // the server and its throttle compare by the same rule.
+    let wanted = madar_ids::person_name::key(name);
     let by_name: Vec<&models::OfflineTellerCredential> = bundle
         .tellers
         .iter()
         .filter(live)
-        .filter(|t| t.name.eq_ignore_ascii_case(name))
+        .filter(|t| madar_ids::person_name::key(&t.name) == wanted)
         .collect();
     if by_name.is_empty() {
         return Err(CoreError::Unauthenticated {
@@ -872,6 +877,81 @@ mod tests {
             "00000000-0000-0000-0000-000000000001"
         )
         .is_err());
+    }
+
+    /// P1 (2026-12-12, live): a name typed at the till and the name the offline
+    /// list holds are compared by ONE key on both sides (`madar_ids::person_name`):
+    /// trimmed, white space runs (NBSP and the other Unicode spaces too) made
+    /// one space, case folded — Arabic and non-ASCII letters included. The list
+    /// holds names as the server stores them, stray spaces and all.
+    #[test]
+    fn offline_unlock_by_name_ignores_stray_spaces_and_case() {
+        let branch = "00000000-0000-0000-0000-000000000001";
+        // (stored in the list, typed at the till, pin)
+        let cases = [
+            ("Ali ", "Ali", "111111"),
+            ("  Mona", "mona", "222222"),
+            ("Sara  Adel", "sara adel", "333333"),
+            ("Omar\u{00A0}Hassan", "Omar Hassan", "444444"),
+            ("Laila Nour", "laila\u{00A0}\u{00A0}nour ", "555555"),
+            ("محمد علي ", "محمد  علي", "666666"),
+            ("\u{200F}هدى\u{200F}", "هدى", "777777"),
+            ("Ömer", "ÖMER", "888888"),
+        ];
+        let tellers: Vec<serde_json::Value> = cases
+            .iter()
+            .enumerate()
+            .map(|(i, (stored, _, pin))| {
+                serde_json::json!({
+                    "user_id": format!("00000000-0000-0000-0000-0000000001{i:02}"),
+                    "name": stored, "role": "teller", "is_active": true,
+                    "offline_pin_hash": backend_hash(pin),
+                })
+            })
+            .collect();
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": tellers,
+        });
+        let store = Store::open("").unwrap();
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        for (i, (stored, typed, pin)) in cases.iter().enumerate() {
+            let s = unlock_from_bundle(&store, typed, pin, branch)
+                .unwrap_or_else(|e| panic!("stored {stored:?} typed {typed:?}: {e:?}"));
+            assert_eq!(
+                s.snapshot.user_id,
+                format!("00000000-0000-0000-0000-0000000001{i:02}"),
+                "stored {stored:?} typed {typed:?}"
+            );
+            // Shown as the server stores it: nothing is rewritten.
+            assert_eq!(s.snapshot.display_name, *stored);
+        }
+        // Two people with the same normalised name: the PIN says which one.
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": [
+                {"user_id": "00000000-0000-0000-0000-0000000000b1", "name": "Ali",
+                 "role": "teller", "is_active": true, "offline_pin_hash": backend_hash("121212")},
+                {"user_id": "00000000-0000-0000-0000-0000000000b2", "name": "ali\u{00A0}",
+                 "role": "teller", "is_active": true, "offline_pin_hash": backend_hash("343434")}
+            ]
+        });
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        for (pin, want) in [
+            ("121212", "00000000-0000-0000-0000-0000000000b1"),
+            ("343434", "00000000-0000-0000-0000-0000000000b2"),
+        ] {
+            let s = unlock_from_bundle(&store, " ALI ", pin, branch).unwrap();
+            assert_eq!(s.snapshot.user_id, want, "{pin}");
+        }
+        assert!(matches!(
+            unlock_from_bundle(&store, "Ali", "999999", branch),
+            Err(CoreError::Unauthenticated { detail }) if detail == PIN_NOT_RECOGNIZED
+        ));
     }
 
     /// CORE-U4: someone deactivated today drops out of the teller rows at the

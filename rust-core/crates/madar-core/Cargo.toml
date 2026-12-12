@@ -42,7 +42,8 @@ madar-till = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.23.0"
 madar-units = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.23.0" }
 # The canonical phone, order-ref formats and the member card token, the
 # server's, same tag.
-madar-ids = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.23.0" }
+# P1 (2026-12-12): madar-ids from the fix/sweep-p1 branch of madar-shared (person_name), by rev until the release tag.
+madar-ids = { git = "https://github.com/Shawket4/madar-shared", rev = "7ac23881d2065116fadd67cee4d354c8487be344" }
 # Dawam rules the server runs too (the geofence, the pay period, the offline
 # stamp's shape), same tag.
 madar-dawam = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.23.0" }
