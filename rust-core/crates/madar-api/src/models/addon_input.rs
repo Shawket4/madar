@@ -23,6 +23,14 @@ pub struct AddonInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub amount: Option<Option<f64>>,
+    /// The dose's `amount` was ASKED FOR: an app that knows named stops and optional doses (tills and the storefront from this release) sends `true` with every dose someone dialled. On an OPTIONAL dose, an `amount` of 0 WITHOUT it is a dial left at its start by an older app (every till before named stops sends every dose, untouched ones at their start; so does a cached storefront tab, and a sale queued by one and replayed later): nothing was said, and no line is sold. With it, 0 is an asked-for \"none\" (\"Sugar: Sada\"). Ignored for every other dose and every other amount.
+    #[serde(
+        rename = "amount_asked",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount_asked: Option<Option<bool>>,
     #[serde(rename = "quantity", skip_serializing_if = "Option::is_none")]
     pub quantity: Option<i32>,
     /// Charged unit price (piastres) the POS applied for this addon. When present it is RECORDED as the addon's unit_price; absent → the server's expected (catalog) price is used.
@@ -40,6 +48,7 @@ impl AddonInput {
         AddonInput {
             addon_item_id,
             amount: None,
+            amount_asked: None,
             quantity: None,
             unit_price: None,
         }

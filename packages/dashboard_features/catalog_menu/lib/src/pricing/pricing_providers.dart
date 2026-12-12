@@ -80,4 +80,18 @@ void prefetchPricing(DashPrefetcher warm, Scope s) {
   for (final ch in pricingChannels) {
     warm(channelAddonOverridesProvider((branchId: branch, channel: ch)));
   }
+  // The Named stops tab's list (P3): read on mount like the rest.
+  warm(branchDoseStopsProvider(branch));
 }
+
+/// `GET /branch-dose-stops?branch_id`: every dose group of the org with the
+/// named stops this branch's dials show and where they come from.
+final branchDoseStopsProvider = FutureProvider.autoDispose
+    .family<List<BranchDoseStops>, String>((ref, branchId) {
+      ref.webCache();
+      watchMenuPath(ref, MenuPaths.branchDoseStops);
+      return ref
+          .watch(apiProvider)
+          .menu
+          .listBranchDoseStops(branchId: branchId);
+    });

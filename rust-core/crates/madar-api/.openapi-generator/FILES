@@ -84,6 +84,7 @@ docs/BranchAvailabilityOut.md
 docs/BranchChannelOverride.md
 docs/BranchComparison.md
 docs/BranchDeliverySettings.md
+docs/BranchDoseStops.md
 docs/BranchFairness.md
 docs/BranchKind.md
 docs/BranchMenuOverride.md
@@ -335,6 +336,9 @@ docs/DisciplineRow.md
 docs/Discount.md
 docs/DiscountAuditEntry.md
 docs/DiscountsApi.md
+docs/DosePreset.md
+docs/DoseStop.md
+docs/DoseStopsInput.md
 docs/DrinkRecipe.md
 docs/EarningItem.md
 docs/EarningItemList.md
@@ -612,6 +616,15 @@ docs/PaymentMethodAvailability.md
 docs/PaymentMethodsApi.md
 docs/PaymentSplitInput.md
 docs/PaymentSummaryRow.md
+docs/PayoutBranchTotal.md
+docs/PayoutItemTotal.md
+docs/PayoutRow.md
+docs/PayoutTellerTotal.md
+docs/PayoutTrendPoint.md
+docs/PayoutType.md
+docs/PayoutTypeTotal.md
+docs/PayoutsCashFlow.md
+docs/PayoutsReport.md
 docs/PayrollAdjustment.md
 docs/PayrollHistoryRow.md
 docs/PayrollPeriod.md
@@ -1220,6 +1233,7 @@ src/models/branch_availability_out.rs
 src/models/branch_channel_override.rs
 src/models/branch_comparison.rs
 src/models/branch_delivery_settings.rs
+src/models/branch_dose_stops.rs
 src/models/branch_fairness.rs
 src/models/branch_kind.rs
 src/models/branch_menu_override.rs
@@ -1462,6 +1476,9 @@ src/models/discipline_report.rs
 src/models/discipline_row.rs
 src/models/discount.rs
 src/models/discount_audit_entry.rs
+src/models/dose_preset.rs
+src/models/dose_stop.rs
+src/models/dose_stops_input.rs
 src/models/drink_recipe.rs
 src/models/earning_item.rs
 src/models/earning_item_list.rs
@@ -1722,6 +1739,15 @@ src/models/payment_leg.rs
 src/models/payment_method_availability.rs
 src/models/payment_split_input.rs
 src/models/payment_summary_row.rs
+src/models/payout_branch_total.rs
+src/models/payout_item_total.rs
+src/models/payout_row.rs
+src/models/payout_teller_total.rs
+src/models/payout_trend_point.rs
+src/models/payout_type.rs
+src/models/payout_type_total.rs
+src/models/payouts_cash_flow.rs
+src/models/payouts_report.rs
 src/models/payroll_adjustment.rs
 src/models/payroll_history_row.rs
 src/models/payroll_period.rs

@@ -849,12 +849,14 @@ impl Renderer {
             Weight::NORMAL,
         );
         for mv in &r.cash_movements {
-            let label = if mv.note.trim().is_empty() {
-                &mv.moved_by_name
-            } else {
-                &mv.note
-            };
-            self.indented(label, RS_SMALL, 0);
+            let label = crate::pay_out::cash_line_label(
+                &lab.locale,
+                mv.payout_type.as_deref(),
+                mv.payout_item_name.as_deref(),
+                &mv.note,
+                &mv.moved_by_name,
+            );
+            self.indented(&label, RS_SMALL, 0);
             let sign = if mv.amount_minor < 0 { "−" } else { "+" };
             self.row(
                 &format!(
@@ -1624,6 +1626,8 @@ mod tests {
                 note: "مصروف".into(), // Arabic note — exercises shaping in the report too
                 moved_by_name: "Mona".into(),
                 created_at: "2026-06-24T19:00:00+03:00".into(),
+                payout_type: None,
+                payout_item_name: None,
             }],
             from_server: true,
             device_code: None,

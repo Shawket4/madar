@@ -29,6 +29,7 @@ import 'package:feature_checkout/feature_checkout.dart'
         printCartKitchenChit,
         sayChitPrint;
 import 'package:feature_order/src/cart_anchor.dart';
+import 'package:feature_order/src/customer_picks.dart';
 import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/held_orders_strip.dart' show HeldChipStyle;
@@ -262,6 +263,8 @@ class SellCart extends ConsumerWidget {
       const MadarHairline(light: true),
       // The customers who tapped and wait their turn (tap_queue.dart).
       TapQueueBar(tableId: tableId),
+      // Who the order is for and their usual, one tap away (customer_picks.dart).
+      CustomerPicksBar(tableId: tableId),
     ];
     final rows = <Widget>[
       if (ticket != null) ...[

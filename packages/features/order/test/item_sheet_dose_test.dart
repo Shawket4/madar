@@ -9,6 +9,8 @@
 // - once dialled it stays put through a change of size;
 // - the add carries the dose option and the dialled stop, zero included;
 // - a dose nobody touched is not sent (the core makes it at the size's own);
+// - an OPTIONAL dose (sugar) starts untouched and is not sent; its named stops
+//   are chips that jump the wheel; Clear takes it back to untouched;
 // - an item without a dose renders and adds exactly as before.
 
 import 'dart:io';
@@ -59,6 +61,19 @@ const _labels = [
 final List<DoseStopView> _stops = [
   for (final (i, label) in _labels.indexed)
     DoseStopView(ticks: i * 5, label: label),
+];
+
+/// Sugar, as the fake core lists it: 0 to 4 tsp in halves, optional, and the
+/// four Egyptian stops the server resolved (labels in the core's words).
+final List<DoseStopView> _sugarStops = [
+  for (var t = 0; t <= 40; t += 5)
+    DoseStopView(ticks: t, label: '${t ~/ 10}.${t % 10}'),
+];
+const _sugarNamed = [
+  DoseNamedStopView(ticks: 0, label: 'Sada', amountLabel: '0 tsp'),
+  DoseNamedStopView(ticks: 5, label: 'Ala el-riha', amountLabel: '0.5 tsp'),
+  DoseNamedStopView(ticks: 10, label: 'Mazboot', amountLabel: '1 tsp'),
+  DoseNamedStopView(ticks: 20, label: 'Ziyada', amountLabel: '2 tsp'),
 ];
 
 /// Where the fake core starts the wheel: Small 14 g, Large 18 g, else 16 g.
@@ -117,6 +132,20 @@ class _Fake implements MadarBridge {
             stops: _stops,
             startTicks: _starts[size] ?? 160,
             unitPriceMinor: 50,
+            optional: false,
+            namedStops: const [],
+          ),
+        if (a[#itemId] == 'turkish')
+          ItemDoseView(
+            groupId: 'g-sugar',
+            name: rtl ? 'سكر' : 'Sugar',
+            optionId: 'sugar',
+            unit: 'tsp',
+            stops: _sugarStops,
+            startTicks: 0,
+            unitPriceMinor: 0,
+            optional: true,
+            namedStops: _sugarNamed,
           ),
       ]);
     }
@@ -213,7 +242,11 @@ Future<_Fake> _open(
                   context,
                   size: SheetSize.hug,
                   builder: (_) => ItemDetailSheet(
-                    item: _item(item, item == 'latte' ? 'Latte' : 'Tea'),
+                    item: _item(item, switch (item) {
+                      'latte' => 'Latte',
+                      'turkish' => 'Turkish Coffee',
+                      _ => 'Tea',
+                    }),
                     addons: const [],
                     editLine: editLine,
                   ),
@@ -272,7 +305,12 @@ CartLineView _line({required int ticks, required bool dialled}) => CartLineView(
       name: 'Coffee',
       qty: 1,
       priceModifierMinor: 0,
-      dose: CartDoseView(ticks: ticks, decimals: 1, dialled: dialled),
+      dose: CartDoseView(
+        ticks: ticks,
+        decimals: 1,
+        dialled: dialled,
+        optional: false,
+      ),
     ),
   ],
   optionals: const [],
@@ -412,6 +450,110 @@ void main() {
     expect(_resting(tester), '18.0');
     await _tap(tester, 'Update item');
     expect(fake.adds.single[#doses], isEmpty);
+  });
+
+  for (final (tag, size, ar, dark) in [
+    ('ipad-en', const Size(1194, 834), false, false),
+    ('phone-ar-dark', const Size(390, 844), true, true),
+  ]) {
+    testWidgets('the sugar chips lay out · $tag', (tester) async {
+      await _open(tester, item: 'turkish', ar: ar, dark: dark, size: size);
+      await _capture(tester, 'sheet-sugar-untouched-$tag');
+      await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:10')));
+      await _settle(tester);
+      await _capture(tester, 'sheet-sugar-mazboot-$tag');
+    });
+  }
+
+  testWidgets('an optional dose starts untouched and is not sent', (
+    tester,
+  ) async {
+    final fake = await _open(tester, item: 'turkish');
+    expect(find.byKey(const ValueKey('dose-not-set:g-sugar')), findsOneWidget);
+    expect(find.text('Not set'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dose-clear:g-sugar')), findsNothing);
+    // Every named stop is a chip, none chosen.
+    for (final stop in _sugarNamed) {
+      final chip = tester.widget<MadarChip>(
+        find.byKey(ValueKey('dose-stop:g-sugar:${stop.ticks}')),
+      );
+      expect(chip.label, '${stop.label} · ${stop.amountLabel}');
+      expect(chip.selected, isFalse);
+    }
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    expect(fake.adds.single[#doses], isEmpty, reason: 'no sugar line at all');
+  });
+
+  testWidgets('a named stop jumps the wheel and is sent; Clear takes it back', (
+    tester,
+  ) async {
+    final fake = await _open(tester, item: 'turkish');
+    await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:10')));
+    await _settle(tester);
+    expect(_resting(tester), '1.0', reason: 'the wheel jumped to Mazboot');
+    expect(
+      tester
+          .widget<MadarChip>(find.byKey(const ValueKey('dose-stop:g-sugar:10')))
+          .selected,
+      isTrue,
+    );
+    expect(fake.previewed.last.single.ticks, 10);
+    // Sada, the zero, is an answer and is sent as one.
+    await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:0')));
+    await _settle(tester);
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    final doses = fake.adds.single[#doses] as List<DoseSelection>;
+    expect((doses.single.optionId, doses.single.ticks), ('sugar', 0));
+
+    // Clear: untouched again, nothing sent.
+    await tester.pumpWidget(const SizedBox());
+    final again = await _open(tester, item: 'turkish');
+    await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:20')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('dose-clear:g-sugar')));
+    await _settle(tester);
+    expect(find.text('Not set'), findsOneWidget);
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    expect(again.adds.single[#doses], isEmpty);
+  });
+
+  testWidgets('untouched, a tap on the wheel dials where it rests', (
+    tester,
+  ) async {
+    final fake = await _open(tester, item: 'turkish');
+    expect(find.text('Not set'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dose-wheel-tap:g-sugar')));
+    await _settle(tester);
+    expect(find.text('Not set'), findsNothing, reason: 'dialled at its start');
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    final doses = fake.adds.single[#doses] as List<DoseSelection>;
+    expect((doses.single.optionId, doses.single.ticks), ('sugar', 0));
+  });
+
+  testWidgets('untouched, the wheel still turns under a drag', (tester) async {
+    final fake = await _open(tester, item: 'turkish');
+    await _turn(tester, 2);
+    expect(_resting(tester), '1.0');
+    expect(find.text('Not set'), findsNothing);
+    expect(fake.previewed.last.single.ticks, 10);
+  });
+
+  testWidgets("the untouched words are the core's, in Arabic too", (
+    tester,
+  ) async {
+    await _open(tester, item: 'turkish', ar: true);
+    expect(
+      find.text(coreWord('order.dose_not_set', arabic: true)),
+      findsOneWidget,
+    );
+    expect(
+      coreWord('order.dose_not_set', arabic: true),
+      isNot('order.dose_not_set'),
+    );
   });
 
   testWidgets('an item without a dose renders and adds as before', (

@@ -93,6 +93,32 @@ pub struct BranchMaterialCostTrendParams {
     pub limit: Option<i64>,
 }
 
+/// struct for passing parameters to the method [`branch_payout_rows`]
+#[derive(Clone, Debug)]
+pub struct BranchPayoutRowsParams {
+    pub branch_id: String,
+    /// Tills OPENED at or after this instant.
+    pub from: Option<String>,
+    /// Tills OPENED at or before this instant.
+    pub to: Option<String>,
+    /// Read the list a page at a time, for an export (no cap: exports are every row): at most this many pay-outs (1 to [`MAX_PAYOUT_ROWS_PAGE`]; more is clamped), newest first. Absent, the answer is the whole list in one body, refused past [`MAX_PAYOUT_ROWS`], as before. Additive.
+    pub limit: Option<u64>,
+    /// Pay-outs to skip before the page (with `limit`; default 0).
+    pub offset: Option<u64>,
+}
+
+/// struct for passing parameters to the method [`branch_payouts`]
+#[derive(Clone, Debug)]
+pub struct BranchPayoutsParams {
+    pub branch_id: String,
+    /// Tills OPENED at or after this instant. Required (400 without).
+    pub from: Option<String>,
+    /// Tills OPENED at or before this instant. Required (400 without).
+    pub to: Option<String>,
+    /// The trend's periods: `day` (default), `week` (starting Saturday) or `month`, of the tills' business dates.
+    pub granularity: Option<String>,
+}
+
 /// struct for passing parameters to the method [`branch_po_lead_time`]
 #[derive(Clone, Debug)]
 pub struct BranchPoLeadTimeParams {
@@ -550,6 +576,32 @@ pub enum BranchLowStockError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum BranchMaterialCostTrendError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`branch_payout_rows`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BranchPayoutRowsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`branch_payouts`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BranchPayoutsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1531,6 +1583,121 @@ pub async fn branch_material_cost_trend(
     } else {
         let content = resp.text().await?;
         let entity: Option<BranchMaterialCostTrendError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn branch_payout_rows(
+    configuration: &configuration::Configuration,
+    params: BranchPayoutRowsParams,
+) -> Result<Vec<models::PayoutRow>, Error<BranchPayoutRowsError>> {
+    let uri_str = format!(
+        "{}/reports/branches/{branch_id}/payouts/rows",
+        configuration.base_path,
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.limit {
+        req_builder = req_builder.query(&[("limit", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.offset {
+        req_builder = req_builder.query(&[("offset", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::PayoutRow&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::PayoutRow&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<BranchPayoutRowsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn branch_payouts(
+    configuration: &configuration::Configuration,
+    params: BranchPayoutsParams,
+) -> Result<models::PayoutsReport, Error<BranchPayoutsError>> {
+    let uri_str = format!(
+        "{}/reports/branches/{branch_id}/payouts",
+        configuration.base_path,
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.from {
+        req_builder = req_builder.query(&[("from", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.to {
+        req_builder = req_builder.query(&[("to", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.granularity {
+        req_builder = req_builder.query(&[("granularity", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PayoutsReport`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PayoutsReport`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<BranchPayoutsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

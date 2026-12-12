@@ -158,4 +158,39 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a second muted line (note) under the hint; the cards of a row '
+      'keep one height when only one has it', (tester) async {
+    await pumpDashApp(
+      tester,
+      const Scaffold(
+        body: DashLedgerStrip(
+          items: [
+            DashLedgerItem(
+              key: 'a',
+              label: 'Expense',
+              value: 10000,
+              hint: '3 pay-outs',
+              note: '12.5% more than the previous period',
+            ),
+            DashLedgerItem(
+              key: 'b',
+              label: 'Bank deposit',
+              value: 0,
+              hint: '0 pay-outs',
+            ),
+          ],
+        ),
+      ),
+    );
+    expect(find.text('3 pay-outs'), findsOneWidget);
+    expect(find.text('12.5% more than the previous period'), findsOneWidget);
+    final hint = tester.getRect(find.text('3 pay-outs'));
+    final note = tester.getRect(
+      find.text('12.5% more than the previous period'),
+    );
+    expect(note.top, greaterThanOrEqualTo(hint.bottom), reason: 'under it');
+    expect(_card(tester, 'a').height, _card(tester, 'b').height);
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -314,11 +314,13 @@ pub(crate) fn wire_login_request(req: &LoginRequest) -> CoreResult<models::Login
         LoginMode::Pin => {
             // PIN-only sign-in (POS_SIGNIN_OVERHAUL §8.5): the name is
             // optional — the backend finds the person by the PIN alone.
+            // "No name" by the name rule itself (review N2): only spaces or
+            // invisible marks is no name. Sent trimmed, as ever.
             let name = req
                 .name
                 .as_deref()
                 .map(str::trim)
-                .filter(|n| !n.is_empty())
+                .filter(|n| !madar_ids::person_name::tidy(n).is_empty())
                 .map(str::to_string);
             let pin = nonblank(&req.pin, "pin")?;
             let branch = nonblank(&req.branch_id, "branch_id")?;
@@ -518,7 +520,12 @@ pub(crate) fn unlock_from_bundle(
     // Only people the feed still lists (CORE-U4): someone deactivated today
     // drops out of the teller rows at the next pull, though the list this
     // device fetched still has them.
-    let name = name.trim();
+    // The name as typed, only trimmed — what the server compares a tie-break
+    // against (review re-check: the tidied form folds the very spaces that
+    // tell "Mona  Adel" from "Mona Adel").
+    let typed = name.trim();
+    let name = madar_ids::person_name::tidy(name);
+    let name = name.as_str();
     let live = |t: &&models::OfflineTellerCredential| {
         t.is_active && feed_lists_live(store, branch_id, &t.user_id.to_string())
     };
@@ -548,11 +555,15 @@ pub(crate) fn unlock_from_bundle(
     // "PIN not recognized" — a user who simply hasn't synced an offline verifier
     // yet would otherwise be told their (correct) PIN is wrong. The bundle carries
     // every PIN-login role (teller, waiter, kitchen), so this path serves all three.
+    // Compared by ONE key on both sides (P1, 2026-12-12): the list holds names
+    // as the server stores them, a stray space or a no-break one included, and
+    // the server and its throttle compare by the same rule.
+    let wanted = madar_ids::person_name::key(name);
     let by_name: Vec<&models::OfflineTellerCredential> = bundle
         .tellers
         .iter()
         .filter(live)
-        .filter(|t| t.name.eq_ignore_ascii_case(name))
+        .filter(|t| madar_ids::person_name::key(&t.name) == wanted)
         .collect();
     if by_name.is_empty() {
         return Err(CoreError::Unauthenticated {
@@ -570,12 +581,34 @@ pub(crate) fn unlock_from_bundle(
             ),
         });
     }
-    let teller = by_name
+    // Every same-named person the PIN opens. Two (legacy duplicate PINs
+    // under one name key): the one whose name is EXACTLY the one typed (both
+    // trimmed) wins, else nobody — never whichever came first in the list
+    // (review S2, the server's rule).
+    let mut hits: Vec<&models::OfflineTellerCredential> = by_name
         .into_iter()
-        .find(|t| verifies(t, pin, key.as_ref()))
-        .ok_or_else(|| CoreError::Unauthenticated {
-            detail: PIN_NOT_RECOGNIZED.into(),
-        })?;
+        .filter(|t| verifies(t, pin, key.as_ref()))
+        .collect();
+    let teller = match hits.len() {
+        0 => {
+            return Err(CoreError::Unauthenticated {
+                detail: PIN_NOT_RECOGNIZED.into(),
+            })
+        }
+        1 => hits.remove(0),
+        _ => {
+            let mut exact: Vec<&models::OfflineTellerCredential> = hits
+                .into_iter()
+                .filter(|t| t.name.trim() == typed)
+                .collect();
+            if exact.len() != 1 {
+                return Err(CoreError::Unauthenticated {
+                    detail: PIN_NOT_UNIQUE_OFFLINE.into(),
+                });
+            }
+            exact.remove(0)
+        }
+    };
     session_from_bundle_teller(store, &bundle, teller, branch_id)
 }
 
@@ -620,6 +653,65 @@ pub(crate) fn feed_lists_live(store: &Store, branch: &str, user_id: &str) -> boo
         r.get("id").and_then(|x| x.as_str()) == Some(user_id)
             && r.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true)
     })
+}
+
+/// Take a person off this device's offline list at once (P1): the server
+/// said a manager removed or turned off their account, so nobody signs in as
+/// them here again, by name or by PIN, nor approves as them — not even before
+/// the next list is fetched. Best-effort; nothing else in the list changes.
+pub(crate) fn forget_person(store: &Store, user_id: &str) {
+    let Ok(Some(raw)) = store.kv_get(BUNDLE_KEY) else {
+        return;
+    };
+    let Ok(mut bundle) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return;
+    };
+    if let Some(tellers) = bundle.get_mut("tellers").and_then(|t| t.as_array_mut()) {
+        tellers.retain(|t| t.get("user_id").and_then(|u| u.as_str()) != Some(user_id));
+    }
+    let _ = store.kv_put(BUNDLE_KEY, &bundle.to_string());
+}
+
+/// Take off this device's offline list everyone the typed PIN opens — by the
+/// name typed when there is one (its key), else anyone on the list — when the
+/// server said the PIN belongs to an account a manager removed or turned off
+/// (review S2). The ids taken off. Nothing changes when the PIN opens nobody.
+pub(crate) fn forget_by_pin(store: &Store, name: &str, pin: &str) -> Vec<String> {
+    let Ok(Some(raw)) = store.kv_get(BUNDLE_KEY) else {
+        return Vec::new();
+    };
+    let Ok(bundle) = serde_json::from_str::<models::OfflineAuthBundle>(&raw) else {
+        return Vec::new();
+    };
+    if pin.trim().is_empty() {
+        return Vec::new();
+    }
+    let key = crate::offline_pin::this_device_key(store);
+    let wanted = madar_ids::person_name::key(name);
+    let candidates = bundle
+        .tellers
+        .iter()
+        .filter(|t| wanted.is_empty() || madar_ids::person_name::key(&t.name) == wanted);
+    // With no name every verifier on the list is a candidate, and each check
+    // is slow (argon2): a PIN is one person's in an org, so the first it opens
+    // is the one (review re-check N3 — this halves the wait on average; the
+    // whole list is still the worst case).
+    let opened: Vec<String> = if wanted.is_empty() {
+        candidates
+            .into_iter()
+            .find(|t| verifies(t, pin, key.as_ref()))
+            .map(|t| vec![t.user_id.to_string()])
+            .unwrap_or_default()
+    } else {
+        candidates
+            .filter(|t| verifies(t, pin, key.as_ref()))
+            .map(|t| t.user_id.to_string())
+            .collect()
+    };
+    for id in &opened {
+        forget_person(store, id);
+    }
+    opened
 }
 
 /// The name of a person in the offline bundle, for showing who did something
@@ -872,6 +964,127 @@ mod tests {
             "00000000-0000-0000-0000-000000000001"
         )
         .is_err());
+    }
+
+    /// P1 (2026-12-12, live): a name typed at the till and the name the offline
+    /// list holds are compared by ONE key on both sides (`madar_ids::person_name`):
+    /// trimmed, white space runs (NBSP and the other Unicode spaces too) made
+    /// one space, lower case — Arabic and non-ASCII letters included. The list
+    /// holds names as the server stores them, stray spaces and all.
+    #[test]
+    fn offline_unlock_by_name_ignores_stray_spaces_and_case() {
+        let branch = "00000000-0000-0000-0000-000000000001";
+        // (stored in the list, typed at the till, pin)
+        let cases = [
+            ("Ali ", "Ali", "111111"),
+            ("  Mona", "mona", "222222"),
+            ("Sara  Adel", "sara adel", "333333"),
+            ("Omar\u{00A0}Hassan", "Omar Hassan", "444444"),
+            ("Laila Nour", "laila\u{00A0}\u{00A0}nour ", "555555"),
+            ("محمد علي ", "محمد  علي", "666666"),
+            ("\u{200F}هدى\u{200F}", "هدى", "777777"),
+            ("Ömer", "ÖMER", "888888"),
+        ];
+        let tellers: Vec<serde_json::Value> = cases
+            .iter()
+            .enumerate()
+            .map(|(i, (stored, _, pin))| {
+                serde_json::json!({
+                    "user_id": format!("00000000-0000-0000-0000-0000000001{i:02}"),
+                    "name": stored, "role": "teller", "is_active": true,
+                    "offline_pin_hash": backend_hash(pin),
+                })
+            })
+            .collect();
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": tellers,
+        });
+        let store = Store::open("").unwrap();
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        for (i, (stored, typed, pin)) in cases.iter().enumerate() {
+            let s = unlock_from_bundle(&store, typed, pin, branch)
+                .unwrap_or_else(|e| panic!("stored {stored:?} typed {typed:?}: {e:?}"));
+            assert_eq!(
+                s.snapshot.user_id,
+                format!("00000000-0000-0000-0000-0000000001{i:02}"),
+                "stored {stored:?} typed {typed:?}"
+            );
+            // Shown as the server stores it: nothing is rewritten.
+            assert_eq!(s.snapshot.display_name, *stored);
+        }
+        // Two people with the same normalised name: the PIN says which one.
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": [
+                {"user_id": "00000000-0000-0000-0000-0000000000b1", "name": "Ali",
+                 "role": "teller", "is_active": true, "offline_pin_hash": backend_hash("121212")},
+                {"user_id": "00000000-0000-0000-0000-0000000000b2", "name": "ali\u{00A0}",
+                 "role": "teller", "is_active": true, "offline_pin_hash": backend_hash("343434")}
+            ]
+        });
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        for (pin, want) in [
+            ("121212", "00000000-0000-0000-0000-0000000000b1"),
+            ("343434", "00000000-0000-0000-0000-0000000000b2"),
+        ] {
+            let s = unlock_from_bundle(&store, " ALI ", pin, branch).unwrap();
+            assert_eq!(s.snapshot.user_id, want, "{pin}");
+        }
+        assert!(matches!(
+            unlock_from_bundle(&store, "Ali", "999999", branch),
+            Err(CoreError::Unauthenticated { detail }) if detail == PIN_NOT_RECOGNIZED
+        ));
+    }
+
+    /// Review S2: two people whose names share a key AND a legacy PIN. The
+    /// name typed exactly (both trimmed) decides; when it cannot ("Ali" and
+    /// "Ali " both trim to "Ali"), nobody is signed in — never whichever came
+    /// first in the list.
+    #[test]
+    fn offline_unlock_by_name_never_picks_one_of_two_with_the_same_pin() {
+        let branch = "00000000-0000-0000-0000-000000000001";
+        let person = |id: &str, name: &str, pin: &str| {
+            serde_json::json!({
+                "user_id": id, "name": name, "role": "teller", "is_active": true,
+                "offline_pin_hash": backend_hash(pin),
+            })
+        };
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": [
+                person("00000000-0000-0000-0000-0000000000a1", "Ali", "424242"),
+                person("00000000-0000-0000-0000-0000000000a2", "Ali ", "424242"),
+                person("00000000-0000-0000-0000-0000000000a3", "Mona Adel", "515151"),
+                person("00000000-0000-0000-0000-0000000000a4", "mona adel", "515151"),
+                // Re-check: an internal double space. The server tells these two
+                // apart by the name as typed (trimmed); so must the till.
+                person("00000000-0000-0000-0000-0000000000a5", "Mona  Adel", "626262"),
+                person("00000000-0000-0000-0000-0000000000a6", "Mona Adel", "626262"),
+            ]
+        });
+        let store = Store::open("").unwrap();
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        assert!(matches!(
+            unlock_from_bundle(&store, "Ali", "424242", branch),
+            Err(CoreError::Unauthenticated { detail }) if detail == PIN_NOT_UNIQUE_OFFLINE
+        ));
+        let id = |n: u8| format!("00000000-0000-0000-0000-0000000000a{n}");
+        for (typed, pin, want) in [
+            ("Mona Adel", "515151", id(3)),
+            ("mona adel", "515151", id(4)),
+            ("Mona  Adel", "626262", id(5)),
+            ("Mona Adel", "626262", id(6)),
+        ] {
+            let s = unlock_from_bundle(&store, typed, pin, branch).unwrap();
+            assert_eq!(s.snapshot.user_id, want, "{typed:?} {pin}");
+        }
     }
 
     /// CORE-U4: someone deactivated today drops out of the teller rows at the

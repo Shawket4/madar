@@ -6912,6 +6912,336 @@
         ]
       }
     },
+    "/branch-dose-stops": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Every dose group of the organisation, with the named stops a branch's\ndials show and where they come from.",
+        "operationId": "list_branch_dose_stops",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BranchDoseStops"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/branch-dose-stops/{bid}/{gid}": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "A branch's own named stops for a dose group: they replace the\norganisation's at this branch (a drink's own list still wins). Answers the\nbranch's dose groups.",
+        "operationId": "put_branch_dose_stops",
+        "parameters": [
+          {
+            "name": "bid",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoseStopsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BranchDoseStops"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The branch goes back to the organisation's named stops for a dose group.\nAnswers the branch's dose groups.",
+        "operationId": "delete_branch_dose_stops",
+        "parameters": [
+          {
+            "name": "bid",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BranchDoseStops"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/branch-menu-overrides": {
       "get": {
         "tags": [
@@ -17176,6 +17506,95 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Discount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/dose-presets": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The built-in starting points a shop may fill a dose group from (the\nstandard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One\ncopy, madar-shared's; nothing is applied until the group is saved.",
+        "operationId": "list_dose_presets",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DosePreset"
+                  }
                 }
               }
             }
@@ -31325,6 +31744,236 @@
         ]
       }
     },
+    "/menu-items/{id}/doses/{gid}/stops": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "A drink's own named stops for one of its dose groups: they replace the\norganisation's and any branch's for this drink. Answers the item's doses.",
+        "operationId": "put_menu_item_dose_stops",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Menu item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoseStopsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDose"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The drink goes back to the branch's or the organisation's named stops.\nAnswers the item's doses.",
+        "operationId": "delete_menu_item_dose_stops",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Menu item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDose"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/menu-items/{id}/duplicate": {
       "post": {
         "tags": [
@@ -34288,7 +34937,7 @@
         "tags": [
           "menu"
         ],
-        "summary": "Make a dose group an ordinary choice group again. Its starting amounts per\nsize go with it.",
+        "summary": "Make a dose group an ordinary choice group again. Its starting amounts per\nsize and its named stops, at every level, go with it.",
         "operationId": "delete_modifier_group_amount",
         "parameters": [
           {
@@ -51326,6 +51975,273 @@
                   "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/MaterialCostTrendRow"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/reports/branches/{branch_id}/payouts": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "branch_payouts",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Tills OPENED at or after this instant. Required (400 without).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Tills OPENED at or before this instant. Required (400 without).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "granularity",
+            "in": "query",
+            "description": "The trend's periods: `day` (default), `week` (starting Saturday) or\n`month`, of the tills' business dates.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pay-outs by type over the tills opened in the range: totals with the previous period, a trend, by branch, by teller, stock purchases by item, and where the drawers' cash went. Labels only: no figure elsewhere reads the type.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutsReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/reports/branches/{branch_id}/payouts/rows": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "operationId": "branch_payout_rows",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Tills OPENED at or after this instant.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Tills OPENED at or before this instant.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Read the list a page at a time, for an export (no cap: exports are\nevery row): at most this many pay-outs (1 to [`MAX_PAYOUT_ROWS_PAGE`];\nmore is clamped), newest first. Absent, the answer is the whole list in\none body, refused past [`MAX_PAYOUT_ROWS`], as before. Additive.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 2000,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Pay-outs to skip before the page (with `limit`; default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every pay-out on the tills opened in the range, newest first, corrected ones flagged. Without `limit`, refused (400) past 5000 rows: narrow the range. With `limit`/`offset`, one page, never refused for its size (exports read every row this way).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PayoutRow"
                   }
                 }
               }
@@ -75703,6 +76619,13 @@
             "format": "double",
             "description": "THE DOSE, for the option of a dose group (`madar_catalog::dose`): the\namount that was dialled, in real units and to at most one decimal\n(`17.5`), zero included. Only an app that shows the\ndial sends it. A line that names a dose option WITHOUT it (an older\ntill or the online menu, where the dose looks like an ordinary add-on\nand is merely ticked) says nothing about the dose, and is made at the\nsize's own amount: a tick must never be read as \"one gram\". Ignored for\nevery other option."
           },
+          "amount_asked": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The dose's `amount` was ASKED FOR: an app that knows named stops and\noptional doses (tills and the storefront from this release) sends\n`true` with every dose someone dialled. On an OPTIONAL dose, an\n`amount` of 0 WITHOUT it is a dial left at its start by an older app\n(every till before named stops sends every dose, untouched ones at\ntheir start; so does a cached storefront tab, and a sale queued by one\nand replayed later): nothing was said, and no line is sold. With it,\n0 is an asked-for \"none\" (\"Sugar: Sada\"). Ignored for every other\ndose and every other amount."
+          },
           "quantity": {
             "type": "integer",
             "format": "int32"
@@ -78962,6 +79885,47 @@
           }
         }
       },
+      "BranchDoseStops": {
+        "type": "object",
+        "description": "One dose group as a branch's dials show it.",
+        "required": [
+          "group_id",
+          "group_name",
+          "rule",
+          "stops",
+          "stops_source",
+          "drinks_with_own"
+        ],
+        "properties": {
+          "drinks_with_own": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Drinks with a list of their own for this group: theirs wins at every\nbranch, this one too."
+          },
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupAmount",
+            "description": "The group's rule, with the organisation's stops."
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "What this branch's dials show for a drink with no list of its own:\nthe branch's list, else the organisation's."
+          },
+          "stops_source": {
+            "type": "string",
+            "description": "Where `stops` come from: `branch`, `organisation` or `none`."
+          }
+        }
+      },
       "BranchFairness": {
         "type": "object",
         "required": [
@@ -81212,6 +82176,28 @@
           "note": {
             "type": "string"
           },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A stock purchase's inventory item (a label only). Additive."
+          },
+          "payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That item's current name. Additive."
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A plain\nstring, like `kind`, so a word added later never breaks a decode.\nAdditive."
+          },
           "shift_id": {
             "type": "string",
             "format": "uuid",
@@ -81292,6 +82278,25 @@
           },
           "note": {
             "type": "string"
+          },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "For a stock purchase only: the org inventory item it bought. A label:\nno stock movement, no cost, no PO. Live, another org's item is a 404;\non replay it is dropped."
+          },
+          "payout_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PayoutType",
+                "description": "What a pay-out was for: a LABEL for the pay-outs analytics, never a\ncost (owner, 2026-12-12). Only with `kind` pay_out. Absent = Unspecified\n(every client before it). Read as a word, not a strict enum, so an\nunknown one never fails a queued envelope: live it is refused (400), on\nreplay the label is dropped and the money booked."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -81339,6 +82344,27 @@
           },
           "note": {
             "type": "string"
+          },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "A stock purchase's inventory item and its name (labels). Additive."
+          },
+          "payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A label:\nno figure of the report reads it. Additive."
           }
         }
       },
@@ -89914,6 +90940,66 @@
           }
         }
       },
+      "DosePreset": {
+        "type": "object",
+        "description": "A built-in starting point for a dose group.",
+        "required": [
+          "key",
+          "rule"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "`sugar`: the standard Egyptian sugar levels. The dashboards name it."
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupAmount",
+            "description": "The whole rule it sets, with its stops."
+          }
+        }
+      },
+      "DoseStop": {
+        "type": "object",
+        "description": "A named stop on a dose dial, in the numbers a person reads.",
+        "required": [
+          "label",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "format": "double",
+            "description": "The amount, in the dial's units (`0.5`)."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name (\"Mazboot\"), read in English and every language without its own."
+          },
+          "label_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its Arabic name (\"مظبوط\")."
+          }
+        }
+      },
+      "DoseStopsInput": {
+        "type": "object",
+        "description": "A whole list of named stops, replacing what the level held.",
+        "required": [
+          "stops"
+        ],
+        "properties": {
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "Least first or in any order (they are stored least first). `[]` is a\nlist too: this level names no stops, whatever the next one says."
+          }
+        }
+      },
       "DrinkRecipe": {
         "type": "object",
         "required": [
@@ -92220,10 +93306,27 @@
             "format": "double",
             "description": "The least a dose may be. 0 lets the drink be made without."
           },
+          "optional": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "An OPTIONAL dose (sugar in a Turkish coffee): a line that says nothing\nabout it sells none, not the default (the default is only where the\ndial opens); a dialled zero is sold as a free line, so \"no sugar\" is\non the chit. Always answered; left out of a save (an editor that\npredates it), what is stored stays."
+          },
           "step": {
             "type": "number",
             "format": "double",
             "description": "The dial moves in multiples of this, counted from `min` (1, 0.5, 0.1…)."
+          },
+          "stops": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "The organisation's named stops on the dial, least first. A branch or a\ndrink may replace them (`/branch-dose-stops`,\n`/menu-items/{id}/doses/{gid}/stops`). Always answered; left out of a\nsave, what is stored stays; `[]` clears them. Each must be inside the\nrange and on the step (400 `DOSE_STOP_INVALID`)."
           },
           "unit": {
             "type": [
@@ -92231,6 +93334,13 @@
               "null"
             ],
             "description": "What one unit is called on the till and the chit (\"g\"). Display only."
+          },
+          "unit_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The unit's Arabic word (\"معلقة\"): Arabic lines read it in place of\n`unit`; without one `unit` is read in every language. Answered when\nset; left out of a save (an older editor), what is stored stays; `\"\"`\nclears it."
           }
         }
       },
@@ -93048,6 +94158,17 @@
           },
           "rule": {
             "$ref": "#/components/schemas/GroupAmount"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "The named stops this drink's dial shows wherever a branch has no list\nof its own: the drink's own list, else the organisation's (`rule.stops`).\nAlways answered by this server; optional in the schema so a client\nstill reads a server that predates named stops."
+          },
+          "stops_source": {
+            "type": "string",
+            "description": "Where `stops` come from: `drink` (its own list, which also wins over\nany branch's), `organisation`, or `none`. Always answered by this\nserver; optional in the schema, like `stops`."
           }
         }
       },
@@ -101856,6 +102977,394 @@
           }
         }
       },
+      "PayoutBranchTotal": {
+        "type": "object",
+        "description": "One branch's total for one type.",
+        "required": [
+          "branch_id",
+          "branch_name",
+          "amount",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PayoutItemTotal": {
+        "type": "object",
+        "description": "Stock purchases by the inventory item they name. `item_id: null` = no item\nnamed.",
+        "required": [
+          "amount",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PayoutRow": {
+        "type": "object",
+        "description": "One pay-out, for the page's list and its export.",
+        "required": [
+          "id",
+          "till_id",
+          "business_date",
+          "created_at",
+          "branch_id",
+          "branch_name",
+          "branch_code",
+          "teller_id",
+          "teller_name",
+          "amount",
+          "note",
+          "corrected",
+          "expense_advance"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positive: the cash that left."
+          },
+          "branch_code": {
+            "type": "string"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_name": {
+            "type": "string"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "description": "The till's business date (the day it opened, branch zone)."
+          },
+          "corrected": {
+            "type": "boolean",
+            "description": "A correction reversed it: it is out of every total."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expense_advance": {
+            "type": "boolean",
+            "description": "Handed to an employee as a Dawam expense advance."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": "string"
+          },
+          "payout_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "payout_item_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` = Unspecified."
+          },
+          "teller_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Who recorded it."
+          },
+          "teller_name": {
+            "type": "string"
+          },
+          "till_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "PayoutTellerTotal": {
+        "type": "object",
+        "description": "One teller's total for one type: who recorded the pay-out.",
+        "required": [
+          "teller_id",
+          "teller_name",
+          "amount",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "teller_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "teller_name": {
+            "type": "string"
+          }
+        }
+      },
+      "PayoutTrendPoint": {
+        "type": "object",
+        "description": "One period of the trend, for one type.",
+        "required": [
+          "period_start",
+          "amount",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date",
+            "description": "The period's first business date (a Saturday for `week`, the 1st for\n`month`)."
+          }
+        }
+      },
+      "PayoutType": {
+        "type": "string",
+        "description": "What a pay-out was FOR (owner, 2026-12-12): a LABEL for the pay-outs\nanalytics and the movement list. Never read by the drawer maths, P&L,\nCOGS, inventory, purchasing or payroll; only a `pay_out` carries one, and\nnone (`null`) reads as \"Unspecified\".",
+        "enum": [
+          "expense",
+          "stock_purchase",
+          "owner_withdrawal",
+          "staff_payment",
+          "bank_deposit"
+        ]
+      },
+      "PayoutTypeTotal": {
+        "type": "object",
+        "description": "One pay-out type's total. `payout_type: null` = Unspecified.",
+        "required": [
+          "amount",
+          "count"
+        ],
+        "properties": {
+          "amount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Positive: the cash that left, net of corrections."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Pay-outs not corrected."
+          },
+          "payout_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PayoutsCashFlow": {
+        "type": "object",
+        "description": "Where the drawers' cash went, over the same tills. The pay-outs split by\ntype is `totals`. Opening floats are left out: a float carried from one\ndrawer to the next would count once per till.",
+        "required": [
+          "tills",
+          "net_cash_payment",
+          "pay_ins",
+          "pay_outs",
+          "safe_drops",
+          "cash_adjustments",
+          "left_in_drawers"
+        ],
+        "properties": {
+          "cash_adjustments": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Corrections that name no pay-in, pay-out or drop. Signed."
+          },
+          "left_in_drawers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`net_cash_payment + pay_ins − pay_outs − safe_drops + cash_adjustments`:\nwhat stayed in the drawers."
+          },
+          "net_cash_payment": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cash taken at the counter: cash payments and cash tips on tendered\nsales, less cash refunds from these drawers (the Tills report's\n`net_cash_payment`)."
+          },
+          "pay_ins": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cash put in that is not a sale, net of corrections."
+          },
+          "pay_outs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cash paid out (every type), net of corrections. Positive."
+          },
+          "safe_drops": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cash moved to the safe, net of corrections. Positive."
+          },
+          "tills": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tills these figures cover."
+          }
+        }
+      },
+      "PayoutsReport": {
+        "type": "object",
+        "required": [
+          "granularity",
+          "totals",
+          "previous_totals",
+          "trend",
+          "by_branch",
+          "by_teller",
+          "stock_items",
+          "cash_flow"
+        ],
+        "properties": {
+          "by_branch": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutBranchTotal"
+            }
+          },
+          "by_teller": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutTellerTotal"
+            }
+          },
+          "cash_flow": {
+            "$ref": "#/components/schemas/PayoutsCashFlow"
+          },
+          "granularity": {
+            "type": "string",
+            "description": "`day` | `week` | `month`."
+          },
+          "payout_rows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many rows `payouts/rows` holds for this scope and range (every\npay-out, corrected ones included): the export's exact size. Additive."
+          },
+          "previous_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The period the change is measured against: the same span of the shop's\ncalendar just before `from` (a calendar month for a calendar month,\nelse as many days), and while the period is still running only as much\nof it as has elapsed (today so far against yesterday up to the same\ntime). `previous_to` is the last instant included."
+          },
+          "previous_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "previous_totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutTypeTotal"
+            },
+            "description": "Per type over the previous period; empty without one."
+          },
+          "stock_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutItemTotal"
+            },
+            "description": "Stock purchases by item, largest first."
+          },
+          "totals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutTypeTotal"
+            },
+            "description": "Per type, largest first."
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PayoutTrendPoint"
+            },
+            "description": "Per period and type, oldest first."
+          }
+        }
+      },
       "PayrollAdjustment": {
         "type": "object",
         "required": [
@@ -102070,6 +103579,21 @@
           "end_date": {
             "type": "string",
             "format": "date"
+          },
+          "full_end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "full_start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "A bridge after the pay day changed (STAFF-8): the whole month it is\npart of, first and last day. Its base and monthly lines are paid for\nits days over that month's days. `null` = a full period."
           },
           "generated_at": {
             "type": [
@@ -105686,6 +107210,13 @@
           "resync_required": {
             "type": "boolean"
           },
+          "server_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The replay ops this server takes that an older one refuses, for a\nclient that names a protocol. A till queues such an op only once it has\nheard its name here (review U1: an older server answers an unknown op\n400, which dead-letters it)."
+          },
           "server_time": {
             "type": "string"
           },
@@ -105721,6 +107252,13 @@
           "employee_id"
         ],
         "properties": {
+          "direction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the manager meant: `in` or `out`, from what their screen showed\nwhen they tapped (APPS-U5). Queued and drained after the person's own\nphone changed things, a punch that would now do the opposite is\nrefused (409 `PUNCH_DIRECTION_CHANGED`) instead. Omitted (older apps):\nthe server decides from whether a shift is open, as before."
+          },
           "employee_id": {
             "type": "string",
             "format": "uuid"
@@ -113333,6 +114871,13 @@
         "properties": {
           "code": {
             "type": "string"
+          },
+          "install_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "This install of the app, made once and kept across sign-outs (review\nN2): signing in again from it reuses its device, so a punch parked at\nsign-out still carries a signed time that verifies. Older apps send\nnone: a new device each time, as before."
           },
           "model": {
             "type": [

@@ -447,6 +447,14 @@ final syncTickProvider = NotifierProvider<TickNotifier, int>(TickNotifier.new);
 /// is asked of the server.
 final tapTickProvider = NotifierProvider<TickNotifier, int>(TickNotifier.new);
 
+/// Bumped when the customers list or a customer's profile may have moved: a
+/// customer added or edited here or by a LAN peer, a feed page that brought
+/// customers, or a sale (it counts as their visit). The Customers tab and an
+/// open profile re-read the core's local rows on it; nothing is fetched.
+final customersTickProvider = NotifierProvider<TickNotifier, int>(
+  TickNotifier.new,
+);
+
 /// Bumped when an attempt to open a till found one ALREADY open for this
 /// person here — the way in refused over an open till, or the core answered
 /// `already_open` (a stale form, a race, the server's till resumed). Nothing

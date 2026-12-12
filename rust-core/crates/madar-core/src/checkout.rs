@@ -1126,8 +1126,9 @@ fn receipt_line_from_cart(l: &cart::CartLineView) -> ReceiptLineView {
     let addons = l
         .addons
         .iter()
-        // A dose of nothing is not a charged add-on (the kitchen chit says it).
-        .filter(|a| !a.is_zero_dose())
+        // A dose of nothing is not a charged add-on (the kitchen chit says
+        // it), unless an optional one was asked for at zero ("Sada").
+        .filter(|a| !a.is_unasked_zero_dose())
         .map(|a| ReceiptModifierView {
             name: cart::addon_word(&a.name, a.qty),
             price_minor: a.price_modifier_minor * a.qty.max(1),
@@ -1157,7 +1158,7 @@ fn receipt_line_from_cart(l: &cart::CartLineView) -> ReceiptLineView {
                 addons: p
                     .addons
                     .iter()
-                    .filter(|a| !a.is_zero_dose())
+                    .filter(|a| !a.is_unasked_zero_dose())
                     .map(|a| ReceiptModifierView {
                         name: cart::addon_word(&a.name, a.qty),
                         price_minor: a.price_modifier_minor * a.qty.max(1) * times,
@@ -1362,6 +1363,13 @@ fn component_addons(addons: &[cart::CartAddonView]) -> CoreResult<Vec<models::Ad
                 // and makes the drink at the size's own amount.
                 if let Some(d) = a.dose {
                     ai.amount = Some(Some(madar_catalog::dose::from_ticks(d.decimals, d.ticks)));
+                    // Someone dialled it: the server then takes an optional
+                    // dose's zero as an asked-for "none" ("Sugar: Sada"). An
+                    // older till sends no marker, and its zero is an untouched
+                    // dial. A dose left at the size's own amount says nothing.
+                    if d.dialled {
+                        ai.amount_asked = Some(Some(true));
+                    }
                 }
                 Ok(ai)
             })())

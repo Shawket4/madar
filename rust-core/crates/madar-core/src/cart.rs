@@ -74,6 +74,10 @@ struct StoredDose {
     /// change of size.
     #[serde(default)]
     dialled: bool,
+    /// The dose is optional: it is on the line only because someone asked,
+    /// so even a zero ("Sugar: Sada") is printed on the receipt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    optional: bool,
 }
 
 impl StoredAddon {
@@ -85,10 +89,11 @@ impl StoredAddon {
         }
     }
 
-    /// A dose of nothing: on the line so the order and the kitchen say it,
-    /// never a charged add-on.
-    fn is_zero_dose(&self) -> bool {
-        self.dose.is_some_and(|d| d.ticks == 0)
+    /// A dose of nothing nobody asked for (not an optional dose's "none"):
+    /// on the line so the order and the kitchen say it, never a charged
+    /// add-on, and not on the server's sale.
+    fn is_unasked_zero_dose(&self) -> bool {
+        self.dose.is_some_and(|d| d.ticks == 0 && !d.optional)
     }
 
     fn view(&self) -> CartAddonView {
@@ -101,6 +106,7 @@ impl StoredAddon {
                 ticks: d.ticks,
                 decimals: d.decimals,
                 dialled: d.dialled,
+                optional: d.optional,
             }),
         }
     }
@@ -292,6 +298,8 @@ pub struct CartDoseView {
     /// Someone dialled it. `false` = the size's own amount: reopening the
     /// line and changing its size moves the dose with it.
     pub dialled: bool,
+    /// An optional dose (on the line only because someone asked for it).
+    pub optional: bool,
 }
 
 impl CartAddonView {
@@ -299,6 +307,12 @@ impl CartAddonView {
     /// as a charged add-on.
     pub fn is_zero_dose(&self) -> bool {
         self.dose.is_some_and(|d| d.ticks == 0)
+    }
+
+    /// Left off the receipt: a dose of nothing nobody asked for. An optional
+    /// dose of zero was asked for ("Sugar: Sada (0 tsp)") and is printed.
+    pub fn is_unasked_zero_dose(&self) -> bool {
+        self.dose.is_some_and(|d| d.ticks == 0 && !d.optional)
     }
 }
 
@@ -1103,9 +1117,15 @@ fn price_selection(
     // A dose of nothing is an answer the rule leaves out of what it prices.
     // The line keeps it, free: the order tells the server (so it is not made
     // at the default) and the chit tells the barista.
+    // An optional dose nobody dialled is not on the line at all
+    // (`madar_catalog::dose::sold`): nothing is sent, nothing is sold.
     for (_, rule, option) in madar_catalog::dose::doses(&view.item) {
         let asked = selection.options.iter().rev().find(|p| p.id == option).map(|p| p.quantity);
-        if madar_catalog::dose::amount(rule, size_label, asked) != 0 {
+        if madar_catalog::dose::sold(rule, size_label, asked) != Some(0) {
+            continue;
+        }
+        // An optional dose's zero the rule already priced (a free line).
+        if addons.iter().any(|a| a.addon_item_id == option) {
             continue;
         }
         addons.push(StoredAddon {
@@ -1117,6 +1137,7 @@ fn price_selection(
                 ticks: 0,
                 decimals: rule.decimals,
                 dialled: asked.is_some(),
+                optional: rule.optional,
             }),
         });
     }
@@ -1211,6 +1232,7 @@ fn stored_options(
                     ticks: d.ticks,
                     decimals: d.decimals,
                     dialled: dialled.contains(&o.id.as_str()),
+                    optional: rule.is_some_and(|r| r.optional),
                 }),
             }
         })
@@ -2421,8 +2443,9 @@ impl StaffCompLine<'_> {
             picks: l
                 .addons
                 .iter()
-                // A dose of nothing is not on the server's sale.
-                .filter(|a| !a.is_zero_dose())
+                // A dose of nothing is not on the server's sale, unless an
+                // optional one was asked for (a free line there too).
+                .filter(|a| !a.is_unasked_zero_dose())
                 .map(|a| crate::staff_comp::CompPick {
                     option_id: a.addon_item_id.clone(),
                     unit_price: m(a.price_modifier_minor),

@@ -13,6 +13,9 @@ class CashMovementSummaryRow {
     required this.kind,
     required this.movedByName,
     required this.note,
+    this.payoutItemId,
+    this.payoutItemName,
+    this.payoutType,
     this.explicitNulls = const {},
   });
 
@@ -38,6 +41,18 @@ class CashMovementSummaryRow {
           'CashMovementSummaryRow.moved_by_name',
         ),
         note: decString(json['note'], 'CashMovementSummaryRow.note'),
+        payoutItemId: decStringN(
+          json['payout_item_id'],
+          'CashMovementSummaryRow.payout_item_id',
+        ),
+        payoutItemName: decStringN(
+          json['payout_item_name'],
+          'CashMovementSummaryRow.payout_item_name',
+        ),
+        payoutType: decStringN(
+          json['payout_type'],
+          'CashMovementSummaryRow.payout_type',
+        ),
       );
 
   final int amount;
@@ -56,6 +71,15 @@ class CashMovementSummaryRow {
 
   final String note;
 
+  /// A stock purchase's inventory item and its name (labels). Additive.
+  final String? payoutItemId;
+
+  final String? payoutItemName;
+
+  /// A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A label:
+  /// no figure of the report reads it. Additive.
+  final String? payoutType;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -71,6 +95,12 @@ class CashMovementSummaryRow {
     'kind': kind,
     'moved_by_name': movedByName,
     'note': note,
+    if (payoutItemId != null || explicitNulls.contains('payout_item_id'))
+      'payout_item_id': payoutItemId,
+    if (payoutItemName != null || explicitNulls.contains('payout_item_name'))
+      'payout_item_name': payoutItemName,
+    if (payoutType != null || explicitNulls.contains('payout_type'))
+      'payout_type': payoutType,
   };
 
   @override

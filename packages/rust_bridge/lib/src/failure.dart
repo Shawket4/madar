@@ -78,6 +78,13 @@ const Map<String, String> coreDetailKeys = {
   "This order works out to less than nothing, so it can't be rung up. Check the prices and the extras.":
       'checkout.negative_order',
   'not signed in': 'err.not_signed_in',
+  // A manager removed or turned off the account of the person signed in
+  // (P1): the server's 401 code, kept by the core as the detail.
+  'ACCOUNT_REMOVED': 'login.account_removed_short',
+  'ACCOUNT_INACTIVE': 'login.account_inactive_short',
+  // A manager force-closing a till this device still holds unsent work for.
+  'This till still has sales waiting to send. Try again once they have gone.':
+      'till.force_close_wait_sync',
   'token expired': 'err.session_expired',
   'wrong pin': 'err.wrong_pin',
   'activation code not valid': 'err.activation_code_invalid',

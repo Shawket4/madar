@@ -86,6 +86,14 @@ class CashMovementView {
   final String movedByName;
   final String createdAt;
 
+  /// What a pay-out was for (`expense` | `stock_purchase` |
+  /// `owner_withdrawal` | `staff_payment` | `bank_deposit`); none when not
+  /// said. A label: no figure reads it.
+  final String? payoutType;
+
+  /// A stock purchase's inventory item, by name.
+  final String? payoutItemName;
+
   const CashMovementView({
     required this.id,
     required this.kind,
@@ -93,6 +101,8 @@ class CashMovementView {
     required this.note,
     required this.movedByName,
     required this.createdAt,
+    this.payoutType,
+    this.payoutItemName,
   });
 
   @override
@@ -102,7 +112,9 @@ class CashMovementView {
       amountMinor.hashCode ^
       note.hashCode ^
       movedByName.hashCode ^
-      createdAt.hashCode;
+      createdAt.hashCode ^
+      payoutType.hashCode ^
+      payoutItemName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -114,7 +126,9 @@ class CashMovementView {
           amountMinor == other.amountMinor &&
           note == other.note &&
           movedByName == other.movedByName &&
-          createdAt == other.createdAt;
+          createdAt == other.createdAt &&
+          payoutType == other.payoutType &&
+          payoutItemName == other.payoutItemName;
 }
 
 /// What a till close warns about before it counts anything.
@@ -396,6 +410,50 @@ class OpenTillOutcome {
           alreadyOpen == other.alreadyOpen;
 }
 
+/// An inventory item a stock purchase may name (a label: no stock moves).
+class PayoutItemView {
+  final String id;
+  final String name;
+  final String unit;
+
+  const PayoutItemView({
+    required this.id,
+    required this.name,
+    required this.unit,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ unit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutItemView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          unit == other.unit;
+}
+
+/// A pay-out type the cash sheet offers, worded.
+class PayoutTypeView {
+  final String key;
+  final String label;
+
+  const PayoutTypeView({required this.key, required this.label});
+
+  @override
+  int get hashCode => key.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutTypeView &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          label == other.label;
+}
+
 class ReconciliationInput {
   final String method;
 
@@ -631,12 +689,16 @@ class TillReportCashLine {
   final String note;
   final String movedByName;
   final String createdAt;
+  final String? payoutType;
+  final String? payoutItemName;
 
   const TillReportCashLine({
     required this.amountMinor,
     required this.note,
     required this.movedByName,
     required this.createdAt,
+    this.payoutType,
+    this.payoutItemName,
   });
 
   @override
@@ -644,7 +706,9 @@ class TillReportCashLine {
       amountMinor.hashCode ^
       note.hashCode ^
       movedByName.hashCode ^
-      createdAt.hashCode;
+      createdAt.hashCode ^
+      payoutType.hashCode ^
+      payoutItemName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -654,7 +718,9 @@ class TillReportCashLine {
           amountMinor == other.amountMinor &&
           note == other.note &&
           movedByName == other.movedByName &&
-          createdAt == other.createdAt;
+          createdAt == other.createdAt &&
+          payoutType == other.payoutType &&
+          payoutItemName == other.payoutItemName;
 }
 
 class TillReportPaymentLine {

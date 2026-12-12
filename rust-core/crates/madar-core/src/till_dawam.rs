@@ -217,7 +217,15 @@ impl MadarCore {
         note: String,
         person: String,
     ) -> Result<till::CashMovementView, CoreError> {
-        self.record_cash_movement_tagged(-amount_minor.abs(), note, Some("pay_out".into()), None, Some(person)).await
+        self.record_cash_movement_tagged(
+            -amount_minor.abs(),
+            note,
+            Some("pay_out".into()),
+            None,
+            Some(person),
+            till::PayOutLabel::default(),
+        )
+        .await
     }
 }
 

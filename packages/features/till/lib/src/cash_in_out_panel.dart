@@ -98,6 +98,12 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
       cashMovementsProvider.select((s) => s.canRecord),
     );
     final error = ref.watch(cashMovementsProvider.select((s) => s.error));
+    final asksType = ref.watch(
+      cashMovementsProvider.select((s) => s.asksPayoutType),
+    );
+    final payoutType = ref.watch(
+      cashMovementsProvider.select((s) => s.payoutType),
+    );
     final notifier = ref.read(cashMovementsProvider.notifier);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,6 +137,11 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                 currencyCode: currency,
                 autofocus: widget.autofocusAmount,
               ),
+              // What it was for comes before the note: the chips say the
+              // kind of spend, the note the detail.
+              if (asksType) const _PayoutTypeChips(),
+              if (asksType && payoutType == 'stock_purchase')
+                const _PayoutItemPicker(),
               MadarField(
                 controller: _note,
                 placeholder: t('cash.note_hint'),
@@ -154,13 +165,157 @@ class _CashInOutPanelState extends ConsumerState<CashInOutPanel> {
                 label: t(isIn ? 'cash.record_pay_in' : 'cash.record_pay_out'),
                 loading: busy,
                 enabled: canRecord,
-                tooltip: canRecord ? null : t('cash.note_hint'),
+                tooltip: canRecord
+                    ? null
+                    : asksType && payoutType == null
+                    ? t('cash.payout_type_required')
+                    : t('cash.note_hint'),
                 onTap: () => unawaited(_record()),
               ),
             ],
           ),
         ),
         const CashLedger(),
+      ],
+    );
+  }
+}
+
+/// What the pay-out was for (owner, 2026-12-12): five chips, none picked
+/// until the teller picks one, so the analytics never hold a guess. A label
+/// only: the drawer figures do not read it.
+class _PayoutTypeChips extends ConsumerWidget {
+  const _PayoutTypeChips();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    final picked = ref.watch(cashMovementsProvider.select((s) => s.payoutType));
+    final notifier = ref.read(cashMovementsProvider.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.sm,
+      children: [
+        MadarSectionHeader(text: bridge.tr(key: 'cash.payout_type')),
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            for (final type in bridge.payoutTypes())
+              MadarChip(
+                label: type.label,
+                selected: type.key == picked,
+                onTap: () => notifier.setPayoutType(type.key),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Optional, for a stock purchase: which inventory item was bought (a
+/// shipment paid at the door too). A label: nothing is added to stock.
+class _PayoutItemPicker extends ConsumerWidget {
+  const _PayoutItemPicker();
+
+  Future<void> _pick(BuildContext context, WidgetRef ref) async {
+    final notifier = ref.read(cashMovementsProvider.notifier);
+    final picked = await showMadarSheet<PayoutItemView?>(
+      context,
+      builder: (context) => const _PayoutItemSheet(),
+    );
+    // Dismissed: keep what was there. "Not named" pops an empty id.
+    if (picked == null) return;
+    notifier.setPayoutItem(
+      picked.id.isEmpty ? null : picked.id,
+      picked.id.isEmpty ? null : picked.name,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bridge = ref.bridge;
+    final name = ref.watch(
+      cashMovementsProvider.select((s) => s.payoutItemName),
+    );
+    return MadarRow(
+      title: bridge.tr(key: 'cash.payout_item'),
+      subtitle: bridge.tr(key: 'cash.payout_item_hint'),
+      glyph: MadarGlyph.bag,
+      value: Text(name ?? bridge.tr(key: 'cash.payout_item_none')),
+      onTap: () => unawaited(_pick(context, ref)),
+    );
+  }
+}
+
+/// The inventory items to pick from, searchable (the branch feed's rows, so
+/// it works offline).
+class _PayoutItemSheet extends ConsumerStatefulWidget {
+  const _PayoutItemSheet();
+
+  @override
+  ConsumerState<_PayoutItemSheet> createState() => _PayoutItemSheetState();
+}
+
+class _PayoutItemSheetState extends ConsumerState<_PayoutItemSheet> {
+  final TextEditingController _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bridge = ref.bridge;
+    String t(String key) => bridge.tr(key: key);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.sm,
+      children: [
+        MadarField(
+          controller: _search,
+          placeholder: t('cash.payout_item_search'),
+          glyph: MadarGlyph.search,
+        ),
+        Flexible(
+          child: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _search,
+            builder: (context, value, _) {
+              List<PayoutItemView> items;
+              try {
+                items = bridge.payoutItems(query: value.text);
+              } on MadarError {
+                items = const [];
+              }
+              return ListView(
+                shrinkWrap: true,
+                children: [
+                  MadarRow(
+                    title: t('cash.payout_item_none'),
+                    onTap: () => Navigator.of(
+                      context,
+                    ).pop(const PayoutItemView(id: '', name: '', unit: '')),
+                    chevron: false,
+                  ),
+                  if (items.isEmpty)
+                    MadarRow(title: t('cash.payout_item_empty'), chevron: false)
+                  else
+                    for (final i in items)
+                      MadarRow(
+                        title: i.name,
+                        glyph: MadarGlyph.bag,
+                        onTap: () => Navigator.of(context).pop(i),
+                        chevron: false,
+                      ),
+                ],
+              );
+            },
+          ),
+        ),
       ],
     );
   }
@@ -235,6 +390,17 @@ String cashMovementTitle(MadarBridge bridge, CashMovementView m) {
     },
   );
   final note = m.note.trim();
+  // A pay-out that says what it was for leads with that (and its item): the
+  // core's one rule, as the Z report prints it.
+  if (m.payoutType != null) {
+    final label = bridge.cashLineLabel(
+      payoutType: m.payoutType,
+      item: m.payoutItemName,
+      note: m.note,
+      movedByName: '',
+    );
+    return '$kind · $label';
+  }
   return note.isEmpty ? kind : '$kind · $note';
 }
 

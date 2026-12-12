@@ -145,7 +145,8 @@ class ItemConfigState {
   final List<ItemDoseView> doses;
 
   /// The doses someone dialled: the dose's option id → the stop's ticks.
-  /// A dose not in here follows the size (the core's starting amount).
+  /// A dose not in here follows the size (the core's starting amount); an
+  /// OPTIONAL dose not in here is untouched, and is not sold at all.
   final Map<String, int> dialled;
 
   /// What a dose's wheel rests on: the dialled stop, else the core's start
@@ -161,7 +162,8 @@ class ItemConfigState {
   }
 
   /// The dialled doses, as the core takes them. One nobody touched is not
-  /// sent: the core makes it at the size's own amount.
+  /// sent: the core makes it at the size's own amount (an optional one: not
+  /// at all).
   List<DoseSelection> get selectedDoses => [
     for (final entry in dialled.entries)
       DoseSelection(optionId: entry.key, ticks: entry.value),
@@ -280,6 +282,15 @@ class ItemConfigNotifier extends Notifier<ItemConfigState> {
   /// no longer follows the size.
   void dial(ItemDoseView dose, int ticks) {
     state = state.copyWith(dialled: {...state.dialled, dose.optionId: ticks});
+    _maybeRefreshRecipe();
+    unawaited(refreshPrice());
+  }
+
+  /// An optional dose back to untouched: nothing is sent for it and the
+  /// drink is rung without it (no line, not even "none").
+  void undial(ItemDoseView dose) {
+    if (!state.dialled.containsKey(dose.optionId)) return;
+    state = state.copyWith(dialled: {...state.dialled}..remove(dose.optionId));
     _maybeRefreshRecipe();
     unawaited(refreshPrice());
   }
@@ -1532,7 +1543,11 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
               key: ValueKey('dose:${dose.groupId}'),
               dose: dose,
               ticks: config.doseTicks(dose),
+              dialled: config.dialled.containsKey(dose.optionId),
+              notSetLabel: bridge.tr(key: 'order.dose_not_set'),
+              clearLabel: bridge.tr(key: 'order.dose_clear'),
               onDialled: (ticks) => notifier.dial(dose, ticks),
+              onCleared: () => notifier.undial(dose),
             ),
             const SizedBox(height: Space.md),
           ],
@@ -1668,14 +1683,22 @@ class _ItemDetailSheetState extends ConsumerState<ItemDetailSheet> {
 
 // ── A dose's wheel ─────────────────────────────────────────────────────────────
 
-/// One dose of the item (a coffee dose in grams): its name and a wheel over
-/// the stops the core listed. The wheel shows the core's labels and reports
-/// the core's ticks back; nothing here works an amount out.
+/// One dose of the item (a coffee dose in grams, a sugar in teaspoons): its
+/// name, the shop's named stops as chips that jump the wheel ("Mazboot"), and
+/// a wheel over the stops the core listed. The wheel shows the core's labels
+/// and reports the core's ticks back; nothing here works an amount out.
+///
+/// An OPTIONAL dose starts untouched ("Not set"): the wheel is dimmed and
+/// nothing is sent until a chip or the wheel dials it; "Clear" takes it back.
 class ItemDoseDial extends StatelessWidget {
   const ItemDoseDial({
     required this.dose,
     required this.ticks,
     required this.onDialled,
+    this.dialled = true,
+    this.notSetLabel = '',
+    this.clearLabel = '',
+    this.onCleared,
     super.key,
   });
 
@@ -1685,27 +1708,92 @@ class ItemDoseDial extends StatelessWidget {
   /// The stop the wheel rests on (one of the dose's stops).
   final int ticks;
 
-  /// The wheel came to rest on another stop: its ticks.
+  /// Someone dialled this dose (else it follows the size, or, optional, is
+  /// untouched).
+  final bool dialled;
+
+  /// The words for an untouched optional dose, and for taking it back.
+  final String notSetLabel;
+  final String clearLabel;
+
+  /// The wheel came to rest on another stop, or a chip was tapped: its ticks.
   final ValueChanged<int> onDialled;
+
+  /// "Clear" on an optional dose: back to untouched.
+  final VoidCallback? onCleared;
 
   @override
   Widget build(BuildContext context) {
     final stops = dose.stops;
     if (stops.isEmpty) return const SizedBox.shrink();
     final at = stops.indexWhere((s) => s.ticks == ticks);
+    final untouched = dose.optional && !dialled;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MadarSectionHeader(text: dose.name),
+        MadarSectionHeader(
+          text: dose.name,
+          trailing: !dose.optional
+              ? null
+              : untouched
+              ? Text(
+                  notSetLabel,
+                  key: ValueKey('dose-not-set:${dose.groupId}'),
+                  style: MadarType.body.copyWith(
+                    color: context.madarColors.textMuted,
+                  ),
+                )
+              : MadarButton(
+                  key: ValueKey('dose-clear:${dose.groupId}'),
+                  label: clearLabel,
+                  variant: MadarButtonVariant.ghost,
+                  size: MadarButtonSize.compact,
+                  onTap: onCleared ?? () {},
+                ),
+        ),
+        if (dose.namedStops.isNotEmpty) ...[
+          const SizedBox(height: Space.sm),
+          Wrap(
+            spacing: Space.sm,
+            runSpacing: Space.sm,
+            children: [
+              for (final stop in dose.namedStops)
+                MadarChip(
+                  key: ValueKey('dose-stop:${dose.groupId}:${stop.ticks}'),
+                  label: '${stop.label} · ${stop.amountLabel}',
+                  selected: !untouched && stop.ticks == ticks,
+                  onTap: () => onDialled(stop.ticks),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: Space.sm),
-        MadarWheel(
-          labels: [for (final s in stops) s.label],
-          // A stop the core does not list (a rule edited since) rests on the
-          // first: the core holds whatever is sent to its range anyway.
-          index: at < 0 ? 0 : at,
-          suffix: dose.unit,
-          semanticLabel: dose.name,
-          onChanged: (i) => onDialled(stops[i].ticks),
+        // Untouched, a tap on the wheel dials where it rests (an explicit
+        // amount at the opening stop, with no chip there to tap). The tap
+        // layer sits above the wheel, which still turns under a drag.
+        Stack(
+          children: [
+            Opacity(
+              opacity: untouched ? 0.45 : 1,
+              child: MadarWheel(
+                labels: [for (final s in stops) s.label],
+                // A stop the core does not list (a rule edited since) rests
+                // on the first: the core holds whatever is sent to its range.
+                index: at < 0 ? 0 : at,
+                suffix: dose.unit,
+                semanticLabel: dose.name,
+                onChanged: (i) => onDialled(stops[i].ticks),
+              ),
+            ),
+            if (untouched)
+              Positioned.fill(
+                child: GestureDetector(
+                  key: ValueKey('dose-wheel-tap:${dose.groupId}'),
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => onDialled(stops[at < 0 ? 0 : at].ticks),
+                ),
+              ),
+          ],
         ),
       ],
     );

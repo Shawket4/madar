@@ -156,6 +156,168 @@ bool madarIsEnter(KeyEvent event) =>
     event.logicalKey == LogicalKeyboardKey.enter ||
     event.logicalKey == LogicalKeyboardKey.numpadEnter;
 
+/// THE keyboard of every PIN entry in the app: the sign-in pad, the
+/// re-sign-in sheet, and every PIN field (a manager's approval, the review
+/// batch, a clock-in at the till). One handler, so no PIN entry can be deaf
+/// in a way another is not (owner, 2026-12-12: "Typing in the pin on a
+/// computer still doesn't work sometimes").
+///
+/// It listens to the keyboard itself ([HardwareKeyboard]), never through the
+/// focus: a click anywhere on a computer takes the focus out of a field, and
+/// a field disabled while a wrong PIN is checked gives its focus up, and a
+/// PIN typed through the focus went nowhere after either. A key is the PIN's
+/// while its surface is in front ([madarKeysReach], on any device: a tablet
+/// with a keyboard types its PIN too), no OTHER field holds the keyboard
+/// ([madarTyping]; [field], the PIN's own field, does not count) and no
+/// Ctrl, Alt or Cmd is held.
+///
+/// * A digit, on any layout ([madarDigitOf]: the number row, the keypad with
+///   Num Lock on or off, Arabic-Indic digits) types once: a key held down
+///   does not repeat into a PIN that then submits itself wrong and starts the
+///   wrong-PIN wait.
+/// * Backspace and Delete take the last digit back, held or not.
+/// * Enter or the keypad's Enter submits ([onEnter]), once per press.
+///
+/// A PIN is a row of digits, not text to edit: on a computer the keys are
+/// taken here with [field] focused too. On a tablet a focused field types
+/// the way it always has. When two PIN entries could hear the same key, only
+/// the one mounted last (the one on top) answers it.
+class MadarPinKeys extends StatefulWidget {
+  const MadarPinKeys({
+    required this.onDigit,
+    required this.onBackspace,
+    required this.child,
+    this.onEnter,
+    this.enabled = true,
+    this.field,
+    super.key,
+  });
+
+  /// A digit typed, as "0"–"9".
+  final ValueChanged<String> onDigit;
+
+  /// Backspace or Delete.
+  final VoidCallback onBackspace;
+
+  /// Enter. Null: Enter is left to whatever else wants it.
+  final VoidCallback? onEnter;
+
+  /// False while the PIN is being checked or the wrong-PIN wait runs: the
+  /// keys do nothing.
+  final bool enabled;
+
+  /// The PIN's own text field, when it has one: its having the focus is not
+  /// "someone typing elsewhere".
+  final FocusNode? field;
+
+  final Widget child;
+
+  @override
+  State<MadarPinKeys> createState() => _MadarPinKeysState();
+}
+
+class _MadarPinKeysState extends State<MadarPinKeys> {
+  /// Every PIN entry mounted now, oldest first. ONE keyboard handler serves
+  /// them all, newest first, so a key is answered once.
+  static final List<_MadarPinKeysState> _live = [];
+
+  /// Tells which surface the entry is on ([madarKeysReach]); never focused.
+  final FocusNode _own = FocusNode(
+    debugLabel: 'MadarPinKeys',
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _live.add(this);
+    // Taken off first, as the legend does: a keyboard whose handlers were
+    // cleared (the test binding does, between tests) gets it back, and it is
+    // never there twice.
+    HardwareKeyboard.instance
+      ..removeHandler(_dispatch)
+      ..addHandler(_dispatch);
+  }
+
+  @override
+  void dispose() {
+    _live.remove(this);
+    if (_live.isEmpty) HardwareKeyboard.instance.removeHandler(_dispatch);
+    _own.dispose();
+    super.dispose();
+  }
+
+  static bool _dispatch(KeyEvent event) {
+    for (final entry in _live.reversed.toList()) {
+      if (entry._onKey(event)) return true;
+    }
+    return false;
+  }
+
+  /// Whether this entry took [event]; false leaves it to the next one down.
+  bool _onKey(KeyEvent event) {
+    final pressed = HardwareKeyboard.instance;
+    if (event is KeyUpEvent ||
+        !mounted ||
+        !widget.enabled ||
+        pressed.isControlPressed ||
+        pressed.isAltPressed ||
+        pressed.isMetaPressed ||
+        !madarKeysReach(context, _own)) {
+      return false;
+    }
+    final field = widget.field;
+    final ownField =
+        field != null && FocusManager.instance.primaryFocus == field;
+    // Another field has the keyboard: its keys are its own.
+    if (madarTyping() && !ownField) return false;
+    // A tablet types into its focused field the way it always has. On a
+    // computer the keys are taken here even then (the field leaves its caret
+    // and delete keys to this, [madarPinFieldKeys]): the keypad with Num Lock
+    // off moves the caret instead of typing, and a held digit repeats.
+    if (ownField && !madarOnDesktop) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.delete) {
+      widget.onBackspace();
+      return true;
+    }
+    if (madarIsEnter(event)) {
+      final enter = widget.onEnter;
+      if (enter == null) return false;
+      if (event is KeyDownEvent) enter();
+      return true;
+    }
+    final digit = madarDigitOf(event);
+    if (digit == null) return false;
+    if (event is KeyDownEvent) widget.onDigit('$digit');
+    return true;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Focus(focusNode: _own, child: widget.child);
+}
+
+/// The keys a PIN field leaves to [MadarPinKeys] on a computer: the caret
+/// keys (the keypad's digits with Num Lock off arrive as these) and the two
+/// delete keys. Bound to nothing inside the field, so a digit typed on the
+/// keypad does not also move the caret, and a delete takes one digit, not
+/// two.
+const Map<ShortcutActivator, Intent> madarPinFieldKeys = {
+  SingleActivator(LogicalKeyboardKey.arrowLeft): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.arrowRight): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.arrowUp): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.arrowDown): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.home): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.end): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.pageUp): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.pageDown): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.backspace): DoNothingIntent(),
+  SingleActivator(LogicalKeyboardKey.delete): DoNothingIntent(),
+};
+
 /// Enter, on a computer, presses the main action of the form or dialog it
 /// wraps (owner, 2026-12-05: "enter doesn't work for like the open till
 /// button").

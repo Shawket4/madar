@@ -1759,6 +1759,27 @@ const List<ApiOperation> apiOperations = [
     'upsertBranchAddonOverride',
   ),
   ApiOperation(
+    'list_branch_dose_stops',
+    'GET',
+    '/branch-dose-stops',
+    'menu',
+    'listBranchDoseStops',
+  ),
+  ApiOperation(
+    'delete_branch_dose_stops',
+    'DELETE',
+    '/branch-dose-stops/{bid}/{gid}',
+    'menu',
+    'deleteBranchDoseStops',
+  ),
+  ApiOperation(
+    'put_branch_dose_stops',
+    'PUT',
+    '/branch-dose-stops/{bid}/{gid}',
+    'menu',
+    'putBranchDoseStops',
+  ),
+  ApiOperation(
     'delete_branch_menu_override',
     'DELETE',
     '/branch-menu-overrides',
@@ -1929,6 +1950,13 @@ const List<ApiOperation> apiOperations = [
     'putDealBranch',
   ),
   ApiOperation(
+    'list_dose_presets',
+    'GET',
+    '/dose-presets',
+    'menu',
+    'listDosePresets',
+  ),
+  ApiOperation(
     'put_size_base',
     'PUT',
     '/menu-item-sizes/{size_id}/base',
@@ -2032,6 +2060,20 @@ const List<ApiOperation> apiOperations = [
     '/menu-items/{id}/doses/{gid}',
     'menu',
     'putMenuItemDose',
+  ),
+  ApiOperation(
+    'delete_menu_item_dose_stops',
+    'DELETE',
+    '/menu-items/{id}/doses/{gid}/stops',
+    'menu',
+    'deleteMenuItemDoseStops',
+  ),
+  ApiOperation(
+    'put_menu_item_dose_stops',
+    'PUT',
+    '/menu-items/{id}/doses/{gid}/stops',
+    'menu',
+    'putMenuItemDoseStops',
   ),
   ApiOperation(
     'duplicate_item',
@@ -3116,6 +3158,20 @@ const List<ApiOperation> apiOperations = [
     '/reports/branches/{branch_id}/material-cost-trend',
     'reports',
     'branchMaterialCostTrend',
+  ),
+  ApiOperation(
+    'branch_payouts',
+    'GET',
+    '/reports/branches/{branch_id}/payouts',
+    'reports',
+    'branchPayouts',
+  ),
+  ApiOperation(
+    'branch_payout_rows',
+    'GET',
+    '/reports/branches/{branch_id}/payouts/rows',
+    'reports',
+    'branchPayoutRows',
   ),
   ApiOperation(
     'branch_po_lead_time',
