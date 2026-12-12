@@ -193,6 +193,8 @@ class _Bookings {
 
   MockResponse putSettings(MockRequest req) {
     req.requireCap('bookings.edit');
+    // The server checks this too, at the branch (sweep CUST-B8).
+    req.requireCap('delivery.settings.edit');
     final s = req.bodyAs(BookingSettings.fromJson);
     req.requireBranch(s.branchId);
     _validateSettings(req, s);

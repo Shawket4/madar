@@ -790,6 +790,28 @@ void main() {
     },
   );
 
+  testWidgets(
+    'CUST-B8 the booking rules (Settings) need delivery.settings.edit as well',
+    (tester) async {
+      final owner = await pumpBookings(tester);
+      expect(find.byKey(const ValueKey('bookings-settings')), findsOneWidget);
+      await owner.flushTimers();
+    },
+  );
+
+  testWidgets(
+    'CUST-B8 without the branch-settings capability there is no Settings',
+    (tester) async {
+      final h = await pumpBookings(
+        tester,
+        persona: Persona.limited,
+        branchId: SeedIds.maadi,
+      );
+      expect(find.byKey(const ValueKey('bookings-settings')), findsNothing);
+      await h.flushTimers();
+    },
+  );
+
   testWidgets('SELL-BKG-074 the manager works their own branch', (
     tester,
   ) async {
