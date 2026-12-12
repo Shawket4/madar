@@ -3612,7 +3612,7 @@
  "ui.commandPalette.title": "لوحة الأوامر",
  "ui.commandPalette.description": "ابحث عن أمر لتشغيله...",
  "ui.more": "المزيد",
- "bilingualField.arabicLabel": "{{label}} (إنجليزي)",
+ "bilingualField.arabicLabel": "{{label}} (عربي)",
  "kitchen.byCategory": "حسب الفئة",
  "kitchen.byItem": "لكل صنف",
  "kitchen.byItemHint": "تجاوز محطة صنف واحد. إذا تُرك على «وراثة»، يتبع فئته.",
