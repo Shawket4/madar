@@ -447,10 +447,12 @@ void main() {
     expect(body['name'], 'Zamalek Riverside');
     expect(body['is_active'], isFalse);
     expect(body.containsKey('kind'), isFalse, reason: 'Type unchanged');
+    // FDASH-U7: the zone is the EFFECTIVE one (the business's for a branch
+    // that follows it); sent back untouched it pinned it on the branch.
+    expect(body.containsKey('timezone'), isFalse, reason: 'zone untouched');
     for (final k in [
       'address',
       'phone',
-      'timezone',
       'printer_brand',
       'latitude',
       'geo_radius_meters',

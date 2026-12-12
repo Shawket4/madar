@@ -301,7 +301,11 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       name: _name,
       address: _blank(_address, b?.address),
       phone: _blank(_phone, b?.phone),
-      timezone: _timezone,
+      // `Branch.timezone` is the EFFECTIVE zone (the business's for a branch
+      // that follows it): sent back on every save it pinned the business's
+      // zone on such a branch. Only when changed here; absent leaves it as it
+      // is (sweep FDASH-U7).
+      timezone: b != null && _timezone == b.timezone ? null : _timezone,
       printerBrand: _printerBrand,
       printerIp: _hasPrinter && _printerIp.isNotEmpty ? _printerIp : null,
       printerPort: _hasPrinter ? _int(_printerPort) : null,
