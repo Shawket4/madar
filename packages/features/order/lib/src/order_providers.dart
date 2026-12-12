@@ -101,8 +101,8 @@ class OrderState {
   // teller opened one (owner report 2026-09-25).
 
   /// The signed-in person, as the server names them. The waiter's Bills tab
-  /// groups MINE by matching this against `TicketView.waiterName` — a string
-  /// match, because the view carries a name and no `opened_by` id.
+  /// groups MINE by `TicketView.waiterId` when a bill carries one, else by this
+  /// name's key (`isMyBill`).
   final String displayName;
 
   /// The shop puts every sale on a table (the org/branch rule, merged). Sell

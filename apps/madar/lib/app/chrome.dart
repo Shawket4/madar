@@ -521,7 +521,10 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       // Orders is its own rail tab now; the Till's "orders this till" row
       // switches to it instead of pushing a page over the Till.
       _Tab.orders => const OrderHistoryScreen(),
-      _Tab.till => TillScreen(onOpenOrders: () => _select(_Tab.orders)),
+      _Tab.till => TillScreen(
+        onOpenOrders: () => _select(_Tab.orders),
+        onOpenSync: () => _openOwned(_OwnedPage.sync),
+      ),
       _Tab.bills => const BillsScreen(canCharge: false),
       _Tab.me => const MeScreen(),
       _Tab.settings => const SettingsScreen(),
