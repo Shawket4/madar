@@ -107210,6 +107210,13 @@
           "resync_required": {
             "type": "boolean"
           },
+          "server_features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The replay ops this server takes that an older one refuses, for a\nclient that names a protocol. A till queues such an op only once it has\nheard its name here (review U1: an older server answers an unknown op\n400, which dead-letters it)."
+          },
           "server_time": {
             "type": "string"
           },

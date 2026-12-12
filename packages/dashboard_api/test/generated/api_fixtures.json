@@ -13185,6 +13185,9 @@
    "next": 7,
    "protocol": 7,
    "resync_required": true,
+   "server_features": [
+    "text"
+   ],
    "server_time": "text",
    "since": 7,
    "snapshot_cursor": {
@@ -29363,6 +29366,9 @@
    "next": 7,
    "protocol": 7,
    "resync_required": true,
+   "server_features": [
+    "text"
+   ],
    "server_time": "text",
    "since": 7,
    "snapshot_cursor": {
