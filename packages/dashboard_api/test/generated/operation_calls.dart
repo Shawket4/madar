@@ -345,9 +345,13 @@ final List<OperationCall> operationCalls = [
     '/authz/flags',
     '/authz/flags',
     ['include_reviewed', 'approval'],
-    [],
+    ['X-Madar-Approval'],
     'json',
-    (api, s) => api.authz.listFlags(includeReviewed: true, approval: 'text'),
+    (api, s) => api.authz.listFlags(
+      includeReviewed: true,
+      approval: 'text',
+      xMadarApproval: 'text',
+    ),
   ),
   OperationCall(
     'bulk_review_flags',

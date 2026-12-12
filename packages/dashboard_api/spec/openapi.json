@@ -3954,7 +3954,19 @@
           {
             "name": "approval",
             "in": "query",
-            "description": "Optional one-time manager approval, the ordinary `ReplayApproval` shape\nJSON-encoded (a GET has no body). A till signed in as a TELLER uses it\nto pull its own branch's flags with a manager's PIN; leaving it out is\nexactly the old behaviour, `approvals.review` on the bearer.",
+            "description": "Optional one-time manager approval, the ordinary `ReplayApproval` shape\nJSON-encoded (a GET has no body). A till signed in as a TELLER uses it\nto pull its own branch's flags with a manager's PIN; leaving it out is\nexactly the old behaviour, `approvals.review` on the bearer. Tills from\nreview round 1 send it as the `X-Madar-Approval` header instead, which\nwins; this parameter stays for the tills before them.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Madar-Approval",
+            "in": "header",
+            "description": "A one-time manager approval (a `ReplayApproval` as JSON), preferred over the `approval` query parameter, which proxies log.",
             "required": false,
             "schema": {
               "type": [
@@ -88974,6 +88986,20 @@
             "type": "boolean",
             "description": "Another live device at the same branch uses the same code."
           },
+          "credential_keyed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "credential_keyed_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who keyed this till by signing in on it (a tablet bound the old way;\nreview round 1, S1), and when. Null for a key an activation code gave."
+          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time"
@@ -109027,7 +109053,7 @@
           },
           "details": {
             "type": "object",
-            "description": "What the owner needs beside the reason (additive, sweep 2026-12-11):\n`bill_mismatch` both totals and why; `settled_twice` both tills and the\namount; `approved_offline` the approver and the figures;\n`author_not_on_device` who the op named and the device; `discarded`\nthe op, its amount and whose approval; `pin_wrong_branch` the attempts.\n`{}` when there is nothing more to say."
+            "description": "What the owner needs beside the reason (additive, sweep 2026-12-11):\n`bill_mismatch` both totals and why; `settled_twice` both tills and the\namount; `approved_offline` the approver and the figures;\n`author_not_on_device` who the op named and the device; `discarded`\nthe op, its amount and whose approval; `pin_wrong_branch` the attempts;\n`value_unknown` `stated_value_minor` and the approver. `{}` when there\nis nothing more to say. A reader opened by a server-checked approval\ngets no `envelope`; a bare one from a till before tokens gets `{}`."
           },
           "id": {
             "type": "integer",
@@ -109044,7 +109070,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "`stale_snapshot` — they held it when they acted and the device had not\nheard the revocation yet. `unauthorized_offline` — nothing explains it.\n`pin_wrong_branch` — their correct PIN was typed at a branch they may\nnot sign in at (`op` = `PinSignIn`, `details.attempts` counts the tries).\nAbout a BILL, not a permission: `bill_mismatch` — a queued sale or\nsettle whose total differed from the server's bill, booked at what the\ntill took (`details`: both totals and why); `settled_twice` — one bill\npaid on two tills offline (`details`: both tills and the amount).\nAbout trust (sweep 2026-12-11): `approved_offline` — a manager's\napproval the server did not check (no token), booked; `details` name the\napprover; `author_not_on_device` — the op named someone not signed in on\nthat till, booked under the sender; `discarded` — a refused record was\nthrown away on the till."
+            "description": "`stale_snapshot` — they held it when they acted and the device had not\nheard the revocation yet. `unauthorized_offline` — nothing explains it.\n`pin_wrong_branch` — their correct PIN was typed at a branch they may\nnot sign in at (`op` = `PinSignIn`, `details.attempts` counts the tries).\nAbout a BILL, not a permission: `bill_mismatch` — a queued sale or\nsettle whose total differed from the server's bill, booked at what the\ntill took (`details`: both totals and why); `settled_twice` — one bill\npaid on two tills offline (`details`: both tills and the amount).\nAbout trust (sweep 2026-12-11): `approved_offline` — a manager's\napproval the server did not check (no token), booked; `details` name the\napprover; `author_not_on_device` — the op named someone not signed in on\nthat till, booked under the sender; `discarded` — a refused record was\nthrown away on the till; `value_unknown` (review round 1) — a waste the\nserver could not value, approved (server-checked) for the till's figure."
           },
           "reviewed_at": {
             "type": [
