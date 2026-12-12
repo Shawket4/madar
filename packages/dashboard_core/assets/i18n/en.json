@@ -5032,7 +5032,7 @@
  "devices.app": "App",
  "devices.lastSeen": "Last seen",
  "devices.codeConflict": "Another device uses this code",
- "devices.keyedBy": "Keyed on the till by {{name}} · {{when}}",
+ "devices.keyedBy": "Keyed on the till by {{name}}, {{when}}",
  "devices.retired": "Retired",
  "devices.edit": "Edit device",
  "devices.codeInvalid": "1–6 letters or digits",
