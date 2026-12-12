@@ -59,17 +59,20 @@ pub(crate) const OFFER_MARGIN_MS: i64 = 3600 * 1000;
 /// offered again; never processed, never offered (review S1).
 pub(crate) const STALE_TOPIC: &str = "__stale";
 
-/// The synced types a peer may not hand over (sweep CORE-U3): who may do what
-/// (`teller`, `device`), the branch's own rules (`branch_settings`: tax policy,
-/// routing) and the money rules (`payment_method`, `payment_availability`,
-/// `discount`, `deal_rule`). Only the cloud changes those. Catalogue, floor,
-/// operational and ledger rows still travel: that is what catch-up is for.
+/// The synced types only the cloud may GRANT through (sweep CORE-U3): who may
+/// do what (`teller`, `device`), the branch's own rules (`branch_settings`:
+/// tax policy, routing), the money rules (`payment_method`,
+/// `payment_availability`, `discount`, `deal_rule`) and, review S9, the
+/// price-bearing menu rows (`menu_item`, `addon_item`). Catalogue, floor,
+/// operational and ledger rows travel freely: that is what catch-up is for.
 ///
-/// Review S9 (coordinator): the price-bearing menu rows (`menu_item`,
-/// `addon_item`) too, so a till takes prices only from the server. The cost:
-/// a till that missed a menu update while offline does not get it from a
-/// peer. A customer's loyalty balances are dropped from a peer's row
-/// ([`PEER_STRIPPED_FIELDS`]).
+/// Refined in review round 2 (coordinator): a peer's version of one of these
+/// is taken only when everything it changes takes something away
+/// ([`restrictive_only`]): a sold-out toggle, a deactivated teller, a method
+/// or a discount switched off spread; a price, a discount value, a permission
+/// or a re-enable never do, nor a row this device never held. A removal
+/// spreads too, except of [`PEER_TOMB_REFUSED`]. A customer's loyalty
+/// balances never come from a peer ([`PEER_STRIPPED_FIELDS`]).
 pub(crate) const PEER_REFUSED_TYPES: &[&str] = &[
     "teller",
     "device",
@@ -82,8 +85,14 @@ pub(crate) const PEER_REFUSED_TYPES: &[&str] = &[
     "addon_item",
 ];
 
+/// Of [`PEER_REFUSED_TYPES`], those whose REMOVAL grants (review round 2): no
+/// payment-method list means every method, and no settings row means the
+/// defaults. A peer's tombstone of these is refused; of the others it spreads.
+pub(crate) const PEER_TOMB_REFUSED: &[&str] = &["branch_settings", "payment_availability"];
+
 /// Fields of a peer's row only the cloud may say (review S9): a customer's
-/// loyalty balances. Dropped from the row before it is stored.
+/// loyalty balances. Dropped from the row before it is stored; the ones this
+/// device holds stay (review round 2).
 pub(crate) const PEER_STRIPPED_FIELDS: &[(&str, &str)] = &[("customer", "points_balance"), ("customer", "visits_balance")];
 
 /// How far ahead of a just-caught-up cursor a peer row may claim to be before
@@ -464,6 +473,9 @@ pub(crate) fn complete_through(conn: &Connection, branch: &str) -> CoreResult<i6
 }
 
 pub(crate) const K_COMPLETE: &str = "lan:complete_through:";
+/// `<from>:<seq>`: the lowest seq a catch-up range starting at `from` has
+/// refused so far, carried across its pages.
+pub(crate) const K_HOLE: &str = "lan:rows_hole:";
 
 /// Rows (and tombstones) with an effective seq in `(since, until]`, one page.
 pub(crate) fn rows_page(conn: &Connection, branch: &str, since: i64, until: i64) -> CoreResult<(Vec<PeerRow>, Vec<Tombstone>, i64, bool)> {
@@ -487,12 +499,14 @@ pub(crate) fn rows_page(conn: &Connection, branch: &str, since: i64, until: i64)
         ("ledger_cash", "ckey", "cash_movement", "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)"),
         ("ledger_refunds", "rkey", "refund", "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)"),
     ] {
-        // The server's version of the row: `srv_raw` while a local op holds it.
+        // The server's version of the row (`srv_raw` while a local op holds
+        // it), or a peer's newer one at the seq the peer claimed (round 2:
+        // passed on, so a device catching up from us is not short of it).
+        let e = "CASE WHEN origin = 'peer' THEN peer_seq WHEN srv_seq > 0 THEN srv_seq ELSE peer_seq END";
         let sql = format!(
-            "SELECT CASE WHEN srv_seq > 0 THEN srv_seq ELSE peer_seq END AS e, {kcol}, COALESCE(srv_raw, raw) FROM {table}
+            "SELECT {e} AS e, {kcol}, CASE WHEN origin = 'peer' THEN raw ELSE COALESCE(srv_raw, raw) END FROM {table}
               WHERE {branch_filter} AND (origin <> 'local' OR srv_seq > 0)
-                AND CASE WHEN srv_seq > 0 THEN srv_seq ELSE peer_seq END > ?2
-                AND CASE WHEN srv_seq > 0 THEN srv_seq ELSE peer_seq END <= ?3
+                AND {e} > ?2 AND {e} <= ?3
               ORDER BY e LIMIT ?4"
         );
         let mut st = conn.prepare_cached(&sql)?;
@@ -557,10 +571,8 @@ pub(crate) enum Refused {
     ForeignBranch,
     Protected,
     NotNewer,
-    /// A type only the cloud may hand over ([`PEER_REFUSED_TYPES`]).
+    /// A change only the cloud may make ([`PEER_REFUSED_TYPES`]).
     CloudOnly,
-    /// A row the server confirmed here: never replaced by a peer's.
-    CloudHeld,
 }
 
 /// The person a mirrored money row is attributed to, and the grant that act
@@ -619,12 +631,15 @@ fn flag_unauthorized_author(conn: &Connection, branch: &str, ty: &str, id: &str,
 }
 
 /// Apply one peer row. `Ok(Err(reason))` when refused.
+///
+/// A peer's NEWER version of a row this device holds from the cloud replaces
+/// it unconfirmed (seq 0 + `peer_seq`), and the cloud's version is kept beside
+/// it (`srv_seq` / `srv_data`, a ledger row's `srv_raw` / `srv_seq`): the next
+/// pull confirms the peer's, or [`purge_unconfirmed`] puts the cloud's back
+/// (review round 2, B2; S10's forged seq is rolled back, never kept).
 pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> CoreResult<Result<(), Refused>> {
     if !crate::sync_pull::SYNCED_TYPES.contains(&row.ty.as_str()) {
         return Ok(Err(Refused::UnknownType));
-    }
-    if PEER_REFUSED_TYPES.contains(&row.ty.as_str()) {
-        return Ok(Err(Refused::CloudOnly));
     }
     if row.seq <= 0 || row.id.is_empty() || row.id.len() > MAX_KEY_BYTES || row.data.len() > MAX_ITEM_BYTES {
         return Ok(Err(Refused::Malformed));
@@ -654,19 +669,24 @@ pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> 
             return Ok(Err(Refused::Protected));
         }
         if let Some(m) = crate::ledger::stored_meta(conn, &row.ty, &key)? {
-            if m.origin == "local" && m.srv_seq == 0 {
+            // This device's own row, before the server answered, or after it
+            // acknowledged it and before the feed shows it: its truth.
+            if m.srv_seq == 0 && (m.origin == "local" || m.acked) {
                 return Ok(Err(Refused::Protected));
             }
-            // The server's version stays (review S10).
-            if m.srv_seq > 0 {
-                return Ok(Err(Refused::CloudHeld));
-            }
-            let effective = if m.srv_seq > 0 { m.srv_seq } else { m.peer_seq.unwrap_or(0) };
+            let effective = match m.origin.as_str() {
+                "peer" => m.peer_seq.unwrap_or(0).max(m.srv_seq),
+                _ => m.srv_seq,
+            };
             if row.seq <= effective {
                 return Ok(Err(Refused::NotNewer));
             }
         }
-        crate::ledger::write_row(conn, &row.ty, &key, &v, crate::ledger::Origin::Peer(row.seq), None)?;
+        let cloud = crate::ledger::stored(conn, &row.ty, &key)?.and_then(|p| match p.origin.as_str() {
+            "server" => Some(p.raw),
+            _ => p.srv_raw,
+        });
+        crate::ledger::write_row(conn, &row.ty, &key, &v, crate::ledger::Origin::Peer(row.seq), cloud.as_ref())?;
         flag_unauthorized_author(conn, branch, &row.ty, &row.id, &v)?;
         return Ok(Ok(()));
     }
@@ -681,38 +701,15 @@ pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> 
     if protected {
         return Ok(Err(Refused::Protected));
     }
-    // A row the server confirmed here is never replaced by a peer's (review
-    // S10): a forged seq beat it, and the purge then deleted it outright.
-    let cloud_held: bool = conn
+    let local: Option<(i64, Option<i64>, String)> = conn
         .query_row(
-            "SELECT seq > 0 FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+            "SELECT seq, peer_seq, data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
             params![branch, row.ty, row.id],
-            |r| r.get(0),
-        )
-        .optional()?
-        .unwrap_or(false);
-    if cloud_held {
-        return Ok(Err(Refused::CloudHeld));
-    }
-    let mut data = row.data.clone();
-    if PEER_STRIPPED_FIELDS.iter().any(|(ty, _)| *ty == row.ty) {
-        let mut stripped = v.clone();
-        if let Some(o) = stripped.as_object_mut() {
-            for (_, f) in PEER_STRIPPED_FIELDS.iter().filter(|(ty, _)| *ty == row.ty) {
-                o.remove(*f);
-            }
-        }
-        data = stripped.to_string();
-    }
-    let local: Option<(i64, Option<i64>)> = conn
-        .query_row(
-            "SELECT seq, peer_seq FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
-            params![branch, row.ty, row.id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()?;
-    if let Some((seq, peer_seq)) = local {
-        let effective = if seq > 0 { seq } else { peer_seq.unwrap_or(0) };
+    if let Some((seq, peer_seq, _)) = &local {
+        let effective = if *seq > 0 { *seq } else { peer_seq.unwrap_or(0) };
         if row.seq <= effective {
             return Ok(Err(Refused::NotNewer));
         }
@@ -723,22 +720,84 @@ pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> 
     if tomb.is_some_and(|t| t >= row.seq) {
         return Ok(Err(Refused::NotNewer));
     }
+    let local_v: Option<Value> = local.and_then(|(_, _, d)| serde_json::from_str(&d).ok());
+    // A row only the cloud may grant spreads only when everything it changes
+    // takes something away (coordinator, round 2). One this device never
+    // held grants by existing.
+    if PEER_REFUSED_TYPES.contains(&row.ty.as_str()) && !local_v.as_ref().is_some_and(|l| restrictive_only(l, &v)) {
+        return Ok(Err(Refused::CloudOnly));
+    }
+    let mut data = v;
+    if let Some(o) = data.as_object_mut() {
+        for (_, f) in PEER_STRIPPED_FIELDS.iter().filter(|(ty, _)| *ty == row.ty) {
+            o.remove(*f);
+            // Never the peer's balance: the one this device holds stays.
+            if let Some(mine) = local_v.as_ref().and_then(|l| l.get(*f)) {
+                o.insert((*f).to_string(), mine.clone());
+            }
+        }
+    }
     conn.execute(
         "INSERT INTO sync_rows(type, id, branch_id, seq, data, peer_seq) VALUES(?1,?2,?3,0,?4,?5)
-         ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=0, data=excluded.data, peer_seq=excluded.peer_seq",
-        params![row.ty, row.id, branch, data, row.seq],
+         ON CONFLICT(branch_id,type,id) DO UPDATE SET
+           srv_seq = CASE WHEN sync_rows.seq > 0 THEN sync_rows.seq ELSE sync_rows.srv_seq END,
+           srv_data = CASE WHEN sync_rows.seq > 0 THEN sync_rows.data ELSE sync_rows.srv_data END,
+           seq=0, data=excluded.data, peer_seq=excluded.peer_seq",
+        params![row.ty, row.id, branch, data.to_string(), row.seq],
     )?;
     Ok(Ok(()))
 }
 
-/// Apply one peer tombstone (never over a newer or held row).
-pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombstone) -> CoreResult<bool> {
-    if !crate::sync_pull::SYNCED_TYPES.contains(&t.ty.as_str()) || t.seq <= 0 || t.id.len() > MAX_KEY_BYTES {
-        return Ok(false);
+/// Fields a cloud-only row may change over the LAN, and only from `true` to
+/// `false`: an item or option sold out, a teller, method, discount or deal
+/// switched off (coordinator, review round 2).
+const TOWARD_FALSE: &[&str] = &["is_active", "is_available", "available", "active"];
+/// ... only from `false` to `true`: a device out of its plan.
+const TOWARD_TRUE: &[&str] = &["plan_inactive"];
+/// The channel switches inside a deal's or combo's `sell` (`pos`, `qr`, …).
+const CHANNEL_SWITCHES: &str = "sell";
+/// A payment-method list: a method taken off is restrictive, one added grants.
+const SUBSET_ONLY: &[&str] = &["payment_method_ids"];
+/// Bookkeeping that changes with every version of a row.
+const BOOKKEEPING: &[&str] = &["updated_at"];
+
+/// Does a peer's version of a cloud-only row change only restrictive fields,
+/// each toward restrictive? Prices, discount values, permissions and every
+/// other field must equal this device's copy.
+pub(crate) fn restrictive_only(mine: &Value, theirs: &Value) -> bool {
+    fn walk(key: Option<&str>, parent: Option<&str>, a: &Value, b: &Value) -> bool {
+        if a == b {
+            return true;
+        }
+        let named = |list: &[&str]| key.is_some_and(|k| list.contains(&k));
+        match (a, b) {
+            (Value::Object(x), Value::Object(y)) => {
+                x.len() == y.len() && x.iter().all(|(k, av)| y.get(k).is_some_and(|bv| walk(Some(k), key, av, bv)))
+            }
+            (Value::Bool(true), Value::Bool(false)) => named(TOWARD_FALSE) || parent == Some(CHANNEL_SWITCHES),
+            (Value::Bool(false), Value::Bool(true)) => named(TOWARD_TRUE),
+            (Value::Array(x), Value::Array(y)) if named(SUBSET_ONLY) => y.iter().all(|v| x.contains(v)),
+            (Value::Array(x), Value::Array(y)) => {
+                x.len() == y.len() && x.iter().zip(y).all(|(av, bv)| walk(None, key, av, bv))
+            }
+            _ => named(BOOKKEEPING),
+        }
     }
-    // The forged DELETE of a row only the cloud hands over (review S8).
-    if PEER_REFUSED_TYPES.contains(&t.ty.as_str()) {
-        return Ok(false);
+    walk(None, None, mine, theirs)
+}
+
+/// Apply one peer tombstone (never over a newer or held row).
+pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombstone) -> CoreResult<Result<bool, Refused>> {
+    if !crate::sync_pull::SYNCED_TYPES.contains(&t.ty.as_str()) {
+        return Ok(Err(Refused::UnknownType));
+    }
+    if t.seq <= 0 || t.id.len() > MAX_KEY_BYTES {
+        return Ok(Err(Refused::Malformed));
+    }
+    // A removal takes something away, so it spreads (round 2), except where
+    // the row's absence grants (review S8: the forged DELETE).
+    if PEER_TOMB_REFUSED.contains(&t.ty.as_str()) {
+        return Ok(Err(Refused::CloudOnly));
     }
     let held = conn
         .query_row(
@@ -749,7 +808,7 @@ pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombston
         .optional()?
         .is_some();
     if held {
-        return Ok(false);
+        return Ok(Err(Refused::Protected));
     }
     let mut changed = false;
     if crate::ledger::is_ledger_type(&t.ty) {
@@ -762,7 +821,7 @@ pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombston
             )
             .optional()?;
         if let Some((key, srv, peer, origin)) = key {
-            let effective = if srv > 0 { srv } else { peer.unwrap_or(0) };
+            let effective = if origin == "peer" { peer.unwrap_or(0).max(srv) } else { srv };
             if origin != "local" && effective < t.seq && !crate::ledger::is_protected(conn, &t.ty, &key)? {
                 changed = crate::ledger::delete_row(conn, &t.ty, &key)? > 0;
             }
@@ -787,7 +846,7 @@ pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombston
          ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=MAX(seq, excluded.seq)",
         params![branch, t.ty, t.id, t.seq, crate::ledger::now_ms()],
     )?;
-    Ok(changed)
+    Ok(Ok(changed))
 }
 
 /// A delete the CLOUD feed applied (kept for peers).
@@ -809,7 +868,17 @@ pub(crate) fn record_tombstone(conn: &Connection, branch: &str, ty: &str, id: &s
 /// cannot be real (the peer chose its seq), and is removed too (sweep CORE-U3).
 pub(crate) fn purge_unconfirmed(conn: &Connection, branch: &str, cursor: i64) -> CoreResult<u32> {
     let forged = cursor.saturating_add(FORGED_SEQ_SLACK);
+    // A peer's copy of a row the server confirmed here: the server's version
+    // comes back (review round 2, B2), never a hole.
     let mut n = conn.execute(
+        "UPDATE sync_rows SET seq=srv_seq, data=srv_data, peer_seq=NULL, srv_seq=NULL, srv_data=NULL
+          WHERE branch_id=?1 AND seq=0 AND peer_seq IS NOT NULL AND srv_seq IS NOT NULL AND srv_data IS NOT NULL
+            AND (peer_seq <= ?2 OR peer_seq > ?3)
+            AND NOT EXISTS (SELECT 1 FROM outbox x WHERE x.entity_type=sync_rows.type AND x.entity_id=sync_rows.id
+                              AND x.status IN ('pending','inflight','dead'))",
+        params![branch, cursor, forged],
+    )? as u32;
+    n += conn.execute(
         "DELETE FROM sync_rows WHERE branch_id=?1 AND seq=0 AND peer_seq IS NOT NULL AND (peer_seq <= ?2 OR peer_seq > ?3)
            AND NOT EXISTS (SELECT 1 FROM outbox x WHERE x.entity_type=sync_rows.type AND x.entity_id=sync_rows.id
                              AND x.status IN ('pending','inflight','dead'))",
@@ -821,12 +890,22 @@ pub(crate) fn purge_unconfirmed(conn: &Connection, branch: &str, cursor: i64) ->
         ("ledger_refunds", "rkey", "refund", "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)"),
         ("ledger_tills", "id", "till", "branch_id=?1"),
     ] {
+        let unconfirmed = format!(
+            "{branch_filter} AND origin='peer' AND (peer_seq <= ?2 OR peer_seq > ?3)
+               AND NOT EXISTS (SELECT 1 FROM outbox x WHERE x.entity_type='{ty}' AND x.entity_id={table}.{kcol}
+                                 AND x.status IN ('pending','inflight','dead'))"
+        );
+        let held: Vec<(String, String, i64)> = conn
+            .prepare(&format!("SELECT {kcol}, srv_raw, srv_seq FROM {table} WHERE srv_raw IS NOT NULL AND {unconfirmed}"))?
+            .query_map(params![branch, cursor, forged], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<_, _>>()?;
+        for (key, raw, seq) in held {
+            let Ok(server) = serde_json::from_str::<Value>(&raw) else { continue };
+            crate::ledger::write_row(conn, ty, &key, &server, crate::ledger::Origin::Feed(seq), None)?;
+            n += 1;
+        }
         n += conn.execute(
-            &format!(
-                "DELETE FROM {table} WHERE {branch_filter} AND origin='peer' AND srv_seq=0 AND (peer_seq <= ?2 OR peer_seq > ?3)
-                   AND NOT EXISTS (SELECT 1 FROM outbox x WHERE x.entity_type='{ty}' AND x.entity_id={table}.{kcol}
-                                     AND x.status IN ('pending','inflight','dead'))"
-            ),
+            &format!("DELETE FROM {table} WHERE srv_raw IS NULL AND {unconfirmed}"),
             params![branch, cursor, forged],
         )? as u32;
     }
@@ -942,6 +1021,10 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                 // Tills first, so a movement or refund can find its till's branch.
                 let mut ordered: Vec<&PeerRow> = rows.iter().collect();
                 ordered.sort_by_key(|r| if r.ty == "till" { 0 } else { 1 });
+                // The lowest seq refused for any reason but "not newer": this
+                // device is not complete through it (review round 2, B2).
+                let mut hole: Option<i64> = None;
+                let mut note = |seq: i64| hole = Some(hole.map_or(seq, |h| h.min(seq)));
                 for r in ordered {
                     if r.seq <= *since || r.seq > *until {
                         out.refused += 1;
@@ -952,7 +1035,11 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                             out.rows_applied += 1;
                             seen_tables.insert(crate::changes::table_for_sync_type(&r.ty));
                         }
-                        Err(_) => out.refused += 1,
+                        Err(Refused::NotNewer) => out.refused += 1,
+                        Err(_) => {
+                            out.refused += 1;
+                            note(r.seq);
+                        }
                     }
                 }
                 for t in tombstones {
@@ -960,25 +1047,53 @@ pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) 
                         out.refused += 1;
                         continue;
                     }
-                    if apply_peer_tombstone(tx, branch, t)? {
-                        out.rows_applied += 1;
-                        seen_tables.insert(crate::changes::table_for_sync_type(&t.ty));
+                    match apply_peer_tombstone(tx, branch, t)? {
+                        Ok(true) => {
+                            out.rows_applied += 1;
+                            seen_tables.insert(crate::changes::table_for_sync_type(&t.ty));
+                        }
+                        Ok(false) | Err(Refused::NotNewer) => {}
+                        Err(_) => {
+                            out.refused += 1;
+                            note(t.seq);
+                        }
                     }
                 }
                 touched.extend(seen_tables);
+                // The range's hole so far, across its pages.
+                let hole_key = format!("{K_HOLE}{branch}");
+                let earlier: Option<i64> = tx
+                    .query_row("SELECT v FROM kv WHERE k=?1", [&hole_key], |r| r.get::<_, String>(0))
+                    .optional()?
+                    .and_then(|v| v.split_once(':').and_then(|(f, h)| (f.parse() == Ok(*from)).then(|| h.parse().ok()).flatten()));
+                let hole = match (earlier, hole) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                };
                 if *done {
+                    tx.execute("DELETE FROM kv WHERE k=?1", [&hole_key])?;
                     // A range delivered in full, starting inside what we already
-                    // held completely, extends it.
+                    // held completely, extends it, up to the first row refused.
                     let ours = complete_through(tx, branch)?;
-                    if *from <= ours && *until > ours {
+                    let reach = hole.map_or(*until, |h| (h - 1).min(*until));
+                    if *from <= ours && reach > ours {
                         tx.execute(
                             "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
                              ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-                            params![format!("{K_COMPLETE}{branch}"), until.to_string(), madar_time::OffsetDateTime::now_utc().rfc3339()],
+                            params![format!("{K_COMPLETE}{branch}"), reach.to_string(), madar_time::OffsetDateTime::now_utc().rfc3339()],
                         )?;
                     }
-                } else if *next_since > *since && *next_since < *until {
-                    out.replies.push(SyncBody::RowsWant { from: *from, since: *next_since, until: *until });
+                } else {
+                    if let Some(h) = hole {
+                        tx.execute(
+                            "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+                             ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+                            params![hole_key, format!("{from}:{h}"), madar_time::OffsetDateTime::now_utc().rfc3339()],
+                        )?;
+                    }
+                    if *next_since > *since && *next_since < *until {
+                        out.replies.push(SyncBody::RowsWant { from: *from, since: *next_since, until: *until });
+                    }
                 }
             }
         }
@@ -1093,7 +1208,7 @@ mod customer_tests {
 
         // The customer erased (or merged away) upstream leaves the peer too.
         let gone = Tombstone { ty: "customer".into(), id: "c-1".into(), seq: 9 };
-        assert!(caught_up.with_conn(|c| apply_peer_tombstone(c, "B", &gone)).unwrap());
+        assert_eq!(caught_up.with_conn(|c| apply_peer_tombstone(c, "B", &gone)).unwrap(), Ok(true));
         assert!(crate::sync_pull::rows_of_type(&caught_up, "B", "customer").is_empty());
     }
 
@@ -1397,19 +1512,22 @@ mod sweep_kitchen_tests {
         assert_eq!(new.with_conn(|c| digest(c, "B")).unwrap(), old.with_conn(|c| digest(c, "B")).unwrap());
     }
 
-    /// S8: the forged DELETE: a peer's tombstone may not remove a row of a
-    /// type only the cloud hands over.
+    /// S8, refined in review round 2: a removal is restrictive (a teller, a
+    /// method, a discount or an item gone), so it spreads; but a peer may not
+    /// remove a row whose absence GRANTS: a branch's payment-method list (no
+    /// list is every method) or the branch settings.
     #[test]
-    fn a_peer_tombstone_cannot_remove_an_authority_or_money_rule_row() {
+    fn a_peer_tombstone_cannot_remove_a_row_whose_removal_grants() {
         let s = Store::open("").unwrap();
         s.with_conn(|c| {
-            for ty in PEER_REFUSED_TYPES {
+            for ty in PEER_TOMB_REFUSED {
+                assert!(PEER_REFUSED_TYPES.contains(ty), "{ty}");
                 c.execute(
                     "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES ('B', ?1, 'r1', 5, '{\"id\":\"r1\"}')",
                     [ty],
                 )?;
                 let t = Tombstone { ty: ty.to_string(), id: "r1".into(), seq: 1_000_000_000 };
-                assert!(!apply_peer_tombstone(c, "B", &t)?, "{ty}");
+                assert!(apply_peer_tombstone(c, "B", &t)?.is_err(), "{ty}");
                 let left: i64 =
                     c.query_row("SELECT COUNT(*) FROM sync_rows WHERE type=?1 AND id='r1'", [ty], |r| r.get(0))?;
                 assert_eq!(left, 1, "{ty} kept");
@@ -1441,29 +1559,362 @@ mod sweep_kitchen_tests {
         assert!(held[0]["points_balance"].is_null() && held[0]["visits_balance"].is_null(), "{held:?}");
     }
 
-    /// S10: a forged seq beat the cloud's version of a row and replaced it,
-    /// and the purge then deleted it outright. A peer row never overwrites a
-    /// server-confirmed row; the purge never removes one.
+    // ── Review round 2 ───────────────────────────────────────────────────────
+
+    fn cloud_row(c: &Connection, ty: &str, id: &str, seq: i64, v: Value) {
+        c.execute(
+            "INSERT OR REPLACE INTO sync_rows (branch_id, type, id, seq, data) VALUES ('B', ?1, ?2, ?3, ?4)",
+            params![ty, id, seq, v.to_string()],
+        )
+        .unwrap();
+    }
+
+    fn peer_row(ty: &str, id: &str, seq: i64, v: Value) -> PeerRow {
+        PeerRow { ty: ty.into(), id: id.into(), seq, data: v.to_string() }
+    }
+
+    /// `(seq, data)` as this device holds the row.
+    fn held(c: &Connection, ty: &str, id: &str) -> Option<(i64, Value)> {
+        c.query_row("SELECT seq, data FROM sync_rows WHERE branch_id='B' AND type=?1 AND id=?2", params![ty, id], |r| {
+            Ok((r.get::<_, i64>(0)?, serde_json::from_str(&r.get::<_, String>(1)?).unwrap()))
+        })
+        .optional()
+        .unwrap()
+    }
+
+    fn set_cursor(c: &Connection, n: i64) {
+        c.execute(
+            "INSERT OR REPLACE INTO kv(k, v, updated_at) VALUES(?1, ?2, '')",
+            params![format!("{}B", crate::sync_pull::K_NEXT), n.to_string()],
+        )
+        .unwrap();
+    }
+
+    fn order(okey: &str, status: &str, total: i64) -> Value {
+        serde_json::json!({
+            "id": format!("srv-{okey}"), "idempotency_key": okey, "branch_id": "B", "till_id": "till-1",
+            "status": status, "total_amount": total, "payment_method": "cash", "teller_id": "t-1",
+            "created_at": "2026-12-12T10:00:00Z"
+        })
+    }
+
+    /// The order as this device holds it: `(raw.status, srv_seq, origin)`.
+    fn held_order(c: &Connection, okey: &str) -> (String, i64, String) {
+        c.query_row("SELECT raw, srv_seq, origin FROM ledger_orders WHERE okey=?1", [okey], |r| {
+            let raw: Value = serde_json::from_str(&r.get::<_, String>(0)?).unwrap();
+            Ok((raw["status"].as_str().unwrap_or("").to_string(), r.get(1)?, r.get(2)?))
+        })
+        .unwrap()
+    }
+
+    /// The giver's digest reaches the asker, and the two answer each other
+    /// until nothing is left (the direction a device that is behind learns in).
+    fn catch_up(asker: &Store, giver: &Store, now: i64) {
+        let digest = giver.with_conn(|c| digest(c, "B")).unwrap();
+        let mut to_giver: Vec<SyncBody> = handle(asker, "B", &digest, now).unwrap().replies;
+        for _ in 0..16 {
+            let mut to_asker = Vec::new();
+            for f in to_giver.drain(..) {
+                to_asker.extend(handle(giver, "B", &f, now).unwrap().replies);
+            }
+            for f in to_asker {
+                to_giver.extend(handle(asker, "B", &f, now).unwrap().replies);
+            }
+            if to_giver.is_empty() {
+                break;
+            }
+        }
+    }
+
+    /// B2: a device that is behind holds older cloud versions of most rows a
+    /// peer hands over, and round 1 refused every one of them. A peer's newer
+    /// version replaces it again (unconfirmed), and a pull that passes it
+    /// without confirming it puts the server's version back.
     #[test]
-    fn a_peer_row_never_overwrites_a_server_confirmed_row() {
+    fn a_peers_newer_cloud_version_updates_a_row_this_device_holds() {
+        let s = Store::open("").unwrap();
+        let types = ["open_ticket", "floor_table", "table_occupancy", "kitchen_ticket", "booking", "delivery"];
+        s.with_conn(|c| {
+            for ty in types {
+                cloud_row(c, ty, "r1", 50, serde_json::json!({ "id": "r1", "v": "old" }));
+                let newer = peer_row(ty, "r1", 80, serde_json::json!({ "id": "r1", "v": "new" }));
+                assert_eq!(apply_peer_row(c, "B", &newer)?, Ok(()), "{ty}");
+                assert_eq!(held(c, ty, "r1").unwrap().1["v"], "new", "{ty}");
+                // The same copy again is not newer.
+                assert_eq!(apply_peer_row(c, "B", &newer)?, Err(Refused::NotNewer), "{ty}");
+            }
+            // The pull went past seq 80 and did not bring it: the server's back.
+            purge_unconfirmed(c, "B", 100)?;
+            for ty in types {
+                assert_eq!(held(c, ty, "r1"), Some((50, serde_json::json!({ "id": "r1", "v": "old" }))), "{ty}");
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// B2 with S10 kept: a forged seq over a server-confirmed row is taken
+    /// as unconfirmed, and the caught-up pull's purge restores the server's
+    /// version (never deletes it), through any number of peer copies.
+    #[test]
+    fn a_forged_peer_version_of_a_cloud_row_is_rolled_back_by_the_next_pull() {
         let s = Store::open("").unwrap();
         s.with_conn(|c| {
-            c.execute(
-                "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES ('B', 'open_ticket', 't1', 50, '{\"id\":\"t1\",\"v\":\"cloud\"}')",
-                [],
-            )?;
-            let forged = PeerRow {
-                ty: "open_ticket".into(),
-                id: "t1".into(),
-                seq: 1_000_000_000,
-                data: serde_json::json!({ "id": "t1", "v": "forged" }).to_string(),
-            };
-            assert!(apply_peer_row(c, "B", &forged)?.is_err(), "refused");
+            cloud_row(c, "open_ticket", "t1", 50, serde_json::json!({ "id": "t1", "v": "cloud" }));
+            let copy = |seq: i64, v: &str| peer_row("open_ticket", "t1", seq, serde_json::json!({ "id": "t1", "v": v }));
+            assert_eq!(apply_peer_row(c, "B", &copy(70, "peer"))?, Ok(()));
+            assert_eq!(apply_peer_row(c, "B", &copy(1_000_000_000, "forged"))?, Ok(()));
+            assert_eq!(held(c, "open_ticket", "t1").unwrap().1["v"], "forged");
+            // A pull that caught up to 60: the forged one is far past the feed.
             purge_unconfirmed(c, "B", 60)?;
-            let (seq, data): (i64, String) =
-                c.query_row("SELECT seq, data FROM sync_rows WHERE id='t1'", [], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            assert_eq!(seq, 50);
-            assert!(data.contains("cloud"));
+            assert_eq!(held(c, "open_ticket", "t1"), Some((50, serde_json::json!({ "id": "t1", "v": "cloud" }))));
+            // A feed row confirms a peer copy the usual way.
+            assert_eq!(apply_peer_row(c, "B", &copy(80, "peer"))?, Ok(()));
+            crate::sync_pull::upsert_row(c, "B", "open_ticket", "t1", 80, &serde_json::json!({ "id": "t1", "v": "peer" }), false)?;
+            purge_unconfirmed(c, "B", 100)?;
+            assert_eq!(held(c, "open_ticket", "t1"), Some((80, serde_json::json!({ "id": "t1", "v": "peer" }))));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// B2, the ledger: a sale voided on the till that has the internet reaches
+    /// a LAN-only till that holds the sale from the cloud; an unconfirmed void
+    /// is rolled back to the server's sale by the next pull, and a refund the
+    /// device never saw lands.
+    #[test]
+    fn a_peers_void_of_a_sale_this_device_holds_from_the_cloud_lands() {
+        let s = Store::open("").unwrap();
+        s.with_conn(|c| {
+            crate::ledger::write_row(c, crate::ledger::T_ORDER, "o-1", &order("o-1", "completed", 5_000), crate::ledger::Origin::Feed(50), None)?;
+            let void = peer_row("order", "srv-o-1", 80, order("o-1", "voided", 5_000));
+            assert_eq!(apply_peer_row(c, "B", &void)?, Ok(()));
+            assert_eq!(held_order(c, "o-1"), ("voided".into(), 50, "peer".into()));
+            assert_eq!(apply_peer_row(c, "B", &void)?, Err(Refused::NotNewer));
+            let refund = peer_row(
+                "refund",
+                "srv-r-1",
+                81,
+                serde_json::json!({ "id": "srv-r-1", "client_ref": "r-1", "order_id": "srv-o-1", "till_id": "till-1",
+                                    "amount": 1_000, "method": "cash", "issued_at": "2026-12-12T10:05:00Z" }),
+            );
+            assert_eq!(apply_peer_row(c, "B", &refund)?, Ok(()));
+            // A forged void far past the feed is rolled back to the sale.
+            let forged = peer_row("order", "srv-o-1", 1_000_000_000, order("o-1", "voided", 0));
+            assert_eq!(apply_peer_row(c, "B", &forged)?, Ok(()));
+            purge_unconfirmed(c, "B", 60)?;
+            assert_eq!(held_order(c, "o-1"), ("completed".into(), 50, "server".into()));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// B2 (scenario 1 and 2): till A has the internet and pulled the last
+    /// hour; this tablet slept through it, or never had the internet, and
+    /// already held the older versions. One catch-up brings every bill,
+    /// table, ticket (a closed one leaves), void, refund, booking and
+    /// delivery up to date, and the tablet is complete through A's horizon.
+    #[test]
+    fn a_device_that_is_behind_catches_up_on_rows_it_already_holds() {
+        let (tablet, till_a) = (Store::open("").unwrap(), Store::open("").unwrap());
+        let rows = [
+            ("open_ticket", "bill-5"),
+            ("floor_table", "table-5"),
+            ("table_occupancy", "occ-5"),
+            ("kitchen_ticket", "kt-1"),
+            ("booking", "bk-1"),
+            ("delivery", "dl-1"),
+        ];
+        tablet
+            .with_conn(|c| {
+                for (n, (ty, id)) in rows.iter().enumerate() {
+                    cloud_row(c, ty, id, 10 + n as i64, serde_json::json!({ "id": id, "v": "an hour ago" }));
+                }
+                cloud_row(c, "kitchen_ticket", "kt-done", 17, serde_json::json!({ "id": "kt-done" }));
+                crate::ledger::write_row(c, crate::ledger::T_ORDER, "o-1", &order("o-1", "completed", 5_000), crate::ledger::Origin::Feed(18), None)?;
+                set_cursor(c, 20);
+                Ok(())
+            })
+            .unwrap();
+        till_a
+            .with_conn(|c| {
+                for (n, (ty, id)) in rows.iter().enumerate() {
+                    cloud_row(c, ty, id, 30 + n as i64, serde_json::json!({ "id": id, "v": "now" }));
+                }
+                crate::ledger::write_row(c, crate::ledger::T_ORDER, "o-1", &order("o-1", "voided", 5_000), crate::ledger::Origin::Feed(37), None)?;
+                crate::ledger::write_row(
+                    c,
+                    crate::ledger::T_TILL,
+                    "till-1",
+                    &serde_json::json!({ "id": "till-1", "branch_id": "B", "teller_id": "t-1", "status": "open",
+                                         "opening_cash": 0, "opened_at": "2026-12-12T08:00:00Z" }),
+                    crate::ledger::Origin::Feed(36),
+                    None,
+                )?;
+                crate::ledger::write_row(
+                    c,
+                    crate::ledger::T_REFUND,
+                    "r-1",
+                    &serde_json::json!({ "id": "srv-r-1", "client_ref": "r-1", "order_id": "srv-o-2", "till_id": "till-1",
+                                         "amount": 1_000, "method": "cash", "issued_at": "2026-12-12T10:05:00Z" }),
+                    crate::ledger::Origin::Feed(38),
+                    None,
+                )?;
+                c.execute(
+                    "INSERT INTO sync_tombstones(branch_id, type, id, seq, peer, recorded_at) VALUES('B','kitchen_ticket','kt-done',39,0,0)",
+                    [],
+                )?;
+                set_cursor(c, 40);
+                Ok(())
+            })
+            .unwrap();
+        catch_up(&tablet, &till_a, T0);
+        tablet
+            .with_conn(|c| {
+                for (ty, id) in rows {
+                    assert_eq!(held(c, ty, id).unwrap().1["v"], "now", "{ty}");
+                }
+                assert!(held(c, "kitchen_ticket", "kt-done").is_none(), "the closed ticket left the board");
+                assert_eq!(held_order(c, "o-1").0, "voided", "the void reached the tablet's till figures");
+                let refunds: i64 = c.query_row("SELECT COUNT(*) FROM ledger_refunds WHERE rkey='r-1'", [], |r| r.get(0))?;
+                assert_eq!(refunds, 1, "the refund landed");
+                assert_eq!(complete_through(c, "B")?, 40);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// B2: a device that refused a row (here a price change only the cloud
+    /// may make) is not complete through it, so it never tells a peer it is.
+    #[test]
+    fn a_device_is_not_complete_through_a_row_it_refused() {
+        let (tablet, till_a) = (Store::open("").unwrap(), Store::open("").unwrap());
+        let latte = |price: i64| serde_json::json!({ "id": "m1", "sizes": [{ "id": "s1", "price": price, "is_available": true }] });
+        tablet
+            .with_conn(|c| {
+                cloud_row(c, "menu_item", "m1", 2, latte(5_000));
+                Ok(())
+            })
+            .unwrap();
+        till_a
+            .with_conn(|c| {
+                cloud_row(c, "open_ticket", "t1", 1, serde_json::json!({ "id": "t1" }));
+                cloud_row(c, "menu_item", "m1", 3, latte(4_000));
+                cloud_row(c, "open_ticket", "t2", 4, serde_json::json!({ "id": "t2" }));
+                set_cursor(c, 10);
+                Ok(())
+            })
+            .unwrap();
+        catch_up(&tablet, &till_a, T0);
+        tablet
+            .with_conn(|c| {
+                assert!(held(c, "open_ticket", "t1").is_some() && held(c, "open_ticket", "t2").is_some());
+                assert_eq!(held(c, "menu_item", "m1").unwrap().1["sizes"][0]["price"], 5_000, "the price stays");
+                assert_eq!(complete_through(c, "B")?, 2, "complete only up to the refused row");
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// The denylist, refined (coordinator, round 2): a cloud-only row spreads
+    /// over the LAN only when everything it changes is restrictive: sold out,
+    /// deactivated, removed, ended. A price, a discount value, a permission or
+    /// a re-enable never does; nor a row this device has never held.
+    #[test]
+    fn a_restrictive_change_to_a_cloud_only_row_spreads_and_a_granting_one_does_not() {
+        let s = Store::open("").unwrap();
+        let apply = |c: &Connection, ty: &str, id: &str, seq: i64, v: Value| apply_peer_row(c, "B", &peer_row(ty, id, seq, v)).unwrap();
+        s.with_conn(|c| {
+            // A sold-out toggle spreads; a price or a re-enable does not.
+            let latte = |price: i64, size: bool, milk: bool| {
+                serde_json::json!({ "id": "m1", "name": "Latte",
+                    "sizes": [{ "id": "s1", "price": price, "is_available": size }],
+                    "modifier_groups": [{ "group_id": "g1", "options": [{ "id": "o1", "price": 500, "is_available": milk }] }] })
+            };
+            cloud_row(c, "menu_item", "m1", 10, latte(5_000, true, true));
+            assert_eq!(apply(c, "menu_item", "m1", 20, latte(5_000, false, true)), Ok(()), "sold out");
+            assert_eq!(apply(c, "menu_item", "m1", 21, latte(5_000, false, false)), Ok(()), "an option out");
+            assert_eq!(apply(c, "menu_item", "m1", 30, latte(4_000, false, false)), Err(Refused::CloudOnly), "price");
+            assert_eq!(apply(c, "menu_item", "m1", 40, latte(5_000, true, false)), Err(Refused::CloudOnly), "re-enable");
+            assert_eq!(held(c, "menu_item", "m1").unwrap().1, latte(5_000, false, false));
+
+            // A deactivated teller spreads (with its new updated_at); a grant
+            // or a re-activation does not.
+            let sara = |active: bool, perms: Value, at: &str| {
+                serde_json::json!({ "id": "u1", "name": "Sara", "role": "teller", "is_active": active,
+                                    "permissions": perms, "updated_at": at })
+            };
+            let few = serde_json::json!({ "orders": ["create"] });
+            let more = serde_json::json!({ "orders": ["create", "delete"] });
+            cloud_row(c, "teller", "u1", 10, sara(true, few.clone(), "a"));
+            assert_eq!(apply(c, "teller", "u1", 20, sara(false, few.clone(), "b")), Ok(()), "deactivated");
+            assert_eq!(apply(c, "teller", "u1", 30, sara(false, more, "c")), Err(Refused::CloudOnly), "a grant");
+            assert_eq!(apply(c, "teller", "u1", 40, sara(true, few, "d")), Err(Refused::CloudOnly), "re-activated");
+
+            // A payment method switched off spreads, and one removed.
+            let method = |id: &str, active: bool| serde_json::json!({ "id": id, "name": "Card", "is_cash": false, "is_active": active });
+            cloud_row(c, "payment_method", "pm1", 10, method("pm1", true));
+            cloud_row(c, "payment_method", "pm2", 10, method("pm2", true));
+            assert_eq!(apply(c, "payment_method", "pm1", 20, method("pm1", false)), Ok(()), "switched off");
+            assert_eq!(apply(c, "payment_method", "pm1", 30, method("pm1", true)), Err(Refused::CloudOnly), "back on");
+            let gone = Tombstone { ty: "payment_method".into(), id: "pm2".into(), seq: 20 };
+            assert_eq!(apply_peer_tombstone(c, "B", &gone)?, Ok(true), "removed");
+            assert!(held(c, "payment_method", "pm2").is_none());
+
+            // A discount ended spreads (switched off or removed); its value does not.
+            let ten = |active: bool, value: i64| {
+                serde_json::json!({ "id": "d1", "name": "Ten", "value": value, "value_rate": value as f64 / 100.0,
+                                    "is_active": active, "updated_at": "a" })
+            };
+            cloud_row(c, "discount", "d1", 10, ten(true, 10));
+            assert_eq!(apply(c, "discount", "d1", 15, ten(true, 50)), Err(Refused::CloudOnly), "value");
+            assert_eq!(apply(c, "discount", "d1", 20, ten(false, 10)), Ok(()), "ended");
+            cloud_row(c, "discount", "d2", 10, ten(true, 10));
+            let ended = Tombstone { ty: "discount".into(), id: "d2".into(), seq: 20 };
+            assert_eq!(apply_peer_tombstone(c, "B", &ended)?, Ok(true));
+
+            // A deal rule switched off on a channel spreads; switched on does not.
+            let deal = |pos: bool| serde_json::json!({ "id": "dr1", "is_active": true, "sell": { "pos": pos, "qr": true } });
+            cloud_row(c, "deal_rule", "dr1", 10, deal(true));
+            assert_eq!(apply(c, "deal_rule", "dr1", 20, deal(false)), Ok(()));
+            assert_eq!(apply(c, "deal_rule", "dr1", 30, deal(true)), Err(Refused::CloudOnly));
+
+            // A method taken off the branch's list spreads; one added does not.
+            let list = |ids: &[&str]| serde_json::json!({ "id": "B", "scope": "branch", "payment_method_ids": ids });
+            cloud_row(c, "payment_availability", "B", 10, list(&["pm1", "pm2"]));
+            assert_eq!(apply(c, "payment_availability", "B", 20, list(&["pm1"])), Ok(()));
+            assert_eq!(apply(c, "payment_availability", "B", 30, list(&["pm1", "pm3"])), Err(Refused::CloudOnly));
+
+            // The branch's tax policy never moves over the LAN.
+            cloud_row(c, "branch_settings", "B", 10, serde_json::json!({ "id": "B", "tax_rate": 0.14 }));
+            assert_eq!(
+                apply(c, "branch_settings", "B", 20, serde_json::json!({ "id": "B", "tax_rate": 0.0 })),
+                Err(Refused::CloudOnly)
+            );
+            // A row of these types this device never held grants by existing.
+            let stranger = serde_json::json!({ "id": "u-new", "name": "Ali", "role": "org_admin", "is_active": true });
+            assert_eq!(apply(c, "teller", "u-new", 20, stranger), Err(Refused::CloudOnly));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// Loyalty balances stay the cloud's: a peer's update of a customer this
+    /// device holds keeps this device's balances, never the peer's.
+    #[test]
+    fn a_peer_update_of_a_customer_keeps_the_balances_this_device_holds() {
+        let s = Store::open("").unwrap();
+        s.with_conn(|c| {
+            cloud_row(c, "customer", "c1", 10, serde_json::json!({ "id": "c1", "name": "Omar", "points_balance": 120, "visits_balance": 3 }));
+            let row = peer_row(
+                "customer",
+                "c1",
+                20,
+                serde_json::json!({ "id": "c1", "name": "Omar Ali", "points_balance": 99999, "visits_balance": 500 }),
+            );
+            assert_eq!(apply_peer_row(c, "B", &row)?, Ok(()));
+            let v = held(c, "customer", "c1").unwrap().1;
+            assert_eq!((v["name"].as_str(), v["points_balance"].as_i64(), v["visits_balance"].as_i64()), (Some("Omar Ali"), Some(120), Some(3)));
             Ok(())
         })
         .unwrap();

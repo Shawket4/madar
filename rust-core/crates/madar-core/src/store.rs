@@ -104,6 +104,17 @@ const MIGRATIONS: &[&str] = &[
     "ALTER TABLE outbox ADD COLUMN refused_cap TEXT",
 ];
 
+/// The same idempotent column adds for tables [`POST_MIGRATION_SCHEMA`]
+/// creates (they run after it).
+const POST_MIGRATIONS: &[&str] = &[
+    // ── LAN catch-up (kitchen review round 2, B2) ──
+    // The cloud's version of a row while a peer's newer, unconfirmed one is
+    // shown: the purge after a pull puts it back when the feed never confirms
+    // the peer's. NULL on every row the cloud wrote last.
+    "ALTER TABLE sync_rows ADD COLUMN srv_seq INTEGER",
+    "ALTER TABLE sync_rows ADD COLUMN srv_data TEXT",
+];
+
 /// Tables + indexes created AFTER the column migrations (they reference them).
 const POST_MIGRATION_SCHEMA: &str = r#"
 CREATE INDEX IF NOT EXISTS outbox_till_seq ON outbox(till_id, status, seq);
@@ -275,6 +286,9 @@ impl Store {
             [],
         );
         conn.execute_batch(POST_MIGRATION_SCHEMA)?;
+        for stmt in POST_MIGRATIONS {
+            let _ = conn.execute(stmt, []); // "duplicate column" is expected + fine
+        }
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;

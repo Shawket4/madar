@@ -637,7 +637,7 @@ fn row_seq(tx: &rusqlite::Connection, branch: &str, ty: &str, id: &str) -> CoreR
         .optional()?)
 }
 
-fn upsert_row(
+pub(crate) fn upsert_row(
     tx: &rusqlite::Connection,
     branch: &str,
     ty: &str,
@@ -656,7 +656,7 @@ fn upsert_row(
         // A3: keep local data, advance the seq only when a row exists.
         if cur.is_some() {
             tx.execute(
-                "UPDATE sync_rows SET seq=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
+                "UPDATE sync_rows SET seq=?4, srv_seq=NULL, srv_data=NULL WHERE branch_id=?1 AND type=?2 AND id=?3",
                 rusqlite::params![branch, ty, id, seq],
             )?;
         }
@@ -664,7 +664,8 @@ fn upsert_row(
     }
     tx.prepare_cached(
         "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,?4,?5)
-         ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=excluded.seq, data=excluded.data, peer_seq=NULL",
+         ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=excluded.seq, data=excluded.data, peer_seq=NULL,
+           srv_seq=NULL, srv_data=NULL",
     )?
     .execute(rusqlite::params![ty, id, branch, seq, data.to_string()])?;
     mirror_local(tx, ty, id, Some(data))?;
