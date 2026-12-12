@@ -22,6 +22,25 @@
 ///   ones stay); 400 for a size the item does not have, an amount or a
 ///   ceiling outside the rule, or a size that starts above its ceiling.
 ///
+/// Named stops (Sada at 0, Mazboot at 1 tsp) at three levels, the most
+/// specific winning with its whole list: the organisation's on the rule
+/// (`optional` and `stops` ride on `GroupAmount`: left out of a save, kept;
+/// always answered), a branch's ([MenuTables.branchDoseStops]) and a drink's
+/// ([MenuTables.itemDoseStops]). Every list is checked as madar-shared's
+/// `stops_problem` checks it: 400 `DOSE_STOP_INVALID`.
+/// - `PUT|DELETE /menu-items/{id}/doses/{gid}/stops`: a drink's own list
+///   (`[]` names none) or back to the next level's; both answer the item's
+///   doses, which say `stops` and `stops_source` (`drink`, `organisation`,
+///   `none`).
+/// - `GET /branch-dose-stops?branch_id=`, `PUT|DELETE
+///   /branch-dose-stops/{bid}/{gid}`: every dose group of the org as that
+///   branch shows it (`stops_source` `branch`, `organisation`, `none`;
+///   `drinks_with_own`).
+/// - `GET /dose-presets`: the standard Egyptian sugar levels.
+/// A new range or step drops the stops it no longer allows at every level
+/// (a branch's or drink's list left with none goes); switching the dose off
+/// drops them all.
+///
 /// Seeded with no dose group: a test (or a person in mock mode) makes one.
 library;
 
@@ -36,6 +55,7 @@ const String _edit = 'menu.items.edit';
 const String doseRuleInvalid = 'DOSE_RULE_INVALID';
 const String doseGroupSwaps = 'DOSE_GROUP_SWAPS';
 const String doseNotOnItem = 'DOSE_GROUP_NOT_ON_ITEM';
+const String doseStopInvalid = 'DOSE_STOP_INVALID';
 
 const int _maxTicks = 100000;
 
@@ -71,7 +91,78 @@ void registerDoseMocks(MockServer server, MockDb db) {
     b.putBySize(req, item, req.param('gid'));
     return MockResponse.ok(b.doses(item));
   });
+
+  server.on('PUT', '/menu-items/{id}/doses/{gid}/stops', (req) {
+    req.requireCap(_edit);
+    final item = b.item(req.param('id'));
+    req.requireSameOrg(item['org_id'] as String?);
+    b.putItemStops(req, item, req.param('gid'));
+    return MockResponse.ok(b.doses(item));
+  });
+
+  server.on('DELETE', '/menu-items/{id}/doses/{gid}/stops', (req) {
+    req.requireCap(_edit);
+    final item = b.item(req.param('id'));
+    req.requireSameOrg(item['org_id'] as String?);
+    b._itemStops.removeWhere(
+      (r) =>
+          r['menu_item_id'] == item['id'] && r['group_id'] == req.param('gid'),
+    );
+    return MockResponse.ok(b.doses(item));
+  });
+
+  server.on('GET', '/branch-dose-stops', (req) {
+    req.requireCap(_read);
+    final branchId = req.q('branch_id');
+    if (branchId == null) {
+      req.badRequest('Query deserialize error: missing field `branch_id`');
+    }
+    final org = b.branchOrg(req, branchId);
+    return MockResponse.ok(b.branchStops(org, branchId));
+  });
+
+  server.on('PUT', '/branch-dose-stops/{bid}/{gid}', (req) {
+    req.requireCap(_edit);
+    final branchId = req.param('bid');
+    final org = b.branchOrg(req, branchId);
+    b.putBranchStops(req, org, branchId, req.param('gid'));
+    return MockResponse.ok(b.branchStops(org, branchId));
+  });
+
+  server.on('DELETE', '/branch-dose-stops/{bid}/{gid}', (req) {
+    req.requireCap(_edit);
+    final branchId = req.param('bid');
+    final org = b.branchOrg(req, branchId);
+    b._branchStops.removeWhere(
+      (r) => r['branch_id'] == branchId && r['group_id'] == req.param('gid'),
+    );
+    return MockResponse.ok(b.branchStops(org, branchId));
+  });
+
+  server.on('GET', '/dose-presets', (req) {
+    req.requireCap(_read);
+    return MockResponse.ok([
+      {'key': 'sugar', 'rule': sugarPresetRule},
+    ]);
+  });
 }
+
+/// `dose::sugar_preset()`, as `GET /dose-presets` answers it.
+const Map<String, Object?> sugarPresetRule = {
+  'min': 0.0,
+  'max': 4.0,
+  'step': 0.5,
+  'default': 0.0,
+  'decimals': 1,
+  'unit': 'tsp',
+  'optional': true,
+  'stops': [
+    {'label': 'Sada', 'label_ar': 'سادة', 'amount': 0.0},
+    {'label': 'Ala el-riha', 'label_ar': 'ع الريحة', 'amount': 0.5},
+    {'label': 'Mazboot', 'label_ar': 'مظبوط', 'amount': 1.0},
+    {'label': 'Ziyada', 'label_ar': 'زيادة', 'amount': 2.0},
+  ],
+};
 
 /// The dose endpoints' rules over the mock tables.
 class DoseBackend {
@@ -81,6 +172,8 @@ class DoseBackend {
 
   MockTable get _groups => db[MenuTables.groups];
   MockTable get _links => db[MenuTables.groupLinks];
+  MockTable get _itemStops => db[MenuTables.itemDoseStops];
+  MockTable get _branchStops => db[MenuTables.branchDoseStops];
 
   MockRow group(String gid) =>
       _groups.find(gid) ??
@@ -133,6 +226,11 @@ class DoseBackend {
     if (unit != null && unit.runes.length > 12) {
       bad('The unit is at most 12 characters');
     }
+    final dial = (decimals: decimals, min: min, max: max, step: step);
+    // The organisation's stops, when this save names them, checked against
+    // the rule being saved; left out, what is stored stays.
+    final sent = body['stops'];
+    final orgStops = sent == null ? null : tidyStops(req, dial, sent);
     if (g['effect'] == 'swaps') {
       req.conflict(
         'A group that swaps an ingredient cannot be a dose',
@@ -142,6 +240,7 @@ class DoseBackend {
     final was = (g['amount'] as Map?)?['decimals'] as num?;
     final precisionChanged = was != null && was.toInt() != decimals;
     double n(int ticks) => ticks / _scale(decimals);
+    final stored = (g['amount'] as Map?)?.cast<String, Object?>();
     final rule = <String, Object?>{
       'min': n(min),
       'max': n(max),
@@ -149,8 +248,13 @@ class DoseBackend {
       'default': n(start),
       'decimals': decimals,
       if (unit != null && unit.isNotEmpty) 'unit': unit,
+      'optional':
+          body['optional'] as bool? ?? stored?['optional'] as bool? ?? false,
+      // A stored stop the new dial cannot rest on is dropped.
+      'stops': orgStops ?? fitting(dial, stored?['stops']),
     };
     _groups.update(g['id'] as String, {'amount': rule, 'effect': 'adds'});
+    _refit(g['id']! as String, dial);
     // A size's starting amount, or its ceiling, the new rule no longer
     // holds is dropped.
     Map<String, double> kept(Map<String, double> sizes) => {
@@ -170,9 +274,12 @@ class DoseBackend {
     return rule;
   }
 
-  /// `DELETE …/amount`: an ordinary group again; its per-size amounts go.
+  /// `DELETE …/amount`: an ordinary group again; its per-size amounts and
+  /// its named stops at every level go.
   void deleteAmount(MockRow g) {
     _groups.update(g['id'] as String, {'amount': null});
+    _itemStops.removeWhere((r) => r['group_id'] == g['id']);
+    _branchStops.removeWhere((r) => r['group_id'] == g['id']);
     for (final l in _links.where((l) => l['group_id'] == g['id'])) {
       _links.update(l['id'] as String, {
         'dose_by_size': null,
@@ -235,15 +342,30 @@ class DoseBackend {
                         .cast<Map<String, Object?>>())
                   l['ingredient_id'],
               ]);
+              final rule = answeredRule(g['amount']! as Map);
+              final dial = dialOf(rule);
+              final own = _itemStops.firstWhere(
+                (r) =>
+                    r['menu_item_id'] == item['id'] && r['group_id'] == g['id'],
+              );
+              final org = rule['stops']! as List;
               return <String, Object?>{
                 'group_id': g['id'],
                 'group_name': g['name'],
                 'option_id': ?option?['id'],
                 'option_name': ?option?['name'],
-                'rule': g['amount'],
+                'rule': rule,
                 'by_size': _bySize(link),
                 'max_by_size': _maxBySize(link),
                 'doubles_up': deducts.any(recipe.contains),
+                // What the dial shows outside a branch's own list: the
+                // drink's own, else the organisation's (only what fits).
+                'stops': fitting(dial, own?['stops'] ?? org),
+                'stops_source': own != null
+                    ? 'drink'
+                    : org.isEmpty
+                    ? 'none'
+                    : 'organisation',
               };
             }(),
     ];
@@ -320,5 +442,218 @@ class DoseBackend {
       'dose_by_size': next,
       'dose_max_by_size': nextMost,
     });
+  }
+}
+
+/// A dial in ticks: what a stop is checked against.
+typedef MockDial = ({int decimals, int min, int max, int step});
+
+extension _DoseStops on DoseBackend {
+  /// A stored rule as the API answers it: `optional` and `stops` always.
+  Map<String, Object?> answeredRule(Map<Object?, Object?> stored) => {
+    ...stored.cast<String, Object?>(),
+    'optional': stored['optional'] as bool? ?? false,
+    'stops': stored['stops'] as List? ?? const [],
+  };
+
+  MockDial dialOf(Map<String, Object?> rule) {
+    final decimals = (rule['decimals'] as num?)?.toInt() ?? 0;
+    int t(Object? n) => ((n as num) * DoseBackend._scale(decimals)).round();
+    return (
+      decimals: decimals,
+      min: t(rule['min'] ?? 0),
+      max: t(rule['max']),
+      step: t(rule['step'] ?? 1),
+    );
+  }
+
+  /// `dose::fits`.
+  static bool _fits(MockDial d, int ticks) =>
+      ticks >= d.min &&
+      ticks <= d.max &&
+      (ticks - d.min) % (d.step < 1 ? 1 : d.step) == 0;
+
+  /// The stops of a stored list the dial can rest on, as stored.
+  List<Map<String, Object?>> fitting(MockDial d, Object? stored) => [
+    for (final s in (stored as List? ?? const []).whereType<Map>())
+      if (DoseBackend._ticks(d.decimals, s['amount']) case final t?
+          when _fits(d, t))
+        s.cast<String, Object?>(),
+  ];
+
+  /// `tidy_stops`: a sent list trimmed, checked (`stops_problem`) and least
+  /// first; 400 `DOSE_STOP_INVALID` when it cannot be saved.
+  List<Map<String, Object?>> tidyStops(
+    MockRequest req,
+    MockDial d,
+    Object? sent,
+  ) {
+    if (sent is! List) {
+      req.badRequest('Json deserialize error: invalid type: expected a list');
+    }
+    Never bad(String why) => req.badRequest(why, code: doseStopInvalid);
+    final tidy = <Map<String, Object?>>[];
+    for (final s in sent) {
+      if (s is! Map || s['label'] is! String || s['amount'] is! num) {
+        req.badRequest('Json deserialize error: missing field `label`');
+      }
+      final ar = (s['label_ar'] as String?)?.trim() ?? '';
+      tidy.add({
+        'label': (s['label']! as String).trim(),
+        if (ar.isNotEmpty) 'label_ar': ar,
+        'amount': (s['amount']! as num).toDouble(),
+      });
+    }
+    if (tidy.length > 12) bad('A dial has at most 12 named stops');
+    final seen = <int>{};
+    for (final s in tidy) {
+      final t =
+          DoseBackend._ticks(d.decimals, s['amount']) ??
+          bad("A stop's amount may have no more decimal places than the dial");
+      if (!_fits(d, t)) {
+        bad("Each stop must be inside the dial's range and on its step");
+      }
+      final label = s['label']! as String;
+      if (label.isEmpty) bad('Each stop needs a name');
+      if (label.runes.length > 40 ||
+          ((s['label_ar'] as String?)?.runes.length ?? 0) > 40) {
+        bad("A stop's name is at most 40 characters");
+      }
+      if (!seen.add(t)) bad('Two stops cannot sit on the same amount');
+    }
+    tidy.sort(
+      (a, b) => (a['amount']! as double).compareTo(b['amount']! as double),
+    );
+    return tidy;
+  }
+
+  /// `refit_stops`: a branch's or drink's stops the new dial no longer
+  /// allows are dropped; a list left with none goes.
+  void _refit(String gid, MockDial d) {
+    for (final table in [_itemStops, _branchStops]) {
+      for (final r in table.where((r) => r['group_id'] == gid)) {
+        final all = r['stops'] as List? ?? const [];
+        final kept = fitting(d, all);
+        if (kept.length == all.length) continue;
+        if (kept.isEmpty) {
+          table.delete(r['id']! as String);
+        } else {
+          table.update(r['id']! as String, {'stops': kept});
+        }
+      }
+    }
+  }
+
+  /// The group [gid] of [org] as a dose: 404 when it is not the org's, 400
+  /// `DOSE_GROUP_NOT_ON_ITEM` when it is not a dose (`dose_rule`).
+  Map<String, Object?> _doseRule(MockRequest req, String gid, String org) {
+    final g = _groups.find(gid);
+    if (g == null || g['org_id'] != org) {
+      req.notFound('Modifier group not found');
+    }
+    final amount = g['amount'] as Map?;
+    if (amount == null) {
+      req.badRequest('That group is not a dose', code: doseNotOnItem);
+    }
+    return answeredRule(amount);
+  }
+
+  /// `PUT /menu-items/{id}/doses/{gid}/stops`.
+  void putItemStops(MockRequest req, MockRow item, String gid) {
+    if (!doses(item).any((d) => d['group_id'] == gid)) {
+      req.badRequest(
+        'That group is not a dose of this item',
+        code: doseNotOnItem,
+      );
+    }
+    final rule = _doseRule(req, gid, item['org_id']! as String);
+    final stops = tidyStops(req, dialOf(rule), req.json['stops']);
+    final row = _itemStops.firstWhere(
+      (r) => r['menu_item_id'] == item['id'] && r['group_id'] == gid,
+    );
+    if (row != null) {
+      _itemStops.update(row['id']! as String, {'stops': stops});
+    } else {
+      _itemStops.insert({
+        'org_id': item['org_id'],
+        'menu_item_id': item['id'],
+        'group_id': gid,
+        'stops': stops,
+      });
+    }
+  }
+
+  /// The branch's org, after `require_branch_access` and the org guard.
+  String branchOrg(MockRequest req, String branchId) {
+    final branch = db['branches'].find(branchId);
+    if (branch == null || branch['deleted_at'] != null) {
+      req.notFound('Branch not found');
+    }
+    if (!req.persona.isPlatform) {
+      if (branch['org_id'] != req.orgId) {
+        req.fail(MockResponse.forbidden('Branch belongs to a different org'));
+      }
+      req.requireBranch(branchId);
+    }
+    return branch['org_id']! as String;
+  }
+
+  /// `load_branch_stops`: every dose group of [org], by name, as [branchId]
+  /// shows it.
+  List<Map<String, Object?>> branchStops(String org, String branchId) {
+    final groups =
+        _groups.where((g) => g['org_id'] == org && g['amount'] != null)
+          ..sort((a, b) {
+            final c = '${a['name']}'.compareTo('${b['name']}');
+            return c != 0 ? c : '${a['id']}'.compareTo('${b['id']}');
+          });
+    return [
+      for (final g in groups)
+        () {
+          final rule = answeredRule(g['amount']! as Map);
+          final own = _branchStops.firstWhere(
+            (r) => r['branch_id'] == branchId && r['group_id'] == g['id'],
+          );
+          final org = rule['stops']! as List;
+          return <String, Object?>{
+            'group_id': g['id'],
+            'group_name': g['name'],
+            'rule': rule,
+            'stops': own?['stops'] ?? org,
+            'stops_source': own != null
+                ? 'branch'
+                : org.isEmpty
+                ? 'none'
+                : 'organisation',
+            'drinks_with_own': _itemStops
+                .where((r) => r['group_id'] == g['id'])
+                .length,
+          };
+        }(),
+    ];
+  }
+
+  /// `PUT /branch-dose-stops/{bid}/{gid}`.
+  void putBranchStops(
+    MockRequest req,
+    String org,
+    String branchId,
+    String gid,
+  ) {
+    final rule = _doseRule(req, gid, org);
+    final stops = tidyStops(req, dialOf(rule), req.json['stops']);
+    final row = _branchStops.firstWhere(
+      (r) => r['branch_id'] == branchId && r['group_id'] == gid,
+    );
+    if (row != null) {
+      _branchStops.update(row['id']! as String, {'stops': stops});
+    } else {
+      _branchStops.insert({
+        'org_id': org,
+        'branch_id': branchId,
+        'group_id': gid,
+        'stops': stops,
+      });
+    }
   }
 }

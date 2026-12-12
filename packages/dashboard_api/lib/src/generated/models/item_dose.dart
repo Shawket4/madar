@@ -14,6 +14,8 @@ class ItemDose {
     this.optionId,
     this.optionName,
     required this.rule,
+    required this.stops,
+    required this.stopsSource,
     this.explicitNulls = const {},
   });
 
@@ -34,6 +36,12 @@ class ItemDose {
     optionId: decStringN(json['option_id'], 'ItemDose.option_id'),
     optionName: decStringN(json['option_name'], 'ItemDose.option_name'),
     rule: decObject(json['rule'], 'ItemDose.rule', GroupAmount.fromJson),
+    stops: decList<DoseStop>(
+      json['stops'],
+      'ItemDose.stops',
+      (e) => decObject(e, 'ItemDose.stops[]', DoseStop.fromJson),
+    ),
+    stopsSource: decString(json['stops_source'], 'ItemDose.stops_source'),
   );
 
   /// The starting amount for a size, by the size's label. A size not named
@@ -63,6 +71,14 @@ class ItemDose {
 
   final GroupAmount rule;
 
+  /// The named stops this drink's dial shows wherever a branch has no list
+  /// of its own: the drink's own list, else the organisation's (`rule.stops`).
+  final List<DoseStop> stops;
+
+  /// Where `stops` come from: `drink` (its own list, which also wins over
+  /// any branch's), `organisation`, or `none`.
+  final String stopsSource;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -78,6 +94,8 @@ class ItemDose {
     if (optionName != null || explicitNulls.contains('option_name'))
       'option_name': optionName,
     'rule': rule.toJson(),
+    'stops': stops.map((e) => e.toJson()).toList(),
+    'stops_source': stopsSource,
   };
 
   @override

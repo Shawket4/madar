@@ -18,6 +18,9 @@
 ///   the rule last (`PUT …/amount`) or removes it (`DELETE …/amount`);
 ///   switching a stored dose off asks first (its items lose their per-size
 ///   amounts), and so does a change of decimals when an item holds any.
+///   The rule carries "Optional" (untouched sells none) and the
+///   organisation's named stops (Sada, Mazboot…); "Use the standard sugar
+///   levels" fills all of it from `GET /dose-presets`, saved only by Save.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -46,6 +49,7 @@ import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import 'dose_model.dart';
+import 'dose_stops_editor.dart';
 import 'group_form.dart';
 import 'group_model.dart';
 import 'groups_providers.dart';
@@ -149,6 +153,8 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     priceMin: t('menu.groups.editor.priceMin'),
     notANumber: t('menu.groups.editor.notANumber'),
     dose: doseMessages(t),
+    stops: (dial) =>
+        stopMessages(t, amountText(ref.read(formatProvider)), dial),
   );
 
   /// The dose switch. On: a dose deducts its option's recipe times the
@@ -208,7 +214,10 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   /// `swap_category_id`, an option, or one of its lines).
   void _reveal(String path) {
     final p = path.split('.');
-    final target = p.first != 'options'
+    // The dose rule's fields and its stops sit in the dose section.
+    final target = p.first == 'amount' || p.first == 'stops'
+        ? DoseField.on
+        : p.first != 'options'
         ? path
         : p.length >= 4 && p[2] == 'lines'
         ? p.take(4).join('.')
@@ -513,6 +522,9 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       }
 
       invalidate.catalog();
+      // The branches' named stops follow the organisation's (and a new range
+      // drops the overrides it no longer allows).
+      invalidate.paths(const [MenuPaths.branchDoseStops]);
       // `saved` predates the option writes: hand back the group with them.
       final fresh = await api
           .listGroups(orgId: widget.orgId)
@@ -1088,6 +1100,13 @@ class _DoseSection extends ConsumerWidget {
         if (o.isActive) o,
     ];
     final optionState = doseOptionState(draft.options.map((o) => o.isActive));
+    // The standard sugar levels, once read (no button while it loads or
+    // when the read fails).
+    final sugar = ref
+        .watch(dosePresetsProvider)
+        .value
+        ?.where((p) => p.key == 'sugar')
+        .firstOrNull;
 
     Widget number(
       String field,
@@ -1138,6 +1157,24 @@ class _DoseSection extends ConsumerWidget {
           ),
           _Info(swaps ? t('menu.dose.swapsReason') : t('menu.dose.help')),
           if (errors[DoseField.on] case final e?) _FieldError(e),
+          if (a.on && sugar != null)
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                DashButton(
+                  key: const ValueKey('dose-preset-sugar'),
+                  label: t('menu.dose.preset.sugar'),
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: enabled
+                      ? () => onEdit(() => applyPreset(a, sugar.rule))
+                      : null,
+                ),
+                _SmallLabel(t('menu.dose.preset.sugarHelp')),
+              ],
+            ),
           if (a.on) ...[
             Wrap(
               spacing: Space.md,
@@ -1197,6 +1234,41 @@ class _DoseSection extends ConsumerWidget {
                     onChanged: (v) => onEdit(() => a.unit = v),
                     onSubmitted: (_) => onSubmit(),
                   ),
+                ),
+              ],
+            ),
+            // Optional: untouched sells none (the start is only where the
+            // dial opens). An older till rings the start on an untouched
+            // dial, so 0 is suggested, never forced.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: Space.xs,
+              children: [
+                _LabelledSwitch(
+                  label: t('menu.dose.optional'),
+                  value: a.optional,
+                  enabled: enabled,
+                  onChanged: (v) => onEdit(() => a.optional = v),
+                ),
+                _Info(t('menu.dose.optionalHelp')),
+                if (optionalOpensAboveZero(a))
+                  _Warn(t('menu.dose.optionalStartZero')),
+              ],
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: Space.sm,
+              children: [
+                _SmallLabel(t('menu.dose.stops.title'), strong: true),
+                _Info(t('menu.dose.stops.help')),
+                DoseStopsEditor(
+                  stops: a.stops,
+                  errors: errors,
+                  enabled: enabled,
+                  unit: a.unit,
+                  keyPrefix: 'dose-stops-org',
+                  onChanged: (next) => onEdit(() => a.stops = next),
+                  onSubmit: onSubmit,
                 ),
               ],
             ),

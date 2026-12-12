@@ -236,6 +236,12 @@ class StudioModifiersSection extends ConsumerWidget {
                 readOnly: !canEditGroups,
                 onGoToRecipe: onGoToRecipe,
               ),
+            if (dose != null)
+              StudioDoseStops(
+                itemId: itemId,
+                dose: dose,
+                readOnly: !canEditGroups,
+              ),
             Container(
               padding: const EdgeInsets.only(top: Space.md),
               decoration: BoxDecoration(

@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class PunchFor {
   const PunchFor({
+    this.direction,
     required this.employeeId,
     this.offline,
     this.reason,
@@ -12,6 +13,7 @@ class PunchFor {
   });
 
   factory PunchFor.fromJson(Map<String, Object?> json) => PunchFor(
+    direction: decStringN(json['direction'], 'PunchFor.direction'),
     employeeId: decString(json['employee_id'], 'PunchFor.employee_id'),
     offline: decObjectN(
       json['offline'],
@@ -20,6 +22,13 @@ class PunchFor {
     ),
     reason: decStringN(json['reason'], 'PunchFor.reason'),
   );
+
+  /// What the manager meant: `in` or `out`, from what their screen showed
+  /// when they tapped (APPS-U5). Queued and drained after the person's own
+  /// phone changed things, a punch that would now do the opposite is
+  /// refused (409 `PUNCH_DIRECTION_CHANGED`) instead. Omitted (older apps):
+  /// the server decides from whether a shift is open, as before.
+  final String? direction;
 
   final String employeeId;
 
@@ -34,6 +43,8 @@ class PunchFor {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (direction != null || explicitNulls.contains('direction'))
+      'direction': direction,
     'employee_id': employeeId,
     if (offline != null || explicitNulls.contains('offline'))
       'offline': offline?.toJson(),

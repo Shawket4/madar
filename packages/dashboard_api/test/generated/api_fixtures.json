@@ -2273,7 +2273,14 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
     "unit": "text"
    },
    "effect": "text",
@@ -2912,6 +2919,8 @@
    "created_at": "2026-10-08T07:00:00.000Z",
    "employee_count": 7,
    "end_date": "2026-10-08",
+   "full_end": "2026-10-08",
+   "full_start": "2026-10-08",
    "generated_at": "2026-10-08T07:00:00.000Z",
    "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3362,6 +3371,8 @@
      "created_at": "2026-10-08T07:00:00.000Z",
      "employee_count": 7,
      "end_date": "2026-10-08",
+     "full_end": "2026-10-08",
+     "full_start": "2026-10-08",
      "generated_at": "2026-10-08T07:00:00.000Z",
      "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3412,6 +3423,8 @@
     "created_at": "2026-10-08T07:00:00.000Z",
     "employee_count": 7,
     "end_date": "2026-10-08",
+    "full_end": "2026-10-08",
+    "full_start": "2026-10-08",
     "generated_at": "2026-10-08T07:00:00.000Z",
     "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3769,6 +3782,30 @@
    "total_amount_minor": 7,
    "total_count": 7
   },
+  "delete_branch_dose_stops": [
+   {
+    "drinks_with_own": 7,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "delete_loyalty_tap_stand": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "enabled": true,
@@ -3783,6 +3820,38 @@
     }
    ]
   },
+  "delete_menu_item_dose_stops": [
+   {
+    "by_size": {
+     "key": 1.5
+    },
+    "doubles_up": true,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "max_by_size": {
+     "key": 1.5
+    },
+    "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "option_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "delete_recipe_link": {
    "in_sync": true,
    "linked_copy_ids": [
@@ -5975,9 +6044,18 @@
      "default": 1.5,
      "max": 1.5,
      "min": 1.5,
+     "optional": true,
      "step": 1.5,
+     "stops": [],
      "unit": "text"
-    }
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
    }
   ],
   "get_menu_lint": [
@@ -7616,6 +7694,30 @@
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
+  "list_branch_dose_stops": [
+   {
+    "drinks_with_own": 7,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "list_branch_menu_overrides": [
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -8212,6 +8314,21 @@
     "uploaded_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    }
   ],
+  "list_dose_presets": [
+   {
+    "key": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    }
+   }
+  ],
   "list_drink_recipes": [
    {
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -8393,7 +8510,9 @@
      "default": 1.5,
      "max": 1.5,
      "min": 1.5,
+     "optional": true,
      "step": 1.5,
+     "stops": [],
      "unit": "text"
     },
     "effect": "text",
@@ -8970,6 +9089,8 @@
     "created_at": "2026-10-08T07:00:00.000Z",
     "employee_count": 7,
     "end_date": "2026-10-08",
+    "full_end": "2026-10-08",
+    "full_start": "2026-10-08",
     "generated_at": "2026-10-08T07:00:00.000Z",
     "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -11986,7 +12107,14 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
     "unit": "text"
    },
    "effect": "text",
@@ -13127,6 +13255,30 @@
    ],
    "restricted": true
   },
+  "put_branch_dose_stops": [
+   {
+    "drinks_with_own": 7,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "put_branch_settings": {
    "auto_reject_minutes": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -13822,9 +13974,50 @@
      "default": 1.5,
      "max": 1.5,
      "min": 1.5,
+     "optional": true,
      "step": 1.5,
+     "stops": [],
      "unit": "text"
-    }
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
+  "put_menu_item_dose_stops": [
+   {
+    "by_size": {
+     "key": 1.5
+    },
+    "doubles_up": true,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "max_by_size": {
+     "key": 1.5
+    },
+    "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "option_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
    }
   ],
   "put_modifier_group_amount": {
@@ -13832,7 +14025,15 @@
    "default": 1.5,
    "max": 1.5,
    "min": 1.5,
+   "optional": true,
    "step": 1.5,
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
    "unit": "text"
   },
   "put_modifier_groups": {
@@ -15210,6 +15411,8 @@
    "created_at": "2026-10-08T07:00:00.000Z",
    "employee_count": 7,
    "end_date": "2026-10-08",
+   "full_end": "2026-10-08",
+   "full_start": "2026-10-08",
    "generated_at": "2026-10-08T07:00:00.000Z",
    "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -18481,6 +18684,34 @@
    "umbrella_open_time": "text",
    "umbrella_override": "text"
   },
+  "BranchDoseStops": {
+   "drinks_with_own": 7,
+   "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "group_name": "text",
+   "rule": {
+    "decimals": 7,
+    "default": 1.5,
+    "max": 1.5,
+    "min": 1.5,
+    "optional": true,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text"
+   },
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "stops_source": "text"
+  },
   "BranchFairness": {
    "accepted": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21502,6 +21733,8 @@
      "created_at": "2026-10-08T07:00:00.000Z",
      "employee_count": 7,
      "end_date": "2026-10-08",
+     "full_end": "2026-10-08",
+     "full_start": "2026-10-08",
      "generated_at": "2026-10-08T07:00:00.000Z",
      "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21552,6 +21785,8 @@
     "created_at": "2026-10-08T07:00:00.000Z",
     "employee_count": 7,
     "end_date": "2026-10-08",
+    "full_end": "2026-10-08",
+    "full_start": "2026-10-08",
     "generated_at": "2026-10-08T07:00:00.000Z",
     "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -22657,6 +22892,38 @@
    "preset_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "preset_name": "text"
   },
+  "DosePreset": {
+   "key": "text",
+   "rule": {
+    "decimals": 7,
+    "default": 1.5,
+    "max": 1.5,
+    "min": 1.5,
+    "optional": true,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text"
+   }
+  },
+  "DoseStop": {
+   "amount": 1.5,
+   "label": "text",
+   "label_ar": "text"
+  },
+  "DoseStopsInput": {
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ]
+  },
   "DrinkRecipe": {
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ingredient_name": "text",
@@ -23536,7 +23803,15 @@
    "default": 1.5,
    "max": 1.5,
    "min": 1.5,
+   "optional": true,
    "step": 1.5,
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
    "unit": "text"
   },
   "GroupAttachInput": {
@@ -23584,7 +23859,14 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
     "unit": "text"
    },
    "effect": "text",
@@ -23798,9 +24080,24 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
     "unit": "text"
-   }
+   },
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "stops_source": "text"
   },
   "ItemDoseInput": {
    "by_size": {
@@ -27608,6 +27905,8 @@
    "created_at": "2026-10-08T07:00:00.000Z",
    "employee_count": 7,
    "end_date": "2026-10-08",
+   "full_end": "2026-10-08",
+   "full_start": "2026-10-08",
    "generated_at": "2026-10-08T07:00:00.000Z",
    "generated_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -28828,6 +29127,7 @@
    ]
   },
   "PunchFor": {
+   "direction": "text",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "offline": {
     "anchor": "text",
@@ -31544,6 +31844,7 @@
   },
   "StaffOtpVerify": {
    "code": "text",
+   "install_id": "text",
    "model": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "phone": "text",

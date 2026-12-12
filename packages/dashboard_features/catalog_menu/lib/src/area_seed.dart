@@ -68,6 +68,15 @@ abstract final class MenuTables {
   static const String groupLinks = 'item_group_links';
   static const String categories = 'categories';
   static const String menuItems = 'menu_items';
+
+  /// A drink's own named stops for one of its dose groups:
+  /// `{id, org_id, menu_item_id, group_id, stops: [{label, label_ar?,
+  /// amount}]}` (`menu_item_dose_stops`).
+  static const String itemDoseStops = 'menu_item_dose_stops';
+
+  /// A branch's own named stops for a dose group: `{id, org_id, branch_id,
+  /// group_id, stops}` (`branch_dose_stops`).
+  static const String branchDoseStops = 'branch_dose_stops';
 }
 
 /// Stable ids of this area's seed rows.

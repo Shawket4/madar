@@ -1,7 +1,8 @@
 // The dose editor's mock handlers against the backend's rules
 // (MadarRust src/menu/dose.rs): the gates, what a rule must hold, the 409 for
 // a swap group, state across calls, the per-size amounts a new rule drops,
-// and the deducted-twice flag.
+// the deducted-twice flag, and the named stops at three levels (the
+// organisation's on the rule, a branch's, a drink's) with the sugar preset.
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
@@ -56,6 +57,9 @@ void main() {
         'min': 0.0,
         'step': 1.0,
         'unit': 'g',
+        // Always answered: none sent, none stored.
+        'optional': false,
+        'stops': <Object?>[],
       });
       expect((await listed(toppingsId)).amount?.max, 20);
       final doses = await api.menu.getMenuItemDoses(id: frappe);
@@ -326,4 +330,346 @@ void main() {
       expect((await listed(sweetnessId)).effect, 'adds', reason: 'a dose adds');
     },
   );
+
+  group('named stops', () {
+    // Sweetness on the Turkish coffee, as Sash's sugar: 0 to 4 tsp in
+    // halves, optional.
+    const sugar = GroupAmount(
+      min: 0,
+      max: 4,
+      step: 0.5,
+      default_: 0,
+      decimals: 1,
+      unit: 'tsp',
+    );
+    const sada = DoseStop(label: ' Sada ', labelAr: ' سادة ', amount: 0);
+    const mazboot = DoseStop(label: 'Mazboot', labelAr: 'مظبوط', amount: 1);
+    final turkish = MenuSeedIds.item('turkish');
+    final zamalek = SeedIds.zamalek;
+    final maadi = SeedIds.maadi;
+    List<Object?> json(List<DoseStop> stops) => [
+      for (final x in stops) x.toJson(),
+    ];
+
+    test('the rule carries optional and the organisation\'s stops: tidied, '
+        'least first, kept when a save leaves them out, [] clears', () async {
+      final saved = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: GroupAmount(
+          min: sugar.min,
+          max: sugar.max,
+          step: sugar.step,
+          default_: sugar.default_,
+          decimals: sugar.decimals,
+          unit: sugar.unit,
+          optional: true,
+          stops: const [mazboot, sada],
+        ),
+      );
+      expect(saved.optional, isTrue);
+      expect(json(saved.stops!), [
+        {'amount': 0.0, 'label': 'Sada', 'label_ar': 'سادة'},
+        {'amount': 1.0, 'label': 'Mazboot', 'label_ar': 'مظبوط'},
+      ]);
+      // An older editor's save (no optional, no stops) keeps both.
+      final older = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: sugar,
+      );
+      expect((older.optional, older.stops?.length), (true, 2));
+      expect((await listed(sweetnessId)).amount?.stops, hasLength(2));
+      // The item's dose says where its dial's names come from.
+      final dose = (await api.menu.getMenuItemDoses(id: turkish)).single;
+      expect((dose.stopsSource, dose.stops.length), ('organisation', 2));
+      expect(dose.rule.optional, isTrue);
+      // `[]` clears them.
+      final cleared = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: GroupAmount(
+          max: 4,
+          step: 0.5,
+          default_: 0,
+          decimals: 1,
+          stops: const [],
+        ),
+      );
+      expect(cleared.stops, isEmpty);
+      expect(
+        (await api.menu.getMenuItemDoses(id: turkish)).single.stopsSource,
+        'none',
+      );
+    });
+
+    test('a list that cannot be saved is 400 DOSE_STOP_INVALID at every '
+        'level, and nothing changes', () async {
+      await api.menu.putModifierGroupAmount(gid: sweetnessId, body: sugar);
+      for (final bad in const [
+        [DoseStop(label: 'Too much', amount: 4.5)],
+        [DoseStop(label: 'Off the step', amount: 0.7)],
+        [DoseStop(label: 'Finer than the dial', amount: 0.25)],
+        [DoseStop(label: '  ', amount: 1)],
+        [DoseStop(label: 'A', amount: 1), DoseStop(label: 'B', amount: 1)],
+      ]) {
+        final rule = await refused(
+          api.menu.putModifierGroupAmount(
+            gid: sweetnessId,
+            body: GroupAmount(
+              max: 4,
+              step: 0.5,
+              default_: 0,
+              decimals: 1,
+              stops: bad,
+            ),
+          ),
+        );
+        expect((rule.status, rule.code), (400, 'DOSE_STOP_INVALID'));
+        final drink = await refused(
+          api.menu.putMenuItemDoseStops(
+            id: turkish,
+            gid: sweetnessId,
+            body: DoseStopsInput(stops: bad),
+          ),
+        );
+        expect(drink.code, 'DOSE_STOP_INVALID');
+        final branch = await refused(
+          api.menu.putBranchDoseStops(
+            bid: zamalek,
+            gid: sweetnessId,
+            body: DoseStopsInput(stops: bad),
+          ),
+        );
+        expect(branch.code, 'DOSE_STOP_INVALID');
+      }
+      final thirteen = [
+        for (var i = 0; i < 13; i++) DoseStop(label: 'S$i', amount: i * 0.5),
+      ];
+      await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: const GroupAmount(max: 10, step: 0.5, default_: 0, decimals: 1),
+      );
+      expect(
+        (await refused(
+          api.menu.putMenuItemDoseStops(
+            id: turkish,
+            gid: sweetnessId,
+            body: DoseStopsInput(stops: thirteen),
+          ),
+        )).code,
+        'DOSE_STOP_INVALID',
+      );
+      expect((await listed(sweetnessId)).amount?.stops, isEmpty);
+    });
+
+    test('a drink\'s own list wins and says so; [] names none; DELETE goes '
+        'back to the organisation\'s', () async {
+      await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: GroupAmount(
+          max: 4,
+          step: 0.5,
+          default_: 0,
+          decimals: 1,
+          stops: const [sada, mazboot],
+        ),
+      );
+      final own = await api.menu.putMenuItemDoseStops(
+        id: turkish,
+        gid: sweetnessId,
+        body: const DoseStopsInput(
+          stops: [DoseStop(label: 'Ziyada', amount: 2)],
+        ),
+      );
+      expect(own.single.stopsSource, 'drink');
+      expect([for (final x in own.single.stops) x.label], ['Ziyada']);
+      // The rule still carries the organisation's.
+      expect(own.single.rule.stops, hasLength(2));
+      final none = await api.menu.putMenuItemDoseStops(
+        id: turkish,
+        gid: sweetnessId,
+        body: const DoseStopsInput(stops: []),
+      );
+      expect((none.single.stopsSource, none.single.stops.length), ('drink', 0));
+      final back = await api.menu.deleteMenuItemDoseStops(
+        id: turkish,
+        gid: sweetnessId,
+      );
+      expect(back.single.stopsSource, 'organisation');
+      expect(back.single.stops, hasLength(2));
+      // Not a dose of this drink: 400.
+      final e = await refused(
+        api.menu.putMenuItemDoseStops(
+          id: latte,
+          gid: sweetnessId,
+          body: const DoseStopsInput(stops: []),
+        ),
+      );
+      expect((e.status, e.code), (400, 'DOSE_GROUP_NOT_ON_ITEM'));
+    });
+
+    test('a branch\'s list: every dose group of the org, where its names '
+        'come from, the drinks that keep their own', () async {
+      expect(await api.menu.listBranchDoseStops(branchId: zamalek), isEmpty);
+      await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: GroupAmount(
+          max: 4,
+          step: 0.5,
+          default_: 0,
+          decimals: 1,
+          stops: const [mazboot],
+        ),
+      );
+      var rows = await api.menu.listBranchDoseStops(branchId: zamalek);
+      expect(
+        [for (final r in rows) (r.groupName, r.stopsSource, r.drinksWithOwn)],
+        [('Sweetness', 'organisation', 0)],
+      );
+      rows = await api.menu.putBranchDoseStops(
+        bid: zamalek,
+        gid: sweetnessId,
+        body: const DoseStopsInput(stops: [sada, mazboot]),
+      );
+      expect(
+        (rows.single.stopsSource, rows.single.stops.length),
+        ('branch', 2),
+      );
+      expect(rows.single.rule.stops, hasLength(1), reason: 'the org\'s');
+      // Another branch still follows the organisation.
+      expect(
+        (await api.menu.listBranchDoseStops(
+          branchId: maadi,
+        )).single.stopsSource,
+        'organisation',
+      );
+      await api.menu.putMenuItemDoseStops(
+        id: turkish,
+        gid: sweetnessId,
+        body: const DoseStopsInput(stops: []),
+      );
+      expect(
+        (await api.menu.listBranchDoseStops(
+          branchId: zamalek,
+        )).single.drinksWithOwn,
+        1,
+      );
+      rows = await api.menu.deleteBranchDoseStops(
+        bid: zamalek,
+        gid: sweetnessId,
+      );
+      expect(rows.single.stopsSource, 'organisation');
+      // Not a dose: 400; another org's group: 404.
+      final notDose = await refused(
+        api.menu.putBranchDoseStops(
+          bid: zamalek,
+          gid: milkId,
+          body: const DoseStopsInput(stops: []),
+        ),
+      );
+      expect((notDose.status, notDose.code), (400, 'DOSE_GROUP_NOT_ON_ITEM'));
+      final gone = await refused(
+        api.menu.putBranchDoseStops(
+          bid: zamalek,
+          gid: 'not-a-group',
+          body: const DoseStopsInput(stops: []),
+        ),
+      );
+      expect(gone.status, 404);
+    });
+
+    test('the gates: a manager reads only their branch and changes '
+        'nothing', () async {
+      await api.menu.putModifierGroupAmount(gid: sweetnessId, body: sugar);
+      s.server.persona = Persona.manager;
+      expect(
+        await api.menu.listBranchDoseStops(branchId: zamalek),
+        hasLength(1),
+      );
+      expect(
+        (await refused(api.menu.listBranchDoseStops(branchId: maadi))).status,
+        403,
+      );
+      expect(
+        (await refused(
+          api.menu.putBranchDoseStops(
+            bid: zamalek,
+            gid: sweetnessId,
+            body: const DoseStopsInput(stops: []),
+          ),
+        )).status,
+        403,
+      );
+      expect(
+        (await refused(
+          api.menu.deleteMenuItemDoseStops(id: turkish, gid: sweetnessId),
+        )).status,
+        403,
+      );
+    });
+
+    test('a new range drops the stops it no longer allows at every level; '
+        'switching the dose off drops them all', () async {
+      await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: GroupAmount(
+          max: 4,
+          step: 0.5,
+          default_: 0,
+          decimals: 1,
+          stops: const [
+            mazboot,
+            DoseStop(label: 'Ziyada', amount: 2),
+          ],
+        ),
+      );
+      await api.menu.putMenuItemDoseStops(
+        id: turkish,
+        gid: sweetnessId,
+        body: const DoseStopsInput(
+          stops: [DoseStop(label: 'Lots', amount: 3.5)],
+        ),
+      );
+      await api.menu.putBranchDoseStops(
+        bid: zamalek,
+        gid: sweetnessId,
+        body: const DoseStopsInput(stops: [sada, mazboot]),
+      );
+      // Up to 1.5 tsp, sent without stops: the org's Ziyada goes, the
+      // drink's only stop goes (so its list goes), the branch keeps both.
+      final rule = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: const GroupAmount(max: 1.5, step: 0.5, default_: 0, decimals: 1),
+      );
+      expect([for (final x in rule.stops!) x.label], ['Mazboot']);
+      final dose = (await api.menu.getMenuItemDoses(id: turkish)).single;
+      expect(dose.stopsSource, 'organisation');
+      expect(
+        (await api.menu.listBranchDoseStops(branchId: zamalek)).single.stops,
+        hasLength(2),
+      );
+      await api.menu.deleteModifierGroupAmount(gid: sweetnessId);
+      expect(s.db[MenuTables.branchDoseStops].rows, isEmpty);
+      expect(s.db[MenuTables.itemDoseStops].rows, isEmpty);
+      expect(await api.menu.listBranchDoseStops(branchId: zamalek), isEmpty);
+    });
+
+    test('GET /dose-presets: the standard sugar levels', () async {
+      final presets = await api.menu.listDosePresets();
+      final p = presets.single;
+      expect(p.key, 'sugar');
+      expect(
+        (p.rule.min, p.rule.max, p.rule.step, p.rule.default_),
+        (0, 4, 0.5, 0),
+      );
+      expect((p.rule.decimals, p.rule.unit, p.rule.optional), (1, 'tsp', true));
+      expect(
+        [for (final x in p.rule.stops!) (x.label, x.labelAr, x.amount)],
+        [
+          ('Sada', 'سادة', 0),
+          ('Ala el-riha', 'ع الريحة', 0.5),
+          ('Mazboot', 'مظبوط', 1),
+          ('Ziyada', 'زيادة', 2),
+        ],
+      );
+    });
+  });
 }

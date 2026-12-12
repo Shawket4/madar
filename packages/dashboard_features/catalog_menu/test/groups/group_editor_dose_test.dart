@@ -157,6 +157,8 @@ void main() {
         'min': 0.0,
         'step': 1.0,
         'unit': 'g',
+        'optional': false,
+        'stops': <Object?>[],
       });
       // After the group's own write: by then it adds ingredients.
       final patch = callsTo(h, 'PATCH', groupT).single;
@@ -191,6 +193,8 @@ void main() {
         'max': 20.0,
         'min': 0.0,
         'step': 0.5,
+        'optional': false,
+        'stops': <Object?>[],
       });
       await h.flushTimers();
       expect(badgeIn(rowOf(sweetnessId), 'Dose 0.0–20.0'), findsOneWidget);
