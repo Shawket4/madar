@@ -102,6 +102,14 @@ pub struct DeliveryOrderInput {
         skip_serializing_if = "Option::is_none"
     )]
     pub place_name: Option<Option<String>>,
+    /// The delivery fee the page showed, in piastres. The server prices the fee again; it never charges MORE than this: a higher fee answers 409 `DELIVERY_FEE_CHANGED` with the new `fee`, nothing stored, and a lower one is simply charged. Omitted: no check (an older page, a partner).
+    #[serde(
+        rename = "quoted_fee",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub quoted_fee: Option<Option<i32>>,
     /// Keep the address on the customer's profile. Defaults to yes for an ordinary order and to NO for a one-time order for someone else.
     #[serde(
         rename = "save_address",
@@ -147,6 +155,7 @@ impl DeliveryOrderInput {
             member_token: None,
             payment_method_hint,
             place_name: None,
+            quoted_fee: None,
             save_address: None,
             unit_number: None,
         }

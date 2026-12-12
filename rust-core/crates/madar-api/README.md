@@ -76,7 +76,7 @@ Class | Method | HTTP request | Description
 *BookingsApi* | [**get_booking_settings**](docs/BookingsApi.md#get_booking_settings) | **GET** /bookings/settings | 
 *BookingsApi* | [**list_bookings**](docs/BookingsApi.md#list_bookings) | **GET** /bookings | 
 *BookingsApi* | [**no_show_booking**](docs/BookingsApi.md#no_show_booking) | **POST** /bookings/{id}/no-show | 
-*BookingsApi* | [**put_booking_settings**](docs/BookingsApi.md#put_booking_settings) | **PUT** /bookings/settings | 
+*BookingsApi* | [**put_booking_settings**](docs/BookingsApi.md#put_booking_settings) | **PUT** /bookings/settings | Save a branch's booking rules. Needs `bookings.edit` and, at that branch, `delivery.settings.edit` (owner and manager by default).
 *BookingsApi* | [**seat_booking**](docs/BookingsApi.md#seat_booking) | **POST** /bookings/{id}/seat | 
 *BookingsApi* | [**update_booking**](docs/BookingsApi.md#update_booking) | **PATCH** /bookings/{id} | 
 *BookingsPublicApi* | [**booking_branches**](docs/BookingsPublicApi.md#booking_branches) | **GET** /public/booking-branches | A shop's branches that take table bookings online.

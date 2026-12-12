@@ -10,6 +10,7 @@ class PastOrder {
     required this.id,
     required this.items,
     required this.placedAt,
+    required this.timezone,
     required this.total,
   });
 
@@ -22,6 +23,7 @@ class PastOrder {
       (e) => decString(e, 'PastOrder.items[]'),
     ),
     placedAt: decDateTime(json['placed_at'], 'PastOrder.placed_at'),
+    timezone: decString(json['timezone'], 'PastOrder.timezone'),
     total: decInt(json['total'], 'PastOrder.total'),
   );
 
@@ -35,6 +37,9 @@ class PastOrder {
 
   final DateTime placedAt;
 
+  /// The branch's IANA zone, where `placed_at` happened (WEB-U3). Additive.
+  final String timezone;
+
   /// In piastres, like every other figure on the wire.
   final int total;
 
@@ -43,6 +48,7 @@ class PastOrder {
     'id': id,
     'items': items,
     'placed_at': encDateTime(placedAt),
+    'timezone': timezone,
     'total': total,
   };
 

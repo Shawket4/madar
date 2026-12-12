@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BranchSettingsInput {
-    /// Minutes before an unaccepted order is rejected automatically. `null` (and omitted, for older clients) = never.
+    /// Minutes before an unaccepted order is rejected automatically. `null` = never. Omitted = keep what the branch has (a new branch: never): the web dashboard and its desktop builds never sent the field, so every save there switched the sweep off for the branch (sweep 2026-12-12, CUST-D6).
     #[serde(
         rename = "auto_reject_minutes",
         default,

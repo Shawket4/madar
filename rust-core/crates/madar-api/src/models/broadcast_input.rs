@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct BroadcastInput {
     #[serde(rename = "audience", skip_serializing_if = "Option::is_none")]
     pub audience: Option<Box<models::Audience>>,
+    /// One per message the composer sends (8 to 64 letters, digits or dashes), kept across its retries: a key already used in this shop answers the broadcast it created and sends nothing again.
+    #[serde(
+        rename = "idempotency_key",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub idempotency_key: Option<Option<String>>,
     #[serde(rename = "message")]
     pub message: Box<models::Message>,
     /// Absent = now. Otherwise 5 minutes to 30 days ahead.
@@ -34,6 +42,7 @@ impl BroadcastInput {
     pub fn new(message: models::Message) -> BroadcastInput {
         BroadcastInput {
             audience: None,
+            idempotency_key: None,
             message: Box::new(message),
             scheduled_for: None,
             whatsapp_fallback: None,

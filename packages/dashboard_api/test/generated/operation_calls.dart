@@ -662,9 +662,10 @@ final List<OperationCall> operationCalls = [
     '/public/bookings',
     '/public/bookings',
     [],
-    [],
+    ['Idempotency-Key'],
     'json',
     (api, s) => api.bookingsPublic.createPublicBooking(
+      idempotencyKey: 'text',
       body: PublicBookingInput.fromJson(s('PublicBookingInput')),
     ),
   ),
@@ -716,11 +717,15 @@ final List<OperationCall> operationCalls = [
     'GET',
     '/public/branches/{id}/booking-slots',
     '/public/branches/p-id/booking-slots',
-    ['date', 'party_size'],
+    ['date', 'party_size', 'manage_token'],
     [],
     'json',
-    (api, s) =>
-        api.bookingsPublic.bookingSlots(id: 'p-id', date: 'text', partySize: 7),
+    (api, s) => api.bookingsPublic.bookingSlots(
+      id: 'p-id',
+      date: 'text',
+      partySize: 7,
+      manageToken: 'text',
+    ),
   ),
   OperationCall(
     'get_plan',
@@ -861,7 +866,7 @@ final List<OperationCall> operationCalls = [
     'GET',
     '/customers',
     '/customers',
-    ['q', 'member', 'source', 'limit', 'offset'],
+    ['q', 'member', 'source', 'limit', 'offset', 'sort'],
     [],
     'json',
     (api, s) => api.customers.listCustomers(
@@ -870,6 +875,7 @@ final List<OperationCall> operationCalls = [
       source: 'text',
       limit: 7,
       offset: 7,
+      sort: 'text',
     ),
   ),
   OperationCall(

@@ -93,6 +93,9 @@ pub struct CardView {
         skip_serializing_if = "Option::is_none"
     )]
     pub tap_linked: Option<Option<bool>>,
+    /// The shop's IANA zone: the card page reads times and dates in it, never the phone's or a fixed one (sweep 2026-12-12, WEB-U3). Additive.
+    #[serde(rename = "timezone")]
+    pub timezone: String,
     /// Every stamp track of this member's card, when there is more than one.
     #[serde(
         rename = "tracks",
@@ -119,6 +122,7 @@ impl CardView {
         progress_to_next: i32,
         rewards: Vec<models::PublicReward>,
         rewards_ready: i32,
+        timezone: String,
     ) -> CardView {
         CardView {
             balance,
@@ -140,6 +144,7 @@ impl CardView {
             rewards_ready,
             stamp_unit: None,
             tap_linked: None,
+            timezone,
             tracks: None,
         }
     }

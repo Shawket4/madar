@@ -42,10 +42,19 @@ class BookingsPublicApi {
   ///
   /// `POST /public/bookings` (create_public_booking)
   Future<PublicBookingView> createPublicBooking({
+    String? idempotencyKey,
     required PublicBookingInput body,
   }) async {
     final response = await _transport.send(
-      ApiRequest(method: 'POST', path: '/public/bookings', body: body.toJson()),
+      ApiRequest(
+        method: 'POST',
+        path: '/public/bookings',
+        body: body.toJson(),
+        headers: {
+          if (idempotencyKey != null)
+            'Idempotency-Key': queryValue(idempotencyKey),
+        },
+      ),
     );
     return decodeResponse(
       response,
@@ -142,6 +151,7 @@ class BookingsPublicApi {
     required String id,
     required String date,
     required int partySize,
+    String? manageToken,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -150,6 +160,7 @@ class BookingsPublicApi {
         query: {
           'date': [queryValue(date)],
           'party_size': [queryValue(partySize)],
+          if (manageToken != null) 'manage_token': [queryValue(manageToken)],
         },
       ),
     );

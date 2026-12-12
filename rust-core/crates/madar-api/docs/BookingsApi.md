@@ -13,7 +13,7 @@ Method | HTTP request | Description
 [**get_booking_settings**](BookingsApi.md#get_booking_settings) | **GET** /bookings/settings | 
 [**list_bookings**](BookingsApi.md#list_bookings) | **GET** /bookings | 
 [**no_show_booking**](BookingsApi.md#no_show_booking) | **POST** /bookings/{id}/no-show | 
-[**put_booking_settings**](BookingsApi.md#put_booking_settings) | **PUT** /bookings/settings | 
+[**put_booking_settings**](BookingsApi.md#put_booking_settings) | **PUT** /bookings/settings | Save a branch's booking rules. Needs `bookings.edit` and, at that branch, `delivery.settings.edit` (owner and manager by default).
 [**seat_booking**](BookingsApi.md#seat_booking) | **POST** /bookings/{id}/seat | 
 [**update_booking**](BookingsApi.md#update_booking) | **PATCH** /bookings/{id} | 
 
@@ -286,7 +286,7 @@ Name | Type | Description  | Required | Notes
 ## put_booking_settings
 
 > models::BookingSettings put_booking_settings(booking_settings)
-
+Save a branch's booking rules. Needs `bookings.edit` and, at that branch, `delivery.settings.edit` (owner and manager by default).
 
 ### Parameters
 

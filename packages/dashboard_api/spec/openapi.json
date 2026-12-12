@@ -5790,6 +5790,7 @@
         "tags": [
           "bookings"
         ],
+        "summary": "Save a branch's booking rules. Needs `bookings.edit` and, at that branch,\n`delivery.settings.edit` (owner and manager by default).",
         "operationId": "put_booking_settings",
         "requestBody": {
           "content": {
@@ -11842,6 +11843,15 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`recent` (default): latest activity first, the list on screen.\n`created`: oldest first, an order no new activity changes, for a file\nwalked page by page: a customer who ordered mid-walk used to repeat in\nthe file and push another out of it (sweep 2026-12-12, WEB-U14).",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -41900,6 +41910,20 @@
         "summary": "Book a table at a branch.",
         "description": "Answers 201 with the booking. The time must be a free slot after the branch's lead time. Where the branch's `require_otp` is on, send the `device_token` from `/public/otp/verify`.",
         "operationId": "create_public_booking",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A uuid per booking attempt, kept across its retries: a repeat answers 200 with the booking it made",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -41911,6 +41935,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "A repeat of an Idempotency-Key: the booking it made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicBookingView"
+                }
+              }
+            }
+          },
           "201": {
             "description": "",
             "content": {
@@ -42506,6 +42540,15 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          },
+          {
+            "name": "manage_token",
+            "in": "query",
+            "description": "The guest's own manage token when moving a booking: its own tables and\nguests are left out of the count, so a move inside its current window\nis offered. An unknown token is ignored. Additive (CUST-B9).",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -79082,7 +79125,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Minutes before an unaccepted order is rejected automatically. `null`\n(and omitted, for older clients) = never."
+            "description": "Minutes before an unaccepted order is rejected automatically. `null` =\nnever. Omitted = keep what the branch has (a new branch: never): the\nweb dashboard and its desktop builds never sent the field, so every save\nthere switched the sweep off for the branch (sweep 2026-12-12, CUST-D6)."
           },
           "branch_id": {
             "type": "string",
@@ -79562,6 +79605,13 @@
         "properties": {
           "audience": {
             "$ref": "#/components/schemas/Audience"
+          },
+          "idempotency_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One per message the composer sends (8 to 64 letters, digits or dashes),\nkept across its retries: a key already used in this shop answers the\nbroadcast it created and sends nothing again."
           },
           "message": {
             "$ref": "#/components/schemas/Message"
@@ -80633,7 +80683,8 @@
           "rewards",
           "passes",
           "brand",
-          "marketing_opt_out"
+          "marketing_opt_out",
+          "timezone"
         ],
         "properties": {
           "balance": {
@@ -80740,6 +80791,10 @@
               "null"
             ],
             "description": "Tap to identify: whether THIS browser is the one the shop's tap stands\nrecognise as this member. Absent while the shop has taps switched off\neverywhere; `false` is the page's cue to offer \"Use this phone at the\ntap stand\" (`POST …/card/{token}/tap-link`)."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The shop's IANA zone: the card page reads times and dates in it, never\nthe phone's or a fixed one (sweep 2026-12-12, WEB-U3). Additive."
           },
           "tracks": {
             "type": [
@@ -88404,6 +88459,14 @@
               "string",
               "null"
             ]
+          },
+          "quoted_fee": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The delivery fee the page showed, in piastres. The server prices the\nfee again; it never charges MORE than this: a higher fee answers 409\n`DELIVERY_FEE_CHANGED` with the new `fee`, nothing stored, and a lower\none is simply charged. Omitted: no check (an older page, a partner)."
           },
           "save_address": {
             "type": [
@@ -101027,7 +101090,8 @@
           "placed_at",
           "branch_name",
           "total",
-          "items"
+          "items",
+          "timezone"
         ],
         "properties": {
           "branch_name": {
@@ -101047,6 +101111,10 @@
           "placed_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The branch's IANA zone, where `placed_at` happened (WEB-U3). Additive."
           },
           "total": {
             "type": "integer",
@@ -104142,6 +104210,7 @@
         "type": "object",
         "required": [
           "branch_id",
+          "org_id",
           "branch_name",
           "org_name",
           "enabled",
@@ -104199,6 +104268,11 @@
           "min_party": {
             "type": "integer",
             "format": "int32"
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The shop the branch belongs to: the booking page shows \"not found\"\nwhen it differs from the shop in its address, rather than one shop's\nbranding over another's branch (sweep 2026-12-12, CUST-U20). Additive."
           },
           "org_name": {
             "type": "string"

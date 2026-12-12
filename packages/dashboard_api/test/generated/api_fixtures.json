@@ -428,6 +428,7 @@
    "lead_time_minutes": 7,
    "max_party": 7,
    "min_party": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_name": "text",
    "require_otp": true,
    "slot_minutes": 7,
@@ -9928,6 +9929,7 @@
    "rewards_ready": 7,
    "stamp_unit": "text",
    "tap_linked": true,
+   "timezone": "text",
    "tracks": [
     {
      "balance": 7,
@@ -9952,6 +9954,7 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "items": [],
      "placed_at": "2026-10-08T07:00:00.000Z",
+     "timezone": "text",
      "total": 7
     }
    ]
@@ -18736,6 +18739,7 @@
      }
     ]
    },
+   "idempotency_key": "text",
    "message": {
     "ar": "text",
     "en": "text"
@@ -19508,6 +19512,7 @@
    "rewards_ready": 7,
    "stamp_unit": "text",
    "tap_linked": true,
+   "timezone": "text",
    "tracks": [
     {
      "balance": 7,
@@ -22219,6 +22224,7 @@
    "member_token": "text",
    "payment_method_hint": "text",
    "place_name": "text",
+   "quoted_fee": 7,
    "save_address": true,
    "unit_number": "text"
   },
@@ -27323,6 +27329,7 @@
     "text"
    ],
    "placed_at": "2026-10-08T07:00:00.000Z",
+   "timezone": "text",
    "total": 7
   },
   "PastOrders": {
@@ -27332,6 +27339,7 @@
      "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "items": [],
      "placed_at": "2026-10-08T07:00:00.000Z",
+     "timezone": "text",
      "total": 7
     }
    ]
@@ -28208,6 +28216,7 @@
    "lead_time_minutes": 7,
    "max_party": 7,
    "min_party": 7,
+   "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "org_name": "text",
    "require_otp": true,
    "slot_minutes": 7,

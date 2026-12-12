@@ -33,6 +33,8 @@ pub struct BookingSlotsParams {
     pub id: String,
     pub date: String,
     pub party_size: i32,
+    /// The guest's own manage token when moving a booking: its own tables and guests are left out of the count, so a move inside its current window is offered. An unknown token is ignored. Additive (CUST-B9).
+    pub manage_token: Option<String>,
 }
 
 /// struct for passing parameters to the method [`cancel_public_booking`]
@@ -46,6 +48,8 @@ pub struct CancelPublicBookingParams {
 #[derive(Clone, Debug)]
 pub struct CreatePublicBookingParams {
     pub public_booking_input: models::PublicBookingInput,
+    /// A uuid per booking attempt, kept across its retries: a repeat answers 200 with the booking it made
+    pub idempotency_key: Option<String>,
 }
 
 /// struct for passing parameters to the method [`get_public_booking`]
@@ -255,6 +259,9 @@ pub async fn booking_slots(
 
     req_builder = req_builder.query(&[("date", &params.date.to_string())]);
     req_builder = req_builder.query(&[("party_size", &params.party_size.to_string())]);
+    if let Some(ref param_value) = params.manage_token {
+        req_builder = req_builder.query(&[("manage_token", &param_value.to_string())]);
+    }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
@@ -347,6 +354,9 @@ pub async fn create_public_booking(
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(param_value) = params.idempotency_key {
+        req_builder = req_builder.header("Idempotency-Key", param_value.to_string());
     }
     req_builder = req_builder.json(&params.public_booking_input);
 

@@ -159,7 +159,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_customers
 
-> Vec<models::Customer> list_customers(q, member, source, limit, offset)
+> Vec<models::Customer> list_customers(q, member, source, limit, offset, sort)
 
 
 ### Parameters
@@ -172,6 +172,7 @@ Name | Type | Description  | Required | Notes
 **source** | Option<**String**> | Only customers that first came from this source (`pos`, `online`, `loyalty`, `booking`, `table_qr`, `aggregator`, `dashboard`). |  |
 **limit** | Option<**i64**> | Default 100, at most 500. |  |
 **offset** | Option<**i64**> |  |  |
+**sort** | Option<**String**> | `recent` (default): latest activity first, the list on screen. `created`: oldest first, an order no new activity changes, for a file walked page by page: a customer who ordered mid-walk used to repeat in the file and push another out of it (sweep 2026-12-12, WEB-U14). |  |
 
 ### Return type
 

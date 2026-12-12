@@ -23,6 +23,7 @@ Name | Type | Description | Notes
 **rewards_ready** | **i32** | Rewards the balance has already earned — a card does not stop at full. | 
 **stamp_unit** | Option<**String**> | What one stamp stands for: `order`, `item` or `stamp` (a counter shop); absent for points. The join info's rule (`earn::StampUnit`). | [optional]
 **tap_linked** | Option<**bool**> | Tap to identify: whether THIS browser is the one the shop's tap stands recognise as this member. Absent while the shop has taps switched off everywhere; `false` is the page's cue to offer \"Use this phone at the tap stand\" (`POST …/card/{token}/tap-link`). | [optional]
+**timezone** | **String** | The shop's IANA zone: the card page reads times and dates in it, never the phone's or a fixed one (sweep 2026-12-12, WEB-U3). Additive. | 
 **tracks** | Option<[**Vec<models::MemberTrack>**](MemberTrack.md)> | Every stamp track of this member's card, when there is more than one. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
