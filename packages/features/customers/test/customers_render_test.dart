@@ -29,6 +29,9 @@ const _render = bool.fromEnvironment('MADAR_RENDER');
 const Size _ipad = Size(1194, 834);
 const Size _phone = Size(390, 844);
 
+/// A Windows till: a 1366 x 768 screen, the app maximised.
+const Size _windows = Size(1366, 768);
+
 // ── Fixture data ───────────────────────────────────────────────────────
 //
 // The core's own rows and profiles, computed from a café's real sales
@@ -53,6 +56,9 @@ class _FakeBridge implements MadarBridge {
 
   /// More rows than one page, for paging.
   List<CustomerRowView>? many;
+
+  /// What Mona spent, when a test needs a bigger figure.
+  int? spentMinor;
 
   /// Every `customersPage` query, in order.
   final List<String> queries = [];
@@ -95,7 +101,12 @@ class _FakeBridge implements MadarBridge {
     if (name == #customerProfile) {
       final id = a[#customerId] as String;
       return Future<CustomerProfileView?>.value(
-        _views.profile(id, arabic: arabic, spendVisible: spendVisible),
+        _views.profile(
+          id,
+          arabic: arabic,
+          spendVisible: spendVisible,
+          spentMinor: id == 'c-mona' ? spentMinor : null,
+        ),
       );
     }
     if (name == #customerById) {
@@ -318,6 +329,40 @@ void main() {
     expect(find.text('Spent'.toUpperCase()), findsNothing);
     expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
   });
+
+  // A money amount is never cut: the biggest a café sees, whole, beside the
+  // profile at the iPad and the Windows till, in both languages.
+  for (final (size, device) in [(_ipad, 'ipad'), (_windows, 'windows')]) {
+    for (final arabic in [false, true]) {
+      testWidgets('Spent shows a five-figure amount whole '
+          '($device, ${arabic ? 'ar' : 'en'})', (tester) async {
+        final bridge = _FakeBridge(arabic: arabic)..spentMinor = 9999999;
+        await _shoot(
+          tester,
+          screen: CustomersScreen(onStartOrder: (_, _) async {}),
+          bridge: bridge,
+          size: size,
+          theme: MadarTheme.light(),
+          name: '$device-${arabic ? 'ar' : 'en'}-big-spend',
+          then: (t) => _openRow(t, 'Mona Adel'),
+        );
+        final amount = MadarFormat.money(
+          9999999,
+          currency: 'EGP',
+          locale: arabic ? 'ar' : 'en',
+        );
+        final shown = find.byWidgetPredicate(
+          (w) => w is Text && w.data == amount,
+        );
+        expect(shown, findsOneWidget, reason: amount);
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: shown, matching: find.byType(RichText)),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse, reason: 'never cut');
+        expect(paragraph.text.toPlainText(), amount);
+      });
+    }
+  }
 
   testWidgets('the phone in Arabic: the table, then the profile pushed', (
     tester,

@@ -373,10 +373,15 @@ class CustomerViewsFixture {
     String key, {
     bool arabic = false,
     bool spendVisible = true,
+    int? spentMinor,
   }) {
     final p = (_of(arabic)['profiles'] as Map<String, dynamic>)[key];
     if (p == null) return null;
     final json = Map<String, dynamic>.of(p as Map<String, dynamic>);
+    if (spentMinor != null) {
+      json['row'] = Map<String, dynamic>.of(json['row'] as Map<String, dynamic>)
+        ..['spent_minor'] = spentMinor;
+    }
     if (!spendVisible) {
       json
         ..['spend_visible'] = false

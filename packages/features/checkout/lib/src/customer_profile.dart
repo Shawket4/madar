@@ -273,7 +273,7 @@ class CustomerProfileBody extends ConsumerWidget {
                   ).replaceAll('{amount}', money(p.avgTicketMinor)),
                   due: false,
                   figure: true,
-                  flex: 3,
+                  flex: 4,
                 ),
             ],
           ),
@@ -527,6 +527,27 @@ class _StatCard extends StatelessWidget {
 
   final _Stat stat;
 
+  /// One line of the card. A figure (an amount, a count) is never cut: it
+  /// scales down to fit the card instead. Words ellipsise.
+  Widget _fitted(String text, TextStyle style) {
+    if (!stat.figure) {
+      return MadarClippedText(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerStart,
+        child: Text(text, maxLines: 1, softWrap: false, style: style),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
@@ -553,20 +574,16 @@ class _StatCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: MadarType.labelSm.copyWith(color: colors.textMuted),
           ),
-          MadarClippedText(
+          _fitted(
             stat.value.isEmpty ? '—' : stat.value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: (stat.figure ? MadarType.numLg : MadarType.title).copyWith(
+            (stat.figure ? MadarType.numLg : MadarType.title).copyWith(
               color: colors.textPrimary,
             ),
           ),
           // Always the line, empty or not: every card the same.
-          MadarClippedText(
+          _fitted(
             stat.caption ?? '',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: MadarType.labelSm.copyWith(
+            MadarType.labelSm.copyWith(
               color: stat.due ? colors.warning : colors.textSecondary,
               fontWeight: stat.due ? FontWeight.w700 : null,
             ),
