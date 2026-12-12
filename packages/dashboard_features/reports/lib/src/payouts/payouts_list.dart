@@ -5,9 +5,13 @@
 /// - A pay-out a correction reversed is struck through with "Corrected": it
 ///   is in no total above.
 /// - A pay-out handed to an employee as a Dawam expense advance says so.
-/// - A pay-out with no type reads "Unspecified".
-/// - The filters live on the page, so the export writes exactly the rows
-///   the list shows.
+/// - A pay-out with no type reads "Unspecified"; a stock purchase that names
+///   no item "Not named".
+/// - The filters live on the page: the export applies them to every row it
+///   walks, so the file is every pay-out matching them, even when the list
+///   itself was refused for the range.
+/// - Columns as the web's: When, Branch (All branches only), Recorded by,
+///   Type, Item, Note, Amount.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show PayoutRow;
@@ -17,7 +21,6 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../shared/report_shared.dart';
 import 'payouts_lib.dart';
 
 /// The key of one cell (`payout:<id>:<column id>`), for tests.
@@ -56,6 +59,36 @@ class PayoutFilters {
     query: query ?? this.query,
   );
 
+  /// These filters without a teller or item [rows] (the scope's list, once
+  /// answered) do not name: a new branch or period keeps only what it has
+  /// (the web's `useDropUnknown`). The type and the note stay.
+  PayoutFilters withoutStale(List<PayoutRow> rows) {
+    final items = payoutItems(rows);
+    final staleTeller = dashStale(teller, [
+      for (final p in payoutTellers(rows)) p.id,
+    ]);
+    final staleItem = dashStale(item, [
+      for (final i in items.items) i.id,
+      if (items.unnamed) payoutNoItem,
+    ]);
+    if (!staleTeller && !staleItem) return this;
+    return copyWith(
+      teller: staleTeller ? () => null : null,
+      item: staleItem ? () => null : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PayoutFilters &&
+      other.type == type &&
+      other.teller == teller &&
+      other.item == item &&
+      other.query == query;
+
+  @override
+  int get hashCode => Object.hash(type, teller, item, query);
+
   List<PayoutRow> apply(List<PayoutRow> rows) => filterPayoutRows(
     rows,
     type: type,
@@ -65,11 +98,18 @@ class PayoutFilters {
   );
 }
 
+/// A row's Item cell: the item's name; "Not named" for a stock purchase that
+/// names none; "—" for any other type (it has no item).
+String payoutItemText(Translator t, PayoutRow r) =>
+    r.payoutItemName ??
+    (r.payoutType == payoutStockPurchase ? t('tills.payoutItemNone') : '—');
+
 class PayoutList extends ConsumerWidget {
   const PayoutList({
     required this.rows,
     required this.filters,
     required this.onFilters,
+    this.showBranch = true,
     this.loading = false,
     this.error,
     this.onRetry,
@@ -79,6 +119,9 @@ class PayoutList extends ConsumerWidget {
 
   /// Every row of the period (the filters' options come from them).
   final List<PayoutRow> rows;
+
+  /// The Branch column: on All branches only.
+  final bool showBranch;
   final PayoutFilters filters;
   final ValueChanged<PayoutFilters> onFilters;
   final bool loading;
@@ -124,13 +167,13 @@ class PayoutList extends ConsumerWidget {
         DashSearchInput(
           key: const ValueKey('payouts-search'),
           value: filters.query,
-          placeholder: t('reports.payouts.search'),
+          placeholder: t('reports.payouts.searchNote'),
           width: 240,
           onChanged: (q) => onFilters(filters.copyWith(query: q)),
         ),
         DashFilterSelect<String>(
           key: const ValueKey('payouts-filter-type'),
-          label: t('reports.payouts.typeColumn'),
+          label: t('reports.payouts.col.type'),
           allLabel: t('reports.payouts.allTypes'),
           value: filters.type,
           options: [
@@ -145,7 +188,7 @@ class PayoutList extends ConsumerWidget {
         if (tellers.length > 1 || filters.teller != null)
           DashFilterSelect<String>(
             key: const ValueKey('payouts-filter-teller'),
-            label: t('reports.payouts.recordedBy'),
+            label: t('reports.payouts.col.recordedBy'),
             allLabel: t('reports.payouts.allTellers'),
             searchable: tellers.length > 8,
             value: filters.teller,
@@ -157,7 +200,7 @@ class PayoutList extends ConsumerWidget {
         if (items.items.isNotEmpty || filters.item != null)
           DashFilterSelect<String>(
             key: const ValueKey('payouts-filter-item'),
-            label: t('reports.payouts.itemColumn'),
+            label: t('reports.payouts.col.item'),
             allLabel: t('reports.payouts.allItems'),
             searchable: items.items.length > 8,
             value: filters.item,
@@ -165,7 +208,10 @@ class PayoutList extends ConsumerWidget {
               for (final i in items.items)
                 DashOption(value: i.id, label: i.name),
               if (items.unnamed)
-                DashOption(value: payoutNoItem, label: t('payouts.noItem')),
+                DashOption(
+                  value: payoutNoItem,
+                  label: t('tills.payoutItemNone'),
+                ),
             ],
             onChanged: (v) => onFilters(filters.copyWith(item: () => v)),
           ),
@@ -187,40 +233,32 @@ class PayoutList extends ConsumerWidget {
       toolbar: toolbar,
       columns: [
         DashColumn<PayoutRow>(
-          id: 'business_date',
-          label: t('reports.tills.businessDate'),
-          minWidth: 120,
+          id: 'when',
+          label: t('reports.payouts.col.when'),
+          minWidth: 152,
           phone: DashPhoneRole.title,
-          text: (r) => fmtBusinessDate(f, r.businessDate),
-          sortValue: (r) => '${r.businessDate} ${isoString(r.createdAt)}',
-          cell: (context, r) =>
-              plain(r, 'business_date', fmtBusinessDate(f, r.businessDate)),
-        ),
-        DashColumn<PayoutRow>(
-          id: 'time',
-          label: t('reports.payouts.timeColumn'),
-          minWidth: 96,
-          text: (r) => f.fmtTime(r.createdAt),
+          text: (r) => f.fmtDateTime(r.createdAt),
           sortValue: (r) => isoString(r.createdAt),
-          cell: (context, r) => plain(r, 'time', f.fmtTime(r.createdAt)),
+          cell: (context, r) => plain(r, 'when', f.fmtDateTime(r.createdAt)),
         ),
-        DashColumn<PayoutRow>(
-          id: 'branch',
-          label: t('reports.tills.branch'),
-          minWidth: 112,
-          text: (r) => r.branchName,
-          cell: (context, r) => plain(r, 'branch', r.branchName),
-        ),
+        if (showBranch)
+          DashColumn<PayoutRow>(
+            id: 'branch',
+            label: t('reports.payouts.col.branch'),
+            minWidth: 112,
+            text: (r) => r.branchName,
+            cell: (context, r) => plain(r, 'branch', r.branchName),
+          ),
         DashColumn<PayoutRow>(
           id: 'teller',
-          label: t('reports.payouts.recordedBy'),
+          label: t('reports.payouts.col.recordedBy'),
           minWidth: 128,
           text: (r) => r.tellerName,
           cell: (context, r) => plain(r, 'teller', r.tellerName),
         ),
         DashColumn<PayoutRow>(
           id: 'type',
-          label: t('reports.payouts.typeColumn'),
+          label: t('reports.payouts.col.type'),
           minWidth: 152,
           text: (r) => payoutTypeLabel(t, r.payoutType),
           cell: (context, r) => KeyedSubtree(
@@ -248,22 +286,27 @@ class PayoutList extends ConsumerWidget {
         ),
         DashColumn<PayoutRow>(
           id: 'item',
-          label: t('reports.payouts.itemColumn'),
+          label: t('reports.payouts.col.item'),
           minWidth: 128,
-          text: (r) => r.payoutItemName ?? '',
+          text: (r) => payoutItemText(t, r),
           cell: (context, r) => plain(
             r,
             'item',
-            r.payoutItemName ??
-                (r.payoutType == payoutStockPurchase
-                    ? t('payouts.noItem')
-                    : '—'),
+            payoutItemText(t, r),
             muted: r.payoutItemName == null,
           ),
         ),
         DashColumn<PayoutRow>(
+          id: 'note',
+          label: t('reports.payouts.col.note'),
+          minWidth: 160,
+          flex: 2,
+          text: (r) => r.note,
+          cell: (context, r) => plain(r, 'note', r.note.isEmpty ? '—' : r.note),
+        ),
+        DashColumn<PayoutRow>(
           id: 'amount',
-          label: t('reports.payouts.amountColumn'),
+          label: t('reports.payouts.col.amount'),
           numeric: true,
           minWidth: 152,
           text: (r) => f.fmtMoney(r.amount),
@@ -272,14 +315,6 @@ class PayoutList extends ConsumerWidget {
             key: payoutCellKey(r.id, 'amount'),
             child: _Amount(row: r),
           ),
-        ),
-        DashColumn<PayoutRow>(
-          id: 'note',
-          label: t('reports.payouts.noteColumn'),
-          minWidth: 160,
-          flex: 2,
-          text: (r) => r.note,
-          cell: (context, r) => plain(r, 'note', r.note.isEmpty ? '—' : r.note),
         ),
       ],
       rows: shown,

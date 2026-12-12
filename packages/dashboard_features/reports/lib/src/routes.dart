@@ -146,7 +146,7 @@ const List<DashRoute> reportsRoutes = [
   DashRoute(
     path: '/reports/payouts',
     builder: payoutsPageBuilder,
-    titleKey: 'reports.payouts.title',
+    titleKey: 'nav.reportsPayouts',
     titleFallback: 'Pay-outs',
     module: OrgModule.pos,
     prefetch: prefetchPayouts,

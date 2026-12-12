@@ -1,6 +1,8 @@
 /// `/reports/payouts` Pay-outs (owner, 2026-12-12): what the drawers' cash
 /// paid for, by the type each pay-out was given (Expense, Stock purchase,
-/// Owner withdrawal, Staff payment, Bank deposit; none = Unspecified).
+/// Owner withdrawal, Staff payment, Bank deposit; none = Unspecified). The
+/// same page as the web's (`src/features/reports/payouts/payouts-page.tsx`):
+/// the same words, colours, sections, columns, defaults and export file.
 ///
 /// - Offered to holders of `till.read.branch` only, like the Tills report
 ///   (plain `till.read` would answer the caller's own drawers under a title
@@ -10,11 +12,18 @@
 ///   the tills OPENED in the scope's range, so the period's pay-outs equal
 ///   the Tills report's Pay-outs column. The type is a label: no figure here
 ///   changes a drawer, P&L or stock figure anywhere.
-/// - Two reads: the report (totals, trend, splits, cash flow; changing the
-///   period size asks for it again, the other sections keep the last
-///   answer meanwhile) and the list (refused past 5000 rows: shorten the
-///   period, no Retry).
-/// - The header's Export writes the list as filtered and the totals by type.
+/// - Two reads: the report (tiles, trend, cash flow, items, splits; changing
+///   the period size asks for it again, the other sections keep the last
+///   answer meanwhile; refused past 5000 tills) and the list (refused past
+///   5000 pay-outs: shorten the period, no Retry).
+/// - The list's filters are remembered like every list's; a teller or item
+///   is restored only in the branch it was picked in, and one the new
+///   period does not have is dropped once the list answers.
+/// - Export ([_export]): "By type" and "Every pay-out". The second is never
+///   the on-screen list: the export walks `payouts/rows` page by page and
+///   writes every pay-out matching the list's filters, so it works when the
+///   list was refused. Off while either read is on its way, and when the
+///   report failed; a page that fails writes no file.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart' show PayoutRow, PayoutsReport;
@@ -37,12 +46,26 @@ import 'payouts_sections.dart';
 Widget payoutsPageBuilder(BuildContext context, GoRouterState state) =>
     const PayoutsPage();
 
+/// The page's name in the list memory.
+const String payoutsMemoryKey = 'reports.payouts';
+
 /// The route's prefetch: both reads, keyed as the page keys them on open
-/// (the range's default period size).
+/// (the period size the person last picked, else the range's default).
 void prefetchPayouts(DashPrefetcher warm, Scope s) {
-  warm(payoutsReportProvider(payoutsKey(s)));
+  final g = warm
+      .read(dashListMemoryProvider)
+      .recall(payoutsMemoryKey)
+      .string('granularity');
+  warm(
+    payoutsReportProvider(
+      payoutsKey(s, payoutGranularities.contains(g) ? g : null),
+    ),
+  );
   warm(payoutRowsProvider(payoutRowsKey(s)));
 }
+
+/// Rows asked for per page by the export (the endpoint's largest page).
+const int payoutExportPage = 2000;
 
 class PayoutsPage extends ConsumerStatefulWidget {
   const PayoutsPage({super.key});
@@ -55,7 +78,6 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
     with DashRememberedState {
   /// The period size the person picked; null = the range's default.
   String? _granularity;
-  PayoutSplit _split = PayoutSplit.branch;
   PayoutFilters _filters = const PayoutFilters();
   bool _exporting = false;
 
@@ -64,21 +86,29 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
   (PayoutsKey, PayoutsReport)? _last;
 
   @override
-  String get memoryKey => 'reports.payouts';
+  String get memoryKey => payoutsMemoryKey;
 
   @override
   Map<String, Object?> get rememberedValues => {
     'granularity': _granularity,
-    'split': _split.name,
+    'type': _filters.type,
+    'teller': _filters.teller,
+    'item': _filters.item,
+    'query': _filters.query,
   };
 
   @override
   void restoreRemembered(DashMemo m) {
     final g = m.string('granularity');
     _granularity = payoutGranularities.contains(g) ? g : null;
-    _split = m.string('split') == PayoutSplit.teller.name
-        ? PayoutSplit.teller
-        : PayoutSplit.branch;
+    // A teller or an item belongs to the branch it was picked in (the web's
+    // `branchScoped`); the type and the note do not.
+    _filters = PayoutFilters(
+      type: m.string('type'),
+      teller: m.sameBranch ? m.string('teller') : null,
+      item: m.sameBranch ? m.string('item') : null,
+      query: m.string('query') ?? '',
+    );
   }
 
   static bool _sameRange(PayoutsKey a, PayoutsKey b) =>
@@ -87,8 +117,9 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
   @override
   Widget build(BuildContext context) {
     final t = ref.watch(tProvider);
+    final f = ref.watch(formatProvider);
     final authz = ref.watch(authzProvider);
-    final title = t('reports.payouts.title');
+    final title = t('nav.reportsPayouts');
     if (!authz.ready) {
       // As the shell's gate: nothing while the person's rights load, an
       // error with Retry if they could not be read.
@@ -109,6 +140,7 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
     }
 
     final scope = ref.watch(currentScopeProvider);
+    final allBranches = scope.scopeBranchId == allBranchesId;
     final key = payoutsKey(scope, _granularity);
     final q = ref.watch(payoutsReportProvider(key));
     if (q.hasValue) _last = (key, q.requireValue);
@@ -122,15 +154,28 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
     final rowsError = rq.failed ? rq.error : null;
     final rowsRefused = isRangeRefused(rowsError);
     final rows = rq.value ?? const <PayoutRow>[];
-    final shown = _filters.apply(rows);
+    // A teller or item the scope's list does not name is dropped once the
+    // list has answered (the web's `useDropUnknown`).
+    if (rq.hasValue) {
+      final kept = _filters.withoutStale(rows);
+      if (kept != _filters) {
+        _filters = kept;
+        rememberNow();
+      }
+    }
+
+    // The export never reads the on-screen list, but waits for both reads
+    // to settle; it needs the report (its "By type", its row count).
+    final canExport =
+        report != null &&
+        reportError == null &&
+        !q.awaitingFirst &&
+        (rq.hasValue || rq.hasError);
 
     final wide = MediaQuery.sizeOf(context).width >= DashBreakpoints.lg;
-    final split = PayoutSplitCard(
-      report: report,
-      split: _split,
-      onSplit: (v) => setState(() => _split = v),
-    );
+    final cashFlow = PayoutCashFlowCard(report: report);
     final items = PayoutItemsCard(report: report);
+    final byBranch = report == null ? null : payoutByBranch(report);
 
     final Widget analytics;
     if (reportError != null && report == null) {
@@ -172,34 +217,66 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: Space.lg,
               children: [
-                Expanded(flex: 2, child: split),
+                Expanded(child: cashFlow),
                 Expanded(child: items),
               ],
             )
           else ...[
-            split,
+            cashFlow,
             items,
           ],
-          PayoutCashFlowCard(report: report),
+          // One branch in scope: its split by branch is the tiles again.
+          if (allBranches && byBranch != null && byBranch.length > 1)
+            PayoutSplitCard(report: report, split: PayoutSplit.branch),
+          PayoutSplitCard(report: report, split: PayoutSplit.teller),
         ],
       );
     }
 
+    final count = report == null ? 0 : payoutCount(report);
+    final c = context.madarColors;
     return DashPageScaffold(
       title: title,
-      subtitleWidget: const ReportPeriodSubtitle(),
+      subtitleWidget: Row(
+        key: const ValueKey('payouts-subtitle'),
+        mainAxisSize: MainAxisSize.min,
+        spacing: Space.xs,
+        children: [
+          DashIcon('calendar-range', size: IconSize.xs, color: c.textSecondary),
+          Flexible(
+            child: Text(
+              // No figure until there is one: "EGP 0.00 paid out" while
+              // loading is a false report.
+              report != null && reportError == null && count > 0
+                  ? t(
+                      'reports.payouts.subtitle',
+                      count: count,
+                      args: {
+                        'count': f.fmtNumber(count),
+                        'amount': f.fmtMoney(payoutTotal(report)),
+                      },
+                    )
+                  : t('reports.payouts.subtitleIdle'),
+              style: DashType.body.copyWith(color: c.textSecondary),
+            ),
+          ),
+        ],
+      ),
       actions: [
         DashExportButton(
           key: const ValueKey('payouts-export'),
           compact: true,
           loading: _exporting,
-          enabled: shown.isNotEmpty,
-          rowCount: shown.length,
+          enabled: canExport && !_exporting,
+          // Every pay-out of the scope: the walk's size, before filters.
+          rowCount: report?.payoutRows,
           sheets: [
-            DashExportSheet(title),
             DashExportSheet(t('reports.payouts.byType')),
+            DashExportSheet(t('reports.payouts.list')),
           ],
-          onExport: (pick) => _export(pick, shown, report),
+          onExport: (pick) {
+            if (report != null) _export(pick, report, _filters);
+          },
         ),
       ],
       body: Column(
@@ -209,17 +286,18 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
           analytics,
           DashChartCard(
             key: const ValueKey('payouts-list'),
-            title: t('reports.payouts.listTitle'),
+            title: t('reports.payouts.list'),
             description: t('reports.payouts.listHint'),
             child: PayoutList(
               rows: rows,
               filters: _filters,
               onFilters: (v) => setState(() => _filters = v),
+              showBranch: allBranches,
               loading: rq.awaitingFirst,
               error: rowsError == null
                   ? null
                   : rowsRefused
-                  ? t('reports.payouts.rowsRefused')
+                  ? t('reports.payouts.rangeRefused')
                   : errorMessage(rowsError, t),
               onRetry: rowsError == null || rowsRefused
                   ? null
@@ -232,43 +310,94 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
     );
   }
 
-  /// The list as filtered ("Pay-outs") and the totals by type with the
-  /// previous period ("By type"), the period on the workbook.
+  /// Every pay-out of the scope, page by page (newest first, a stable
+  /// order), until a short page: never the on-screen list, which is refused
+  /// past 5000. A row seen twice (one recorded mid-walk shifts the pages) is
+  /// kept once. Any page failing throws: no file.
+  Future<List<PayoutRow>> _walkRows(Scope scope, PayoutsReport report) async {
+    final api = apiWithHeaders(
+      ref.read(transportProvider),
+      exportRequestHeaders,
+    );
+    final expected = report.payoutRows;
+    final seen = <String>{};
+    final all = await fetchAllPages<PayoutRow>(
+      run: ref.read(exportRunProvider.notifier),
+      (offset, _) async {
+        final page = await api.reports.branchPayoutRows(
+          branchId: scope.scopeBranchId,
+          from: DateTime.parse(scope.from),
+          to: DateTime.parse(scope.to),
+          limit: payoutExportPage,
+          offset: offset,
+        );
+        final got = offset + page.length;
+        // A short page is the last; a full one is followed, whatever the
+        // count said (the progress shows it while it is still ahead).
+        return ExportPage(
+          page,
+          total: page.length < payoutExportPage
+              ? got
+              : (expected != null && expected > got ? expected : null),
+        );
+      },
+    );
+    return [
+      for (final r in all)
+        if (seen.add(r.id)) r,
+    ];
+  }
+
+  /// "By type" (each type in the tiles' order, with the previous period and
+  /// the change when the report has one, and a Total row) and "Every
+  /// pay-out" (every row the list's [filters] keep), both under the period's
+  /// dates. A PDF or CSV of "By type" alone needs no walk.
   Future<void> _export(
     DashExportPick pick,
-    List<PayoutRow> rows,
-    PayoutsReport? report,
+    PayoutsReport report,
+    PayoutFilters filters,
   ) async {
     final t = ref.read(tProvider);
+    final f = ref.read(formatProvider);
     final scope = ref.read(currentScopeProvider);
     final exporter = ref.read(exporterProvider);
-    final title = t('reports.payouts.title');
-    final byType = t('reports.payouts.byType');
-    final config = ExcelConfig(
-      filename: 'Madar-$title',
-      logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
-      meta: t(scope.preset.labelKey, defaultValue: scope.preset.fallback),
-      sheets: [
-        ExcelSheet<PayoutRow>(
-          name: title,
-          title: title,
-          rows: rows,
-          columns: payoutExportColumns(t),
-        ),
-        ExcelSheet<PayoutTypeLine>(
-          name: byType,
-          title: byType,
-          rows: report == null ? const [] : payoutTypeLines(report),
-          columns: payoutTypeExportColumns(t),
-        ),
-      ],
-    );
+    final byTypeOnly =
+        ref.read(exportFormatProvider) != DashExportFormat.xlsx &&
+        pick.sheet == 0;
     setState(() => _exporting = true);
     try {
-      if (config.sheets.every((s) => s.size == 0)) {
-        DashToast.error(context, const ExportNothing().message(t));
-        return;
-      }
+      final rows = byTypeOnly
+          ? const <PayoutRow>[]
+          : filters.apply(await _walkRows(scope, report));
+      if (!mounted) return;
+      final title = t('nav.reportsPayouts');
+      final period = t(
+        'reports.payouts.period',
+        args: {'from': f.fmtDate(scope.from), 'to': f.fmtDate(scope.to)},
+      );
+      final config = ExcelConfig(
+        filename: 'Madar-$title',
+        logoUrl: exportLogoUrl(ref.read(publicBrandProvider).value),
+        sheets: [
+          ExcelSheet<PayoutTypeLine>(
+            name: t('reports.payouts.byType'),
+            title: title,
+            subtitle: period,
+            rows: payoutExportTypeRows(report),
+            columns: payoutTypeExportColumns(
+              t,
+              withPrevious: hasPreviousPeriod(report),
+            ),
+          ),
+          ExcelSheet<PayoutRow>(
+            name: t('reports.payouts.list'),
+            title: title,
+            subtitle: period,
+            rows: rows,
+            columns: payoutExportColumns(t),
+          ),
+        ],
+      );
       final toast = DashToast.loading(context, t('excel.generating'));
       final out = await exporter.exportFile(config, pick);
       switch (out) {
@@ -281,6 +410,8 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
         case ExportNothing():
           toast.update(DashToastKind.error, out.message(t));
       }
+    } on ExportCancelled catch (e) {
+      if (mounted) DashToast.info(context, e.message(t));
     } on Object catch (e) {
       if (mounted) DashToast.error(context, errorMessage(e, t));
     } finally {
@@ -289,92 +420,120 @@ class _PayoutsPageState extends ConsumerState<PayoutsPage>
   }
 }
 
-/// The list's export columns: the table's, plus the item's id-free name,
-/// "Corrected" and "Expense advance" as yes/no.
-List<ExcelColumn<PayoutRow>> payoutExportColumns(Translator t) => [
-  ExcelColumn(
-    header: t('reports.tills.businessDate'),
-    accessor: (r) => r.businessDate,
-    type: ExcelColumnType.text,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.timeColumn'),
-    accessor: (r) => r.createdAt,
-    type: ExcelColumnType.dateTime,
-  ),
-  ExcelColumn(
-    header: t('reports.tills.branch'),
-    accessor: (r) => r.branchName,
-    type: ExcelColumnType.text,
-  ),
-  ExcelColumn(
-    header: t('reports.tills.branchRef'),
-    accessor: (r) => r.branchCode,
-    type: ExcelColumnType.text,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.recordedBy'),
-    accessor: (r) => r.tellerName,
-    type: ExcelColumnType.text,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.typeColumn'),
-    accessor: (r) => payoutTypeLabel(t, r.payoutType),
-    type: ExcelColumnType.text,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.itemColumn'),
-    accessor: (r) => r.payoutItemName,
-    type: ExcelColumnType.text,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.noteColumn'),
-    accessor: (r) => r.note,
-    type: ExcelColumnType.text,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.amountColumn'),
-    accessor: (r) => r.amount,
-    type: ExcelColumnType.money,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.corrected'),
-    accessor: (r) => r.corrected,
-    type: ExcelColumnType.bool,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.expenseAdvance'),
-    accessor: (r) => r.expenseAdvance,
-    type: ExcelColumnType.bool,
+/// The "Total" row's type: not a type, a label.
+const String payoutExportTotalKey = '\u0000total';
+
+/// "By type"'s rows: each type in the tiles' order (Unspecified and any
+/// newer word included), then the Total.
+List<PayoutTypeLine> payoutExportTypeRows(PayoutsReport r) => [
+  ...payoutTypeLines(r),
+  PayoutTypeLine(
+    type: payoutExportTotalKey,
+    amount: payoutTotal(r),
+    count: payoutCount(r),
+    previous: payoutPreviousTotal(r),
   ),
 ];
 
-/// The totals sheet: each type, its amount and count, the previous period
-/// and the change (blank without one).
-List<ExcelColumn<PayoutTypeLine>> payoutTypeExportColumns(Translator t) => [
+/// "By type"'s columns: Type, Pay-outs, Amount, and with a previous period
+/// Previous period and Change (a percentage).
+List<ExcelColumn<PayoutTypeLine>> payoutTypeExportColumns(
+  Translator t, {
+  required bool withPrevious,
+}) => [
   ExcelColumn(
-    header: t('reports.payouts.typeColumn'),
-    accessor: (l) => payoutTypeLabel(t, l.type),
+    header: t('reports.payouts.col.type'),
+    accessor: (l) => l.type == payoutExportTotalKey
+        ? t('reports.payouts.total')
+        : payoutTypeLabel(t, l.type),
     type: ExcelColumnType.text,
+    width: 22,
   ),
   ExcelColumn(
-    header: t('reports.payouts.amountColumn'),
-    accessor: (l) => l.amount,
-    type: ExcelColumnType.money,
-  ),
-  ExcelColumn(
-    header: t('reports.payouts.countColumn'),
+    header: t('reports.payouts.countCol'),
     accessor: (l) => l.count,
     type: ExcelColumnType.integer,
   ),
   ExcelColumn(
-    header: t('reports.payouts.previousColumn'),
-    accessor: (l) => l.previous,
+    header: t('reports.payouts.col.amount'),
+    accessor: (l) => l.amount,
     type: ExcelColumnType.money,
   ),
-  ExcelColumn(
-    header: t('reports.payouts.changeColumn'),
-    accessor: (l) => payoutChange(l.amount, l.previous),
-    type: ExcelColumnType.percent,
-  ),
+  if (withPrevious) ...[
+    ExcelColumn(
+      header: t('reports.payouts.previousPeriod'),
+      accessor: (l) => l.previous ?? 0,
+      type: ExcelColumnType.money,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.change'),
+      accessor: (l) => payoutChange(l.amount, l.previous ?? 0),
+      type: ExcelColumnType.percent,
+    ),
+  ],
 ];
+
+/// "Every pay-out"'s columns: Business day, When, Branch (always, in the
+/// file), Recorded by, Type, Item, Note, Amount, Corrected and Expense
+/// advance (Yes / No).
+List<ExcelColumn<PayoutRow>> payoutExportColumns(Translator t) {
+  String yesNo(bool v) => v ? t('common.yes') : t('common.no');
+  return [
+    ExcelColumn(
+      header: t('reports.payouts.col.businessDate'),
+      accessor: (r) => r.businessDate,
+      type: ExcelColumnType.text,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.when'),
+      accessor: (r) => r.createdAt,
+      type: ExcelColumnType.dateTime,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.branch'),
+      accessor: (r) => r.branchName,
+      type: ExcelColumnType.text,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.recordedBy'),
+      accessor: (r) => r.tellerName,
+      type: ExcelColumnType.text,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.type'),
+      accessor: (r) => payoutTypeLabel(t, r.payoutType),
+      type: ExcelColumnType.text,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.item'),
+      // The name; "Not named" for a stock purchase naming none; blank for
+      // a type that has no item.
+      accessor: (r) =>
+          r.payoutItemName ??
+          (r.payoutType == payoutStockPurchase
+              ? t('tills.payoutItemNone')
+              : ''),
+      type: ExcelColumnType.text,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.note'),
+      accessor: (r) => r.note,
+      type: ExcelColumnType.text,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.col.amount'),
+      accessor: (r) => r.amount,
+      type: ExcelColumnType.money,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.corrected'),
+      accessor: (r) => yesNo(r.corrected),
+      type: ExcelColumnType.text,
+    ),
+    ExcelColumn(
+      header: t('reports.payouts.expenseAdvance'),
+      accessor: (r) => yesNo(r.expenseAdvance),
+      type: ExcelColumnType.text,
+    ),
+  ];
+}

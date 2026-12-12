@@ -1,29 +1,38 @@
 /// The arithmetic behind the Pay-outs page (`/reports/payouts`), over the
-/// server's aggregate (`PayoutsReport`) and its rows (`PayoutRow`):
+/// server's aggregate (`PayoutsReport`) and its rows (`PayoutRow`). The page
+/// is the web's (`src/features/reports/payouts/lib.ts`), figure for figure:
 ///
 /// - [payoutTypeLines]: one line per type, the five and Unspecified always
-///   (a zero is a fact), each with the previous period's amount;
-/// - [payoutChange]: the change from the previous period, null when there
-///   is nothing to compare with (a rise from nothing has no percentage);
+///   (a zero is a fact), then any word a newer server sent, each with the
+///   previous period's amount;
+/// - [payoutChangeOf]: the change from the previous period as the tiles say
+///   it (none, new, the same, up or down by a ratio); [payoutChange] the
+///   ratio alone, for the export;
 /// - [payoutTrend]: the trend pivoted to period × type, every period of the
-///   range present (a day without pay-outs is a zero, not a gap);
-/// - [payoutSplit]: by branch or by teller, largest first;
-/// - [payoutCashOut]: the cash flow's pay-outs split into costs, owner
-///   withdrawals and bank deposits, so the lines add up to what was left;
-/// - [filterPayoutRows]: the list's filters.
+///   range present (a day without pay-outs is a zero, not a gap) up to
+///   [maxPayoutPeriods];
+/// - [payoutSplit]: by branch or by who recorded it, largest first;
+/// - [payoutCashFlowLines]: where the drawers' cash went, a line per cost
+///   type, so the lines add up to what was left;
+/// - [payoutStockItems]: stock purchases by item, all-corrected items left
+///   out;
+/// - [filterPayoutRows]: the list's filters (the export applies them to
+///   every row it walks).
 ///
 /// The server already nets corrections into what they correct and leaves
 /// corrected pay-outs out of every total; nothing here re-adds them.
 library;
 
-import 'package:dashboard_api/dashboard_api.dart' show PayoutRow, PayoutsReport;
+import 'package:dashboard_api/dashboard_api.dart'
+    show PayoutItemTotal, PayoutRow, PayoutsReport;
 import 'package:dashboard_core/dashboard_core.dart';
 
 /// The trend's period sizes (`granularity`).
 const List<String> payoutGranularities = ['day', 'week', 'month'];
 
-/// The period size a range opens with: days up to a month, weeks up to half
-/// a year, months past that (a year of days is too many bars to read).
+/// The period size a range opens with, on both dashboards: Daily up to 32
+/// days of range, Weekly up to 186, Monthly past that (a year of days is too
+/// many bars to read).
 String defaultPayoutGranularity(String fromIso, String toIso) {
   final from = DateTime.tryParse(fromIso);
   final to = DateTime.tryParse(toIso);
@@ -102,6 +111,42 @@ int? payoutPreviousTotal(PayoutsReport r) => hasPreviousPeriod(r)
 double? payoutChange(int current, int? previous) =>
     previous == null || previous == 0 ? null : (current - previous) / previous;
 
+/// How a tile words its change (the web's `changeOf`).
+enum PayoutChangeKind {
+  /// No line: no previous period, or nothing in either.
+  none,
+
+  /// "None in the previous period": nothing then, something now.
+  fresh,
+
+  /// "Same as the previous period".
+  same,
+
+  /// "12.5% more than the previous period".
+  up,
+
+  /// "12.5% less than the previous period".
+  down,
+}
+
+/// A tile's change from the previous period: its kind and, up or down, the
+/// size as a positive ratio.
+typedef PayoutChangeLine = ({PayoutChangeKind kind, double ratio});
+
+/// [current] against [previous] (null = no previous period).
+PayoutChangeLine payoutChangeOf(int current, int? previous) {
+  if (previous == null || (current == 0 && previous == 0)) {
+    return (kind: PayoutChangeKind.none, ratio: 0);
+  }
+  if (previous == 0) return (kind: PayoutChangeKind.fresh, ratio: 0);
+  if (current == previous) return (kind: PayoutChangeKind.same, ratio: 0);
+  final ratio = (current - previous) / previous;
+  return (
+    kind: ratio > 0 ? PayoutChangeKind.up : PayoutChangeKind.down,
+    ratio: ratio.abs(),
+  );
+}
+
 // ── The trend ───────────────────────────────────────────────────────────
 
 final RegExp _ymd = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
@@ -137,8 +182,9 @@ DateTime _next(DateTime d, String granularity) => switch (granularity) {
 };
 
 /// More periods than this and only the ones with pay-outs are drawn (an
-/// "all time" range by day would be thousands of empty bars).
-const int maxPayoutPeriods = 400;
+/// "all time" range by day would be thousands of empty bars). The web's
+/// `MAX_FILLED`.
+const int maxPayoutPeriods = 1000;
 
 /// Every period start from [fromDate] to [toDate] (`YYYY-MM-DD`, both
 /// inclusive) at [granularity], plus any period [seen] names outside them (a
@@ -279,18 +325,48 @@ List<String?> payoutSplitTypes(List<PayoutSplitRow> rows) => orderPayoutTypes([
 
 // ── Where the cash went ───────────────────────────────────────────────
 
-/// The cash flow's pay-outs in three: owner withdrawals and bank deposits
-/// (money that left the business's tills but is not a cost) and costs —
-/// expense, stock purchase, staff payment, Unspecified and any word a newer
-/// server sent: everything else, so the lines always add up.
-({int costs, int owner, int bank}) payoutCashOut(PayoutsReport r) {
-  int of(String type) => r.totals
-      .where((x) => x.payoutType == type)
-      .fold<int>(0, (s, x) => s + x.amount);
-  final owner = of('owner_withdrawal');
-  final bank = of('bank_deposit');
-  return (costs: r.cashFlow.payOuts - owner - bank, owner: owner, bank: bank);
+/// The types that are a cost on the cash flow, a line each (the web's
+/// `COST_KEYS`): owner withdrawals and bank deposits left the tills but are
+/// not costs, and have their own lines.
+const List<String?> payoutCostTypes = [
+  'expense',
+  'stock_purchase',
+  'staff_payment',
+  null,
+];
+
+/// The cash flow's lines (the web's `cashFlowLines`): a line per cost type
+/// (the four always, then any word a newer server sent with an amount, by
+/// name), owner withdrawals and bank deposits, from the totals by type.
+({List<({String? type, int amount})> costs, int owner, int bank})
+payoutCashFlowLines(PayoutsReport r) {
+  final by = <String?, int>{};
+  for (final x in r.totals) {
+    by[x.payoutType] = (by[x.payoutType] ?? 0) + x.amount;
+  }
+  final newer = [
+    for (final e in by.entries)
+      if (e.key != null && !payoutTypes.contains(e.key) && e.value != 0) e.key!,
+  ]..sort();
+  return (
+    costs: [
+      for (final ty in [...payoutCostTypes, ...newer])
+        (type: ty, amount: by[ty] ?? 0),
+    ],
+    owner: by['owner_withdrawal'] ?? 0,
+    bank: by['bank_deposit'] ?? 0,
+  );
 }
+
+// ── Stock purchases by item ───────────────────────────────────────────
+
+/// The items the period's stock purchases named, largest first, each with
+/// its share; an item whose purchases were all corrected (nothing paid,
+/// none counted) is left out.
+List<PayoutItemTotal> payoutStockItems(PayoutsReport r) => [
+  for (final i in r.stockItems)
+    if (i.amount != 0 || i.count > 0) i,
+]..sort((a, b) => b.amount.compareTo(a.amount));
 
 // ── The list ──────────────────────────────────────────────────────────
 

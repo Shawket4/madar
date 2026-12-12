@@ -24,7 +24,7 @@ const DashArea payoutsArea = DashArea(
     DashRoute(
       path: payoutsPath,
       builder: payoutsPageBuilder,
-      titleKey: 'reports.payouts.title',
+      titleKey: 'nav.reportsPayouts',
       titleFallback: 'Pay-outs',
       module: OrgModule.pos,
     ),

@@ -5,8 +5,8 @@
 /// only. A pay-out with no type reads "Unspecified": every pay-out recorded
 /// before the types, and any till or dashboard that does not send one.
 ///
-/// The words (`payouts.type.<type>`, `payouts.type.unspecified`) are in each
-/// area's supplement that shows a type (reports and sell).
+/// The words are the web's (`tills.payoutType.<type>`,
+/// `tills.payoutType.unspecified`), in the synced core table.
 library;
 
 import '../i18n/i18n_providers.dart' show Translator;
@@ -33,14 +33,15 @@ String payoutTypeKey(String? type) => type ?? payoutUnspecified;
 /// newer server adds reads as sent rather than as a wrong word.
 String payoutTypeLabel(Translator t, String? type) {
   if (type == null || type == payoutUnspecified) {
-    return t('payouts.type.unspecified');
+    return t('tills.payoutType.unspecified');
   }
-  final key = 'payouts.type.$type';
+  final key = 'tills.payoutType.$type';
   return t.exists(key) ? t(key) : type;
 }
 
-/// [types] in the page's order: the five types, then any word a newer server
-/// sent (alphabetically), then Unspecified (null) last.
+/// [types] in the page's order (the web's `PAYOUT_TYPE_KEYS`): the five
+/// types, Unspecified (null), then any word a newer server sent
+/// (alphabetically).
 List<String?> orderPayoutTypes(Iterable<String?> types) {
   final seen = types.toSet();
   final extra = [
@@ -50,7 +51,7 @@ List<String?> orderPayoutTypes(Iterable<String?> types) {
   return [
     for (final t in payoutTypes)
       if (seen.contains(t)) t,
-    ...extra,
     if (seen.contains(null)) null,
+    ...extra,
   ];
 }
