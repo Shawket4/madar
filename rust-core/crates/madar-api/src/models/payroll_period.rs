@@ -27,6 +27,21 @@ pub struct PayrollPeriod {
     #[serde(rename = "end_date")]
     pub end_date: String,
     #[serde(
+        rename = "full_end",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub full_end: Option<Option<String>>,
+    /// A bridge after the pay day changed (STAFF-8): the whole month it is part of, first and last day. Its base and monthly lines are paid for its days over that month's days. `null` = a full period.
+    #[serde(
+        rename = "full_start",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub full_start: Option<Option<String>>,
+    #[serde(
         rename = "generated_at",
         default,
         with = "::serde_with::rust::double_option",
@@ -81,6 +96,8 @@ impl PayrollPeriod {
             created_at,
             employee_count,
             end_date,
+            full_end: None,
+            full_start: None,
             generated_at: None,
             generated_by: None,
             id,

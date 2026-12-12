@@ -8,6 +8,8 @@ Name | Type | Description | Notes
 **created_at** | **String** |  | 
 **employee_count** | **i32** |  | 
 **end_date** | **String** |  | 
+**full_end** | Option<**String**> |  | [optional]
+**full_start** | Option<**String**> | A bridge after the pay day changed (STAFF-8): the whole month it is part of, first and last day. Its base and monthly lines are paid for its days over that month's days. `null` = a full period. | [optional]
 **generated_at** | Option<**String**> |  | [optional]
 **generated_by** | Option<**uuid::Uuid**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
