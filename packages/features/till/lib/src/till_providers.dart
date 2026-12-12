@@ -298,24 +298,39 @@ class TillNotifier extends Notifier<TillState> {
   /// A manager force-closes another person's till from the branch list
   /// (they left it open on a device nobody can reach). Returns true on
   /// success; the list re-reads either way.
-  Future<bool> forceClose(String tillId, String reason) async {
-    if (state.forceClosingId != null) return false;
+  ///
+  /// When a record of that till is stuck (the server refused it, or it waits
+  /// behind one it refused), the core names it instead of closing on figures
+  /// that miss it: those words come back for the screen to show with a way to
+  /// Sync, where it is retried or discarded (P1 review S5). Otherwise null.
+  Future<String?> forceClose(String tillId, String reason) async {
+    if (state.forceClosingId != null) return null;
     state = state.copyWith(forceClosingId: tillId);
     try {
       await _bridge.forceCloseTill(tillId: tillId, reason: reason);
-      if (_disposed) return true;
+      if (_disposed) return null;
       state = state.copyWith(forceClosingId: null);
       await refresh();
-      return true;
+      return null;
+    } on MadarError_Forbidden catch (e) {
+      if (_disposed) return null;
+      state = state.copyWith(forceClosingId: null);
+      if (e.resource == 'TILL_STUCK') return e.action;
+      _toasts.show(
+        _failure(e).of(_bridge),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+      return null;
     } on Exception catch (e) {
-      if (_disposed) return false;
+      if (_disposed) return null;
       state = state.copyWith(forceClosingId: null);
       _toasts.show(
         _failure(e).of(_bridge),
         tone: ChipTone.danger,
         icon: 'xmark.circle',
       );
-      return false;
+      return null;
     }
   }
 

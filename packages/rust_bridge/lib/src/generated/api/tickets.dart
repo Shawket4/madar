@@ -191,6 +191,10 @@ class TicketView {
   /// The WAITER who opened this ticket (`open_tickets.opened_by` → user name),
   /// so the teller can see who took the table. `null` if the name is unknown.
   final String? waiterName;
+
+  /// The waiter's user id: how a waiter's own bills are told apart from a
+  /// namesake's. `null` on a bill fired here and not yet back.
+  final String? waiterId;
   final int? guestCount;
 
   /// The lines before discount — the bill's first line, not the bill.
@@ -213,6 +217,7 @@ class TicketView {
     this.customerName,
     this.customerId,
     this.waiterName,
+    this.waiterId,
     this.guestCount,
     required this.subtotalMinor,
     this.bill,
@@ -232,6 +237,7 @@ class TicketView {
       customerName.hashCode ^
       customerId.hashCode ^
       waiterName.hashCode ^
+      waiterId.hashCode ^
       guestCount.hashCode ^
       subtotalMinor.hashCode ^
       bill.hashCode ^
@@ -253,6 +259,7 @@ class TicketView {
           customerName == other.customerName &&
           customerId == other.customerId &&
           waiterName == other.waiterName &&
+          waiterId == other.waiterId &&
           guestCount == other.guestCount &&
           subtotalMinor == other.subtotalMinor &&
           bill == other.bill &&

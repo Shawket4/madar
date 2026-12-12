@@ -110,6 +110,9 @@ pub struct TicketView {
     /// The WAITER who opened this ticket (`open_tickets.opened_by` → user name),
     /// so the teller can see who took the table. `null` if the name is unknown.
     pub waiter_name: Option<String>,
+    /// The waiter's user id (`open_tickets.opened_by`): how a waiter's own
+    /// bills are told apart from a namesake's (P1 review N3). Additive.
+    pub waiter_id: Option<String>,
     pub guest_count: Option<i32>,
     /// The lines as charged, before discount. The FIRST LINE of the bill, not
     /// the bill — see [`TicketBillView`].
@@ -311,6 +314,7 @@ pub(crate) fn to_view_with(
         customer_name: flat(&v.customer_name),
         customer_id: flat(&v.customer_id).map(|u| u.to_string()),
         waiter_name: flat(&v.opened_by_name).filter(|s| !s.is_empty()),
+        waiter_id: Some(v.opened_by.to_string()).filter(|s| s != &uuid::Uuid::nil().to_string()),
         guest_count: flat(&v.guest_count),
         subtotal_minor: subtotal,
         bill,

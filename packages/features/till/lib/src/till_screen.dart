@@ -42,10 +42,14 @@ const int _recentMovements = 4;
 /// unwired — it is information — but does not pretend to go anywhere.
 class TillScreen extends ConsumerWidget {
   /// Creates the Till tab.
-  const TillScreen({super.key, this.onOpenOrders});
+  const TillScreen({super.key, this.onOpenOrders, this.onOpenSync});
 
   /// Opens this till's orders. Null leaves the row without a destination.
   final VoidCallback? onOpenOrders;
+
+  /// Opens the Sync screen (a stuck record holding a force-close is dealt
+  /// with there). Null leaves the notice without a button.
+  final VoidCallback? onOpenSync;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -133,7 +137,7 @@ class TillScreen extends ConsumerWidget {
       );
     } else {
       width = MadarContentWidth.full;
-      body = _DrawerHome(onOpenOrders: onOpenOrders);
+      body = _DrawerHome(onOpenOrders: onOpenOrders, onOpenSync: onOpenSync);
     }
 
     // A tab body — the shell's top bar above it already paid the top inset.
@@ -170,9 +174,10 @@ void _push(BuildContext context, WidgetRef ref, Widget Function() build) {
 
 /// The drawer with a till open.
 class _DrawerHome extends ConsumerWidget {
-  const _DrawerHome({required this.onOpenOrders});
+  const _DrawerHome({required this.onOpenOrders, this.onOpenSync});
 
   final VoidCallback? onOpenOrders;
+  final VoidCallback? onOpenSync;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -202,7 +207,7 @@ class _DrawerHome extends ConsumerWidget {
       onSeeAll: cashInOut,
     );
     final drawers = isManager ? DrawersCard(onSeeAll: pastTills) : null;
-    const branch = _BranchTills();
+    final branch = _BranchTills(onOpenSync: onOpenSync);
     final notice = ref.watch(tillProvider.select((s) => s.notice));
     final noticeBanner = notice != null && notice.openBillsCount > 0
         ? OpenBillsNoticeBanner(notice: notice)
@@ -520,9 +525,14 @@ class _Links extends ConsumerWidget {
 /// "Open tills in this branch": every person with a till open right now,
 /// on which device, since when — this device's first. The core merges the
 /// server's list with what LAN peers announce. A manager can force-close
-/// another device's till from here (behind a confirm).
+/// another device's till from here (behind a confirm), and a till left open
+/// on THIS device by someone who is no longer signed in on it — a person the
+/// core signed out because a manager removed or turned off their account
+/// (P1): their drawer never blocks the next person, and a manager closes it.
 class _BranchTills extends ConsumerWidget {
-  const _BranchTills();
+  const _BranchTills({this.onOpenSync});
+
+  final VoidCallback? onOpenSync;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -533,6 +543,7 @@ class _BranchTills extends ConsumerWidget {
       tillProvider.select((s) => s.canForceClose),
     );
     final closingId = ref.watch(tillProvider.select((s) => s.forceClosingId));
+    final me = bridge.currentSession()?.userId;
     if (tills.isEmpty) return const SizedBox.shrink();
     final ordered = [
       ...tills.where((b) => b.isThisDevice),
@@ -548,9 +559,22 @@ class _BranchTills extends ConsumerWidget {
         confirmLabel: t('till.force_close_elsewhere'),
         cancelLabel: t('common.cancel'),
       );
-      if (yes) {
-        await notifier.forceClose(b.tillId, t('till.force_close_elsewhere'));
-      }
+      if (!yes) return;
+      final stuck = await notifier.forceClose(
+        b.tillId,
+        t('till.force_close_elsewhere'),
+      );
+      if (stuck == null || !context.mounted) return;
+      // A record of that till is stuck: say which, and where to deal with it.
+      final go = await showMadarConfirm(
+        context,
+        title: t('till.force_close_stuck_title'),
+        body: stuck,
+        confirmLabel: t('till.force_close_open_sync'),
+        cancelLabel: t('common.close'),
+        dismissible: true,
+      );
+      if (go) onOpenSync?.call();
     }
 
     return Column(
@@ -582,7 +606,7 @@ class _BranchTills extends ConsumerWidget {
                   MadarGlyph.wallet,
                   size: IconSize.xl,
                 ),
-                trailing: canForceClose && !b.isThisDevice
+                trailing: canForceClose && (!b.isThisDevice || b.tellerId != me)
                     ? MadarButton(
                         label: t('till.force_close_elsewhere'),
                         variant: MadarButtonVariant.ghost,

@@ -2627,7 +2627,7 @@ dependencies = [
 [[package]]
 name = "madar-ids"
 version = "0.6.0"
-source = "git+https://github.com/Shawket4/madar-shared?tag=v0.23.0#514045f836702108874f1abc010c75575bfcdb4f"
+source = "git+https://github.com/Shawket4/madar-shared?rev=7ac23881d2065116fadd67cee4d354c8487be344#7ac23881d2065116fadd67cee4d354c8487be344"
 dependencies = [
  "serde",
 ]

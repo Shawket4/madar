@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 431362204;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2025493992;
 
 // Section: executor
 
@@ -17584,6 +17584,54 @@ fn wire__crate__api__bridge__MadarBridge_sign_in_impl(
         },
     )
 }
+fn wire__crate__api__bridge__MadarBridge_signed_out_notice_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "MadarBridge_signed_out_notice",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Ok::<_, ()>(crate::api::bridge::MadarBridge::signed_out_notice(
+                    &*api_that_guard,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__bridge__MadarBridge_split_auto_fill_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -23002,6 +23050,7 @@ const _: fn() = || {
         let _: Option<String> = TicketView.customer_name;
         let _: Option<String> = TicketView.customer_id;
         let _: Option<String> = TicketView.waiter_name;
+        let _: Option<String> = TicketView.waiter_id;
         let _: Option<i32> = TicketView.guest_count;
         let _: i64 = TicketView.subtotal_minor;
         let _: Option<crate::api::tickets::TicketBillView> = TicketView.bill;
@@ -29589,6 +29638,7 @@ impl SseDecode for crate::api::tickets::TicketView {
         let mut var_customerName = <Option<String>>::sse_decode(deserializer);
         let mut var_customerId = <Option<String>>::sse_decode(deserializer);
         let mut var_waiterName = <Option<String>>::sse_decode(deserializer);
+        let mut var_waiterId = <Option<String>>::sse_decode(deserializer);
         let mut var_guestCount = <Option<i32>>::sse_decode(deserializer);
         let mut var_subtotalMinor = <i64>::sse_decode(deserializer);
         let mut var_bill = <Option<crate::api::tickets::TicketBillView>>::sse_decode(deserializer);
@@ -29605,6 +29655,7 @@ impl SseDecode for crate::api::tickets::TicketView {
             customer_name: var_customerName,
             customer_id: var_customerId,
             waiter_name: var_waiterName,
+            waiter_id: var_waiterId,
             guest_count: var_guestCount,
             subtotal_minor: var_subtotalMinor,
             bill: var_bill,
@@ -31315,149 +31366,149 @@ fn pde_ffi_dispatcher_primary_impl(
         318 => {
             wire__crate__api__bridge__MadarBridge_sign_in_impl(port, ptr, rust_vec_len, data_len)
         }
-        325 => wire__crate__api__bridge__MadarBridge_start_realtime_impl(
+        326 => wire__crate__api__bridge__MadarBridge_start_realtime_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        326 => wire__crate__api__bridge__MadarBridge_start_reconfigure_impl(
+        327 => wire__crate__api__bridge__MadarBridge_start_reconfigure_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        327 => wire__crate__api__bridge__MadarBridge_suggested_opening_cash_minor_impl(
+        328 => wire__crate__api__bridge__MadarBridge_suggested_opening_cash_minor_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        328 => wire__crate__api__bridge__MadarBridge_swap_floor_tables_impl(
+        329 => wire__crate__api__bridge__MadarBridge_swap_floor_tables_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        329 => wire__crate__api__bridge__MadarBridge_switch_to_draft_impl(
+        330 => wire__crate__api__bridge__MadarBridge_switch_to_draft_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        330 => {
+        331 => {
             wire__crate__api__bridge__MadarBridge_sync_full_impl(port, ptr, rust_vec_len, data_len)
         }
-        331 => {
+        332 => {
             wire__crate__api__bridge__MadarBridge_sync_now_impl(port, ptr, rust_vec_len, data_len)
         }
-        334 => wire__crate__api__bridge__MadarBridge_table_history_impl(
+        335 => wire__crate__api__bridge__MadarBridge_table_history_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        335 => wire__crate__api__bridge__MadarBridge_take_deal_notices_impl(
+        336 => wire__crate__api__bridge__MadarBridge_take_deal_notices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        347 => {
+        348 => {
             wire__crate__api__bridge__MadarBridge_till_punch_impl(port, ptr, rust_vec_len, data_len)
         }
-        348 => wire__crate__api__bridge__MadarBridge_till_report_impl(
+        349 => wire__crate__api__bridge__MadarBridge_till_report_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        349 => wire__crate__api__bridge__MadarBridge_till_report_for_impl(
+        350 => wire__crate__api__bridge__MadarBridge_till_report_for_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        350 => wire__crate__api__bridge__MadarBridge_till_report_synced_impl(
+        351 => wire__crate__api__bridge__MadarBridge_till_report_synced_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        351 => {
+        352 => {
             wire__crate__api__bridge__MadarBridge_till_stats_impl(port, ptr, rust_vec_len, data_len)
         }
-        352 => wire__crate__api__bridge__MadarBridge_till_stats_checked_impl(
+        353 => wire__crate__api__bridge__MadarBridge_till_stats_checked_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        356 => wire__crate__api__bridge__MadarBridge_unlock_offline_impl(
+        357 => wire__crate__api__bridge__MadarBridge_unlock_offline_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        357 => wire__crate__api__bridge__MadarBridge_unmark_staff_drink_impl(
+        358 => wire__crate__api__bridge__MadarBridge_unmark_staff_drink_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        358 => wire__crate__api__bridge__MadarBridge_unseat_table_impl(
+        359 => wire__crate__api__bridge__MadarBridge_unseat_table_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        362 => wire__crate__api__bridge__MadarBridge_update_check_impl(
+        363 => wire__crate__api__bridge__MadarBridge_update_check_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        364 => wire__crate__api__bridge__MadarBridge_update_download_impl(
+        365 => wire__crate__api__bridge__MadarBridge_update_download_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        371 => wire__crate__api__bridge__MadarBridge_validate_item_selections_impl(
+        372 => wire__crate__api__bridge__MadarBridge_validate_item_selections_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        373 => {
+        374 => {
             wire__crate__api__bridge__MadarBridge_void_order_impl(port, ptr, rust_vec_len, data_len)
         }
-        374 => wire__crate__api__bridge__MadarBridge_void_order_approved_impl(
+        375 => wire__crate__api__bridge__MadarBridge_void_order_approved_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        375 => wire__crate__api__bridge__MadarBridge_void_ticket_impl(
+        376 => wire__crate__api__bridge__MadarBridge_void_ticket_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        376 => wire__crate__api__bridge__MadarBridge_void_ticket_line_impl(
+        377 => wire__crate__api__bridge__MadarBridge_void_ticket_line_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        380 => wire__crate__api__bridge__MadarBridge_watch_tables_impl(
+        381 => wire__crate__api__bridge__MadarBridge_watch_tables_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        386 => wire__crate__api__diag__diag_seal_impl(port, ptr, rust_vec_len, data_len),
-        387 => wire__crate__api__diag__diag_send_impl(port, ptr, rust_vec_len, data_len),
+        387 => wire__crate__api__diag__diag_seal_impl(port, ptr, rust_vec_len, data_len),
+        388 => wire__crate__api__diag__diag_send_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -31869,138 +31920,143 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        319 => {
+        319 => wire__crate__api__bridge__MadarBridge_signed_out_notice_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        320 => {
             wire__crate__api__bridge__MadarBridge_split_auto_fill_impl(ptr, rust_vec_len, data_len)
         }
-        320 => {
+        321 => {
             wire__crate__api__bridge__MadarBridge_split_rest_here_impl(ptr, rust_vec_len, data_len)
         }
-        321 => wire__crate__api__bridge__MadarBridge_staff_drink_access_impl(
+        322 => wire__crate__api__bridge__MadarBridge_staff_drink_access_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        322 => wire__crate__api__bridge__MadarBridge_staff_drinks_today_impl(
+        323 => wire__crate__api__bridge__MadarBridge_staff_drinks_today_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        323 => wire__crate__api__bridge__MadarBridge_staff_old_server_notice_impl(
+        324 => wire__crate__api__bridge__MadarBridge_staff_old_server_notice_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        324 => {
+        325 => {
             wire__crate__api__bridge__MadarBridge_staff_pool_today_impl(ptr, rust_vec_len, data_len)
         }
-        332 => wire__crate__api__bridge__MadarBridge_sync_on_till_open_status_impl(
+        333 => wire__crate__api__bridge__MadarBridge_sync_on_till_open_status_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        333 => wire__crate__api__bridge__MadarBridge_sync_status_impl(ptr, rust_vec_len, data_len),
-        336 => wire__crate__api__bridge__MadarBridge_take_pay_out_notices_impl(
+        334 => wire__crate__api__bridge__MadarBridge_sync_status_impl(ptr, rust_vec_len, data_len),
+        337 => wire__crate__api__bridge__MadarBridge_take_pay_out_notices_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        337 => wire__crate__api__bridge__MadarBridge_take_staff_drink_notices_impl(
+        338 => wire__crate__api__bridge__MadarBridge_take_staff_drink_notices_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        338 => wire__crate__api__bridge__MadarBridge_tap_blocks_selling_impl(
+        339 => wire__crate__api__bridge__MadarBridge_tap_blocks_selling_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        339 => wire__crate__api__bridge__MadarBridge_taps_on_impl(ptr, rust_vec_len, data_len),
-        340 => wire__crate__api__bridge__MadarBridge_teller_pick_impl(ptr, rust_vec_len, data_len),
-        341 => {
+        340 => wire__crate__api__bridge__MadarBridge_taps_on_impl(ptr, rust_vec_len, data_len),
+        341 => wire__crate__api__bridge__MadarBridge_teller_pick_impl(ptr, rust_vec_len, data_len),
+        342 => {
             wire__crate__api__bridge__MadarBridge_tender_summary_impl(ptr, rust_vec_len, data_len)
         }
-        342 => wire__crate__api__bridge__MadarBridge_ticket_reward_lines_impl(
+        343 => wire__crate__api__bridge__MadarBridge_ticket_reward_lines_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        343 => wire__crate__api__bridge__MadarBridge_till_cash_sales_minor_impl(
+        344 => wire__crate__api__bridge__MadarBridge_till_cash_sales_minor_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        344 => {
+        345 => {
             wire__crate__api__bridge__MadarBridge_till_dawam_on_impl(ptr, rust_vec_len, data_len)
         }
-        345 => wire__crate__api__bridge__MadarBridge_till_figures_visible_impl(
+        346 => wire__crate__api__bridge__MadarBridge_till_figures_visible_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        346 => wire__crate__api__bridge__MadarBridge_till_lock_impl(ptr, rust_vec_len, data_len),
-        353 => {
+        347 => wire__crate__api__bridge__MadarBridge_till_lock_impl(ptr, rust_vec_len, data_len),
+        354 => {
             wire__crate__api__bridge__MadarBridge_toggle_reward_impl(ptr, rust_vec_len, data_len)
         }
-        354 => wire__crate__api__bridge__MadarBridge_toggle_reward_on_track_impl(
+        355 => wire__crate__api__bridge__MadarBridge_toggle_reward_on_track_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        355 => wire__crate__api__bridge__MadarBridge_tr_impl(ptr, rust_vec_len, data_len),
-        359 => wire__crate__api__bridge__MadarBridge_unsubscribe_realtime_impl(
+        356 => wire__crate__api__bridge__MadarBridge_tr_impl(ptr, rust_vec_len, data_len),
+        360 => wire__crate__api__bridge__MadarBridge_unsubscribe_realtime_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        360 => wire__crate__api__bridge__MadarBridge_update_ack_result_impl(
+        361 => wire__crate__api__bridge__MadarBridge_update_ack_result_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        361 => wire__crate__api__bridge__MadarBridge_update_apply_impl(ptr, rust_vec_len, data_len),
-        363 => {
+        362 => wire__crate__api__bridge__MadarBridge_update_apply_impl(ptr, rust_vec_len, data_len),
+        364 => {
             wire__crate__api__bridge__MadarBridge_update_configure_impl(ptr, rust_vec_len, data_len)
         }
-        365 => wire__crate__api__bridge__MadarBridge_update_log_impl(ptr, rust_vec_len, data_len),
-        366 => wire__crate__api__bridge__MadarBridge_update_note_boot_ok_impl(
+        366 => wire__crate__api__bridge__MadarBridge_update_log_impl(ptr, rust_vec_len, data_len),
+        367 => wire__crate__api__bridge__MadarBridge_update_note_boot_ok_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        367 => wire__crate__api__bridge__MadarBridge_update_order_in_progress_impl(
+        368 => wire__crate__api__bridge__MadarBridge_update_order_in_progress_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        368 => wire__crate__api__bridge__MadarBridge_update_safe_to_restart_impl(
+        369 => wire__crate__api__bridge__MadarBridge_update_safe_to_restart_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        369 => {
+        370 => {
             wire__crate__api__bridge__MadarBridge_update_set_beta_impl(ptr, rust_vec_len, data_len)
         }
-        370 => {
+        371 => {
             wire__crate__api__bridge__MadarBridge_update_status_impl(ptr, rust_vec_len, data_len)
         }
-        372 => wire__crate__api__bridge__MadarBridge_version_impl(ptr, rust_vec_len, data_len),
-        377 => wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
+        373 => wire__crate__api__bridge__MadarBridge_version_impl(ptr, rust_vec_len, data_len),
+        378 => wire__crate__api__bridge__MadarBridge_waste_ingredients_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        378 => wire__crate__api__bridge__MadarBridge_waste_items_impl(ptr, rust_vec_len, data_len),
-        379 => {
+        379 => wire__crate__api__bridge__MadarBridge_waste_items_impl(ptr, rust_vec_len, data_len),
+        380 => {
             wire__crate__api__bridge__MadarBridge_waste_reasons_impl(ptr, rust_vec_len, data_len)
         }
-        381 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
-        382 => wire__crate__api__diag__diag_available_impl(ptr, rust_vec_len, data_len),
-        383 => wire__crate__api__diag__diag_boot_begin_impl(ptr, rust_vec_len, data_len),
-        384 => wire__crate__api__diag__diag_boot_finished_impl(ptr, rust_vec_len, data_len),
-        385 => wire__crate__api__diag__diag_crash_loop_impl(ptr, rust_vec_len, data_len),
-        388 => wire__crate__api__diag__diag_tr_impl(ptr, rust_vec_len, data_len),
-        389 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
-        390 => wire__crate__api__bridge__greet_impl(ptr, rust_vec_len, data_len),
+        382 => wire__crate__api__bridge__core_version_impl(ptr, rust_vec_len, data_len),
+        383 => wire__crate__api__diag__diag_available_impl(ptr, rust_vec_len, data_len),
+        384 => wire__crate__api__diag__diag_boot_begin_impl(ptr, rust_vec_len, data_len),
+        385 => wire__crate__api__diag__diag_boot_finished_impl(ptr, rust_vec_len, data_len),
+        386 => wire__crate__api__diag__diag_crash_loop_impl(ptr, rust_vec_len, data_len),
+        389 => wire__crate__api__diag__diag_tr_impl(ptr, rust_vec_len, data_len),
+        390 => wire__crate__api__bridge__ffi_surface_version_impl(ptr, rust_vec_len, data_len),
+        391 => wire__crate__api__bridge__greet_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -37188,6 +37244,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::tickets::TicketVie
             self.0.customer_name.into_into_dart().into_dart(),
             self.0.customer_id.into_into_dart().into_dart(),
             self.0.waiter_name.into_into_dart().into_dart(),
+            self.0.waiter_id.into_into_dart().into_dart(),
             self.0.guest_count.into_into_dart().into_dart(),
             self.0.subtotal_minor.into_into_dart().into_dart(),
             self.0.bill.into_into_dart().into_dart(),
@@ -42044,6 +42101,7 @@ impl SseEncode for crate::api::tickets::TicketView {
         <Option<String>>::sse_encode(self.customer_name, serializer);
         <Option<String>>::sse_encode(self.customer_id, serializer);
         <Option<String>>::sse_encode(self.waiter_name, serializer);
+        <Option<String>>::sse_encode(self.waiter_id, serializer);
         <Option<i32>>::sse_encode(self.guest_count, serializer);
         <i64>::sse_encode(self.subtotal_minor, serializer);
         <Option<crate::api::tickets::TicketBillView>>::sse_encode(self.bill, serializer);

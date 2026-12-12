@@ -40,6 +40,12 @@ enum ReauthOutcome {
   /// close-till flow so a different teller can sign in (natives:
   /// `reauthSwitchTeller()` → `showCloseTill = true`).
   switchTeller,
+
+  /// The server said a manager removed or turned off this person's account
+  /// and the core signed them out (P1): the presenter re-reads the shell,
+  /// which lands on sign-in with the core's words. Their drawer stays open
+  /// for a manager to close; it never blocks the next person.
+  signedOut,
 }
 
 /// Presents [ReauthSheet] in the shared Madar sheet (natives:
@@ -76,7 +82,15 @@ class ReauthSheet extends ConsumerWidget {
 
   Future<void> _submit(BuildContext context, WidgetRef ref) async {
     final resumed = await ref.read(authProvider.notifier).reauthenticate();
-    if (!resumed || !context.mounted) return;
+    if (!context.mounted) return;
+    if (!resumed) {
+      // The refusal ended the session itself (the account is gone): there is
+      // nobody left to re-sign in as, so the sheet goes.
+      if (ref.read(bridgeProvider).currentSession() == null) {
+        await Navigator.of(context).maybePop(ReauthOutcome.signedOut);
+      }
+      return;
+    }
     await Navigator.of(context).maybePop(ReauthOutcome.resumed);
   }
 

@@ -521,7 +521,10 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       // Orders is its own rail tab now; the Till's "orders this till" row
       // switches to it instead of pushing a page over the Till.
       _Tab.orders => const OrderHistoryScreen(),
-      _Tab.till => TillScreen(onOpenOrders: () => _select(_Tab.orders)),
+      _Tab.till => TillScreen(
+        onOpenOrders: () => _select(_Tab.orders),
+        onOpenSync: () => _openOwned(_OwnedPage.sync),
+      ),
       _Tab.bills => const BillsScreen(canCharge: false),
       _Tab.me => const MeScreen(),
       _Tab.settings => const SettingsScreen(),
@@ -659,6 +662,10 @@ class _RoleShellState extends ConsumerState<RoleShell> {
               tone: ChipTone.success,
               icon: 'checkmark.circle',
             );
+      case ReauthOutcome.signedOut:
+        // The core signed them out (a manager removed their account): the
+        // shell lands on sign-in, which says so.
+        ref.read(shellProvider.notifier).refresh();
       case ReauthOutcome.switchTeller:
         // A different person signs in: the drawer closes first when one is
         // open (the close screen routes onward); a waiter has none to close.
