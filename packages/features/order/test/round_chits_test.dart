@@ -1,0 +1,123 @@
+// A fired round's automatic chits go to each dish's station printer, else the
+// till's own (sweep 2026-12, TILL-U2; owner, 2026-12-12). They used to go to
+// the till printer for every dish, and nowhere when the till had none.
+
+import 'dart:typed_data';
+
+import 'package:app_core/app_core.dart';
+import 'package:app_core/testing.dart';
+import 'package:feature_order/feature_order.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rust_bridge/rust_bridge.dart';
+
+const _burger = CartLineView(
+  dealCutMinor: 0,
+  kind: 'item',
+  parts: [],
+  key: 'burger||',
+  itemId: 'burger',
+  name: 'Burger',
+  addons: [],
+  optionals: [],
+  unitPriceMinor: 5000,
+  qty: 1,
+  lineTotalMinor: 5000,
+);
+
+CartLineChit _chit(String? host, int byte) => CartLineChit(
+  chit: const KitchenSlip(at: '12:00', topNotes: [], items: []),
+  preview: const [],
+  bytes: Uint8List.fromList([byte]),
+  target: ChitPrinterTarget(host: host, port: host == null ? null : 9100),
+);
+
+class _Fake implements MadarBridge {
+  /// What the core routes each dish of the line to.
+  List<CartLineChit> chits = [_chit('10.0.0.50', 1), _chit(null, 2)];
+  final List<(String, List<int>)> sentToStation = [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {
+    final can = fakeCanInvocation(invocation, () => null);
+    if (can != null) return can;
+    final name = invocation.memberName;
+    final a = invocation.namedArguments;
+    if (name == #tr) return coreWord(a[#key] as String);
+    if (name == #deviceConfig) {
+      return const DeviceConfigView(reconfiguring: false, configured: true);
+    }
+    if (name == #kitchenRoundChits) return chits;
+    if (name == #sendToPrinter) {
+      sentToStation.add((
+        a[#host] as String,
+        (a[#bytes] as Uint8List).toList(),
+      ));
+      return Future<void>.value();
+    }
+    return null;
+  }
+}
+
+class _TillPrinter extends PrinterService {
+  // The service's own parameter is private; a super parameter cannot match.
+  // ignore: matching_super_parameters
+  _TillPrinter(super.bridge, {this.present = true});
+
+  final bool present;
+  final List<List<int>> sent = [];
+
+  @override
+  PrinterTransport? activeTransport() => present ? _Record(sent) : null;
+}
+
+class _Record implements PrinterTransport {
+  _Record(this.sent);
+
+  final List<List<int>> sent;
+
+  @override
+  Future<void> send(Uint8List bytes) async => sent.add(bytes.toList());
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      fakeCanInvocation(invocation, () => null);
+}
+
+ProviderContainer _container(_Fake bridge, _TillPrinter printer) {
+  final c = ProviderContainer(
+    overrides: [
+      bridgeProvider.overrideWithValue(bridge),
+      printerServiceProvider.overrideWithValue(printer),
+    ],
+  );
+  addTearDown(c.dispose);
+  return c;
+}
+
+void main() {
+  test('each dish goes to its station printer, the rest to the till', () async {
+    final bridge = _Fake();
+    final till = _TillPrinter(bridge);
+    final c = _container(bridge, till);
+    await c.read(orderProvider.notifier).printRound(const [
+      _burger,
+    ], tableLabel: 'T4');
+    expect(bridge.sentToStation.map((s) => s.$1), ['10.0.0.50']);
+    expect(bridge.sentToStation.single.$2, [1]);
+    expect(till.sent, [
+      [2],
+    ]);
+  });
+
+  test('a station printer still prints when the till has none', () async {
+    final bridge = _Fake();
+    final till = _TillPrinter(bridge, present: false);
+    final c = _container(bridge, till);
+    await c.read(orderProvider.notifier).printRound(const [
+      _burger,
+    ], tableLabel: 'T4');
+    expect(bridge.sentToStation.map((s) => s.$1), ['10.0.0.50']);
+    expect(till.sent, isEmpty);
+  });
+}

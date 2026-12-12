@@ -69,6 +69,22 @@ impl MadarBridge {
         self.inner.kitchen_chits_for_line(line, table_label, ticket_ref)
     }
 
+    /// A fired round's automatic chits for one of its lines, each dish routed
+    /// like the per-line button (sweep TILL-U2): its station's printer, else
+    /// the till printer (`target.host == null`). One chit per dish, a combo's
+    /// dishes each their own way. Pair each with its target's printer.
+    #[frb(sync)]
+    pub fn kitchen_round_chits(
+        &self,
+        line: crate::api::cart::CartLineView,
+        table_label: Option<String>,
+        ticket_ref: Option<String>,
+        width: u32,
+        till_brand: PrinterBrand,
+    ) -> Vec<CartLineChit> {
+        self.inner.kitchen_round_chits(line, table_label, ticket_ref, width, till_brand)
+    }
+
     /// ONE cart line as a kitchen chit, sent early from the cart (the per-line
     /// print button). Renders the chit with the kitchen chit renderer and
     /// routes it like a fired round: the item's station printer, else the

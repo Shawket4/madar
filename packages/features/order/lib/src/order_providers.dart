@@ -1356,36 +1356,48 @@ class OrderNotifier extends Notifier<OrderState> {
   /// deciding can have that without committing the rest of the cart.
   /// The whole round's kitchen copy, printed automatically when it fires.
   ///
-  /// One chit per dish in a single transmission: a pass tears them apart and
-  /// hangs one per station, and each already names its table, ticket and time,
-  /// so a chit is self-identifying wherever it ends up.
+  /// One chit per dish, each to the printer its dish goes to: its station's
+  /// printer, else this till's (sweep TILL-U2; owner, 2026-12-12). The core
+  /// routes them as the per-line button does; a pass that hangs one per
+  /// station gets each where it belongs, and each already names its table,
+  /// ticket and time, so a chit is self-identifying wherever it ends up.
   ///
   /// SILENT about a missing printer. This runs on every fire, and a shop with
   /// no kitchen printer would otherwise be nagged on every round — the manual
   /// per-line button is where that warning belongs, because there somebody
-  /// asked for a chit and deserves to hear it did not happen.
+  /// asked for a chit and deserves to hear it did not happen. A printer that
+  /// is there and fails is said, once.
   Future<void> printRound(
     List<CartLineView> lines, {
     String? tableLabel,
     String? ticketRef,
   }) async {
     if (lines.isEmpty) return;
-    final tx = ref.read(printerServiceProvider).activeTransport();
-    if (tx == null) return;
+    final printer = ref.read(printerServiceProvider);
+    final brand = printerBrandOf(_bridge.deviceConfig().printerBrand);
     for (final line in lines) {
-      final chits = await _chitBytes(line, tableLabel, ticketRef);
-      if (chits == null) return;
+      final List<CartLineChit> chits;
       try {
-        for (final bytes in chits) {
-          await tx.send(bytes);
-        }
-      } on Exception {
-        showToast(
-          _tr('printing.failed'),
-          tone: ChipTone.danger,
-          icon: 'xmark.circle',
+        chits = _bridge.kitchenRoundChits(
+          line: line,
+          tableLabel: tableLabel,
+          ticketRef: ticketRef,
+          width: kReceiptChars,
+          tillBrand: brand,
         );
+      } on Object {
         return;
+      }
+      for (final chit in chits) {
+        final result = await printCartLineChit(_bridge, printer, chit);
+        if (result == PrintState.failed) {
+          showToast(
+            _tr('printing.failed'),
+            tone: ChipTone.danger,
+            icon: 'xmark.circle',
+          );
+          return;
+        }
       }
     }
   }
@@ -1473,35 +1485,6 @@ class OrderNotifier extends Notifier<OrderState> {
   /// whose only ingredient is its "Diet" choice has one.
   bool lineHasRecipe(CartLineView line) =>
       _bridge.cartLineHasRecipe(line: line);
-
-  /// One cart line rendered for the kitchen: one chit per dish — a combo's
-  /// items each on their own, tagged with the combo (C12). The core builds
-  /// the chits; `null` when it could not lay them out — the caller decides
-  /// how loudly to say so.
-  Future<List<Uint8List>?> _chitBytes(
-    CartLineView line,
-    String? tableLabel,
-    String? ticketRef,
-  ) async {
-    try {
-      final chits = _bridge.kitchenChitsForLine(
-        line: line,
-        tableLabel: tableLabel,
-        ticketRef: ticketRef,
-      );
-      final brand = printerBrandOf(_bridge.deviceConfig().printerBrand);
-      return [
-        for (final chit in chits)
-          await _bridge.renderKitchenChit(
-            chit: chit,
-            width: kReceiptChars,
-            brand: brand,
-          ),
-      ];
-    } on Exception {
-      return null;
-    }
-  }
 
   /// Void a whole bill. [approval] is the manager's, when the person does
   /// not hold `tickets.void` themselves (`gateTicketVoid`).

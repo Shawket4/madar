@@ -929,6 +929,18 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? ticketRef,
   });
 
+  /// A fired round's automatic chits for one of its lines, each dish routed
+  /// like the per-line button (sweep TILL-U2): its station's printer, else
+  /// the till printer (`target.host == null`). One chit per dish, a combo's
+  /// dishes each their own way. Pair each with its target's printer.
+  List<CartLineChit> kitchenRoundChits({
+    required CartLineView line,
+    String? tableLabel,
+    String? ticketRef,
+    required int width,
+    required PrinterBrand tillBrand,
+  });
+
   /// Where the branch expects a fired round to be seen: `kds`, `till`,
   /// `both`, or `off`. `null` means this device has never reached the
   /// server — hide kitchen work rather than guess a mode.

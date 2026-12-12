@@ -582,6 +582,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<CartAddonView> dco_decode_list_cart_addon_view(dynamic raw);
 
   @protected
+  List<CartLineChit> dco_decode_list_cart_line_chit(dynamic raw);
+
+  @protected
   List<CartLineView> dco_decode_list_cart_line_view(dynamic raw);
 
   @protected
@@ -2064,6 +2067,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CartAddonView> sse_decode_list_cart_addon_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CartLineChit> sse_decode_list_cart_line_chit(
     SseDeserializer deserializer,
   );
 
@@ -4034,6 +4042,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_cart_addon_view(
     List<CartAddonView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cart_line_chit(
+    List<CartLineChit> self,
     SseSerializer serializer,
   );
 
