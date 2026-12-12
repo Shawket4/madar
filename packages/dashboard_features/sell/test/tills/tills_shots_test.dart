@@ -216,6 +216,10 @@ void main() {
       await pickMenu(h, h.t('tills.cashMovement'));
       await h.tap(inSurface(find.text(h.t('tills.cashOut'))));
       await h.shot('tills/cash-movement');
+      // A stock purchase also offers what was bought.
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      expect(find.byKey(const ValueKey('payout-item')), findsOneWidget);
+      await h.shot('tills/cash-movement-stock-purchase');
     });
 
     testWidgets('close till dialog, $tag', (tester) async {

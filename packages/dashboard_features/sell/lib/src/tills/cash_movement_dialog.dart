@@ -1,8 +1,17 @@
 /// Move cash in or out of MY open till
 /// (`features/tills/cash-movement-dialog.tsx`, SELL-TIL-034–037).
+///
+/// A pay-out (Cash out) says what it was for (owner, 2026-12-12): one of the
+/// five types as chips, REQUIRED, none picked at first (a default would turn
+/// every hurried tap into "Expense" and the Pay-outs report would lie), Save
+/// off with the hint until one is. A stock purchase may name what was
+/// bought from the org's inventory items, for a person who can read them
+/// (hidden otherwise); nothing is added to stock. Both are labels: the
+/// amount and the drawer are exactly as before. Cash in sends neither.
 library;
 
-import 'package:dashboard_api/dashboard_api.dart' show CashMovementRequest;
+import 'package:dashboard_api/dashboard_api.dart'
+    show CashMovementRequest, OrgIngredient, PayoutType;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -11,6 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'open_till_dialog.dart' show parseAmount;
 import 'tills_data.dart';
+import '../orders/orders_providers.dart' show orderCatalogProvider;
 import '../shared/error_text.dart';
 
 Future<void> showCashMovementDialog(
@@ -40,6 +50,12 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
   String _note = '';
   bool _pending = false;
 
+  /// What a pay-out was for (a [payoutTypes] word); none until picked.
+  String? _payoutType;
+
+  /// The inventory item a stock purchase names; none = not named.
+  String? _itemId;
+
   /// One `client_ref` per movement across retries: the server answers a
   /// key it has seen with that movement, so Save after an answer that never
   /// came is the same pay-out, never a second one (FDASH-W2-11).
@@ -50,7 +66,22 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
     return n != null && n.isFinite && n > 0 ? n : null;
   }
 
-  bool get _valid => _value != null && _note.trim().isNotEmpty;
+  bool get _out => _direction == CashDirection.cashOut;
+
+  /// Cash out needs its type.
+  bool get _valid =>
+      _value != null &&
+      _note.trim().isNotEmpty &&
+      (!_out || _payoutType != null);
+
+  /// The type this movement sends: only a pay-out's.
+  String? get _sentType => _out ? _payoutType : null;
+
+  /// The item this movement sends: only a stock purchase's.
+  String? get _sentItem =>
+      _sentType == payoutStockPurchase && (_itemId?.isNotEmpty ?? false)
+      ? _itemId
+      : null;
 
   Future<void> _submit() async {
     final v = _value;
@@ -60,7 +91,15 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
     final sign = _direction == CashDirection.cashOut ? -1 : 1;
     final amount = egpToPiastres(v) * sign;
     final note = _note.trim();
-    final act = {'till': widget.tillId, 'amount': amount, 'note': note};
+    final type = _sentType;
+    final item = _sentItem;
+    final act = {
+      'till': widget.tillId,
+      'amount': amount,
+      'note': note,
+      'type': ?type,
+      'item': ?item,
+    };
     setState(() => _pending = true);
     try {
       await ref
@@ -72,6 +111,8 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
               amount: amount,
               note: note,
               clientRef: _keys.keyFor(act),
+              payoutType: type == null ? null : PayoutType.fromJson(type),
+              payoutItemId: item,
             ),
           );
       _keys.settle(act);
@@ -135,6 +176,35 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
             textDirection: TextDirection.ltr,
             mono: true,
           ),
+          if (_out) ...[
+            DashFormField<String>(
+              key: const ValueKey('payout-type'),
+              label: t('payouts.whatFor'),
+              requiredMark: true,
+              description: _payoutType == null
+                  ? t('payouts.whatForHint')
+                  : null,
+              value: _payoutType,
+              builder: (context, invalid) => Semantics(
+                container: true,
+                label: t('payouts.whatFor'),
+                child: Wrap(
+                  spacing: Space.sm,
+                  runSpacing: Space.xs,
+                  children: [
+                    for (final type in payoutTypes)
+                      DashChoiceChip(
+                        key: ValueKey('payout-type:$type'),
+                        label: payoutTypeLabel(t, type),
+                        selected: _payoutType == type,
+                        onTap: () => setState(() => _payoutType = type),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (_payoutType == payoutStockPurchase) _itemPicker(t),
+          ],
           DashTextField(
             key: const ValueKey('cash-note'),
             label: t('common.notes'),
@@ -156,6 +226,36 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
           onPressed: _valid ? _submit : null,
         ),
       ],
+    );
+  }
+
+  /// "What was bought": the org's active inventory items, searchable, "Not
+  /// named" first; only for a person who can read inventory.
+  Widget _itemPicker(Translator t) {
+    final orgId = ref.watch(currentScopeProvider.select((s) => s.orgId));
+    final canRead = ref.watch(
+      authzProvider.select((a) => a.can(Cap.inventoryRead)),
+    );
+    if (!canRead || orgId == null) return const SizedBox.shrink();
+    final items = [
+      for (final i
+          in ref.watch(orderCatalogProvider(orgId)).value ??
+              const <OrgIngredient>[])
+        if (i.isActive && i.archivedAt == null) i,
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return DashSelectField<String>(
+      key: const ValueKey('payout-item'),
+      label: t('payouts.item'),
+      description: t('payouts.itemHint'),
+      searchable: true,
+      searchPlaceholder: t('payouts.itemSearch'),
+      emptyText: t('payouts.itemEmpty'),
+      value: _itemId ?? '',
+      options: [
+        DashOption(value: '', label: t('payouts.noItem')),
+        for (final i in items) DashOption(value: i.id, label: i.name),
+      ],
+      onChanged: (v) => setState(() => _itemId = v.isEmpty ? null : v),
     );
   }
 }

@@ -21,6 +21,7 @@ export 'src/data/models.dart';
 export 'src/data/offline.dart';
 export 'src/data/order_profit.dart';
 export 'src/data/order_seller.dart';
+export 'src/data/payout_types.dart';
 export 'src/data/query_cache.dart';
 export 'src/data/refusal_words.dart';
 export 'src/format/cost_piastres.dart';
