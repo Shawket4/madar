@@ -592,7 +592,8 @@ impl MadarCore {
         kind: Option<String>,
         corrects: Option<String>,
     ) -> Result<till::CashMovementView, CoreError> {
-        self.record_cash_movement_tagged(amount_minor, note, kind, corrects, None).await
+        self.record_cash_movement_tagged(amount_minor, note, kind, corrects, None, till::PayOutLabel::default())
+            .await
     }
 
     /// [`Self::record_cash_movement`], optionally tagging a pay-out as an
@@ -605,6 +606,7 @@ impl MadarCore {
         kind: Option<String>,
         corrects: Option<String>,
         expense_advance_to: Option<String>,
+        label: till::PayOutLabel,
     ) -> Result<till::CashMovementView, CoreError> {
         let t = self.open_till_or_err()?;
         let note = note.trim().to_string();
@@ -636,6 +638,21 @@ impl MadarCore {
             })?;
             request.expense_advance_to = Some(Some(parsed));
         }
+        // What a pay-out was for (a label, `crate::pay_out`): only a pay-out
+        // carries one, and an item only a stock purchase.
+        let is_pay_out = kind.as_deref().map_or(amount_minor < 0, |k| k == "pay_out");
+        let payout_type = label
+            .payout_type
+            .as_deref()
+            .filter(|_| is_pay_out)
+            .and_then(crate::map_payout_type);
+        let payout_item = label
+            .item
+            .clone()
+            .filter(|_| payout_type == Some(madar_api::models::PayoutType::StockPurchase))
+            .and_then(|(id, name)| uuid::Uuid::parse_str(&id).ok().map(|u| (u, name)));
+        request.payout_type = payout_type.map(Some);
+        request.payout_item_id = payout_item.as_ref().map(|(u, _)| Some(*u));
         if let Some(id) = corrects.as_deref().filter(|s| !s.trim().is_empty()) {
             let parsed = uuid::Uuid::parse_str(id).map_err(|_| CoreError::Validation {
                 field: "corrects".into(),
@@ -668,7 +685,11 @@ impl MadarCore {
             "moved_by_name": teller_name,
             "created_at": created_at.rfc3339_own(),
             "device_id": dev,
+            "payout_type": payout_type.map(|t| t.to_string()),
+            "payout_item_id": payout_item.as_ref().map(|(u, _)| u.to_string()),
+            "payout_item_name": payout_item.as_ref().and_then(|(_, n)| n.clone()),
         });
+        let (view_type, view_item) = till::payout_label_of(&row);
         let op = store::NewOutboxOp {
             id: client_ref.to_string(),
             op_type: "cash_movement".into(),
@@ -696,6 +717,8 @@ impl MadarCore {
             note,
             moved_by_name: self.current_session().map(|s| s.display_name).unwrap_or_default(),
             created_at: created_at.rfc3339_own(),
+            payout_type: view_type,
+            payout_item_name: view_item,
         })
     }
 

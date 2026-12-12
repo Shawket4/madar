@@ -93,6 +93,7 @@ pub mod obs;
 mod offline_pin;
 /// Order history reads — synced + still-queued orders for the shift.
 pub mod orders;
+pub mod pay_out;
 /// The order flow: paid, preparing, ready, handed over (rules: madar-flow).
 pub mod order_flow;
 /// A queued op the server refused, worded in the till's language (B-POS-6).
@@ -3000,6 +3001,20 @@ pub(crate) fn map_cash_kind(kind: &str) -> madar_api::models::CashMovementKind {
     }
 }
 
+/// A pay-out type word to the wire enum (`crate::pay_out`); `None` for a word
+/// the wire does not know, so a bad word is never sent.
+pub(crate) fn map_payout_type(word: &str) -> Option<madar_api::models::PayoutType> {
+    use madar_api::models::PayoutType as P;
+    match word.trim() {
+        "expense" => Some(P::Expense),
+        "stock_purchase" => Some(P::StockPurchase),
+        "owner_withdrawal" => Some(P::OwnerWithdrawal),
+        "staff_payment" => Some(P::StaffPayment),
+        "bank_deposit" => Some(P::BankDeposit),
+        _ => None,
+    }
+}
+
 /// Host reason key to the backend's refund vocabulary.
 ///
 /// Separate from `map_void_reason` because the two events have different
@@ -3993,6 +4008,11 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
     };
     let teller_name = name_of(&teller_id);
     let request = env.get("request").cloned().unwrap_or(serde_json::Value::Null);
+    // A peer's stock purchase names its item by id; named from this device's feed.
+    let payout_item_name = request
+        .get("payout_item_id")
+        .and_then(|v| v.as_str())
+        .and_then(|id| pay_out::feed_item_name(store, id));
     // The person the peer's cashier picked as serving rides inside its request;
     // named from this device's teller rows.
     let sold_by = request.get("sold_by").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
@@ -4067,6 +4087,11 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
                     "corrects_id": str_of(&request, "corrects_id"), "note": str_of(&request, "note"),
                     "moved_by_name": teller_name, "created_at": str_of(&request, "created_at").unwrap_or(event_at.clone()),
                     "device_id": str_of(&env, "device_id"),
+                    // The pay-out's label (`pay_out`); the name from this
+                    // device's own feed, the server's row brings it otherwise.
+                    "payout_type": str_of(&request, "payout_type"),
+                    "payout_item_id": str_of(&request, "payout_item_id"),
+                    "payout_item_name": payout_item_name,
                 });
                 backup.entity_type = Some(ledger::T_CASH.into());
                 backup.entity_id = Some(key);

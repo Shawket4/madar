@@ -553,11 +553,13 @@ pub fn layout_till_report(
         out.push(Line::plain(divider(w)));
         out.push(Line::plain(labels.cash_moves.clone()));
         for m in &report.cash_movements {
-            let label = if m.note.trim().is_empty() {
-                m.moved_by_name.clone()
-            } else {
-                m.note.clone()
-            };
+            let label = crate::pay_out::cash_line_label(
+                &labels.locale,
+                m.payout_type.as_deref(),
+                m.payout_item_name.as_deref(),
+                &m.note,
+                &m.moved_by_name,
+            );
             out.push(Line::plain(row(
                 &format!("  {label}"),
                 &money(m.amount_minor, cur),
@@ -945,12 +947,16 @@ mod tests {
                     note: "float".into(),
                     moved_by_name: "Mona".into(),
                     created_at: "t".into(),
+                    payout_type: None,
+                    payout_item_name: None,
                 },
                 crate::till::TillReportCashLine {
                     amount_minor: -2000,
                     note: "".into(),
                     moved_by_name: "Mona".into(),
                     created_at: "t".into(),
+                    payout_type: None,
+                    payout_item_name: None,
                 },
             ],
             from_server: true,
@@ -2150,6 +2156,8 @@ mod tests {
             note: "   ".into(),
             moved_by_name: "Mona".into(),
             created_at: "t".into(),
+            payout_type: None,
+            payout_item_name: None,
         }];
         let lines = layout_till_report(&rep, "Cafe", "EGP", 32, &z_labels());
         // A whitespace-only note falls back to the mover's name.

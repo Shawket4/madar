@@ -167,6 +167,7 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
             .map(|(ckey, raw)| {
                 let v: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
                 let amount = i(&v, "amount");
+                let (payout_type, payout_item_name) = crate::till::payout_label_of(&v);
                 CashMovementView {
                     // The client_ref (the key) is the movement's identity across
                     // the boundary, as `till::cash_movement_view` has it.
@@ -176,6 +177,8 @@ pub(crate) fn cash_movements(store: &Store, till_id: &str) -> CoreResult<Vec<Cas
                     note: s(&v, "note").unwrap_or("").to_string(),
                     moved_by_name: s(&v, "moved_by_name").unwrap_or("").to_string(),
                     created_at: s(&v, "created_at").unwrap_or("").to_string(),
+                    payout_type,
+                    payout_item_name,
                 }
             })
             .collect();
@@ -292,11 +295,16 @@ pub(crate) fn till_report_rows(store: &Store, till_id: &str, label: &dyn Fn(&str
         cash_movements: f
             .cash_movements
             .iter()
-            .map(|m| TillReportCashLine {
-                amount_minor: m.amount,
-                note: m.note.clone(),
-                moved_by_name: m.moved_by_name.clone(),
-                created_at: m.created_at.clone(),
+            .map(|m| {
+                let (payout_type, payout_item_name) = f.payout_labels.get(&m.id).cloned().unwrap_or_default();
+                TillReportCashLine {
+                    amount_minor: m.amount,
+                    note: m.note.clone(),
+                    moved_by_name: m.moved_by_name.clone(),
+                    created_at: m.created_at.clone(),
+                    payout_type,
+                    payout_item_name,
+                }
             })
             .collect(),
         // Computed HERE, from the rows: never the server's figures. A report the
