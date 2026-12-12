@@ -139,6 +139,29 @@ export function shouldRing(seen: ReadonlySet<string> | null, parts: KitchenPart[
   return chime && seen !== null && newParts(seen, parts).length > 0;
 }
 
+/**
+ * KB-5 (review S11): the parts this screen chimes and repeats for: its own
+ * sections; the expo hears every order. The grill does not ring for coffee.
+ */
+export function ownParts(parts: KitchenPart[], sectionIds: string[], mode: string): KitchenPart[] {
+  return mode === "expo" ? parts : parts.filter((p) => sectionIds.includes(p.sectionId));
+}
+
+/**
+ * One board update, for the chime: whether to ring, and what is seen now.
+ * Only a real read of the board counts (review N1): a re-split of what was
+ * already there (sections loading at boot, over the empty initial list) is
+ * not the first read, so the first real read still rings for nothing.
+ */
+export function chimeStep(
+  seen: ReadonlySet<string> | null,
+  parts: KitchenPart[],
+  o: { chime: boolean; fromRead: boolean },
+): { ring: boolean; seen: ReadonlySet<string> | null } {
+  if (!o.fromRead) return { ring: false, seen };
+  return { ring: shouldRing(seen, parts, o.chime), seen: new Set(parts.map((p) => p.id)) };
+}
+
 /** All-day strip (KB-6): waiting quantity per item, most first. */
 export function allDay(parts: KitchenPart[]): { name: string; qty: number }[] {
   const m = new Map<string, number>();

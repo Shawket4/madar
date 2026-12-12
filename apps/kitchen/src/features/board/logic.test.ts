@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import type { Ticket } from "../../data/types.ts";
 import {
   ageTone, allDay, anyLate, boardParts, formatAge, LATE_REPEAT_MS, newParts, orderReady, partStatus, RECALL_MS, recallable, RED_MIN,
-  shouldRing, toParts,
+  shouldRing, toParts, chimeStep, ownParts,
 } from "./logic.ts";
 
 const NOW = Date.parse("2026-10-08T12:00:00Z");
@@ -125,4 +125,31 @@ test("APPS-W2-3: the chime rings for new work when it is on, never on the first 
   assert.equal(shouldRing(new Set(), parts, false), false, "chime off: silent");
   assert.equal(shouldRing(null, parts, true), false, "the board's first read is not news");
   assert.equal(shouldRing(new Set(parts.map((p) => p.id)), parts, true), false, "nothing new");
+});
+
+// ── Review round 1 ──────────────────────────────────────────────────────────
+
+test("S11: the chime and the late repeat are for this screen's own sections; the expo hears every order", () => {
+  const parts = toParts([ticket({ id: "a" })], "grill"); // a grill part (a + c) and a cold part (b)
+  assert.deepEqual(ownParts(parts, ["grill"], "sections").map((p) => p.sectionId), ["grill"]);
+  assert.deepEqual(ownParts(parts, ["grill"], "expo").map((p) => p.sectionId), ["grill", "cold"]);
+  const coldOnly = toParts([ticket({ id: "b", items: [{ id: "x", name: "Salad", qty: 1, modifiers: [], stationId: "cold", bumped: false }] })], "grill");
+  const seen = new Set<string>();
+  assert.equal(chimeStep(seen, ownParts(coldOnly, ["grill"], "sections"), { chime: true, fromRead: true }).ring, false, "the bar's order is not the grill's news");
+  const lateCold = toParts([ticket({ id: "c", createdAt: ago(RED_MIN), items: [{ id: "y", name: "Salad", qty: 1, modifiers: [], stationId: "cold", bumped: false }] })], "grill");
+  assert.equal(anyLate(ownParts(lateCold, ["grill"], "sections"), NOW), false, "another section's late order does not repeat here");
+});
+
+test("N1: a re-split before the first real read is not the first read", () => {
+  const parts = toParts([ticket({ id: "a" })], "grill");
+  // Boot: sections load and re-split the empty initial tickets.
+  let step = chimeStep(null, [], { chime: true, fromRead: false });
+  assert.equal(step.seen, null, "nothing was read yet");
+  // The first read of the board: everything on it is already there, no ring.
+  step = chimeStep(step.seen, parts, { chime: true, fromRead: true });
+  assert.equal(step.ring, false);
+  // A new order on the next read rings.
+  const more = toParts([ticket({ id: "a" }), ticket({ id: "n" })], "grill");
+  assert.equal(chimeStep(step.seen, more, { chime: true, fromRead: true }).ring, true);
+  assert.equal(chimeStep(step.seen, more, { chime: false, fromRead: true }).ring, false, "chime off");
 });

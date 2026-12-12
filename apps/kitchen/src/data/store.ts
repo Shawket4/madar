@@ -4,7 +4,7 @@ import type { ColorScheme } from "@/theme/tokens";
 import { backend, KitchenFailure, type LanStatus } from "./backend";
 import type { LanBonjour } from "@/lib/lan-bonjour";
 import type { DeviceMode, DeviceState, KitchenLine, KitchenPart, Section, Ticket } from "./types";
-import { anyLate, LATE_REPEAT_MS, shouldRing, toParts } from "@/features/board/logic";
+import { anyLate, chimeStep, LATE_REPEAT_MS, ownParts, toParts } from "@/features/board/logic";
 
 /*
  * The device's state. The truth lives behind `backend()` — madar-core on a
@@ -91,21 +91,28 @@ export const useKitchen = create<KitchenState>((set, get) => {
   // until the board's first read, so opening the app on a full board does not
   // ring for every order on it. Rung on the board's own read, whichever path
   // (LAN, stream, push, poll) brought the order.
-  let seen: Set<string> | null = null;
+  let seen: ReadonlySet<string> | null = null;
   let lateTimer: ReturnType<typeof setInterval> | null = null;
   const ring = () => {
     if (backend().mock) return;
     require("@/lib/chime").playChime();
   };
 
-  /** Re-split the last tickets (after sections load, or an optimistic change). */
-  const reparts = (tickets: Ticket[]) => {
+  /** This screen's own parts: its sections, or every part on the expo (review S11). */
+  const mine = (parts: KitchenPart[]) => ownParts(parts, get().device.sectionIds, get().device.mode);
+
+  /**
+   * Re-split tickets (after sections load, or an optimistic change), or take a
+   * fresh read of the board (`fromRead`): only a read can ring (review N1).
+   */
+  const reparts = (tickets: Ticket[], fromRead = false) => {
     // A line on a section no longer listed goes to the default one (APPS-U3).
     const sections = get().sections.length ? get().sections : undefined;
     const parts = toParts(tickets, defaultSection(), sections);
     if (get().device.route === "board") {
-      if (shouldRing(seen, parts, get().chime)) ring();
-      seen = new Set(parts.map((p) => p.id));
+      const step = chimeStep(seen, mine(parts), { chime: get().chime, fromRead });
+      seen = step.seen;
+      if (step.ring) ring();
     }
     set({ tickets, parts });
   };
@@ -134,7 +141,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
     void startLan();
     // KB-5: and again every 30 s while any order is late (red), chime on.
     lateTimer ??= setInterval(() => {
-      if (get().chime && get().device.route === "board" && anyLate(get().parts.filter((p) => !p.done), Date.now())) ring();
+      if (get().chime && get().device.route === "board" && anyLate(mine(get().parts).filter((p) => !p.done), Date.now())) ring();
     }, LATE_REPEAT_MS);
     if (!backend().mock) {
       // The last of the three ways new work arrives (LAN, stream, push).
@@ -206,7 +213,7 @@ export const useKitchen = create<KitchenState>((set, get) => {
       if (!lan.running && Date.now() - lastLanTry > LAN_RETRY_MS) void startLan();
       else if (lan.running) void bonjour?.ensure();
       try {
-        reparts(await backend().tickets());
+        reparts(await backend().tickets(), true);
       } catch (e) {
         set({ error: say(e) });
       }
