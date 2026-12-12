@@ -187,6 +187,7 @@ class _Bridge implements MadarBridge {
     }
     // What the open-till form reads while it primes.
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(0);
+    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
     if (name == #checkTillElsewhere) {
       return Future<TillElsewhereView?>.value();
     }

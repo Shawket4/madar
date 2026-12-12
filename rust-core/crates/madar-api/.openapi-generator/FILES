@@ -314,6 +314,7 @@ docs/DeliveryZone.md
 docs/Department.md
 docs/Device.md
 docs/DeviceAllowList.md
+docs/DeviceCredential.md
 docs/DeviceKind.md
 docs/DevicesApi.md
 docs/DiagBranch.md
@@ -531,6 +532,7 @@ docs/MyRosterView.md
 docs/NewAdjustment.md
 docs/NewExpenseAdvance.md
 docs/OfflineAuthBundle.md
+docs/OfflinePinV2.md
 docs/OfflineStamp.md
 docs/OfflineTellerCredential.md
 docs/OnboardingStatus.md
@@ -979,6 +981,7 @@ docs/TextSize.md
 docs/TicketBill.md
 docs/Till.md
 docs/TillBrief.md
+docs/TillDrawerOpen.md
 docs/TillPersonLine.md
 docs/TillPreFill.md
 docs/TillPunch.md
@@ -1441,6 +1444,7 @@ src/models/delivery_zone.rs
 src/models/department.rs
 src/models/device.rs
 src/models/device_allow_list.rs
+src/models/device_credential.rs
 src/models/device_kind.rs
 src/models/diag_branch.rs
 src/models/diag_claims.rs
@@ -1645,6 +1649,7 @@ src/models/my_roster_view.rs
 src/models/new_adjustment.rs
 src/models/new_expense_advance.rs
 src/models/offline_auth_bundle.rs
+src/models/offline_pin_v2.rs
 src/models/offline_stamp.rs
 src/models/offline_teller_credential.rs
 src/models/onboarding_status.rs
@@ -2069,6 +2074,7 @@ src/models/text_size.rs
 src/models/ticket_bill.rs
 src/models/till.rs
 src/models/till_brief.rs
+src/models/till_drawer_open.rs
 src/models/till_person_line.rs
 src/models/till_pre_fill.rs
 src/models/till_punch.rs

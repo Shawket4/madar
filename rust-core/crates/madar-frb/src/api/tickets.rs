@@ -4,6 +4,7 @@ use flutter_rust_bridge::frb;
 
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
+use madar_core::approvals::ApprovalView;
 
 pub use madar_core::tickets::{TicketBillView, TicketFiredView, TicketLineView, TicketView};
 
@@ -132,9 +133,10 @@ impl MadarBridge {
         &self,
         ticket_id: String,
         reason: Option<String>,
+        approval: Option<ApprovalView>,
     ) -> Result<bool, MadarError> {
         self.inner
-            .void_ticket(ticket_id, reason)
+            .void_ticket(ticket_id, reason, approval)
             .await
             .map_err(MadarError::from)
     }
@@ -150,9 +152,10 @@ impl MadarBridge {
         ticket_id: String,
         item_id: String,
         reason: Option<String>,
+        approval: Option<ApprovalView>,
     ) -> Result<bool, MadarError> {
         self.inner
-            .void_ticket_line(ticket_id, item_id, reason)
+            .void_ticket_line(ticket_id, item_id, reason, approval)
             .await
             .map_err(MadarError::from)
     }

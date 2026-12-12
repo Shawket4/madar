@@ -205,12 +205,45 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bridge.pins, ['9999']);
-    expect(
-      bridge.batches.single,
-      isEmpty,
-      reason: 'nothing picked = all of it',
-    );
+    expect(bridge.batches.single, [
+      'op:7',
+      'flag:3',
+    ], reason: 'nothing picked = all of it');
     expect(find.text('2 of 2'), findsOneWidget);
+  });
+
+  // Review round 3 (R3-S4): a flag about trust is the owner's. It is listed
+  // as "review on the dashboard" and never sent with a PIN from the till.
+  testWidgets('a trust flag is listed for the dashboard, not cleared here', (
+    tester,
+  ) async {
+    const trust = ManagerActionView(
+      id: 'flag:9',
+      kind: 'dashboard',
+      what: 'Sale',
+      why: 'Recorded under the person signed in.',
+      capability: 'pos.sign_in',
+      personName: 'Sara',
+      personId: 'u-teller',
+      occurredAt: '2026-09-17T08:00:00Z',
+    );
+    final bridge = _Bridge(
+      view: _list(const [_refusedVoid, trust]),
+      result: const BatchAuthorizeView(
+        authorized: ['op:7'],
+        left: [],
+        summary: '1 of 1',
+      ),
+    );
+    await _pump(tester, bridge, const ManagerActionsScreen());
+    expect(find.byKey(const ValueKey('review-on-dashboard')), findsOneWidget);
+    expect(find.byKey(const ValueKey('dashboard-only-flag:9')), findsOneWidget);
+    await tester.tap(find.text('review.title').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, '9999');
+    await tester.tap(find.text('approval.approve'));
+    await tester.pumpAndSettle();
+    expect(bridge.batches.single, ['op:7'], reason: 'the trust flag stays');
   });
 
   testWidgets('a partial result keeps what is left, with its reason', (

@@ -427,6 +427,8 @@ class OpenTillState {
   const OpenTillState({
     this.openingMinor = 0,
     this.suggestedMinor = 0,
+    this.carryoverMinor,
+    this.carryoverUnknown = false,
     this.busy = false,
     this.error,
     this.online = true,
@@ -455,8 +457,19 @@ class OpenTillState {
   /// The teller's opening count, minor units.
   final int openingMinor;
 
-  /// Carried-over suggestion (previous declared closing), minor units.
+  /// Suggested opening count, minor units: the drawer's last declared close,
+  /// else the branch's standard float.
   final int suggestedMinor;
+
+  /// The drawer's last DECLARED close (0 included), or null when the
+  /// suggestion is only the standard float. The server compares an opening
+  /// with exactly this, so it is the only figure a reason is asked against.
+  final int? carryoverMinor;
+
+  /// This device does not know the drawer's last close yet (before its first
+  /// look at the branch's tills, or just after an update): a reason is asked
+  /// whatever the count, rather than skipped (review round 1, N3).
+  final bool carryoverUnknown;
 
   /// An openTill call is in flight.
   final bool busy;
@@ -470,13 +483,19 @@ class OpenTillState {
   /// Connectivity chrome: sync paused on a genuine session expiry.
   final bool authPaused;
 
-  /// The count deviates from the carried-over closing → a reason is required.
-  bool get needsReason => suggestedMinor > 0 && openingMinor != suggestedMinor;
+  /// The count deviates from the drawer's last declared close (0 included)
+  /// → a reason is required, exactly when the server records it as edited.
+  /// A float-only suggestion never asks: the server has nothing to compare.
+  bool get needsReason =>
+      carryoverUnknown ||
+      (carryoverMinor != null && openingMinor != carryoverMinor);
 
   /// Copies with the given overrides ([error] clears through the sentinel).
   OpenTillState copyWith({
     int? openingMinor,
     int? suggestedMinor,
+    Object? carryoverMinor = _unset,
+    bool? carryoverUnknown,
     bool? busy,
     Object? error = _unset,
     bool? online,
@@ -495,6 +514,10 @@ class OpenTillState {
       forceClosing: forceClosing ?? this.forceClosing,
       openingMinor: openingMinor ?? this.openingMinor,
       suggestedMinor: suggestedMinor ?? this.suggestedMinor,
+      carryoverMinor: carryoverMinor == _unset
+          ? this.carryoverMinor
+          : carryoverMinor as int?,
+      carryoverUnknown: carryoverUnknown ?? this.carryoverUnknown,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
       online: online ?? this.online,
@@ -633,15 +656,17 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
   /// untouched.
   Future<void> _loadPrefill() async {
     var suggested = await _readSuggested();
+    var carryover = await _readCarryover();
     if (_disposed) return;
-    _applySuggested(suggested);
+    _applySuggested(suggested, carryover);
     if (_bridge.currentSession()?.online ?? false) {
       // The reconcile also refreshes the carried-over figure in the core.
       await _reconcileTill();
       if (_disposed) return;
       suggested = await _readSuggested();
+      carryover = await _readCarryover();
       if (_disposed) return;
-      _applySuggested(suggested);
+      _applySuggested(suggested, carryover);
     }
   }
 
@@ -653,9 +678,21 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     }
   }
 
-  void _applySuggested(int suggested) {
+  /// The drawer's last declared close; `known` false when this device cannot
+  /// say yet (the core answers an error), which asks for a reason.
+  Future<({bool known, int? minor})> _readCarryover() async {
+    try {
+      return (known: true, minor: await _bridge.openingCashCarryoverMinor());
+    } on Exception catch (_) {
+      return (known: false, minor: null);
+    }
+  }
+
+  void _applySuggested(int suggested, ({bool known, int? minor}) carryover) {
     state = state.copyWith(
       suggestedMinor: suggested,
+      carryoverMinor: carryover.minor,
+      carryoverUnknown: !carryover.known,
       openingMinor: state.openingMinor == 0 && suggested > 0
           ? suggested
           : state.openingMinor,

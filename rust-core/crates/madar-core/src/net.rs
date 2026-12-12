@@ -410,8 +410,22 @@ impl ApiClient {
     }
 
     pub async fn get_text(&self, path: &str, query: &[(&str, String)]) -> CoreResult<String> {
+        self.get_text_with(path, query, &[]).await
+    }
+
+    /// [`Self::get_text`] with extra headers (the device credential, for a
+    /// read only a registered device may make).
+    pub async fn get_text_with(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, &str)],
+    ) -> CoreResult<String> {
         let url = format!("{}{}", self.base_url, path);
         let mut rb = self.http().request(reqwest::Method::GET, &url).query(query);
+        for (name, value) in headers {
+            rb = rb.header(*name, *value);
+        }
         if let Some(token) = self
             .bearer
             .read()
@@ -481,8 +495,23 @@ impl ApiClient {
         path: &str,
         body: &B,
     ) -> Result<(String, Option<i64>), (CoreError, Option<(u16, String)>)> {
+        self.post_json_seq_raw_with(path, body, &[]).await
+    }
+
+    /// [`Self::post_json_seq_raw`] with extra headers: a replay carries this
+    /// device's credential, so the server takes its word on who signed in on
+    /// it (sweep 2026-12-11, AUTH-9).
+    pub(crate) async fn post_json_seq_raw_with<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        headers: &[(&str, &str)],
+    ) -> Result<(String, Option<i64>), (CoreError, Option<(u16, String)>)> {
         let url = format!("{}{}", self.base_url, path);
         let mut rb = self.http().request(reqwest::Method::POST, &url).json(body);
+        for (name, value) in headers {
+            rb = rb.header(*name, *value);
+        }
         if let Some(token) = self
             .bearer
             .read()
@@ -607,6 +636,27 @@ fn build_clients(
     build_clients_with(user_agent, device_id, app_version, staff_device, false)
 }
 
+/// Redirects are followed only within the server's own origin (scheme, host,
+/// port). reqwest drops `Authorization` and cookies on a cross-host hop but
+/// keeps custom headers, and a till's calls carry its device credential
+/// (`X-Madar-Device-Token`): a 301 to another host must not hand it over
+/// (review round 1, N8). The redirect itself comes back as the answer.
+pub(crate) fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let same = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| first.origin() == attempt.url().origin());
+        if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else if same {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
 fn build_clients_with(
     user_agent: &str,
     device_id: Option<&str>,
@@ -637,6 +687,7 @@ fn build_clients_with(
         .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(20))
         .user_agent(user_agent)
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|e| CoreError::Internal {
             detail: format!("http client: {e}"),
@@ -649,6 +700,7 @@ fn build_clients_with(
         .connect_timeout(Duration::from_secs(4))
         .read_timeout(Duration::from_secs(60))
         .user_agent(user_agent)
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|e| CoreError::Internal {
             detail: format!("stream client: {e}"),

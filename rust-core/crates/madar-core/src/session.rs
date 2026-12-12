@@ -381,6 +381,65 @@ pub(crate) fn permissions_from(resp: &models::AuthPermissionsResponse) -> Vec<Pe
         .collect()
 }
 
+/// The offline wrong-PIN wait (`offline_pin`), for the callers that check a
+/// PIN against the bundle.
+pub(crate) fn offline_pin_gate(store: &Store) -> CoreResult<()> {
+    crate::offline_pin::gate(store)
+}
+/// A PIN checked on the device was refused: it counts toward the wait only
+/// when it was a wrong PIN (`offline_pin::is_miss`).
+pub(crate) fn offline_pin_failed(store: &Store, e: &CoreError) {
+    if crate::offline_pin::is_miss(e) {
+        crate::offline_pin::missed(store)
+    }
+}
+pub(crate) fn offline_pin_ok(store: &Store) {
+    crate::offline_pin::cleared(store)
+}
+
+/// kv flag: the server will not serve this device an offline bundle until a
+/// manager keys it (`DEVICE_CREDENTIAL_REQUIRED`, sweep 2026-12-11).
+pub(crate) const K_BUNDLE_NEEDS_SETUP: &str = "offline:needs_setup";
+
+/// `GET /orgs/{id}/offline-auth-bundle`, proving this device with its
+/// credential when it holds one (AUTH-3: the server serves the bundle only to
+/// a registered device that does). `Err(true)` = refused for want of one.
+pub(crate) async fn fetch_bundle(
+    cfg: &madar_api::apis::configuration::Configuration,
+    org_id: &str,
+    credential: Option<&str>,
+) -> Result<models::OfflineAuthBundle, bool> {
+    let url = format!("{}/orgs/{org_id}/offline-auth-bundle", cfg.base_path);
+    let mut rb = cfg.client.get(&url);
+    if let Some(t) = &cfg.bearer_access_token {
+        rb = rb.bearer_auth(t);
+    }
+    if let Some(c) = credential.filter(|c| !c.trim().is_empty()) {
+        rb = rb.header("X-Madar-Device-Token", c);
+    }
+    let resp = rb.send().await.map_err(|_| false)?;
+    let status = resp.status();
+    let body = resp.text().await.map_err(|_| false)?;
+    if status.is_success() {
+        return serde_json::from_str(&body).map_err(|_| false);
+    }
+    Err(status.as_u16() == 403 && body.contains("DEVICE_CREDENTIAL_REQUIRED"))
+}
+
+/// Remember whether this device's offline sign-in waits on a manager (the
+/// host shows it), from a bundle fetch's answer.
+pub(crate) fn note_bundle_answer(store: &Store, answer: &Result<models::OfflineAuthBundle, bool>) {
+    match answer {
+        Ok(_) => {
+            let _ = store.kv_delete(K_BUNDLE_NEEDS_SETUP);
+        }
+        Err(true) => {
+            let _ = store.kv_put(K_BUNDLE_NEEDS_SETUP, "1");
+        }
+        Err(false) => {}
+    }
+}
+
 /// Cache the org's offline-auth bundle + a minimal org config so a later offline
 /// unlock can verify a PIN and build a complete snapshot. Best-effort.
 pub(crate) fn cache_bundle(
@@ -412,6 +471,32 @@ pub(crate) fn cache_org_config(store: &Store, snapshot: &SessionSnapshot) {
     let _ = store.kv_put(ORG_CONFIG_KEY, &cfg.to_string());
 }
 
+/// Does this person have a verifier this device can check?
+fn has_verifier(t: &models::OfflineTellerCredential) -> bool {
+    v2_of(t).is_some() || t.offline_pin_hash.clone().flatten().is_some()
+}
+
+/// The per-device verifier a current server ships (`pre`, `phc`).
+fn v2_of(t: &models::OfflineTellerCredential) -> Option<(String, String)> {
+    let v = t.offline_pin_v2.clone().flatten()?;
+    (!v.pre.is_empty() && !v.phc.is_empty()).then(|| (v.pre.clone(), v.phc.clone()))
+}
+
+/// Does `pin` open this person's verifier on this device? A current server's
+/// per-device verifier needs this device's key (`offline_pin`); an older
+/// server's stored verifier is checked as it always was.
+fn verifies(t: &models::OfflineTellerCredential, pin: &str, key: Option<&[u8; 32]>) -> bool {
+    match (v2_of(t), key) {
+        (Some((pre, phc)), Some(k)) => crate::offline_pin::verify_v2(pin, &pre, &phc, k),
+        (Some(_), None) => false,
+        (None, _) => t
+            .offline_pin_hash
+            .clone()
+            .flatten()
+            .is_some_and(|h| verify_offline_pin(pin, &h)),
+    }
+}
+
 /// Verify a typed PIN against the cached org bundle and build an offline
 /// `SessionState`. Mirrors the backend's `auth::offline` (argon2id PHC).
 pub(crate) fn unlock_from_bundle(
@@ -426,18 +511,23 @@ pub(crate) fn unlock_from_bundle(
             detail: "no offline bundle cached — sign in online once first".into(),
         })?;
     let bundle: models::OfflineAuthBundle = serde_json::from_str(&raw)?;
+    let key = crate::offline_pin::this_device_key(store);
 
     // PIN-only (§8.5): no name, so try the PIN against every verifier in the
     // bundle. A few hundred ms per person on a tablet, and only while offline.
+    // Only people the feed still lists (CORE-U4): someone deactivated today
+    // drops out of the teller rows at the next pull, though the list this
+    // device fetched still has them.
     let name = name.trim();
+    let live = |t: &&models::OfflineTellerCredential| {
+        t.is_active && feed_lists_live(store, branch_id, &t.user_id.to_string())
+    };
     if name.is_empty() {
-        let mut hits = bundle.tellers.iter().filter(|t| {
-            t.is_active
-                && t.offline_pin_hash
-                    .clone()
-                    .flatten()
-                    .is_some_and(|h| verify_offline_pin(pin, &h))
-        });
+        let mut hits = bundle
+            .tellers
+            .iter()
+            .filter(live)
+            .filter(|t| verifies(t, pin, key.as_ref()));
         let teller = match (hits.next(), hits.next()) {
             (Some(t), None) => t,
             (Some(_), Some(_)) => {
@@ -447,7 +537,7 @@ pub(crate) fn unlock_from_bundle(
             }
             _ => {
                 return Err(CoreError::Unauthenticated {
-                    detail: "PIN not recognized.".into(),
+                    detail: PIN_NOT_RECOGNIZED.into(),
                 })
             }
         };
@@ -461,21 +551,19 @@ pub(crate) fn unlock_from_bundle(
     let by_name: Vec<&models::OfflineTellerCredential> = bundle
         .tellers
         .iter()
-        .filter(|t| t.is_active && t.name.eq_ignore_ascii_case(name))
+        .filter(live)
+        .filter(|t| t.name.eq_ignore_ascii_case(name))
         .collect();
     if by_name.is_empty() {
         return Err(CoreError::Unauthenticated {
             detail: format!(
-                "No active user named “{name}” on this device. Check the name, or sign in online once to refresh."
+                "{NO_SUCH_NAME} “{name}” on this device. Check the name, or sign in online once to refresh."
             ),
         });
     }
     // Same-named user exists but has no offline verifier → they've never logged
     // in online (the backend derives the verifier only on an online PIN login).
-    if !by_name
-        .iter()
-        .any(|t| t.offline_pin_hash.clone().flatten().is_some())
-    {
+    if !by_name.iter().any(|t| has_verifier(t)) {
         return Err(CoreError::Unauthenticated {
             detail: format!(
                 "“{name}” hasn’t signed in online on this device yet — connect once to enable offline unlock."
@@ -484,15 +572,9 @@ pub(crate) fn unlock_from_bundle(
     }
     let teller = by_name
         .into_iter()
-        .find(|t| {
-            t.offline_pin_hash
-                .clone()
-                .flatten()
-                .map(|h| verify_offline_pin(pin, &h))
-                .unwrap_or(false)
-        })
+        .find(|t| verifies(t, pin, key.as_ref()))
         .ok_or_else(|| CoreError::Unauthenticated {
-            detail: "PIN not recognized.".into(),
+            detail: PIN_NOT_RECOGNIZED.into(),
         })?;
     session_from_bundle_teller(store, &bundle, teller, branch_id)
 }
@@ -506,22 +588,38 @@ pub(crate) fn bundle_person_by_pin(store: &Store, pin: &str) -> CoreResult<(Stri
             detail: "no offline bundle cached — sign in online once first".into(),
         })?;
     let bundle: models::OfflineAuthBundle = serde_json::from_str(&raw)?;
-    let mut hits = bundle.tellers.iter().filter(|t| {
-        t.is_active
-            && t.offline_pin_hash
-                .clone()
-                .flatten()
-                .is_some_and(|h| verify_offline_pin(pin, &h))
-    });
+    let key = crate::offline_pin::this_device_key(store);
+    let branch = bundle.branch_id.flatten().map(|b| b.to_string()).unwrap_or_default();
+    let mut hits = bundle
+        .tellers
+        .iter()
+        .filter(|t| t.is_active && feed_lists_live(store, &branch, &t.user_id.to_string()))
+        .filter(|t| verifies(t, pin, key.as_ref()));
     match (hits.next(), hits.next()) {
         (Some(t), None) => Ok((t.user_id.to_string(), t.name.clone())),
         (Some(_), Some(_)) => Err(CoreError::Unauthenticated {
             detail: PIN_NOT_UNIQUE_OFFLINE.into(),
         }),
         _ => Err(CoreError::Unauthenticated {
-            detail: "PIN not recognized.".into(),
+            detail: PIN_NOT_RECOGNIZED.into(),
         }),
     }
+}
+
+/// Does the feed still list this person as live at `branch` (CORE-U4)? The
+/// teller rows carry every live person of the org and drop a person the
+/// moment they are deactivated or removed; the offline list this device
+/// fetched does not change until it is fetched again. Before the feed holds
+/// teller rows for the branch, the list is all the till knows: offline, it
+/// can only go by what it last fetched.
+pub(crate) fn feed_lists_live(store: &Store, branch: &str, user_id: &str) -> bool {
+    if branch.is_empty() || !crate::sync_pull::feed_has_type(store, branch, "teller") {
+        return true;
+    }
+    crate::sync_pull::rows_of_type(store, branch, "teller").iter().any(|r| {
+        r.get("id").and_then(|x| x.as_str()) == Some(user_id)
+            && r.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true)
+    })
 }
 
 /// The name of a person in the offline bundle, for showing who did something
@@ -539,6 +637,10 @@ pub(crate) fn bundle_person_name(store: &Store, user_id: &str) -> Option<String>
 /// The offline refusal when a PIN typed without a name opens more than one
 /// person's verifier (pre-rollout duplicate PINs).
 pub(crate) const PIN_NOT_UNIQUE_OFFLINE: &str = "this PIN belongs to more than one person";
+/// The refusal of a PIN no one on the device's list holds.
+pub(crate) const PIN_NOT_RECOGNIZED: &str = "PIN not recognized.";
+/// How the refusal of a name no one on the device's list has begins.
+pub(crate) const NO_SUCH_NAME: &str = "No active user named";
 
 /// The offline session for a teller the bundle vouched for.
 fn session_from_bundle_teller(
@@ -770,6 +872,52 @@ mod tests {
             "00000000-0000-0000-0000-000000000001"
         )
         .is_err());
+    }
+
+    /// CORE-U4: someone deactivated today drops out of the teller rows at the
+    /// next pull; the offline list the device fetched still has them, and
+    /// no longer opens the till for them. Before the feed has teller rows,
+    /// the list is all the till knows.
+    #[test]
+    fn offline_unlock_refuses_someone_the_feed_no_longer_lists() {
+        let branch = "00000000-0000-0000-0000-000000000001";
+        let sara = "00000000-0000-0000-0000-0000000000bb";
+        let omar = "00000000-0000-0000-0000-0000000000cc";
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": [
+                {"user_id": sara, "name": "Sara", "role": "teller", "is_active": true,
+                 "offline_pin_hash": backend_hash("246810")},
+                {"user_id": omar, "name": "Omar", "role": "teller", "is_active": true,
+                 "offline_pin_hash": backend_hash("135790")}
+            ]
+        });
+        let store = Store::open("").unwrap();
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        // No teller rows yet: the list decides.
+        assert!(unlock_from_bundle(&store, "Omar", "135790", branch).is_ok());
+        // The feed lists Sara only (Omar was deactivated: his row was dropped).
+        store
+            .kv_put(&format!("{}{branch}", crate::sync_pull::K_TYPES), r#"["teller"]"#)
+            .unwrap();
+        store
+            .with_conn(|c| {
+                c.execute(
+                    "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('teller',?1,?2,1,?3)",
+                    rusqlite::params![
+                        sara,
+                        branch,
+                        serde_json::json!({"id": sara, "name": "Sara", "is_active": true}).to_string()
+                    ],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        assert!(unlock_from_bundle(&store, "Sara", "246810", branch).is_ok());
+        assert!(unlock_from_bundle(&store, "Omar", "135790", branch).is_err(), "by name");
+        assert!(unlock_from_bundle(&store, "", "135790", branch).is_err(), "by PIN alone");
     }
 
     #[test]

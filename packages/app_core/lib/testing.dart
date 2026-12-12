@@ -177,6 +177,9 @@ bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
   }
   // The drawer figures (cash spot design): shown unless a test says blind.
   if (invocation.memberName == #tillFiguresVisible) return true;
+  // The tablet's offline sign-in list (AUTH-3): served, unless a test says
+  // the server wants a manager to key this tablet first.
+  if (invocation.memberName == #offlineSignInNeedsManager) return false;
   // The waste screen is offered to whoever holds the capability.
   if (invocation.memberName == #canRecordWaste) {
     return fakeCan(role(), 'inventory.waste.record');

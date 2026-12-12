@@ -2753,7 +2753,7 @@
           "auth"
         ],
         "summary": "Whose PIN is this? For a manager's approval on a till.",
-        "description": "A till checks an approver's PIN against the list it caches for working\noffline. When that list does not know the PIN (the manager has never signed\nin on a till, or changed their PIN since the list was fetched) the till,\nif it is online, asks here instead of refusing.\n\nIt IDENTIFIES and nothing more: no session is made and no token returned.\nWhether that person may approve the act is still the till's decision from\ntheir grants, and the server's again when the act arrives. Only a signed-in\ntill of the branch may ask, and a wrong PIN counts against the same delay\nas a wrong PIN sign-in, so this is no easier to grind than the sign-in\nscreen. A correct PIN also writes the person's offline verifier, so the\ntill's own list knows them from its next refresh.",
+        "description": "A till checks an approver's PIN against the list it caches for working\noffline. When that list does not know the PIN (the manager has never signed\nin on a till, or changed their PIN since the list was fetched) the till,\nif it is online, asks here instead of refusing.\n\nWithout `capability` it IDENTIFIES and nothing more (an old till): no\nsession is made, and whether that person may approve is the till's\ndecision, and the server's again when the act arrives (flagged as an\napproval the server did not check). With `capability` it is the approval\n(sweep 2026-12-11, AUTH-8): the server decides whether this person may\napprove this act at this branch and answers with a signed token bound to\nit (`authz::approval`), which is what a live route and a clean replay now\nrequire. Only a signed-in till of the branch may ask, and a wrong PIN counts\nagainst the same delay as a wrong PIN sign-in, so this is no easier to\ngrind than the sign-in screen. A correct PIN also writes the person's\noffline verifier, so the till's own list knows them from its next refresh.",
         "operationId": "auth_approver",
         "requestBody": {
           "content": {
@@ -3954,7 +3954,19 @@
           {
             "name": "approval",
             "in": "query",
-            "description": "Optional one-time manager approval, the ordinary `ReplayApproval` shape\nJSON-encoded (a GET has no body). A till signed in as a TELLER uses it\nto pull its own branch's flags with a manager's PIN; leaving it out is\nexactly the old behaviour, `approvals.review` on the bearer.",
+            "description": "Optional one-time manager approval, the ordinary `ReplayApproval` shape\nJSON-encoded (a GET has no body). A till signed in as a TELLER uses it\nto pull its own branch's flags with a manager's PIN; leaving it out is\nexactly the old behaviour, `approvals.review` on the bearer. Tills from\nreview round 1 send it as the `X-Madar-Approval` header instead, which\nwins; this parameter stays for the tills before them.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "X-Madar-Approval",
+            "in": "header",
+            "description": "A one-time manager approval (a `ReplayApproval` as JSON), preferred over the `approval` query parameter, which proxies log.",
             "required": false,
             "schema": {
               "type": [
@@ -15977,6 +15989,104 @@
             "description": "The server has no signing key configured"
           }
         }
+      }
+    },
+    "/devices/me/credential": {
+      "post": {
+        "tags": [
+          "devices"
+        ],
+        "summary": "A credential for a tablet bound the old way (`/devices/register`, which\nnever issued one), minted by a MANAGER signed in on it (sweep 2026-12-11,\nAUTH-3: the offline bundle and a till's word on who signed in on it now\nneed the device's credential, never a bare id or a teller's token).",
+        "description": "The caller must hold `branches.edit` at the device's branch and work there;\nthe device must be live there and have no credential yet (409\n`DEVICE_HAS_CREDENTIAL`: replacing one is re-activation, from the\ndashboard). Tellers can never mint one.",
+        "operationId": "mint_credential",
+        "parameters": [
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The tablet's install id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The new credential, shown once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
       }
     },
     "/devices/register": {
@@ -38961,6 +39071,24 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "X-Madar-Device",
+            "in": "header",
+            "description": "The device id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Madar-Device-Token",
+            "in": "header",
+            "description": "The device credential (activation, or `POST /devices/me/credential`)",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -76381,20 +76509,77 @@
       },
       "ApproverRequest": {
         "type": "object",
-        "description": "Who a PIN belongs to, asked by a till for a manager's approval.",
+        "description": "Who a PIN belongs to, asked by a till for a manager's approval.\n\nWith `capability` it is the approval itself (sweep 2026-12-11, AUTH-8): the\nserver checks the PIN AND that its holder may approve this act at this\nbranch, and answers with a token bound to the act. Without it the answer is\nexactly the old one (identify only). Every field after `branch_id` is\nadditive.",
         "required": [
           "pin",
           "branch_id"
         ],
         "properties": {
+          "act": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What it is for: `order:<id>`, `ticket:<id>`, `line:<item_id>`,\n`till:<id>` or `flags:<branch>`; absent when the till does not know yet\n(a sale not rung, a waste)."
+          },
+          "age_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "amount_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The act's figures as the till framed them; the server judges the act it\nis spent on by its own, never more than these."
+          },
           "branch_id": {
             "type": "string",
             "format": "uuid",
             "description": "The till's branch. The organization is derived from it."
           },
+          "capability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The act to approve, e.g. `orders.void`. Absent: identify only."
+          },
+          "own": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "percent_bps": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
           "pin": {
             "type": "string",
             "description": "The PIN the approver typed."
+          },
+          "subject_user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Who the approval is FOR (the person doing the act). Default: the caller."
+          },
+          "value_minor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           }
         }
       },
@@ -76405,6 +76590,29 @@
           "name"
         ],
         "properties": {
+          "approval_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The approval's id, when `capability` was asked (= the token's)."
+          },
+          "approval_token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The signed approval to carry on the act (`ReplayApproval.token`). Opaque\nto the till."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the approval stops covering an act done after it."
+          },
           "name": {
             "type": "string"
           },
@@ -88778,6 +88986,20 @@
             "type": "boolean",
             "description": "Another live device at the same branch uses the same code."
           },
+          "credential_keyed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "credential_keyed_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who keyed this till by signing in on it (a tablet bound the old way;\nreview round 1, S1), and when. Null for a key an activation code gave."
+          },
           "first_seen_at": {
             "type": "string",
             "format": "date-time"
@@ -88839,6 +89061,24 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        }
+      },
+      "DeviceCredential": {
+        "type": "object",
+        "description": "A tablet's new credential, returned once.",
+        "required": [
+          "device_id",
+          "device_token"
+        ],
+        "properties": {
+          "device_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "device_token": {
+            "type": "string",
+            "description": "Store it in the device vault; sent later as `X-Madar-Device-Token`."
           }
         }
       },
@@ -97583,13 +97823,28 @@
           "lan_secret"
         ],
         "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The device's branch."
+          },
           "generated_at": {
             "type": "string",
             "format": "date-time"
           },
+          "lan_branch_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The branch's LAN key, hex: `HMAC-SHA256(org secret, branch_id)`, exactly\nthe key a till used to derive from the org secret, so old and new tills\nof one branch still talk."
+          },
           "lan_secret": {
             "type": "string",
-            "description": "The org's stable LAN-relay secret, hex-encoded. Devices derive a per-branch\nHMAC-SHA256 subkey from it to sign every LAN message (Phase E), so only\nbranch-provisioned devices are trusted on the shared Wi-Fi."
+            "description": "Empty: the org-wide LAN secret no longer leaves the server (sweep\n2026-12-11). Kept on the wire for old readers; see `lan_branch_key`."
           },
           "org_id": {
             "type": "string",
@@ -97601,6 +97856,24 @@
               "$ref": "#/components/schemas/OfflineTellerCredential"
             },
             "description": "All PIN-login credentials for the org (tellers, waiters, and kitchen\ndevices). Field name kept as `tellers` for wire compatibility; it carries\nevery offline-capable role, distinguished by `role`."
+          }
+        }
+      },
+      "OfflinePinV2": {
+        "type": "object",
+        "description": "A device's own PIN verifier for one person (sweep 2026-12-11, AUTH-3).",
+        "required": [
+          "pre",
+          "phc"
+        ],
+        "properties": {
+          "phc": {
+            "type": "string",
+            "description": "argon2id over that, with this device's key as the secret."
+          },
+          "pre": {
+            "type": "string",
+            "description": "The person's stored verifier without its hash: argon2id parameters and\nsalt to recompute it from a typed PIN."
           }
         }
       },
@@ -97663,7 +97936,18 @@
               "string",
               "null"
             ],
-            "description": "argon2id verifier of the user's PIN (derived at online login). `null`\nuntil the user has logged in online at least once."
+            "description": "argon2id verifier of the user's PIN (derived at online login). `null`\nuntil the user has logged in online at least once. Always `null` in a\nbundle served to a device (sweep 2026-12-11, AUTH-3): its verifier is\n`offline_pin_v2`, which only that device can use."
+          },
+          "offline_pin_v2": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OfflinePinV2",
+                "description": "This device's own verifier for the person (see `auth::offline`):\nrecompute `pre` from the typed PIN, then check `phc` with the device's\nkey. Additive; absent when the person has no verifier yet."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "role": {
             "type": "string",
@@ -108590,6 +108874,13 @@
             "format": "int64",
             "description": "Basis points, for an act capped by `max_percent` (a discount). Additive."
           },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's signed proof that it checked the approver's PIN for this\nact (`POST /auth/approver`, sweep 2026-12-11, AUTH-8). Absent from an\nold till and from an approval made offline: such an approval is booked\non replay and flagged for the owner, and refused on a live call\n(`authz::approval`). Additive."
+          },
           "value_minor": {
             "type": [
               "integer",
@@ -108723,9 +109014,17 @@
           "capability",
           "reason",
           "occurred_at",
-          "created_at"
+          "created_at",
+          "details"
         ],
         "properties": {
+          "approver_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The person whose approval the flag is about (an `approved_offline`\nflag), by name. Additive."
+          },
           "author_id": {
             "type": "string",
             "format": "uuid"
@@ -108752,6 +109051,10 @@
             "format": "date-time",
             "description": "When it reached us. The gap is the offline window."
           },
+          "details": {
+            "type": "object",
+            "description": "What the owner needs beside the reason (additive, sweep 2026-12-11):\n`bill_mismatch` both totals and why; `settled_twice` both tills and the\namount; `approved_offline` the approver and the figures;\n`author_not_on_device` who the op named and the device; `discarded`\nthe op, its amount and whose approval; `pin_wrong_branch` the attempts;\n`value_unknown` `stated_value_minor` and the approver. `{}` when there\nis nothing more to say. A reader opened by a server-checked approval\ngets no `envelope`; a bare one from a till before tokens gets `{}`."
+          },
           "id": {
             "type": "integer",
             "format": "int64"
@@ -108767,7 +109070,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "`stale_snapshot` — they held it when they acted and the device had not\nheard the revocation yet. `unauthorized_offline` — nothing explains it.\n`pin_wrong_branch` — their correct PIN was typed at a branch they may\nnot sign in at (`op` = `PinSignIn`, `details.attempts` counts the tries).\nAbout a BILL, not a permission: `bill_mismatch` — a queued sale or\nsettle whose total differed from the server's bill, booked at what the\ntill took (`details`: both totals and why); `settled_twice` — one bill\npaid on two tills offline (`details`: both tills and the amount)."
+            "description": "`stale_snapshot` — they held it when they acted and the device had not\nheard the revocation yet. `unauthorized_offline` — nothing explains it.\n`pin_wrong_branch` — their correct PIN was typed at a branch they may\nnot sign in at (`op` = `PinSignIn`, `details.attempts` counts the tries).\nAbout a BILL, not a permission: `bill_mismatch` — a queued sale or\nsettle whose total differed from the server's bill, booked at what the\ntill took (`details`: both totals and why); `settled_twice` — one bill\npaid on two tills offline (`details`: both tills and the amount).\nAbout trust (sweep 2026-12-11): `approved_offline` — a manager's\napproval the server did not check (no token), booked; `details` name the\napprover; `author_not_on_device` — the op named someone not signed in on\nthat till, booked under the sender; `discarded` — a refused record was\nthrown away on the till; `value_unknown` (review round 1) — a waste the\nserver could not value, approved (server-checked) for the till's figure."
           },
           "reviewed_at": {
             "type": [
@@ -112354,6 +112657,13 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's token for it (`POST /auth/approver`): required live since\nthe sweep 2026-12-11 (`authz::approval`)."
           }
         }
       },
@@ -116013,6 +116323,49 @@
           }
         }
       },
+      "TillDrawerOpen": {
+        "type": "object",
+        "description": "One press of \"Open drawer\", as the till report lists it.",
+        "required": [
+          "id",
+          "opened_by",
+          "opened_at"
+        ],
+        "properties": {
+          "device_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device's short code (`T1`), when it is registered."
+          },
+          "device_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "opened_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "opened_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "TillPersonLine": {
         "type": "object",
         "description": "One person's share of a till's sold sales (`madar_till::report::PersonLine`),\nnamed.",
@@ -116310,6 +116663,13 @@
           "cash_tips": {
             "type": "integer",
             "format": "int64"
+          },
+          "drawer_opens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TillDrawerOpen"
+            },
+            "description": "Every press of the till's own \"Open drawer\" button (no sale behind it):\nwho, when, which device. Oldest first. Additive (sweep 2026-12-11)."
           },
           "expected_cash": {
             "type": "integer",

@@ -298,6 +298,19 @@ impl MadarBridge {
         self.inner.suggested_opening_cash_minor().map_err(MadarError::from)
     }
 
+    /// The drawer's last declared close (0 included), or none when the
+    /// suggestion is only the standard float: a different opening needs a
+    /// reason only against THIS.
+    pub fn opening_cash_carryover_minor(&self) -> Result<Option<i64>, MadarError> {
+        self.inner.opening_cash_carryover_minor().map_err(MadarError::from)
+    }
+
+    /// Record a press of the till's own "Open drawer" button (who, when, which
+    /// till); call it before kicking the drawer.
+    pub fn record_drawer_open(&self) -> Result<(), MadarError> {
+        self.inner.record_drawer_open().map_err(MadarError::from)
+    }
+
     pub async fn open_till(
         &self,
         opening_cash_minor: i64,

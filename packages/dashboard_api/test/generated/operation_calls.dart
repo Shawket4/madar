@@ -345,9 +345,13 @@ final List<OperationCall> operationCalls = [
     '/authz/flags',
     '/authz/flags',
     ['include_reviewed', 'approval'],
-    [],
+    ['X-Madar-Approval'],
     'json',
-    (api, s) => api.authz.listFlags(includeReviewed: true, approval: 'text'),
+    (api, s) => api.authz.listFlags(
+      includeReviewed: true,
+      approval: 'text',
+      xMadarApproval: 'text',
+    ),
   ),
   OperationCall(
     'bulk_review_flags',
@@ -1378,6 +1382,16 @@ final List<OperationCall> operationCalls = [
       xMadarDevice: 'text',
       xMadarDeviceToken: 'text',
     ),
+  ),
+  OperationCall(
+    'mint_credential',
+    'POST',
+    '/devices/me/credential',
+    '/devices/me/credential',
+    [],
+    ['X-Madar-Device'],
+    'json',
+    (api, s) => api.devices.mintCredential(xMadarDevice: 'text'),
   ),
   OperationCall(
     'register_device',
@@ -4951,9 +4965,13 @@ final List<OperationCall> operationCalls = [
     '/orgs/{id}/offline-auth-bundle',
     '/orgs/p-id/offline-auth-bundle',
     [],
-    [],
+    ['X-Madar-Device', 'X-Madar-Device-Token'],
     'json',
-    (api, s) => api.orgs.offlineAuthBundle(id: 'p-id'),
+    (api, s) => api.orgs.offlineAuthBundle(
+      id: 'p-id',
+      xMadarDevice: 'text',
+      xMadarDeviceToken: 'text',
+    ),
   ),
   OperationCall(
     'get_onboarding',
