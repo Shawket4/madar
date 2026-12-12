@@ -3,9 +3,16 @@
 # it): an interrupted upload then stays under its final name, and the
 # downloads box's next rebuild, by any product, lists the cut file (sweep
 # 2026-12, ADMW-W2-10). Without it rsync renames only a whole file into place.
+# A command split over lines with a trailing `\` is read as one line.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-hits=$(grep -nE '^[^#]*\brsync\b[^#]*(--partial|[[:space:]]-[A-Za-z]*P)' .github/workflows/*.yml || true)
+hits=$(for f in .github/workflows/*.yml; do
+  awk -v f="$f" '
+    { line = (cont ? cont " " : "") $0 }
+    /\\[[:space:]]*$/ { sub(/\\[[:space:]]*$/, "", line); cont = line; next }
+    { cont = ""; if (line ~ /^[^#]*rsync/ && line ~ /(--partial|[[:space:]]-[A-Za-z]*P)/) print f ": " line }
+  ' "$f"
+done)
 if [[ -n "$hits" ]]; then
   echo "rsync --partial in a release upload (drop it):" >&2
   echo "$hits" >&2
