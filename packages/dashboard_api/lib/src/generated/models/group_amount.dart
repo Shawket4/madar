@@ -10,7 +10,9 @@ class GroupAmount {
     required this.default_,
     required this.max,
     this.min,
+    this.optional,
     this.step,
+    this.stops,
     this.unit,
     this.explicitNulls = const {},
   });
@@ -20,7 +22,13 @@ class GroupAmount {
     default_: decDouble(json['default'], 'GroupAmount.default'),
     max: decDouble(json['max'], 'GroupAmount.max'),
     min: decDoubleN(json['min'], 'GroupAmount.min'),
+    optional: decBoolN(json['optional'], 'GroupAmount.optional'),
     step: decDoubleN(json['step'], 'GroupAmount.step'),
+    stops: decListN<DoseStop>(
+      json['stops'],
+      'GroupAmount.stops',
+      (e) => decObject(e, 'GroupAmount.stops[]', DoseStop.fromJson),
+    ),
     unit: decStringN(json['unit'], 'GroupAmount.unit'),
   );
 
@@ -36,8 +44,22 @@ class GroupAmount {
   /// The least a dose may be. 0 lets the drink be made without.
   final double? min;
 
+  /// An OPTIONAL dose (sugar in a Turkish coffee): a line that says nothing
+  /// about it sells none, not the default (the default is only where the
+  /// dial opens); a dialled zero is sold as a free line, so "no sugar" is
+  /// on the chit. Always answered; left out of a save (an editor that
+  /// predates it), what is stored stays.
+  final bool? optional;
+
   /// The dial moves in multiples of this, counted from `min` (1, 0.5, 0.1…).
   final double? step;
+
+  /// The organisation's named stops on the dial, least first. A branch or a
+  /// drink may replace them (`/branch-dose-stops`,
+  /// `/menu-items/{id}/doses/{gid}/stops`). Always answered; left out of a
+  /// save, what is stored stays; `[]` clears them. Each must be inside the
+  /// range and on the step (400 `DOSE_STOP_INVALID`).
+  final List<DoseStop>? stops;
 
   /// What one unit is called on the till and the chit ("g"). Display only.
   final String? unit;
@@ -52,7 +74,11 @@ class GroupAmount {
     'default': default_,
     'max': max,
     if (min != null || explicitNulls.contains('min')) 'min': min,
+    if (optional != null || explicitNulls.contains('optional'))
+      'optional': optional,
     if (step != null || explicitNulls.contains('step')) 'step': step,
+    if (stops != null || explicitNulls.contains('stops'))
+      'stops': stops?.map((e) => e.toJson()).toList(),
     if (unit != null || explicitNulls.contains('unit')) 'unit': unit,
   };
 
