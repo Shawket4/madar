@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PunchFor {
+    /// What the manager meant: `in` or `out`, from what their screen showed when they tapped (APPS-U5). Queued and drained after the person's own phone changed things, a punch that would now do the opposite is refused (409 `PUNCH_DIRECTION_CHANGED`) instead. Omitted (older apps): the server decides from whether a shift is open, as before.
+    #[serde(
+        rename = "direction",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub direction: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     /// Set when the manager's phone queued the punch offline: it is dated at its own time, not when the phone got a signal back (audit 03 bug 6).
@@ -31,6 +39,7 @@ pub struct PunchFor {
 impl PunchFor {
     pub fn new(employee_id: uuid::Uuid) -> PunchFor {
         PunchFor {
+            direction: None,
             employee_id,
             offline: None,
             reason: None,

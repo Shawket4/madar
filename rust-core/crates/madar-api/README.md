@@ -142,6 +142,7 @@ Class | Method | HTTP request | Description
 *DevicesApi* | [**list_devices**](docs/DevicesApi.md#list_devices) | **GET** /devices | 
 *DevicesApi* | [**mint_credential**](docs/DevicesApi.md#mint_credential) | **POST** /devices/me/credential | A credential for a tablet bound the old way (`/devices/register`, which never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11, AUTH-3: the offline bundle and a till's word on who signed in on it now need the device's credential, never a bare id or a teller's token).
 *DevicesApi* | [**register_device**](docs/DevicesApi.md#register_device) | **POST** /devices/register | 
+*DevicesApi* | [**reset_credential_seen**](docs/DevicesApi.md#reset_credential_seen) | **POST** /devices/{id}/credential-seen/reset | The owner forgets that this till has shown its own key (T1b, R4-S2): a till rolled back to an app that sends no key, or one that lost its key, vouches for who signed in on it again (\"rule 3c\"). The till keeps its key; the next time it shows it, the mark is set again. Owner only (403 `OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it and when are kept on the device (`credential_seen_reset_by/_at`).
 *DevicesApi* | [**revoke_code**](docs/DevicesApi.md#revoke_code) | **POST** /devices/activation-codes/{id}/revoke | 
 *DevicesApi* | [**update_device**](docs/DevicesApi.md#update_device) | **PATCH** /devices/{id} | 
 *DiagnosticsApi* | [**close_request**](docs/DiagnosticsApi.md#close_request) | **POST** /admin/diag/requests/{id}/close | 
