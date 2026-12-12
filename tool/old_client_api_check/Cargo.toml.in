@@ -1,6 +1,9 @@
 # Template. tool/old_client_api_check.sh copies this harness next to a temp
 # worktree of an OLD POS release and substitutes @MADAR_API@ with that
 # worktree's rust-core/crates/madar-api. Not a member of the rust-core workspace.
+# For a field release (v0.19+) it also substitutes @SHARED_TAG@ with the
+# madar-shared tag that release's madar-core pins; for an older release it
+# drops every line marked `# field-only`.
 [package]
 name = "old_client_api_check"
 version = "0.0.0"
@@ -21,6 +24,17 @@ till = []
 v0130 = []
 v0140 = []
 v0171 = []
+# The field releases (every POS build since 2026-12-02; tills are never forced
+# to update). One per distinct (madar-api models, pinned madar-shared) pair:
+# the patches of a minor share the models of the patch named here.
+v0191 = ["field"] # field-only
+v0201 = ["field"] # field-only
+v0203 = ["field"] # field-only
+v0217 = ["field"] # field-only
+v0221 = ["field"] # field-only
+v0230 = ["field"] # field-only
+# A field release: its models plus the menu decoders of its madar-shared tag.
+field = ["dep:madar-catalog"] # field-only
 
 [[bin]]
 name = "gen_envelopes"
@@ -30,7 +44,6 @@ required-features = ["till"]
 [[test]]
 name = "golden_parse"
 path = "tests/golden_parse.rs"
-required-features = ["till"]
 
 [[test]]
 name = "loyalty_tracks_parse"
@@ -39,6 +52,10 @@ path = "tests/loyalty_tracks_parse.rs"
 [dependencies]
 madar-api = { path = "@MADAR_API@" }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 uuid = { version = "1", features = ["serde"] }
 chrono = { version = "0.4", features = ["serde"] }
+# The menu-row readers a field release runs (`madar_catalog::feed::item_of` /
+# `option_of`): a row whose `pricing` its tag cannot read is DROPPED from that
+# till's prices, so every golden menu row must still read.
+madar-catalog = { git = "https://github.com/Shawket4/madar-shared", tag = "@SHARED_TAG@", optional = true } # field-only
