@@ -80,6 +80,8 @@ void prefetchPricing(DashPrefetcher warm, Scope s) {
   for (final ch in pricingChannels) {
     warm(channelAddonOverridesProvider((branchId: branch, channel: ch)));
   }
+  // The Named stops tab's list (P3): read on mount like the rest.
+  warm(branchDoseStopsProvider(branch));
 }
 
 /// `GET /branch-dose-stops?branch_id`: every dose group of the org with the
