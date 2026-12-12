@@ -22277,6 +22277,9 @@ const _: fn() = || {
         let _: bool = CustomerProfileView.history_pending;
         let _: String = CustomerProfileView.history_note;
         let _: bool = CustomerProfileView.spend_visible;
+        let _: String = CustomerProfileView.last_visit_value;
+        let _: String = CustomerProfileView.last_visit_caption;
+        let _: bool = CustomerProfileView.last_visit_due;
         let _: Option<crate::api::customers::ProfileLineView> = CustomerProfileView.usual;
         let _: String = CustomerProfileView.usual_detail;
         let _: u32 = CustomerProfileView.usual_share_pct;
@@ -25089,6 +25092,9 @@ impl SseDecode for crate::api::customers::CustomerProfileView {
         let mut var_historyPending = <bool>::sse_decode(deserializer);
         let mut var_historyNote = <String>::sse_decode(deserializer);
         let mut var_spendVisible = <bool>::sse_decode(deserializer);
+        let mut var_lastVisitValue = <String>::sse_decode(deserializer);
+        let mut var_lastVisitCaption = <String>::sse_decode(deserializer);
+        let mut var_lastVisitDue = <bool>::sse_decode(deserializer);
         let mut var_usual =
             <Option<crate::api::customers::ProfileLineView>>::sse_decode(deserializer);
         let mut var_usualDetail = <String>::sse_decode(deserializer);
@@ -25112,6 +25118,9 @@ impl SseDecode for crate::api::customers::CustomerProfileView {
             history_pending: var_historyPending,
             history_note: var_historyNote,
             spend_visible: var_spendVisible,
+            last_visit_value: var_lastVisitValue,
+            last_visit_caption: var_lastVisitCaption,
+            last_visit_due: var_lastVisitDue,
             usual: var_usual,
             usual_detail: var_usualDetail,
             usual_share_pct: var_usualSharePct,
@@ -34443,6 +34452,9 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::customers::Custome
             self.0.history_pending.into_into_dart().into_dart(),
             self.0.history_note.into_into_dart().into_dart(),
             self.0.spend_visible.into_into_dart().into_dart(),
+            self.0.last_visit_value.into_into_dart().into_dart(),
+            self.0.last_visit_caption.into_into_dart().into_dart(),
+            self.0.last_visit_due.into_into_dart().into_dart(),
             self.0.usual.into_into_dart().into_dart(),
             self.0.usual_detail.into_into_dart().into_dart(),
             self.0.usual_share_pct.into_into_dart().into_dart(),
@@ -39846,6 +39858,9 @@ impl SseEncode for crate::api::customers::CustomerProfileView {
         <bool>::sse_encode(self.history_pending, serializer);
         <String>::sse_encode(self.history_note, serializer);
         <bool>::sse_encode(self.spend_visible, serializer);
+        <String>::sse_encode(self.last_visit_value, serializer);
+        <String>::sse_encode(self.last_visit_caption, serializer);
+        <bool>::sse_encode(self.last_visit_due, serializer);
         <Option<crate::api::customers::ProfileLineView>>::sse_encode(self.usual, serializer);
         <String>::sse_encode(self.usual_detail, serializer);
         <u32>::sse_encode(self.usual_share_pct, serializer);

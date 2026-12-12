@@ -18,383 +18,38 @@ const _shotsDir = String.fromEnvironment('MADAR_SHOTS');
 /// A Windows till: a 1366 x 768 screen, the app maximised.
 const Size _winTill = Size(1366, 768);
 
-/// One customer of the fixture shop.
+/// One customer of the fixture shop: who they are. Every figure about them
+/// is the core's (`_views`).
 class _Fx {
-  const _Fx(
-    this.id,
-    this.name, {
-    this.phone,
-    this.member = false,
-    this.pending = false,
-    this.visits = 0,
-    this.spent = 0,
-    this.days,
-    this.tier = '',
-    this.favorite,
-  });
+  const _Fx(this.id, this.name, {this.phone});
 
   final String id;
   final String name;
   final String? phone;
-  final bool member;
-  final bool pending;
-  final int visits;
-  final int spent;
-
-  /// Days since their last visit; null before their first.
-  final int? days;
-  final String tier;
-  final String? favorite;
 }
 
-/// Most recent first, the way the core sorts them.
-const _shop = <_Fx>[
-  _Fx('c-hana', 'Hana Sayed', phone: '01223450981', pending: true, tier: 'new'),
-  _Fx(
-    'c-mona',
-    'Mona Adel',
-    phone: '01001234567',
-    member: true,
-    visits: 23,
-    spent: 456000,
-    days: 0,
-    tier: 'loyal',
-    favorite: 'Iced Spanish Latte',
-  ),
-  _Fx(
-    'c-karim',
-    'كريم منصور',
-    phone: '01114567321',
-    visits: 11,
-    spent: 198500,
-    days: 1,
-    tier: 'loyal',
-    favorite: 'Flat White',
-  ),
-  _Fx(
-    'c-omar',
-    'Omar Khaled',
-    phone: '01009876543',
-    visits: 6,
-    spent: 91000,
-    days: 3,
-    tier: 'regular',
-    favorite: 'Cortado',
-  ),
-  _Fx(
-    'c-salma',
-    'سلمى حسن',
-    phone: '01556677120',
-    member: true,
-    visits: 4,
-    spent: 52500,
-    days: 5,
-    tier: 'regular',
-    favorite: 'Matcha Latte',
-  ),
-  _Fx(
-    'c-mohamed',
-    'Mohamed Tarek',
-    phone: '01007788990',
-    visits: 2,
-    spent: 23000,
-    days: 9,
-    tier: 'new',
-    favorite: 'Americano',
-  ),
-  _Fx(
-    'c-nour',
-    'Nour El-Din',
-    phone: '01273344556',
-    visits: 3,
-    spent: 41000,
-    days: 16,
-    tier: 'regular',
-    favorite: 'Chai Latte',
-  ),
-  _Fx(
-    'c-youssef',
-    'Youssef Ali',
-    phone: '01092233445',
-    visits: 8,
-    spent: 121000,
-    days: 36,
-    tier: 'lapsed',
-    favorite: 'Espresso',
-  ),
-  _Fx('c-laila', 'ليلى إبراهيم', phone: '01145566778'),
+/// The core's order (most recent first).
+final List<_Fx> _shop = [
+  for (final r in CustomerViewsFixture.instance.rows())
+    _Fx(r.customer.id, r.customer.name, phone: r.customer.phone),
 ];
 
 String _w(String key, bool ar) => coreWord(key, arabic: ar);
 
-String _dayLabel(int? days, bool ar) => switch (days) {
-  null => '',
-  0 => _w('customers.day_today', ar),
-  1 => _w('customers.day_yesterday', ar),
-  final d when d < 14 => coreWordCount(
-    'customers.days_ago',
-    d,
-    arabic: ar,
-  ).replaceAll('{n}', '$d'),
-  final d => coreWordCount(
-    'customers.weeks_ago',
-    d ~/ 7,
-    arabic: ar,
-  ).replaceAll('{n}', '${d ~/ 7}'),
-};
+// Every number the screens show is the core's, from a café's real sales:
+// MadarRust's profile compute over raw orders, then the till's analytics
+// (`CustomerViewsFixture`, rust-core/crates/madar-core/src/fixtures). Nothing
+// here is set by hand, so no screenshot can show an impossible combination.
+final CustomerViewsFixture _views = CustomerViewsFixture.instance;
 
-CustomerView _customerOf(_Fx f, {bool ar = false}) => CustomerView(
-  id: f.id,
-  name: f.name,
-  phone: f.phone,
-  phoneHint: f.phone == null
-      ? null
-      : '•••• ${f.phone!.substring(f.phone!.length - 4)}',
-  pending: f.pending,
-  isMember: f.member,
-  loyaltyCustomerId: f.member ? f.id : null,
-  // As the core words a visits programme's balance.
-  balanceLabel: f.member
-      ? '${f.id == 'c-mona' ? 6 : 2} ${ar ? 'طلبات' : 'orders'}'
-      : null,
-  source: f.pending ? 'pos' : 'online',
-);
+CustomerRowView _rowOf(_Fx f, bool ar) =>
+    _views.rows(arabic: ar).firstWhere((r) => r.customer.id == f.id);
 
-CustomerRowView _rowOf(_Fx f, bool ar) => CustomerRowView(
-  customer: _customerOf(f, ar: ar),
-  visits: f.visits,
-  spentMinor: f.spent,
-  lastVisitAt: f.days == null ? null : '2026-12-12T08:00:00Z',
-  lastVisitLabel: _dayLabel(f.days, ar),
-  addedAt: '2026-03-01T08:00:00Z',
-  favorite: f.favorite,
-  tier: f.tier,
-  tierLabel: f.tier.isEmpty ? '' : _w('customers.tier_${f.tier}', ar),
-  // Added at the till a minute ago: the server has not worked their
-  // history out yet.
-  visitsLabel: f.pending ? '…' : '${f.visits}',
-  historyPending: f.pending,
-);
+CustomerView _customerOf(_Fx f, {bool ar = false}) => _rowOf(f, ar).customer;
 
-const _oat = AddonSelection(addonItemId: 'a-oat', qty: 1);
-const _shotAddon = AddonSelection(addonItemId: 'a-shot', qty: 1);
+CustomerProfileView? _profileOf(_Fx f, bool ar) =>
+    _views.profile(f.id, arabic: ar);
 
-ProfileLineView _pl(
-  String id,
-  String name, {
-  String words = '',
-  String? size,
-  List<AddonSelection> addons = const [],
-  int qty = 1,
-  bool available = true,
-}) => ProfileLineView(
-  itemId: id,
-  name: name,
-  sizeLabel: size,
-  addons: addons,
-  optionalFieldIds: const [],
-  qty: qty,
-  words: words,
-  available: available,
-);
-
-ProfilePickView _pp(
-  String id,
-  String name,
-  int n,
-  int of,
-  bool ar, {
-  bool addon = false,
-  ProfileLineView? line,
-}) {
-  final pct = (n * 100 / of).round();
-  final strength = n >= 2 && pct >= 60
-      ? 'always'
-      : n >= 2 && pct >= 30
-      ? 'often'
-      : 'sometimes';
-  return ProfilePickView(
-    id: id,
-    name: name,
-    count: n,
-    sharePct: pct,
-    strength: strength,
-    strengthLabel: _w('customers.strength_$strength', ar),
-    detail: coreWordCount(
-      addon ? 'customers.of_lines' : 'customers.of_visits',
-      of,
-      arabic: ar,
-    ).replaceAll('{n}', '$n').replaceAll('{of}', '$of'),
-    line: line,
-  );
-}
-
-ProfileInsightView _ins(String key, String text, String tone) =>
-    ProfileInsightView(key: key, text: text, tone: tone);
-
-/// The core's profile of [f], in the till's language.
-CustomerProfileView _profileOf(_Fx f, bool ar) {
-  final row = _rowOf(f, ar);
-  final since = _w(
-    'customers.since',
-    ar,
-  ).replaceAll('{date}', ar ? '1 مارس 2026' : 'Mar 1, 2026');
-  if (f.visits == 0) {
-    return CustomerProfileView(
-      row: row,
-      hasHistory: false,
-      avgTicketMinor: 0,
-      sinceLabel: f.pending ? '' : since,
-      historyPending: f.pending,
-      historyNote: f.pending ? _w('customers.history_pending', ar) : '',
-      spendVisible: true,
-      usualDetail: '',
-      usualSharePct: 0,
-      lastOrder: const [],
-      lastOrderLabel: '',
-      topItems: const [],
-      topAddons: const [],
-      insights: const [],
-      mayEdit: true,
-      includesLocal: false,
-    );
-  }
-  if (f.id == 'c-youssef') {
-    final espresso = _pl('i-espresso', 'Espresso', words: 'Double');
-    return CustomerProfileView(
-      row: row,
-      hasHistory: true,
-      avgTicketMinor: 15100,
-      sinceLabel: since,
-      historyPending: false,
-      historyNote: '',
-      spendVisible: true,
-      usual: espresso,
-      usualDetail: coreWordCount(
-        'customers.of_visits',
-        8,
-        arabic: ar,
-      ).replaceAll('{n}', '6').replaceAll('{of}', '8'),
-      usualSharePct: 75,
-      lastOrder: [espresso],
-      lastOrderLabel: _w(
-        'customers.last_order_on',
-        ar,
-      ).replaceAll('{when}', _dayLabel(36, ar)),
-      topItems: [
-        _pp('i-espresso', 'Espresso', 6, 8, ar, line: espresso),
-        _pp('i-croissant', 'Butter Croissant', 3, 8, ar),
-      ],
-      topAddons: const [],
-      insights: [
-        _ins(
-          'due',
-          _w('customers.insight_due', ar)
-              .replaceAll(
-                '{every}',
-                coreWordCount(
-                  'customers.every_n_days',
-                  6,
-                  arabic: ar,
-                ).replaceAll('{n}', '6'),
-              )
-              .replaceAll(
-                '{ago}',
-                coreWordCount(
-                  'customers.days_ago',
-                  36,
-                  arabic: ar,
-                ).replaceAll('{n}', '36'),
-              ),
-          'warning',
-        ),
-        _ins('daypart', _w('customers.insight_morning', ar), 'info'),
-      ],
-      mayEdit: true,
-      includesLocal: false,
-    );
-  }
-  final usual = _pl(
-    'i-spanish',
-    'Iced Spanish Latte',
-    words: 'Large · Oat milk · Extra shot',
-    size: 'Large',
-    addons: const [_oat, _shotAddon],
-  );
-  final roll = _pl('i-roll', 'Cinnamon Roll');
-  final flat = _pl(
-    'i-flat',
-    'Flat White',
-    words: 'Regular · Oat milk',
-    size: 'Regular',
-    addons: const [_oat],
-  );
-  final water = _pl('i-water', 'Sparkling Water');
-  return CustomerProfileView(
-    row: row,
-    hasHistory: true,
-    avgTicketMinor: 19800,
-    sinceLabel: since,
-    historyPending: false,
-    historyNote: '',
-    spendVisible: true,
-    usual: usual,
-    usualDetail: coreWordCount(
-      'customers.of_visits',
-      23,
-      arabic: ar,
-    ).replaceAll('{n}', '14').replaceAll('{of}', '23'),
-    usualSharePct: 61,
-    lastOrder: [
-      usual,
-      roll,
-      _pl('i-tart', 'Pumpkin Spice Tart', available: false),
-    ],
-    lastOrderLabel: _w(
-      'customers.last_order_on',
-      ar,
-    ).replaceAll('{when}', _dayLabel(0, ar)),
-    topItems: [
-      _pp('i-spanish', 'Iced Spanish Latte', 18, 23, ar, line: usual),
-      _pp('i-roll', 'Cinnamon Roll', 9, 23, ar, line: roll),
-      _pp('i-flat', 'Flat White', 4, 23, ar, line: flat),
-      _pp('i-water', 'Sparkling Water', 2, 23, ar, line: water),
-    ],
-    topAddons: [
-      _pp('a-oat', 'Oat milk', 22, 31, ar, addon: true),
-      _pp('a-shot', 'Extra shot', 13, 31, ar, addon: true),
-      _pp('a-caramel', 'Caramel drizzle', 4, 31, ar, addon: true),
-    ],
-    insights: [
-      _ins(
-        'cadence',
-        _w('customers.insight_every', ar).replaceAll(
-          '{every}',
-          coreWordCount(
-            'customers.every_n_days',
-            3,
-            arabic: ar,
-          ).replaceAll('{n}', '3'),
-        ),
-        'accent',
-      ),
-      _ins('daypart', _w('customers.insight_morning', ar), 'info'),
-      _ins('mode', _w('customers.insight_takeaway', ar), 'neutral'),
-      _ins(
-        'pay',
-        _w(
-          'customers.insight_pays',
-          ar,
-        ).replaceAll('{method}', ar ? 'البطاقة' : 'Card'),
-        'neutral',
-      ),
-    ],
-    mayEdit: true,
-    includesLocal: true,
-  );
-}
-
-/// The shell's fake with a shop's customers, and optionally a tap waiting.
 class _CustomersShellBridge extends _FakeBridge {
   _CustomersShellBridge({super.rtl, super.online, super.pending});
 
@@ -443,7 +98,9 @@ class _CustomersShellBridge extends _FakeBridge {
     if (name == #customerWithPhone) {
       final digits = (a[#phone] as String).replaceAll(RegExp('[^0-9]'), '');
       final f = _shop
-          .where((f) => f.phone != null && digits.endsWith(f.phone!.substring(1)))
+          .where(
+            (f) => f.phone != null && digits.endsWith(f.phone!.substring(1)),
+          )
           .firstOrNull;
       return f == null ? null : _customerOf(f, ar: rtl);
     }

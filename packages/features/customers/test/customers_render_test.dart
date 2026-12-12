@@ -29,246 +29,17 @@ const _render = bool.fromEnvironment('MADAR_RENDER');
 const Size _ipad = Size(1194, 834);
 const Size _phone = Size(390, 844);
 
+/// A Windows till: a 1366 x 768 screen, the app maximised.
+const Size _windows = Size(1366, 768);
+
 // ── Fixture data ───────────────────────────────────────────────────────
+//
+// The core's own rows and profiles, computed from a café's real sales
+// (`CustomerViewsFixture`): MadarRust's profile compute, then the till's.
 
-CustomerView _customer(
-  String id,
-  String name, {
-  String? phone,
-  bool member = false,
-  bool pending = false,
-}) => CustomerView(
-  id: id,
-  name: name,
-  phone: phone,
-  phoneHint: phone == null ? null : '•••• ${phone.substring(phone.length - 4)}',
-  pending: pending,
-  isMember: member,
-  balanceLabel: member ? '120 points' : null,
-  loyaltyCustomerId: member ? id : null,
-);
+final CustomerViewsFixture _views = CustomerViewsFixture.instance;
 
-CustomerRowView _row(
-  CustomerView c, {
-  int visits = 0,
-  int spent = 0,
-  String last = '',
-  String tier = '',
-  String tierLabel = '',
-  String? favorite,
-  bool pending = false,
-}) => CustomerRowView(
-  customer: c,
-  visits: visits,
-  spentMinor: spent,
-  lastVisitAt: last.isEmpty ? null : '2026-12-12T08:00:00Z',
-  lastVisitLabel: last,
-  addedAt: '2026-01-01T08:00:00Z',
-  favorite: favorite,
-  tier: tier,
-  tierLabel: tierLabel,
-  visitsLabel: pending ? (visits == 0 ? '…' : '$visits+') : '$visits',
-  historyPending: pending,
-);
-
-final CustomerView _mona = _customer(
-  'c-mona',
-  'Mona Adel',
-  phone: '01001234567',
-  member: true,
-);
-final CustomerView _omar = _customer(
-  'c-omar',
-  'Omar Khaled',
-  phone: '01112223333',
-);
-final CustomerView _hana = _customer('c-hana', 'Hana Sayed', pending: true);
-final CustomerView _ali = _customer(
-  'c-ali',
-  'Ali Hassan',
-  phone: '01223334444',
-);
-
-List<CustomerRowView> _rows(bool arabic) => [
-  _row(
-    _mona,
-    visits: 23,
-    spent: 456000,
-    last: arabic ? 'اليوم' : 'Today',
-    tier: 'loyal',
-    tierLabel: arabic ? 'وفيّ' : 'Loyal',
-    favorite: 'Iced Latte',
-  ),
-  _row(_hana, tier: 'new', tierLabel: arabic ? 'جديد' : 'New'),
-  _row(
-    _omar,
-    visits: 6,
-    spent: 91000,
-    last: arabic ? 'منذ 3 أيام' : '3 days ago',
-    tier: 'regular',
-    tierLabel: arabic ? 'معتاد' : 'Regular',
-    favorite: 'Flat White',
-  ),
-  _row(
-    _ali,
-    visits: 5,
-    spent: 64000,
-    last: arabic ? 'منذ 5 أسابيع' : '5 weeks ago',
-    tier: 'lapsed',
-    tierLabel: arabic ? 'غائب منذ فترة' : 'Due back',
-    favorite: 'Espresso',
-  ),
-];
-
-const _oat = AddonSelection(addonItemId: 'a-oat', qty: 1);
-const _shot = AddonSelection(addonItemId: 'a-shot', qty: 1);
-
-ProfileLineView _line(
-  String name,
-  String words, {
-  String? size,
-  List<AddonSelection> addons = const [],
-  int qty = 1,
-  bool available = true,
-}) => ProfileLineView(
-  itemId: 'i-${name.toLowerCase().replaceAll(' ', '-')}',
-  name: name,
-  sizeLabel: size,
-  addons: addons,
-  optionalFieldIds: const [],
-  qty: qty,
-  words: words,
-  available: available,
-);
-
-ProfilePickView _pick(
-  String name,
-  int count,
-  int share,
-  String strength, {
-  ProfileLineView? line,
-  bool arabic = false,
-}) => ProfilePickView(
-  id: 'p-$name',
-  name: name,
-  count: count,
-  sharePct: share,
-  strength: strength,
-  strengthLabel: coreWord('customers.strength_$strength', arabic: arabic),
-  detail: '$count of 23 visits',
-  line: line,
-);
-
-final ProfileLineView _usual = _line(
-  'Iced Latte',
-  'Large · Oat milk',
-  size: 'Large',
-  addons: const [_oat],
-);
-
-CustomerProfileView _profile(
-  CustomerRowView row, {
-  required bool arabic,
-  bool spendVisible = true,
-}) {
-  String w(String k) => coreWord(k, arabic: arabic);
-  if (row.visits == 0) {
-    return CustomerProfileView(
-      row: row,
-      hasHistory: false,
-      avgTicketMinor: 0,
-      sinceLabel: w('customers.since').replaceAll('{date}', 'Dec 12, 2026'),
-      historyPending: false,
-      historyNote: '',
-      spendVisible: true,
-      usualDetail: '',
-      usualSharePct: 0,
-      lastOrder: const [],
-      lastOrderLabel: '',
-      topItems: const [],
-      topAddons: const [],
-      insights: const [],
-      mayEdit: true,
-      includesLocal: false,
-    );
-  }
-  return CustomerProfileView(
-    row: row,
-    hasHistory: true,
-    avgTicketMinor: spendVisible ? 19800 : 0,
-    sinceLabel: w('customers.since').replaceAll('{date}', 'Mar 3, 2025'),
-    historyPending: false,
-    historyNote: '',
-    spendVisible: spendVisible,
-    usual: _usual,
-    usualDetail: coreWordCount(
-      'customers.of_visits',
-      23,
-      arabic: arabic,
-    ).replaceAll('{n}', '17').replaceAll('{of}', '23'),
-    usualSharePct: 74,
-    lastOrder: [
-      _line(
-        'Iced Latte',
-        'Large · Oat milk · Extra shot',
-        size: 'Large',
-        addons: const [_oat, _shot],
-      ),
-      _line('Almond Croissant', '', qty: 2),
-      _line('Seasonal Tart', '', available: false),
-    ],
-    lastOrderLabel: w('customers.last_order_on').replaceAll('{when}', 'Today'),
-    topItems: [
-      _pick('Iced Latte', 19, 83, 'always', line: _usual, arabic: arabic),
-      _pick(
-        'Almond Croissant',
-        9,
-        39,
-        'often',
-        line: _line('Almond Croissant', ''),
-        arabic: arabic,
-      ),
-      _pick(
-        'Sparkling Water',
-        3,
-        13,
-        'sometimes',
-        line: _line('Sparkling Water', ''),
-        arabic: arabic,
-      ),
-    ],
-    topAddons: [
-      _pick('Oat milk', 18, 72, 'always', arabic: arabic),
-      _pick('Extra shot', 8, 32, 'often', arabic: arabic),
-    ],
-    insights: [
-      ProfileInsightView(
-        key: 'cadence',
-        text: w('customers.insight_every').replaceAll(
-          '{every}',
-          coreWordCount(
-            'customers.every_n_days',
-            3,
-            arabic: arabic,
-          ).replaceAll('{n}', '3'),
-        ),
-        tone: 'accent',
-      ),
-      ProfileInsightView(
-        key: 'daypart',
-        text: w('customers.insight_morning'),
-        tone: 'info',
-      ),
-      ProfileInsightView(
-        key: 'pay',
-        text: w('customers.insight_pays').replaceAll('{method}', 'Card'),
-        tone: 'neutral',
-      ),
-    ],
-    mayEdit: true,
-    includesLocal: true,
-  );
-}
+List<CustomerRowView> _rows(bool arabic) => _views.rows(arabic: arabic);
 
 // ── The fake core ──────────────────────────────────────────────────────
 
@@ -285,6 +56,9 @@ class _FakeBridge implements MadarBridge {
 
   /// More rows than one page, for paging.
   List<CustomerRowView>? many;
+
+  /// What Mona spent, when a test needs a bigger figure.
+  int? spentMinor;
 
   /// Every `customersPage` query, in order.
   final List<String> queries = [];
@@ -304,11 +78,7 @@ class _FakeBridge implements MadarBridge {
       return coreWord(key, arabic: arabic);
     }
     if (name == #trCount) {
-      return coreWordCount(
-        a[#key] as String,
-        a[#n] as int,
-        arabic: arabic,
-      );
+      return coreWordCount(a[#key] as String, a[#n] as int, arabic: arabic);
     }
     if (name == #customersPage) {
       final q = (a[#query] as String).toLowerCase();
@@ -330,11 +100,13 @@ class _FakeBridge implements MadarBridge {
     }
     if (name == #customerProfile) {
       final id = a[#customerId] as String;
-      final row = rows.where((r) => r.customer.id == id).firstOrNull;
       return Future<CustomerProfileView?>.value(
-        row == null
-            ? null
-            : _profile(row, arabic: arabic, spendVisible: spendVisible),
+        _views.profile(
+          id,
+          arabic: arabic,
+          spendVisible: spendVisible,
+          spentMinor: id == 'c-mona' ? spentMinor : null,
+        ),
       );
     }
     if (name == #customerById) {
@@ -487,8 +259,8 @@ void main() {
     final names = [
       for (final r in bridge.rows) r.customer.name,
     ].where((n) => find.text(n).evaluate().isNotEmpty).toList();
-    expect(names, ['Mona Adel', 'Hana Sayed', 'Omar Khaled', 'Ali Hassan']);
-    expect(_plain('4 customers'), findsOneWidget);
+    expect(names.take(3), ['Hana Sayed', 'Mona Adel', 'كريم منصور']);
+    expect(_plain('9 customers'), findsOneWidget);
     // The profile beside it: the usual with its Add, the colour-coded habits.
     expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
     expect(find.text('Their usual'.toUpperCase()), findsOneWidget);
@@ -498,7 +270,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('profile.add_usual')));
     await _frames(tester);
     expect(started.single.$1, 'c-mona');
-    expect(started.single.$2, ['Iced Latte']);
+    expect(started.single.$2, ['Iced Spanish Latte']);
 
     await tester.tap(find.byKey(const ValueKey('customers.start_order')));
     await _frames(tester);
@@ -506,9 +278,11 @@ void main() {
     expect(started.last.$2, isEmpty);
 
     // A favourite is one tap too: the way they have it.
-    await tester.tap(find.text('Almond Croissant').first);
+    await tester.ensureVisible(find.text('Cinnamon Roll').first);
     await _frames(tester);
-    expect(started.last.$2, ['Almond Croissant']);
+    await tester.tap(find.text('Cinnamon Roll').first);
+    await _frames(tester);
+    expect(started.last.$2, ['Cinnamon Roll']);
 
     // The search asks the core again.
     await tester.enterText(
@@ -518,7 +292,7 @@ void main() {
     await _frames(tester);
     expect(bridge.queries.last, 'om');
     expect(find.text('Omar Khaled'), findsWidgets);
-    expect(find.text('Ali Hassan'), findsNothing);
+    expect(find.text('Youssef Ali'), findsNothing);
     expect(_plain('1 found'), findsOneWidget);
   });
 
@@ -532,7 +306,7 @@ void main() {
       size: _ipad,
       theme: MadarTheme.dark(),
       name: 'ipad-dark-new',
-      then: (t) => _openRow(t, 'Hana Sayed'),
+      then: (t) => _openRow(t, 'ليلى إبراهيم'),
     );
     expect(find.text('No orders yet'), findsOneWidget);
     // A waiter's shell starts no counter order: nothing offers one.
@@ -555,6 +329,40 @@ void main() {
     expect(find.text('Spent'.toUpperCase()), findsNothing);
     expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
   });
+
+  // A money amount is never cut: the biggest a café sees, whole, beside the
+  // profile at the iPad and the Windows till, in both languages.
+  for (final (size, device) in [(_ipad, 'ipad'), (_windows, 'windows')]) {
+    for (final arabic in [false, true]) {
+      testWidgets('Spent shows a five-figure amount whole '
+          '($device, ${arabic ? 'ar' : 'en'})', (tester) async {
+        final bridge = _FakeBridge(arabic: arabic)..spentMinor = 9999999;
+        await _shoot(
+          tester,
+          screen: CustomersScreen(onStartOrder: (_, _) async {}),
+          bridge: bridge,
+          size: size,
+          theme: MadarTheme.light(),
+          name: '$device-${arabic ? 'ar' : 'en'}-big-spend',
+          then: (t) => _openRow(t, 'Mona Adel'),
+        );
+        final amount = MadarFormat.money(
+          9999999,
+          currency: 'EGP',
+          locale: arabic ? 'ar' : 'en',
+        );
+        final shown = find.byWidgetPredicate(
+          (w) => w is Text && w.data == amount,
+        );
+        expect(shown, findsOneWidget, reason: amount);
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: shown, matching: find.byType(RichText)),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse, reason: 'never cut');
+        expect(paragraph.text.toPlainText(), amount);
+      });
+    }
+  }
 
   testWidgets('the phone in Arabic: the table, then the profile pushed', (
     tester,

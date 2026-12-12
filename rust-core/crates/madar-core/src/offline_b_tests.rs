@@ -3498,3 +3498,209 @@ async fn an_edit_waiting_for_a_customer_that_never_comes_is_shown() {
     assert!(core.store.kv_get(&key).unwrap().is_none());
     assert_eq!(core.customer_by_id(mona.clone()).unwrap().unwrap().name, "Mona", "back to the server's");
 }
+
+// ── The profile from a real history (owner, 2026-12-12) ─────────────────────
+//
+// `fixtures/customer_history.json` is MadarRust's: raw sales for a café's
+// regulars through the server's own profile compute, the feed rows it sends
+// (customers_tests `a_seeded_history_is_consistent_and_feeds_the_till`).
+// Here they go through the till's own analytics, and every number on every
+// profile must agree with every other. `MADAR_WRITE_PROFILE_VIEWS=<path>`
+// writes the views for the screenshots (`fixtures/customer_views.json`).
+
+#[cfg(test)]
+fn pick_json(p: &crate::customer_profile::ProfilePickView) -> serde_json::Value {
+    serde_json::json!({"id": p.id, "name": p.name, "count": p.count, "share_pct": p.share_pct,
+        "strength": p.strength, "strength_label": p.strength_label, "detail": p.detail,
+        "line": p.line.as_ref().map(line_json)})
+}
+
+#[cfg(test)]
+fn line_json(l: &crate::customer_profile::ProfileLineView) -> serde_json::Value {
+    serde_json::json!({"item_id": l.item_id, "name": l.name, "size_label": l.size_label,
+        "addons": l.addons.iter().map(|a| serde_json::json!({"addon_item_id": a.addon_item_id, "qty": a.qty})).collect::<Vec<_>>(),
+        "optional_field_ids": l.optional_field_ids, "qty": l.qty, "words": l.words, "available": l.available})
+}
+
+#[cfg(test)]
+fn row_json(key: &str, r: &crate::customer_profile::CustomerRowView) -> serde_json::Value {
+    let c = &r.customer;
+    serde_json::json!({"key": key,
+        "customer": {"id": key, "name": c.name, "phone": c.phone, "phone_hint": c.phone_hint,
+            "loyalty_customer_id": c.loyalty_customer_id.as_ref().map(|_| key), "pending": c.pending,
+            "is_member": c.is_member, "balance_label": c.balance_label, "source": c.source},
+        "visits": r.visits, "spent_minor": r.spent_minor, "last_visit_at": r.last_visit_at,
+        "last_visit_label": r.last_visit_label, "added_at": r.added_at, "favorite": r.favorite,
+        "tier": r.tier, "tier_label": r.tier_label, "visits_label": r.visits_label,
+        "history_pending": r.history_pending})
+}
+
+#[cfg(test)]
+fn profile_json(key: &str, p: &crate::customer_profile::CustomerProfileView) -> serde_json::Value {
+    serde_json::json!({"row": row_json(key, &p.row), "has_history": p.has_history,
+        "avg_ticket_minor": p.avg_ticket_minor, "since_label": p.since_label,
+        "history_pending": p.history_pending, "history_note": p.history_note, "spend_visible": p.spend_visible,
+        "last_visit_value": p.last_visit_value, "last_visit_caption": p.last_visit_caption,
+        "last_visit_due": p.last_visit_due, "usual": p.usual.as_ref().map(line_json),
+        "usual_detail": p.usual_detail, "usual_share_pct": p.usual_share_pct,
+        "last_order": p.last_order.iter().map(line_json).collect::<Vec<_>>(),
+        "last_order_label": p.last_order_label,
+        "top_items": p.top_items.iter().map(pick_json).collect::<Vec<_>>(),
+        "top_addons": p.top_addons.iter().map(pick_json).collect::<Vec<_>>(),
+        "insights": p.insights.iter().map(|i| serde_json::json!({"key": i.key, "text": i.text, "tone": i.tone})).collect::<Vec<_>>(),
+        "may_edit": p.may_edit, "includes_local": p.includes_local})
+}
+
+/// Every number on a profile agrees with every other: each share is of their
+/// visits and within 0-100, each habit's word is its share's (and a higher
+/// share never wears a lower word), the usual is on no more of their visits
+/// than its item or any of its add-ons.
+#[cfg(test)]
+fn assert_profile_consistent(who: &str, p: &crate::customer_profile::CustomerProfileView) {
+    let rank = |w: &str| ["sometimes", "often", "always"].iter().position(|x| *x == w).unwrap();
+    let mut seen: Vec<(u32, String)> = Vec::new();
+    for pick in p.top_items.iter().chain(&p.top_addons) {
+        assert!(pick.share_pct <= 100, "{who} {}: {}%", pick.name, pick.share_pct);
+        assert_eq!(pick.strength, crate::customer_profile::strength_of(pick.share_pct), "{who} {}", pick.name);
+        seen.push((pick.share_pct, pick.strength.clone()));
+    }
+    seen.sort();
+    for w in seen.windows(2) {
+        assert!(rank(&w[0].1) <= rank(&w[1].1), "{who}: {w:?}");
+    }
+    if let Some(u) = &p.usual {
+        assert!(p.usual_share_pct <= 100);
+        if let Some(item) = p.top_items.iter().find(|i| i.id == u.item_id) {
+            assert!(item.share_pct >= p.usual_share_pct, "{who}: the usual above its item");
+        }
+        for a in &u.addons {
+            if let Some(addon) = p.top_addons.iter().find(|x| x.id == a.addon_item_id) {
+                assert!(
+                    addon.share_pct >= p.usual_share_pct,
+                    "{who}: {} on {}% of visits, below the usual's {}%",
+                    addon.name,
+                    addon.share_pct,
+                    p.usual_share_pct
+                );
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_profiles_of_a_real_history_agree_with_themselves() {
+    let doc: serde_json::Value = serde_json::from_str(include_str!("fixtures/customer_history.json")).unwrap();
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    grant_customers(&core, &["customers.attach", "customers.create", "customers.view", "customers.edit"]);
+    serve_edits(&core);
+    let stamp = "2026-06-19T10:00:00Z";
+    let items: Vec<serde_json::Value> = doc["menu"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            let id = m["id"].as_str().unwrap();
+            serde_json::json!({"base_price": m["price"], "created_at": stamp, "updated_at": stamp, "id": id,
+                "org_id": testkit::ORG, "is_active": true, "name": m["name"], "name_translations": {},
+                "description_translations": {}, "addon_slots": [], "allowed_addon_ids": [], "optional_fields": [],
+                "recipes": [],
+                "sizes": m["sizes"].as_array().unwrap().iter().enumerate().map(|(n, s)| serde_json::json!({
+                    "id": uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, format!("{id}-{n}").as_bytes()),
+                    "is_active": true, "label": s[0], "menu_item_id": id, "price_override": s[1]})).collect::<Vec<_>>()})
+        })
+        .collect();
+    let addons: Vec<serde_json::Value> = doc["addons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| serde_json::json!({"addon_type": a["type"], "created_at": stamp, "updated_at": stamp,
+            "default_price": a["price"], "id": a["id"], "is_active": true, "name": a["name"],
+            "name_translations": {}, "org_id": testkit::ORG, "ingredients": []}))
+        .collect();
+    core.store.kv_put(menu::K_MENU_ITEMS, &serde_json::json!(items).to_string()).unwrap();
+    core.store.kv_put(menu::K_ADDONS, &serde_json::json!(addons).to_string()).unwrap();
+    let mut keys: Vec<(String, String)> = Vec::new();
+    for c in doc["customers"].as_array().unwrap() {
+        let row = &c["row"];
+        seed_customer(&core, row.clone());
+        keys.push((row["id"].as_str().unwrap().to_string(), c["key"].as_str().unwrap().to_string()));
+    }
+    // This till rang Mona's visit this morning (09:41, the server's own
+    // record of it) and it has synced: the till knows its time.
+    let mona_id = doc["customers"].as_array().unwrap().iter().find(|c| c["key"] == "c-mona").unwrap()["row"]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let morning = madar_time::local_instant(
+        madar_time::DEFAULT_ZONE,
+        madar_time::wire::parse_date(doc["generated_on"].as_str().unwrap()).unwrap(),
+        9,
+        41,
+    );
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO ledger_orders(okey, branch_id, till_id, status, payment_method, total_amount, created_at, raw,
+                                           srv_seq, origin, local_updated_at)
+                 VALUES('okey-mona-morning', ?1, 'till', 'completed', 'card', 29000, ?2, ?3, 7, 'server', 0)",
+                rusqlite::params![testkit::BRANCH, morning.rfc3339(), serde_json::json!({"customer_id": mona_id}).to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    // Added at this till a minute ago: the server has not seen her.
+    let hana = core.create_customer("Hana Sayed".into(), Some("01223450981".into())).unwrap();
+    keys.push((hana.id.clone(), "c-hana".into()));
+    let key_of = |id: &str| keys.iter().find(|k| k.0 == id).map(|k| k.1.clone()).unwrap();
+
+    let mut views = serde_json::Map::new();
+    for locale in ["en", "ar"] {
+        core.set_locale(locale.into());
+        let page = core.customers_page(String::new(), 0, 60).unwrap();
+        assert_eq!(page.total as usize, keys.len());
+        let mut profiles = serde_json::Map::new();
+        for row in &page.rows {
+            let key = key_of(&row.customer.id);
+            let p = core.customer_profile(row.customer.id.clone()).unwrap().unwrap();
+            assert_profile_consistent(&key, &p);
+            // No sale rung here: the till's shares and words are the server's.
+            let server = doc["customers"].as_array().unwrap().iter().find(|c| c["key"] == key.as_str());
+            if let Some(srv) = server.and_then(|c| c["row"]["profile"].as_object()) {
+                for (picks, list) in [(&p.top_items, "items"), (&p.top_addons, "addons")] {
+                    for pick in picks.iter() {
+                        let s = srv[list].as_array().unwrap().iter().find(|x| x["id"] == pick.id.as_str()).unwrap();
+                        assert_eq!(serde_json::json!(pick.share_pct), s["share"], "{key} {}", pick.name);
+                        assert_eq!(serde_json::json!(pick.strength), s["tier"], "{key} {}", pick.name);
+                    }
+                }
+                assert_eq!(serde_json::json!(p.usual_share_pct), srv["usual"]["share"], "{key}");
+            }
+            profiles.insert(key.clone(), profile_json(&key, &p));
+        }
+        // Mona: her usual and its extra shot on the same 14 of 23 visits.
+        let mona = core.customer_profile(keys.iter().find(|k| k.1 == "c-mona").unwrap().0.clone()).unwrap().unwrap();
+        let shot = mona.top_addons.iter().find(|a| a.name == "Extra shot").unwrap();
+        assert_eq!((mona.usual_share_pct, shot.share_pct, shot.strength.as_str()), (61, 61, "always"));
+        assert!(!mona.last_visit_caption.is_empty());
+        assert!(mona.last_visit_value.contains("09:41"), "this till rang it: {}", mona.last_visit_value);
+        assert_eq!(mona.row.visits, 23, "a synced sale of the server's day is not counted twice");
+        let youssef = core.customer_profile(keys.iter().find(|k| k.1 == "c-youssef").unwrap().0.clone()).unwrap().unwrap();
+        assert!(youssef.last_visit_due, "five weeks gone, every six days: due back");
+        views.insert(
+            locale.into(),
+            serde_json::json!({
+                "rows": page.rows.iter().map(|r| row_json(&key_of(&r.customer.id), r)).collect::<Vec<_>>(),
+                "profiles": profiles,
+            }),
+        );
+    }
+    if let Ok(path) = std::env::var("MADAR_WRITE_PROFILE_VIEWS") {
+        let doc = serde_json::json!({
+            "about": "Generated by madar-core offline_b_tests the_profiles_of_a_real_history_agree_with_themselves \
+                      (MADAR_WRITE_PROFILE_VIEWS) from fixtures/customer_history.json: the server's compute, then \
+                      the till's. The screenshots read it. Do not edit by hand.",
+            "views": views,
+        });
+        std::fs::write(path, serde_json::to_string_pretty(&doc).unwrap() + "\n").unwrap();
+    }
+}

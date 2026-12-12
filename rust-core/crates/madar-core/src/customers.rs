@@ -197,7 +197,35 @@ pub(crate) fn member_id(row: &serde_json::Value) -> Option<String> {
 
 /// `mode` is the branch's programme (`points` / `visits`): which of the two
 /// balances the row carries is the one this shop's customers count.
+#[cfg(test)]
 fn view(row: &serde_json::Value, may_see_phone: bool, pending: bool, mode: &str, locale: &str) -> Option<CustomerView> {
+    view_with_goal(row, may_see_phone, pending, mode, None, locale)
+}
+
+/// A member's balance in the programme's own terms: points as points; a
+/// visits programme as stamps, and as progress to its reward when the card
+/// has a goal ("6 / 8 to a reward"). Never a bare count of "orders" beside a
+/// different count of visits (owner, 2026-12-12).
+fn balance_words(balance: i64, mode: &str, goal: Option<i64>, locale: &str) -> String {
+    match (mode, goal.filter(|g| *g > 0)) {
+        ("visits", Some(goal)) => crate::i18n::tr(locale, "customers.stamps_progress")
+            .replace("{n}", &balance.to_string())
+            .replace("{goal}", &goal.to_string()),
+        ("visits", None) => crate::i18n::tr_count(locale, "customers.n_stamps", balance).replace("{n}", &balance.to_string()),
+        _ => format!("{balance} {}", crate::loyalty::balance_label(mode, locale)),
+    }
+}
+
+/// [`view`], with the stamp card's goal (track 1's size) when the branch's
+/// programme has one.
+fn view_with_goal(
+    row: &serde_json::Value,
+    may_see_phone: bool,
+    pending: bool,
+    mode: &str,
+    goal: Option<i64>,
+    locale: &str,
+) -> Option<CustomerView> {
     let s = |k: &str| row.get(k).and_then(|v| v.as_str()).map(str::to_string);
     let phone = s("phone").filter(|p| !p.trim().is_empty());
     let loyalty_customer_id = member_id(row);
@@ -212,7 +240,7 @@ fn view(row: &serde_json::Value, may_see_phone: bool, pending: bool, mode: &str,
         is_member: loyalty_customer_id.is_some(),
         balance_label: balance
             .filter(|_| loyalty_customer_id.is_some())
-            .map(|b| format!("{b} {}", crate::loyalty::balance_label(mode, locale))),
+            .map(|b| balance_words(b, mode, goal, locale)),
         loyalty_customer_id,
         pending,
         source: s("source"),
@@ -348,15 +376,24 @@ impl MadarCore {
         let see = self.can("customers.view".into());
         let pending = self.pending_customer_ids();
         let locale = self.current_locale();
-        let mode = self
+        let loyalty = self
             .branch_field::<serde_json::Value>(crate::branch_reads::F_LOYALTY)
             .ok()
-            .and_then(|f| f.value())
-            .map(|v| crate::loyalty::settings_from_value(Some(&v)).mode)
+            .and_then(|f| f.value());
+        let mode = loyalty
+            .as_ref()
+            .map(|v| crate::loyalty::settings_from_value(Some(v)).mode)
             .unwrap_or_default();
+        // The stamp card's goal: track 1's size, when the feed says it.
+        let goal = loyalty
+            .as_ref()
+            .and_then(|v| v.get("tracks"))
+            .and_then(|t| t.as_array())
+            .and_then(|t| t.iter().find(|x| x.get("position").and_then(|p| p.as_i64()) == Some(1)))
+            .and_then(|x| x.get("size").and_then(|s| s.as_i64()));
         move |r| {
             let id = r.get("id").and_then(|v| v.as_str()).unwrap_or_default();
-            view(r, see, pending.contains(id), &mode, &locale)
+            view_with_goal(r, see, pending.contains(id), &mode, goal, &locale)
         }
     }
 
@@ -1167,7 +1204,14 @@ mod tests {
         assert_eq!(v.loyalty_customer_id.as_deref(), Some("c2"));
         assert_eq!(v.balance_label.as_deref(), Some("120 points"));
         assert_eq!(v.source.as_deref(), Some("loyalty"));
-        assert_eq!(view(&new, true, false, "visits", "ar").unwrap().balance_label.as_deref(), Some("4 طلبات"));
+        // A visits programme counts stamps, as progress to its reward when
+        // the card has a goal (owner, 2026-12-12: never a bare "orders").
+        assert_eq!(view(&new, true, false, "visits", "ar").unwrap().balance_label.as_deref(), Some("4 أختام"));
+        assert_eq!(view(&new, true, false, "visits", "en").unwrap().balance_label.as_deref(), Some("4 stamps"));
+        assert_eq!(
+            view_with_goal(&new, true, false, "visits", Some(8), "en").unwrap().balance_label.as_deref(),
+            Some("4 / 8 to a reward")
+        );
         // The flag alone is enough; a non-member shows no balance even if one rides along.
         let flagged = json!({"id": "c3", "name": "Sara", "is_member": true});
         assert_eq!(view(&flagged, true, false, "points", "en").unwrap().loyalty_customer_id.as_deref(), Some("c3"));

@@ -11,6 +11,7 @@
 /// Not for app code: it reads a source file off disk.
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:app_core/src/generated/capabilities.dart';
@@ -336,3 +337,176 @@ DatePickerChromeView fakeDatePickerChrome({
           'Dec',
         ],
 );
+
+// ── customers from a real history ──────────────────────────────────────────
+
+/// The Customers tab's rows and profiles as the core computed them from a
+/// café's real sales (`rust-core/crates/madar-core/src/fixtures/
+/// customer_views.json`: MadarRust's profile compute over raw orders, then
+/// the till's own analytics; regenerate both, never edit). A render or a
+/// screenshot shows only numbers the analytics can produce. Customer ids are
+/// the fixture's keys (`c-mona`).
+class CustomerViewsFixture {
+  CustomerViewsFixture._(this._views);
+
+  /// Parsed once per test process.
+  static final CustomerViewsFixture instance = CustomerViewsFixture._(
+    (jsonDecode(_coreFixture('customer_views.json'))
+            as Map<String, dynamic>)['views']
+        as Map<String, dynamic>,
+  );
+
+  final Map<String, dynamic> _views;
+
+  Map<String, dynamic> _of(bool arabic) =>
+      _views[arabic ? 'ar' : 'en'] as Map<String, dynamic>;
+
+  /// Every row, most recent first, as the core sorts them.
+  List<CustomerRowView> rows({bool arabic = false}) => [
+    for (final r in _of(arabic)['rows'] as List<dynamic>)
+      customerRowFromJson(r as Map<String, dynamic>),
+  ];
+
+  /// One customer's profile; [spendVisible] false: as a person without
+  /// `customers.view` gets it (the core zeroes what they spent).
+  CustomerProfileView? profile(
+    String key, {
+    bool arabic = false,
+    bool spendVisible = true,
+    int? spentMinor,
+  }) {
+    final p = (_of(arabic)['profiles'] as Map<String, dynamic>)[key];
+    if (p == null) return null;
+    final json = Map<String, dynamic>.of(p as Map<String, dynamic>);
+    if (spentMinor != null) {
+      json['row'] = Map<String, dynamic>.of(json['row'] as Map<String, dynamic>)
+        ..['spent_minor'] = spentMinor;
+    }
+    if (!spendVisible) {
+      json
+        ..['spend_visible'] = false
+        ..['avg_ticket_minor'] = 0
+        ..['row'] = (Map<String, dynamic>.of(
+          json['row'] as Map<String, dynamic>,
+        )..['spent_minor'] = 0);
+    }
+    return customerProfileFromJson(json);
+  }
+}
+
+String _coreFixture(String name) {
+  var dir = Directory.current.absolute;
+  while (true) {
+    final file = File(
+      '${dir.path}/rust-core/crates/madar-core/src/fixtures/$name',
+    );
+    if (file.existsSync()) return file.readAsStringSync();
+    final parent = dir.parent;
+    if (parent.path == dir.path) {
+      throw StateError(
+        'core fixture $name not found above ${Directory.current.path}',
+      );
+    }
+    dir = parent;
+  }
+}
+
+CustomerView customerFromJson(Map<String, dynamic> j) => CustomerView(
+  id: j['id'] as String,
+  name: j['name'] as String,
+  phone: j['phone'] as String?,
+  phoneHint: j['phone_hint'] as String?,
+  loyaltyCustomerId: j['loyalty_customer_id'] as String?,
+  pending: j['pending'] as bool,
+  isMember: j['is_member'] as bool,
+  balanceLabel: j['balance_label'] as String?,
+  source: j['source'] as String?,
+);
+
+CustomerRowView customerRowFromJson(Map<String, dynamic> j) => CustomerRowView(
+  customer: customerFromJson(j['customer'] as Map<String, dynamic>),
+  visits: j['visits'] as int,
+  spentMinor: j['spent_minor'] as int,
+  lastVisitAt: j['last_visit_at'] as String?,
+  lastVisitLabel: j['last_visit_label'] as String,
+  addedAt: j['added_at'] as String?,
+  favorite: j['favorite'] as String?,
+  tier: j['tier'] as String,
+  tierLabel: j['tier_label'] as String,
+  visitsLabel: j['visits_label'] as String,
+  historyPending: j['history_pending'] as bool,
+);
+
+ProfileLineView _lineFromJson(Map<String, dynamic> j) => ProfileLineView(
+  itemId: j['item_id'] as String,
+  name: j['name'] as String,
+  sizeLabel: j['size_label'] as String?,
+  addons: [
+    for (final a in j['addons'] as List<dynamic>)
+      AddonSelection(
+        addonItemId: (a as Map<String, dynamic>)['addon_item_id'] as String,
+        qty: a['qty'] as int,
+      ),
+  ],
+  optionalFieldIds: [
+    for (final o in j['optional_field_ids'] as List<dynamic>) o as String,
+  ],
+  qty: j['qty'] as int,
+  words: j['words'] as String,
+  available: j['available'] as bool,
+);
+
+ProfilePickView _pickFromJson(Map<String, dynamic> j) => ProfilePickView(
+  id: j['id'] as String,
+  name: j['name'] as String,
+  count: j['count'] as int,
+  sharePct: j['share_pct'] as int,
+  strength: j['strength'] as String,
+  strengthLabel: j['strength_label'] as String,
+  detail: j['detail'] as String,
+  line: j['line'] == null
+      ? null
+      : _lineFromJson(j['line'] as Map<String, dynamic>),
+);
+
+CustomerProfileView customerProfileFromJson(Map<String, dynamic> j) =>
+    CustomerProfileView(
+      row: customerRowFromJson(j['row'] as Map<String, dynamic>),
+      hasHistory: j['has_history'] as bool,
+      avgTicketMinor: j['avg_ticket_minor'] as int,
+      sinceLabel: j['since_label'] as String,
+      historyPending: j['history_pending'] as bool,
+      historyNote: j['history_note'] as String,
+      spendVisible: j['spend_visible'] as bool,
+      lastVisitValue: j['last_visit_value'] as String,
+      lastVisitCaption: j['last_visit_caption'] as String,
+      lastVisitDue: j['last_visit_due'] as bool,
+      usual: j['usual'] == null
+          ? null
+          : _lineFromJson(j['usual'] as Map<String, dynamic>),
+      usualDetail: j['usual_detail'] as String,
+      usualSharePct: j['usual_share_pct'] as int,
+      lastOrder: [
+        for (final l in j['last_order'] as List<dynamic>)
+          _lineFromJson(l as Map<String, dynamic>),
+      ],
+      lastOrderLabel: j['last_order_label'] as String,
+      topItems: [
+        for (final p in j['top_items'] as List<dynamic>)
+          _pickFromJson(p as Map<String, dynamic>),
+      ],
+      topAddons: [
+        for (final p in j['top_addons'] as List<dynamic>)
+          _pickFromJson(p as Map<String, dynamic>),
+      ],
+      insights: [
+        for (final i in j['insights'] as List<dynamic>)
+          ProfileInsightView(
+            key: (i as Map<String, dynamic>)['key'] as String,
+            text: i['text'] as String,
+            tone: i['tone'] as String,
+          ),
+      ],
+      mayEdit: j['may_edit'] as bool,
+      includesLocal: j['includes_local'] as bool,
+    );

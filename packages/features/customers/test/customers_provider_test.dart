@@ -86,51 +86,57 @@ Future<void> _settle() async {
 }
 
 void main() {
-  test('every customer is reachable: the table pages by offset past 200', () async {
-    final bridge = _Fake(250);
-    final c = ProviderContainer(
-      overrides: [bridgeProvider.overrideWithValue(bridge)],
-    );
-    addTearDown(c.dispose);
-    final sub = c.listen(customersProvider, (_, _) {});
-    addTearDown(sub.close);
-    await _settle();
-    expect(c.read(customersProvider).rows, hasLength(kCustomersPageSize));
-    while (c.read(customersProvider).hasMore) {
-      c.read(customersProvider.notifier).showMore();
+  test(
+    'every customer is reachable: the table pages by offset past 200',
+    () async {
+      final bridge = _Fake(250);
+      final c = ProviderContainer(
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(customersProvider, (_, _) {});
+      addTearDown(sub.close);
       await _settle();
-    }
-    final s = c.read(customersProvider);
-    expect(s.rows, hasLength(250));
-    expect({for (final r in s.rows) r.customer.id}, hasLength(250));
-    expect([for (final p in bridge.pages) p.$2], [0, 60, 120, 180, 240]);
-    expect(s.spendVisible, isFalse);
-    // A re-read keeps every row shown.
-    await c.read(customersProvider.notifier).reload();
-    expect(bridge.pages.last, ('', 0, 250));
-    expect(c.read(customersProvider).rows, hasLength(250));
-  });
+      expect(c.read(customersProvider).rows, hasLength(kCustomersPageSize));
+      while (c.read(customersProvider).hasMore) {
+        c.read(customersProvider.notifier).showMore();
+        await _settle();
+      }
+      final s = c.read(customersProvider);
+      expect(s.rows, hasLength(250));
+      expect({for (final r in s.rows) r.customer.id}, hasLength(250));
+      expect([for (final p in bridge.pages) p.$2], [0, 60, 120, 180, 240]);
+      expect(s.spendVisible, isFalse);
+      // A re-read keeps every row shown.
+      await c.read(customersProvider.notifier).reload();
+      expect(bridge.pages.last, ('', 0, 250));
+      expect(c.read(customersProvider).rows, hasLength(250));
+    },
+  );
 
-  test('nothing is read while the tab is hidden; once shown, one read', () async {
-    final bridge = _Fake(10);
-    final c = ProviderContainer(
-      overrides: [bridgeProvider.overrideWithValue(bridge)],
-    );
-    addTearDown(c.dispose);
-    final sub = c.listen(customersProvider, (_, _) {});
-    addTearDown(sub.close);
-    await _settle();
-    final reads = bridge.pages.length;
-    c.read(customersProvider.notifier).setShown(shown: false);
-    for (var i = 0; i < 5; i++) {
-      c.read(customersTickProvider.notifier).bump();
-    }
-    await _settle();
-    expect(bridge.pages.length, reads, reason: 'a busy day of sales');
-    c.read(customersProvider.notifier).setShown(shown: true);
-    await _settle();
-    expect(bridge.pages.length, reads + 1);
-  });
+  test(
+    'nothing is read while the tab is hidden; once shown, one read',
+    () async {
+      final bridge = _Fake(10);
+      final c = ProviderContainer(
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(customersProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+      final reads = bridge.pages.length;
+      c.read(customersProvider.notifier).setShown(shown: false);
+      for (var i = 0; i < 5; i++) {
+        c.read(customersTickProvider.notifier).bump();
+      }
+      await _settle();
+      expect(bridge.pages.length, reads, reason: 'a busy day of sales');
+      c.read(customersProvider.notifier).setShown(shown: true);
+      await _settle();
+      expect(bridge.pages.length, reads + 1);
+    },
+  );
 
   test('the search waits for typing to pause', () async {
     final bridge = _Fake(30);
@@ -142,9 +148,12 @@ void main() {
     addTearDown(sub.close);
     await _settle();
     final reads = bridge.pages.length;
-    ['c', 'cu', 'cus', 'customer 2'].forEach(
-      c.read(customersProvider.notifier).setSearch,
-    );
+    [
+      'c',
+      'cu',
+      'cus',
+      'customer 2',
+    ].forEach(c.read(customersProvider.notifier).setSearch);
     await Future<void>.delayed(
       kCustomersSearchDebounce + const Duration(milliseconds: 50),
     );
@@ -154,28 +163,31 @@ void main() {
     expect(c.read(customersProvider).query, 'customer 2');
   });
 
-  test('the next person starts over: no rows, search or customer carried', () async {
-    final bridge = _Fake(10);
-    final c = ProviderContainer(
-      overrides: [bridgeProvider.overrideWithValue(bridge)],
-    );
-    addTearDown(c.dispose);
-    final sub = c.listen(customersProvider, (_, _) {});
-    addTearDown(sub.close);
-    await _settle();
-    c.read(customersProvider.notifier)
-      ..select('c-3')
-      ..setSearch('customer 3');
-    await Future<void>.delayed(
-      kCustomersSearchDebounce + const Duration(milliseconds: 50),
-    );
-    await _settle();
-    expect(c.read(customersProvider).query, 'customer 3');
-    bridge.user = 'u-2';
-    c.read(shellProvider.notifier).refresh();
-    await _settle();
-    final s = c.read(customersProvider);
-    expect((s.query, s.selectedId), ('', null));
-    expect(bridge.pages.last.$1, '');
-  });
+  test(
+    'the next person starts over: no rows, search or customer carried',
+    () async {
+      final bridge = _Fake(10);
+      final c = ProviderContainer(
+        overrides: [bridgeProvider.overrideWithValue(bridge)],
+      );
+      addTearDown(c.dispose);
+      final sub = c.listen(customersProvider, (_, _) {});
+      addTearDown(sub.close);
+      await _settle();
+      c.read(customersProvider.notifier)
+        ..select('c-3')
+        ..setSearch('customer 3');
+      await Future<void>.delayed(
+        kCustomersSearchDebounce + const Duration(milliseconds: 50),
+      );
+      await _settle();
+      expect(c.read(customersProvider).query, 'customer 3');
+      bridge.user = 'u-2';
+      c.read(shellProvider.notifier).refresh();
+      await _settle();
+      final s = c.read(customersProvider);
+      expect((s.query, s.selectedId), ('', null));
+      expect(bridge.pages.last.$1, '');
+    },
+  );
 }
