@@ -372,7 +372,7 @@ Future<void> _settings(BuildContext context) => showDawamSheet<void>(
             // Punches still on the phone stay parked for this person and go
             // the next time they sign in here; nobody else ever sends them
             // (APPS-W2-4). Say so before signing out.
-            if (store.queued > 0 &&
+            if (store.queuedPunches > 0 &&
                 !await showMadarConfirm(
                   ctx,
                   title: tr('staff.sign_out_unsent_title'),

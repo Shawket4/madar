@@ -754,6 +754,10 @@ class DawamStore extends ChangeNotifier {
   DateTime get today => dateOnly(now);
   bool offline = false;
   int queued = 0;
+
+  /// Of [queued], the punches (not location pings): what the sign-out notice
+  /// counts.
+  int queuedPunches = 0;
   List<String> stuck = const [];
 
   /// Queued punches the server refused, in the picture just read.
@@ -920,6 +924,9 @@ class DawamStore extends ChangeNotifier {
     throttled = v['throttled'] == true;
     fetchedAt = _int(v['fetched_at']);
     queued = _int(v['queued']);
+    queuedPunches = v.containsKey('queued_punches')
+        ? _int(v['queued_punches'])
+        : queued;
     stuck = (v['stuck'] as List<dynamic>).cast<String>();
     _refused = ((v['refused'] as List<dynamic>?) ?? const []).cast<String>();
     role = _enum(Role.values, v['role'], Role.employee);

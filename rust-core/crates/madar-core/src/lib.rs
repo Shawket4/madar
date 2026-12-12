@@ -1231,7 +1231,13 @@ impl MadarCore {
             }
             // A Dawam op goes to `/staff/*` under the signed-in person's token,
             // not through /sync/replay: only its author sends it (APPS-W2-4).
+            // Parked past the age the server would take it, it is given up
+            // for its author, who hears it when they next sign in here
+            // (review N10).
             if item.op_type.starts_with(dawam::OP_PREFIX) && !self.dawam_op_is_mine(&item) {
+                if let Some(words) = self.dawam_parked_too_old(&item) {
+                    self.store.mark_dead(item.seq, &words)?;
+                }
                 continue;
             }
             if matches!(item.op_type.as_str(), "close_till" | "close_shift") {
@@ -1375,19 +1381,16 @@ impl MadarCore {
                 // and stop this pass (the network is down for the rest too).
                 // Unless the server answers while this Dawam op's own send keeps
                 // dropping (a handler that fails on it): that is not the
-                // network, so it is counted like a 5xx and the pass goes on
-                // (APPS-U6); one poisoned punch never holds the phone silently.
+                // network, so it backs off like a 5xx and the pass goes on
+                // (APPS-U6). Transient, so it never drops the punch (review S1).
                 SendOutcome::Offline => {
                     if item.op_type.starts_with(dawam::OP_PREFIX) && self.probe_connectivity().await {
                         let attempts = item.attempts + 1;
-                        match self.dawam_given_up(&item, attempts) {
-                            Some(words) => self.store.mark_dead(item.seq, &words)?,
-                            None => self.store.mark_retry(
-                                item.seq,
-                                "the server dropped the connection",
-                                now_ms() + compute_backoff_ms(attempts, item.seq),
-                            )?,
-                        }
+                        self.store.mark_retry(
+                            item.seq,
+                            "the server dropped the connection",
+                            now_ms() + compute_backoff_ms(attempts, item.seq),
+                        )?;
                         continue;
                     }
                     self.store
@@ -1419,13 +1422,10 @@ impl MadarCore {
                     // a server that answers 5xx for a while (or a token refresh
                     // that does) must never turn it into a dead op the app then
                     // drops. It keeps its place in the person's queue, backing
-                    // off up to the cap, until the server takes it; only after a
-                    // day of failing is it given up, and the person told
-                    // (APPS-U6), so it can't hold their later punches for ever.
+                    // off up to the cap, until the server takes it or refuses it
+                    // (review S1: a 5xx or a timeout never counts against it).
                     if attempts >= K_MAX_RETRIES && !item.op_type.starts_with(dawam::OP_PREFIX) {
                         self.store.mark_dead(item.seq, &err)?;
-                    } else if let Some(words) = self.dawam_given_up(&item, attempts) {
-                        self.store.mark_dead(item.seq, &words)?;
                     } else {
                         let backoff = compute_backoff_ms(attempts, item.seq);
                         self.store.mark_retry(item.seq, &err, now_ms() + backoff)?;
@@ -3023,10 +3023,7 @@ pub(crate) fn queued_ticket_view(
 // ── outbox backoff (mirrors offline_queue.dart constants) ────────────────────
 /// The most a screen that shows the server's answer waits for its send.
 const K_SEND_SOON_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
-pub(crate) const K_MAX_RETRIES: i64 = 8;
-/// A Dawam op still failing this long after it was queued (and past the retry
-/// budget) is given up, and the person told (APPS-U6).
-pub(crate) const K_DAWAM_GIVE_UP_MS: i64 = 24 * 60 * 60 * 1000;
+const K_MAX_RETRIES: i64 = 8;
 const K_BASE_BACKOFF_MS: i64 = 2_000; // 2s
 const K_MAX_BACKOFF_MS: i64 = 300_000; // 5min
 const K_NETWORK_RETRY_MS: i64 = 15_000; // fixed reschedule for connectivity blips
@@ -16420,6 +16417,7 @@ impl MadarCore {
                 Some(&serde_json::json!({
                     "phone": phone, "code": code, "org_id": org_id,
                     "platform": platform, "model": model,
+                    "install_id": self.staff_install_id(),
                 })),
             )
             .await
@@ -16479,6 +16477,19 @@ impl MadarCore {
             }
         }
         Ok(out.to_string())
+    }
+
+    /// This install of the staff app: made once and kept across sign-outs, so
+    /// the server keeps one device per person per install and a punch parked
+    /// at sign-out still carries a signed time that verifies (review N2).
+    pub(crate) fn staff_install_id(&self) -> String {
+        const K_INSTALL: &str = "staff:install_id";
+        if let Some(id) = self.store.kv_get(K_INSTALL).ok().flatten().filter(|s| !s.is_empty()) {
+            return id;
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let _ = self.store.kv_put(K_INSTALL, &id);
+        id
     }
 
     /// The Dawam device token for the host to keep in the platform's secure

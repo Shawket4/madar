@@ -66,7 +66,7 @@ void main() {
   ) async {
     final c = await pumpApp(t, lang: 'en', who: 'e2', manage: true);
     await frames(t);
-    c.read(dawamProvider).queued = 2;
+    c.read(dawamProvider).queuedPunches = 2;
     final handle = t.ensureSemantics();
     await t.tap(find.bySemanticsLabel(RegExp('Omar')).first);
     handle.dispose();
