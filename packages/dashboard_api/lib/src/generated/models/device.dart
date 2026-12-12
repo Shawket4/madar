@@ -12,6 +12,8 @@ class Device {
     this.credentialKeyedAt,
     this.credentialKeyedByName,
     this.credentialSeenAt,
+    this.credentialSeenResetAt,
+    this.credentialSeenResetByName,
     required this.firstSeenAt,
     required this.id,
     required this.kind,
@@ -40,6 +42,14 @@ class Device {
     credentialSeenAt: decDateTimeN(
       json['credential_seen_at'],
       'Device.credential_seen_at',
+    ),
+    credentialSeenResetAt: decDateTimeN(
+      json['credential_seen_reset_at'],
+      'Device.credential_seen_reset_at',
+    ),
+    credentialSeenResetByName: decStringN(
+      json['credential_seen_reset_by_name'],
+      'Device.credential_seen_reset_by_name',
     ),
     firstSeenAt: decDateTime(json['first_seen_at'], 'Device.first_seen_at'),
     id: decString(json['id'], 'Device.id'),
@@ -72,6 +82,12 @@ class Device {
   /// the key (review round 3, R3-S2). Null until then, and after a new key
   /// or the owner's reset (T1b, R4-S2).
   final DateTime? credentialSeenAt;
+
+  final DateTime? credentialSeenResetAt;
+
+  /// Who last reset that mark (the owner's reset), and when. Null for a
+  /// till nobody reset (T1b review, N2).
+  final String? credentialSeenResetByName;
 
   final DateTime firstSeenAt;
 
@@ -114,6 +130,12 @@ class Device {
     if (credentialSeenAt != null ||
         explicitNulls.contains('credential_seen_at'))
       'credential_seen_at': encDateTimeN(credentialSeenAt),
+    if (credentialSeenResetAt != null ||
+        explicitNulls.contains('credential_seen_reset_at'))
+      'credential_seen_reset_at': encDateTimeN(credentialSeenResetAt),
+    if (credentialSeenResetByName != null ||
+        explicitNulls.contains('credential_seen_reset_by_name'))
+      'credential_seen_reset_by_name': credentialSeenResetByName,
     'first_seen_at': encDateTime(firstSeenAt),
     'id': id,
     'kind': kind.toJson(),

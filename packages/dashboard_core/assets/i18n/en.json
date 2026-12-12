@@ -5036,6 +5036,7 @@
  "devices.keyCheck.title": "Key check",
  "devices.keyCheck.hint": "Since {{when}} this till sends its own key with what it rings. If it was put back on an older app, or lost its key, reset this so what it rang in a colleague's name is accepted again.",
  "devices.keyCheck.reset": "Reset key check",
+ "devices.keyCheck.resetBy": "Key check last reset by {{name}}, {{when}}",
  "devices.keyCheck.done": "Key check reset",
  "devices.retired": "Retired",
  "devices.edit": "Edit device",

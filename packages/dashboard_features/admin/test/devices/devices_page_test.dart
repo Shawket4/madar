@@ -36,8 +36,13 @@ Device _device(
   String? version,
   String? keyedBy,
   DateTime? keySeen,
+  String? keyResetBy,
 }) => Device(
   credentialSeenAt: keySeen,
+  credentialSeenResetByName: keyResetBy,
+  credentialSeenResetAt: keyResetBy == null
+      ? null
+      : DateTime.utc(2026, 12, 12, 7),
   credentialKeyedByName: keyedBy,
   credentialKeyedAt: keyedBy == null ? null : DateTime.utc(2026, 12, 12, 9),
   id: mockUuid('device:test:$branch:$code'),
@@ -310,6 +315,27 @@ void main() {
         expect(find.text('Edit device'), findsNothing);
         await h.expectToast('Key check reset');
       }
+    });
+
+    testWidgets('a reset key check names who last reset it', (tester) async {
+      final b = DevicesBackend();
+      b.devices.insertAll([
+        _device('R1', label: 'Front', keyResetBy: 'Shawky').toJson(),
+        _device('R2', label: 'Back').toJson(),
+      ]);
+      await pumpDevices(
+        tester,
+        query: atBranch(SeedIds.heliopolis),
+        backend: b,
+      );
+      final reset = mockUuid('device:test:heliopolis:R1');
+      final plain = mockUuid('device:test:heliopolis:R2');
+      expect(find.byKey(ValueKey('device-key-reset-$reset')), findsOneWidget);
+      expect(
+        find.textContaining('Key check last reset by Shawky'),
+        findsOneWidget,
+      );
+      expect(find.byKey(ValueKey('device-key-reset-$plain')), findsNothing);
     });
 
     testWidgets('ADM-DEV-006 Name, Type, App: "—" when missing, an unknown '

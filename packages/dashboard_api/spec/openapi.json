@@ -16296,7 +16296,7 @@
         "tags": [
           "devices"
         ],
-        "summary": "The owner forgets that this till has shown its own key (T1b, R4-S2): a\ntill rolled back to an app that sends no key, or one that lost its key,\nvouches for who signed in on it again (\"rule 3c\"). The till keeps its key;\nthe next time it shows it, the mark is set again. Owner only (403\n`OWNER_ONLY`): the mark guards the owner's own trust rule.",
+        "summary": "The owner forgets that this till has shown its own key (T1b, R4-S2): a\ntill rolled back to an app that sends no key, or one that lost its key,\nvouches for who signed in on it again (\"rule 3c\"). The till keeps its key;\nthe next time it shows it, the mark is set again. Owner only (403\n`OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it\nand when are kept on the device (`credential_seen_reset_by/_at`).",
         "operationId": "reset_credential_seen",
         "parameters": [
           {
@@ -89105,6 +89105,20 @@
             ],
             "format": "date-time",
             "description": "When this till first showed its own key (on replay or the offline\nbundle). From then on its ops vouch for who signed in on it only with\nthe key (review round 3, R3-S2). Null until then, and after a new key\nor the owner's reset (T1b, R4-S2)."
+          },
+          "credential_seen_reset_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "credential_seen_reset_by_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who last reset that mark (the owner's reset), and when. Null for a\ntill nobody reset (T1b review, N2)."
           },
           "first_seen_at": {
             "type": "string",
