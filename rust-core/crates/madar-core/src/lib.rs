@@ -1373,7 +1373,23 @@ impl MadarCore {
                 }
                 // Connectivity blip — reschedule WITHOUT consuming retry budget,
                 // and stop this pass (the network is down for the rest too).
+                // Unless the server answers while this Dawam op's own send keeps
+                // dropping (a handler that fails on it): that is not the
+                // network, so it is counted like a 5xx and the pass goes on
+                // (APPS-U6); one poisoned punch never holds the phone silently.
                 SendOutcome::Offline => {
+                    if item.op_type.starts_with(dawam::OP_PREFIX) && self.probe_connectivity().await {
+                        let attempts = item.attempts + 1;
+                        match self.dawam_given_up(&item, attempts) {
+                            Some(words) => self.store.mark_dead(item.seq, &words)?,
+                            None => self.store.mark_retry(
+                                item.seq,
+                                "the server dropped the connection",
+                                now_ms() + compute_backoff_ms(attempts, item.seq),
+                            )?,
+                        }
+                        continue;
+                    }
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
                     return Ok(());
@@ -1403,9 +1419,13 @@ impl MadarCore {
                     // a server that answers 5xx for a while (or a token refresh
                     // that does) must never turn it into a dead op the app then
                     // drops. It keeps its place in the person's queue, backing
-                    // off up to the cap, until the server takes it.
+                    // off up to the cap, until the server takes it; only after a
+                    // day of failing is it given up, and the person told
+                    // (APPS-U6), so it can't hold their later punches for ever.
                     if attempts >= K_MAX_RETRIES && !item.op_type.starts_with(dawam::OP_PREFIX) {
                         self.store.mark_dead(item.seq, &err)?;
+                    } else if let Some(words) = self.dawam_given_up(&item, attempts) {
+                        self.store.mark_dead(item.seq, &words)?;
                     } else {
                         let backoff = compute_backoff_ms(attempts, item.seq);
                         self.store.mark_retry(item.seq, &err, now_ms() + backoff)?;
@@ -3003,7 +3023,10 @@ pub(crate) fn queued_ticket_view(
 // ── outbox backoff (mirrors offline_queue.dart constants) ────────────────────
 /// The most a screen that shows the server's answer waits for its send.
 const K_SEND_SOON_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
-const K_MAX_RETRIES: i64 = 8;
+pub(crate) const K_MAX_RETRIES: i64 = 8;
+/// A Dawam op still failing this long after it was queued (and past the retry
+/// budget) is given up, and the person told (APPS-U6).
+pub(crate) const K_DAWAM_GIVE_UP_MS: i64 = 24 * 60 * 60 * 1000;
 const K_BASE_BACKOFF_MS: i64 = 2_000; // 2s
 const K_MAX_BACKOFF_MS: i64 = 300_000; // 5min
 const K_NETWORK_RETRY_MS: i64 = 15_000; // fixed reschedule for connectivity blips
