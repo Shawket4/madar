@@ -309,7 +309,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
         .fold(0, (n, x) => n + x.seats);
     final muted = DashType.small.copyWith(color: c.textSecondary);
     final today = serviceToday(ref.read(clockProvider)(), _tz);
-    final digits = [FilteringTextInputFormatter.digitsOnly];
+    final digits = [dashLatinDigits, FilteringTextInputFormatter.digitsOnly];
 
     Widget pair(Widget a, Widget b) => wide
         ? Row(

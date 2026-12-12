@@ -966,6 +966,7 @@ class _FinTargetFormState extends ConsumerState<FinTargetForm> {
           textDirection: TextDirection.ltr,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [
+            dashLatinDigits,
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-eE+]')),
           ],
         ),

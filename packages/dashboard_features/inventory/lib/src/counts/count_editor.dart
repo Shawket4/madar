@@ -788,7 +788,10 @@ class _CountEditorState extends ConsumerState<CountEditor>
             decimal: true,
             signed: true,
           ),
-          inputFormatters: [FilteringTextInputFormatter.allow(_numberChars)],
+          inputFormatters: [
+            dashLatinDigits,
+            FilteringTextInputFormatter.allow(_numberChars),
+          ],
           textDirection: TextDirection.ltr,
           mono: true,
         ),

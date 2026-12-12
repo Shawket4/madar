@@ -5,6 +5,7 @@
 // thousands for amounts and refused where a decimal is likelier (a cost
 // per unit, `refuseAmbiguousComma`); anything else is not a number.
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -37,5 +38,30 @@ void main() {
     expect(dashNumberText('0,004', refuseAmbiguousComma: true), '0.004');
     expect(dashNumberText('1,250.5', refuseAmbiguousComma: true), '1250.5');
     expect(dashNumberText('1,250'), '1250');
+  });
+
+  // WEB-U8 / FDASH-U5 class: a digits-only filter dropped an Arabic
+  // keyboard's digits. dashLatinDigits turns them into Latin ones first,
+  // one character for one, so the cursor stays where it was.
+  test('dashLatinDigits types Arabic-Indic digits as Latin ones', () {
+    TextEditingValue typed(String s) => TextEditingValue(
+      text: s,
+      selection: TextSelection.collapsed(offset: s.length),
+    );
+    final out = dashLatinDigits.formatEditUpdate(
+      TextEditingValue.empty,
+      typed('١٢٫٥'),
+    );
+    expect(out.text, '12.5');
+    expect(out.selection, const TextSelection.collapsed(offset: 4));
+    final kept = FilteringTextInputFormatter.digitsOnly.formatEditUpdate(
+      TextEditingValue.empty,
+      dashLatinDigits.formatEditUpdate(TextEditingValue.empty, typed('۴۲')),
+    );
+    expect(kept.text, '42');
+    expect(
+      dashLatinDigits.formatEditUpdate(typed('7'), typed('75')).text,
+      '75',
+    );
   });
 }

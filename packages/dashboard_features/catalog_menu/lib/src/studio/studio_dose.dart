@@ -171,7 +171,10 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
         : const <int, String>{};
     // One place is always typeable: 17.5 in a whole-number dose is refused
     // in words, never rounded away.
-    final digits = [FilteringTextInputFormatter.allow(RegExp('[0-9.]'))];
+    final digits = [
+      dashLatinDigits,
+      FilteringTextInputFormatter.allow(RegExp('[0-9.]')),
+    ];
     final title = t('menu.dose.bySize.title', args: {'name': dose.groupName});
 
     Widget warn(String text, {Widget? action, bool alert = false}) => Semantics(

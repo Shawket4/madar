@@ -920,6 +920,7 @@ class _EditorBody extends ConsumerWidget {
                         invalid: upToError != null,
                         keyboardType: TextInputType.number,
                         inputFormatters: [
+                          dashLatinDigits,
                           FilteringTextInputFormatter.digitsOnly,
                         ],
                         semanticLabel: t('menu.groups.editor.upToCount'),
@@ -1108,6 +1109,7 @@ class _DoseSection extends ConsumerWidget {
           // One place is always typeable: a 0.5 in a whole-number dose is
           // refused in words, never rounded away.
           inputFormatters: [
+            dashLatinDigits,
             FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
           ],
           onChanged: (v) => onEdit(() => set(v)),

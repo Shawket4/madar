@@ -500,6 +500,7 @@ class _AddonBranchSwitchState extends ConsumerState<AddonBranchSwitch>
 /// Keeps a money box to what `<input type=number step=0.01 min=0>` lets a
 /// form submit: digits and one point, two decimals at most.
 final List<TextInputFormatter> priceInputFormatters = [
+  dashLatinDigits,
   FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
   TextInputFormatter.withFunction((old, next) {
     final v = next.text.replaceAll(',', '.');

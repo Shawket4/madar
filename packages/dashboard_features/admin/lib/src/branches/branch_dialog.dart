@@ -810,7 +810,10 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
             mono: true,
             keyboardType: TextInputType.number,
             textDirection: TextDirection.ltr,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              dashLatinDigits,
+              FilteringTextInputFormatter.digitsOnly,
+            ],
             onChanged: (v) => _set(() => _printerPort = double.tryParse(v)),
             onSubmitted: (_) => _submit(),
           ),

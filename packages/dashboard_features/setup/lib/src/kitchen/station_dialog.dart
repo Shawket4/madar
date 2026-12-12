@@ -261,6 +261,7 @@ class _StationDialogState extends ConsumerState<StationDialog> {
                             textDirection: TextDirection.ltr,
                             keyboardType: TextInputType.number,
                             inputFormatters: [
+                              dashLatinDigits,
                               FilteringTextInputFormatter.digitsOnly,
                             ],
                             onChanged: (v) => _edit(() => _port = v),
