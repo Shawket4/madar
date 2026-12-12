@@ -1391,6 +1391,9 @@ impl MadarCore {
                             "the server dropped the connection",
                             now_ms() + compute_backoff_ms(attempts, item.seq),
                         )?;
+                        // Failing at the server, not the network: after an
+                        // hour of it the person is told (review r2 S2).
+                        self.store.note_failing(item.seq, now_ms())?;
                         continue;
                     }
                     self.store
@@ -1429,6 +1432,12 @@ impl MadarCore {
                     } else {
                         let backoff = compute_backoff_ms(attempts, item.seq);
                         self.store.mark_retry(item.seq, &err, now_ms() + backoff)?;
+                        // After an hour of failing the person is told, and a
+                        // later shift's punches stop waiting behind it
+                        // (review r2 S2: never dropped, never silent).
+                        if item.op_type.starts_with(dawam::OP_PREFIX) {
+                            self.store.note_failing(item.seq, now_ms())?;
+                        }
                     }
                 }
             }

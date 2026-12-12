@@ -159,6 +159,28 @@ fn sent_live(payload: &Value) -> bool {
             .is_some_and(|queued| (0..=LIVE_MS).contains(&(boot_ms() - queued)))
 }
 
+/// How long ago a queued op was made, by the steadiest clock there is
+/// (review r2 N7): the boot clock within the run that queued it (no clock
+/// change reaches it); else the server's time, the stamp's base (the last
+/// server time seen) plus its elapsed time, against the server-corrected now;
+/// the phone's wall clock only for a payload that carries neither. A clock
+/// that was wrong when the punch was queued, or is set forward now, no longer
+/// gives up someone's parked punches early.
+fn parked_age_ms(p: &Value, server_now_ms: i64) -> Option<i64> {
+    if p.get("queued_run").and_then(Value::as_str) == Some(run_id()) {
+        if let Some(queued) = p.get("queued_boot_ms").and_then(Value::as_i64) {
+            return Some(boot_ms() - queued);
+        }
+    }
+    let o = p.get("offline");
+    let base = o.and_then(|o| o.get("server_time")).and_then(Value::as_str).and_then(wire::parse_rfc3339);
+    let elapsed = o.and_then(|o| o.get("elapsed_ms")).and_then(Value::as_i64);
+    if let (Some(base), Some(elapsed)) = (base, elapsed) {
+        return Some(server_now_ms - (base.unix_millis() + elapsed.max(0)));
+    }
+    p.get("queued_ms").and_then(Value::as_i64).map(|q| wall_ms() - q)
+}
+
 /// This run of the app: made once per process. A reboot always ends the
 /// process, so a punch queued before one never matches it, even when the new
 /// boot clock happens to read what the old one did (review B1); a restart
@@ -224,8 +246,13 @@ pub struct Snapshot {
     /// Of those, the punches (not location pings): what the sign-out notice
     /// counts (review N10).
     pub queued_punches: u32,
-    /// Queued actions the server refused, in its words.
+    /// Queued actions the server refused, in its words, and the punches it
+    /// has kept failing for an hour ([`Self::unsent`]).
     pub stuck: Vec<String>,
+    /// The signed-in person's punches the server has kept failing (a 5xx, a
+    /// dropped connection) for about an hour: one sentence each, naming the
+    /// punch and its time (review r2 S2). Never dropped; still being sent.
+    pub unsent: Vec<String>,
     pub can_manage: bool,
     pub can_payroll: bool,
     /// My own requests are approved as I file them (`hr.requests.self_approve`,
@@ -1018,6 +1045,8 @@ pub(crate) const REFUSAL_CODES: &[&str] = &[
     "DIRECTION_INVALID",
     "RULE_LINE_ORPHANED",
     "CHECK_OUT_BEFORE_SHIFT",
+    // A period made by hand stays inside one pay month (review r2 N5).
+    "PERIOD_NOT_ONE_MONTH",
     "ABOVE_LIMIT",
     "ACCOUNT_NOT_ACTIVE",
     "ADJUSTMENT_KIND_INVALID",
@@ -1706,8 +1735,8 @@ impl MadarCore {
     pub(crate) fn dawam_parked_too_old(&self, item: &store::OutboxItem) -> Option<String> {
         const MAX_DAYS: i64 = 7;
         let p: Value = serde_json::from_str(&item.payload).ok()?;
-        let queued = p.get("queued_ms").and_then(Value::as_i64)?;
-        (wall_ms() - queued > (MAX_DAYS + 1) * 24 * 60 * 60 * 1000).then(|| {
+        let age = parked_age_ms(&p, self.corrected_now_ms())?;
+        (age > (MAX_DAYS + 1) * 24 * 60 * 60 * 1000).then(|| {
             let body = json!({ "code": "PUNCH_TOO_OLD", "vars": { "max_days": MAX_DAYS } }).to_string();
             refusal_words(&self.current_locale(), "PUNCH_TOO_OLD", &body)
         })
@@ -2419,6 +2448,9 @@ impl MadarCore {
             // An offline punch dated in the future or too old (A5): worded
             // already, final, never sent again.
             CoreError::Server { detail, .. } if code == "PUNCH_IN_FUTURE" || code == "PUNCH_TOO_OLD" => SendOutcome::Dead(detail),
+            // A queued clock-out the server would not put on the shift open
+            // now: worded already, and the manager has it (review r2 N7, S1).
+            CoreError::Server { detail, .. } if code == "CHECK_OUT_BEFORE_SHIFT" => SendOutcome::Dead(detail),
             // Nothing open to close: a manager or the till closed it meanwhile.
             CoreError::Server { .. } if code == "NOT_CLOCKED_IN" => SendOutcome::Dead(i18n::tr(&loc, "staff.err_already_clocked_out")),
             // Worded already (the fence, the window, location, already in…).
@@ -2972,6 +3004,32 @@ impl MadarCore {
             .map(|r| s(&r, "id"))
     }
 
+    /// The person's punches the server has kept failing for about an hour,
+    /// worded with their time (review r2 S2). Pings are not punches: a stuck
+    /// one holds nothing and says nothing.
+    fn dawam_unsent(&self, me: &str, locale: &str, tz: madar_time::Tz, now: OffsetDateTime) -> Vec<String> {
+        let failing = self
+            .store
+            .dawam_failing(&format!("dawam:{me}"), wall_ms() - store::DAWAM_STUCK_MS)
+            .unwrap_or_default();
+        failing
+            .into_iter()
+            .filter_map(|(op, at)| {
+                let key = match op.as_str() {
+                    "dawam_check_in" => "staff.unsent_clock_in",
+                    "dawam_check_out" => "staff.unsent_clock_out",
+                    "dawam_cover" => "staff.unsent_cover",
+                    "dawam_punch_for" => "staff.unsent_punch_for",
+                    _ => return None,
+                };
+                let time = wire::parse_rfc3339(&at).map_or(at, |d| {
+                    crate::display::format_stamp(madar_time::local_datetime(tz, d), madar_time::local_datetime(tz, now), locale)
+                });
+                Some(i18n::tr(locale, key).replace("{time}", &time))
+            })
+            .collect()
+    }
+
     /// The signed-in person's queued Dawam ops (pending or in flight); another
     /// person's, parked on this phone, are never on this one's screen.
     fn dawam_queued(&self) -> Result<Vec<store::OutboxItem>, CoreError> {
@@ -3007,6 +3065,10 @@ impl MadarCore {
                 Ok(v)
             })
             .unwrap_or_default();
+        // Punches the server has kept failing for an hour (review r2 S2):
+        // named, with their time, on the person's screen and in the stuck list.
+        let unsent = self.dawam_unsent(&me, &locale, tz, now);
+        let stuck = stuck.into_iter().chain(unsent.iter().cloned()).collect::<Vec<_>>();
         let online = self.current_session().is_some_and(|s| s.online);
         let role = role_of(&s(&ctx, "role")).to_string();
         let caps: Vec<String> = arr(&ctx, "caps").iter().filter_map(Value::as_str).map(str::to_string).collect();
@@ -3018,6 +3080,7 @@ impl MadarCore {
             queued: queued.len() as u32,
             queued_punches: queued.iter().filter(|o| o.op_type != "dawam_ping").count() as u32,
             stuck,
+            unsent,
             can_manage: manages(&ctx),
             can_payroll: manage_tabs(&caps).payroll,
             self_approves: caps.iter().any(|c| c == Cap::HrRequestsSelfApprove.key()),
@@ -8826,9 +8889,17 @@ mod tests {
         // And one parked for ten days: older than the server would take.
         up.store(false, Ordering::SeqCst);
         let parked = core.dawam_enqueue("dawam_check_in", "/staff/me/check-in", json!({}), None).unwrap();
+        // Queued in an earlier run, with a stamp ten days old (its age is
+        // read from the server's time, review r2 N7).
         let ten_days = wall_ms() - 10 * 24 * 60 * 60 * 1000;
         core.store
-            .with_conn(|c| Ok(c.execute("UPDATE outbox SET payload = json_set(payload, '$.queued_ms', ?2) WHERE id = ?1", rusqlite::params![parked, ten_days])?))
+            .with_conn(|c| {
+                Ok(c.execute(
+                    "UPDATE outbox SET payload = json_set(payload, '$.queued_ms', ?2, '$.queued_run', 'an earlier run', \
+                         '$.offline.server_time', ?3, '$.offline.elapsed_ms', 0) WHERE id = ?1",
+                    rusqlite::params![parked, ten_days, ms_rfc3339(ten_days)],
+                )?)
+            })
             .unwrap();
         core.logout(false).unwrap();
 
@@ -8915,5 +8986,141 @@ mod tests {
         core.dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None).unwrap();
         let v: Value = serde_json::from_str(&core.dawam_snapshot(false).await.unwrap()).unwrap();
         assert_eq!((v["queued"].as_u64(), v["queued_punches"].as_u64()), (Some(2), Some(1)));
+    }
+
+    // ── review round 2 (2026-12-12): S2, N7 ──────────────────────────────
+
+    /// A stub whose check-in for `{"case":"A"}` always fails with a 500 (a
+    /// server bug that op keeps meeting) and whose pings answer 503;
+    /// everything else is taken, or the check-out refused as not used for
+    /// the open shift (`out_refused`).
+    async fn one_punch_poisoned(out_refused: bool) -> crate::testkit::Stub {
+        use crate::staff::session_tests::{later, session};
+        use crate::testkit::{Stub, StubResponse, BRANCH};
+        let exp = later();
+        Stub::start(move |r| {
+            let path = r.path.split('?').next().unwrap_or_default();
+            Some(match path {
+                "/auth/staff/otp/verify" => StubResponse::json(200, session(&exp)),
+                "/health" => StubResponse::text(200, "ok"),
+                "/staff/me/check-in" if r.json()["case"] == "A" => StubResponse::json(500, json!({ "error": "boom" })),
+                "/staff/me/check-in" => StubResponse::json(201, json!({ "id": "r2" })),
+                "/staff/me/pings" => StubResponse::json(503, json!({ "error": "deploying" })),
+                "/staff/me/check-out" if out_refused => StubResponse::json(404, json!({
+                    "error": "That clock-out wasn't used for the shift that is open now; your manager can see it.",
+                    "code": "CHECK_OUT_BEFORE_SHIFT",
+                })),
+                "/staff/me/check-out" => StubResponse::json(200, json!({ "id": "r1" })),
+                "/staff/me/context" => StubResponse::json(200, json!({
+                    "role": "employee", "org_name": "Nile Café", "caps": [], "privacy_accepted_at": "2026-09-01T08:00:00Z",
+                    "branches": [{ "id": BRANCH, "name": "Zamalek", "geo_radius_meters": 200, "latitude": 30.0609, "longitude": 31.2197, "timezone": "Africa/Cairo" }],
+                    "work_shifts": [], "people": [], "settings": { "period_start_day": 26 },
+                })),
+                "/staff/me/roster" => StubResponse::json(200, json!({ "shifts": [], "team": [], "open_shifts": [], "swaps": [], "unpublished_weeks": [] })),
+                p if p.ends_with("estimate") => StubResponse::json(200, json!({})),
+                _ => StubResponse::json(200, json!([])),
+            })
+        })
+        .await
+    }
+
+    /// Review r2 S2: a punch the server keeps failing is never dropped, and
+    /// never silent. After an hour the person reads which punch and when, on
+    /// screen and in the stuck list. Its own shift's later punches still
+    /// wait behind it (a clock-out never overtakes its clock-in); the next
+    /// shift's go.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_punch_the_server_keeps_failing_is_named_and_holds_only_its_shift() {
+        let stub = one_punch_poisoned(false).await;
+        let core = crate::staff::session_tests::signed_in(&stub).await;
+        core.dawam_snapshot(true).await.unwrap();
+        core.set_locale("en".into());
+        core.dawam_enqueue("dawam_check_in", "/staff/me/check-in", json!({ "case": "A" }), None).unwrap();
+        core.dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({ "case": "A" }), None).unwrap();
+        core.dawam_enqueue("dawam_check_in", "/staff/me/check-in", json!({ "case": "B" }), None).unwrap();
+        let again = || core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET next_attempt_at = 0", [])?)).unwrap();
+        let v: Value = serde_json::from_str(&core.dawam_sync().await.unwrap()).unwrap();
+        assert_eq!(v["queued"], 3, "all wait behind the first while it is only retrying");
+        assert_eq!(v["unsent"], json!([]), "too soon to worry anyone");
+        assert!(stub.requests("/staff/me/check-out").is_empty());
+        // An hour of failing.
+        core.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET failing_since = failing_since - 2 * 3600 * 1000 WHERE failing_since IS NOT NULL", [])?))
+            .unwrap();
+        again();
+        let v: Value = serde_json::from_str(&core.dawam_sync().await.unwrap()).unwrap();
+        let ins = stub.requests("/staff/me/check-in");
+        assert_eq!(ins.iter().filter(|r| r.json()["case"] == "B").count(), 1, "the next shift went");
+        assert!(stub.requests("/staff/me/check-out").is_empty(), "its own clock-out still waits");
+        assert_eq!(v["queued"], 2);
+        assert_eq!(dead_dawam_ops(&core), 0, "never dropped");
+        let said = v["unsent"].as_array().unwrap();
+        assert_eq!(said.len(), 1, "{said:?}");
+        let words = said[0].as_str().unwrap();
+        assert!(words.starts_with("Your clock-in at ") && words.contains("hasn't reached the server"), "{words}");
+        assert!(v["stuck"].as_array().unwrap().contains(&said[0]), "in the stuck list too");
+        core.set_locale("ar".into());
+        let v: Value = serde_json::from_str(&core.dawam_snapshot(false).await.unwrap()).unwrap();
+        assert!(v["unsent"][0].as_str().unwrap().starts_with("الحضور"), "{v}");
+    }
+
+    /// Review r2 S2: a ping the server keeps failing holds no punch.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_stuck_ping_holds_no_punch() {
+        let stub = one_punch_poisoned(false).await;
+        let core = crate::staff::session_tests::signed_in(&stub).await;
+        core.dawam_snapshot(true).await.unwrap();
+        core.dawam_enqueue("dawam_ping", "/staff/me/pings", json!({ "latitude": 30.06, "longitude": 31.21 }), None).unwrap();
+        core.dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None).unwrap();
+        let _ = core.dawam_sync().await;
+        assert!(stub.requests("/staff/me/check-out").is_empty(), "behind the ping while it only retries");
+        core.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET next_attempt_at = 0, failing_since = failing_since - 2 * 3600 * 1000 WHERE failing_since IS NOT NULL", [])?))
+            .unwrap();
+        let v: Value = serde_json::from_str(&core.dawam_sync().await.unwrap()).unwrap();
+        assert_eq!(stub.requests("/staff/me/check-out").len(), 1, "the clock-out went");
+        assert_eq!(v["unsent"], json!([]), "a ping is nobody's punch to worry about");
+    }
+
+    /// Review r2 N7: a queued clock-out the server would not put on the
+    /// shift open now is said in its own words (the manager has it), not as a
+    /// bare "refused".
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_clock_out_not_used_for_the_open_shift_says_so() {
+        let stub = one_punch_poisoned(true).await;
+        let core = crate::staff::session_tests::signed_in(&stub).await;
+        core.dawam_snapshot(true).await.unwrap();
+        for lang in ["en", "ar"] {
+            core.set_locale(lang.into());
+            core.dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({}), None).unwrap();
+            let v: Value = serde_json::from_str(&core.dawam_sync().await.unwrap()).unwrap();
+            assert_eq!(v["refused"], json!([i18n::tr(lang, "staff.err_check_out_before_shift")]), "{lang}");
+        }
+    }
+
+    /// Review r2 N7: a parked punch's age is read from the boot clock in the
+    /// run that queued it, or the server's time, never the wall clock alone:
+    /// queued moments ago in this run, it is kept even when the phone's
+    /// clock says ten days.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_wrong_wall_clock_never_gives_up_a_parked_punch_early() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let (up, omar) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+        let stub = two_people(up.clone(), omar.clone()).await;
+        let core = crate::staff::session_tests::signed_in(&stub).await;
+        core.dawam_snapshot(true).await.unwrap();
+        up.store(false, Ordering::SeqCst);
+        let parked = core.dawam_enqueue("dawam_check_in", "/staff/me/check-in", json!({}), None).unwrap();
+        let ten_days = wall_ms() - 10 * 24 * 60 * 60 * 1000;
+        core.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET payload = json_set(payload, '$.queued_ms', ?2) WHERE id = ?1", rusqlite::params![parked, ten_days])?))
+            .unwrap();
+        core.logout(false).unwrap();
+        omar.store(true, Ordering::SeqCst);
+        up.store(true, Ordering::SeqCst);
+        core.staff_otp_verify("+201009999999".into(), "123456".into(), None, None, None).await.unwrap();
+        core.dawam_sync().await.unwrap();
+        assert_eq!(dead_dawam_ops(&core), 0, "still parked for Sara");
     }
 }

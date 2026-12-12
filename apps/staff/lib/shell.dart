@@ -144,13 +144,19 @@ class StaffShell extends ConsumerWidget {
               subtitle: store.myBranches
                   .map((b) => branchName(store, b))
                   .join(' · '),
+              // A punch the server keeps failing turns the pill red, "Not
+              // sent", until it lands (review r2 S2); Home names it.
               pill: store.offline || store.queued > 0
                   ? MadarOutboxPill(
                       state: store.offline
                           ? OutboxState.offline
+                          : store.unsent.isNotEmpty
+                          ? OutboxState.stuck
                           : OutboxState.queued,
                       label: store.offline
                           ? tr('staff.offline')
+                          : store.unsent.isNotEmpty
+                          ? tr('staff.not_sent')
                           : tr('staff.queued'),
                       count: store.queued,
                       onTap: store.offline ? null : store.sync,
