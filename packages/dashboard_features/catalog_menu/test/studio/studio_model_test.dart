@@ -734,6 +734,8 @@ void main() {
         'by_size': {'Single': 3.5},
         'max_by_size': {'Single': 15},
         'doubles_up': false,
+        'stops': <Object?>[],
+        'stops_source': 'none',
       });
       const doseGroup = PreviewGroup(
         id: 'g-dose',

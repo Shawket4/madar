@@ -223,13 +223,12 @@ class LevelStopsPanel extends ConsumerWidget {
 
     Future<void> run(Future<String?> Function() write) async {
       final said = await write();
-      if (!context.mounted || said == null || said.isEmpty) {
-        if (context.mounted && said == null) {
-          DashToast.success(context, t('common.savedChanges'));
-        }
-        return;
+      if (!context.mounted) return;
+      if (said == null) {
+        DashToast.success(context, t('common.savedChanges'));
+      } else if (said.isNotEmpty) {
+        DashToast.error(context, said);
       }
-      DashToast.error(context, said);
     }
 
     void save() => run(() => ctrl.save(shown, dial, messages));
