@@ -2,8 +2,9 @@
 // its dial shows and where they come from ("From the organisation", "This
 // drink", "No named stops"), "Give this drink its own stops" seeded with
 // what it shows, Save (`PUT …/doses/{gid}/stops`, the whole list, `[]`
-// names none), "Reset to the organisation's" (`DELETE`), and a reader who
-// may not edit.
+// names none), Cancel while there is a draft, "Remove this drink's own
+// stops" (`DELETE`, worded so: the drink may then follow a branch's list),
+// and a reader who may not edit.
 //
 // Seed facts: Turkish coffee carries Sweetness; no seeded group is a dose,
 // so each test makes Sweetness Sash's sugar dial.
@@ -181,5 +182,62 @@ void main() {
     expect(source('من المؤسسة'), findsOneWidget);
     expect(chip('مظبوط', '1.0'), findsOneWidget);
     await h.shot('studio/dose-stops-drink');
+  });
+
+  testWidgets("DOSE-STU-STOP-006 the drink's own list: Cancel undoes an edit "
+      'without a write', (tester) async {
+    final s = sugarStudio();
+    s.db[MenuTables.itemDoseStops].insert({
+      'org_id': SeedIds.sabahOrg,
+      'menu_item_id': turkish,
+      'group_id': sweetness,
+      'stops': [
+        {'label': 'Plain', 'amount': 0.0},
+      ],
+    });
+    final h = await pumpStudio(tester, key: 'turkish', seeded: s);
+    await show(tester, find.byKey(ValueKey(prefix)));
+    expect(k('cancel'), findsNothing, reason: 'nothing to undo yet');
+    await h.enterText(k('label-0'), 'Sada');
+    expect(k('cancel'), findsOneWidget);
+    await h.tap(k('cancel'));
+    expect(tester.widget<DashTextField>(k('label-0')).value, 'Plain');
+    expect(k('cancel'), findsNothing);
+    expect(tester.widget<DashButton>(k('save')).onPressed, isNull);
+    expect(h.server.callsTo(stopsT), isEmpty);
+  });
+
+  testWidgets("DOSE-STU-STOP-007 the reset promises no organisation's list: "
+      "\"Remove this drink's own stops\" and where the dial goes then", (
+    tester,
+  ) async {
+    final s = sugarStudio();
+    s.db[MenuTables.itemDoseStops].insert({
+      'org_id': SeedIds.sabahOrg,
+      'menu_item_id': turkish,
+      'group_id': sweetness,
+      'stops': const <Object?>[],
+    });
+    final h = await pumpStudio(tester, key: 'turkish', seeded: s);
+    await show(tester, find.byKey(ValueKey(prefix)));
+    expect(
+      find.descendant(
+        of: k('reset'),
+        matching: find.text("Remove this drink's own stops"),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text("Reset to the organisation's"), findsNothing);
+    expect(
+      find.text(
+        "The drink then shows the branch's stops where a branch has its own, "
+        "else the organisation's.",
+      ),
+      findsOneWidget,
+    );
+    await h.tap(k('reset'));
+    expect(h.server.callsTo(stopsT).single.method, 'DELETE');
+    await h.flushTimers();
+    expect(k('reset-help'), findsNothing);
   });
 }

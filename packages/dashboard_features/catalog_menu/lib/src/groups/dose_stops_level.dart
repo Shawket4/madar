@@ -1,7 +1,10 @@
 /// A branch's or a drink's own named stops on one dose dial: the list it
 /// shows now and where it comes from ("From the organisation", "This
 /// branch", "This drink", "No named stops"), a way to give the level its own
-/// list (seeded with what it shows), and "Reset to the organisation's".
+/// list (seeded with what it shows), Cancel while there is a draft, and the
+/// reset: "Reset to the organisation's" for a branch, "Remove this drink's
+/// own stops" for a drink (it then follows a branch's own list where one
+/// has it, so the organisation's is not promised).
 ///
 /// The most specific level wins and replaces the whole list: a drink's own
 /// list wins at every branch, a branch's over the organisation's. Saving
@@ -112,8 +115,9 @@ class LevelStopsController extends Notifier<LevelStopsState> {
     );
   }
 
-  /// "Reset to the organisation's": the level's own list goes (a drink then
-  /// follows the branch's or the organisation's).
+  /// The reset ("Reset to the organisation's", "Remove this drink's own
+  /// stops"): the level's own list goes (a drink then follows the branch's
+  /// or the organisation's).
   Future<String?> reset() async {
     if (state.busy) return '';
     return _write(
@@ -297,7 +301,9 @@ class LevelStopsPanel extends ConsumerWidget {
                   size: DashButtonSize.compact,
                   onPressed: () => ctrl.open(stored),
                 ),
-              if (editing && !own)
+              // Any draft, the level's own list's too: back to what is
+              // stored without a write.
+              if (form.draft != null)
                 DashButton(
                   key: ValueKey('$_prefix-cancel'),
                   label: t('common.cancel'),
@@ -308,12 +314,21 @@ class LevelStopsPanel extends ConsumerWidget {
               if (own)
                 DashButton(
                   key: ValueKey('$_prefix-reset'),
-                  label: t('menu.dose.stops.reset'),
+                  label: level == StopsLevel.drink
+                      ? t('menu.dose.stops.resetDrink')
+                      : t('menu.dose.stops.reset'),
                   variant: DashButtonVariant.ghost,
                   size: DashButtonSize.compact,
                   onPressed: form.busy ? null : () => run(ctrl.reset),
                 ),
             ],
+          ),
+        // Where a drink's dial goes once its own list is removed.
+        if (!readOnly && own && level == StopsLevel.drink)
+          Text(
+            t('menu.dose.stops.resetDrinkHelp'),
+            key: ValueKey('$_prefix-reset-help'),
+            style: DashType.small.copyWith(color: c.textSecondary),
           ),
       ],
     );
