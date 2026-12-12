@@ -24,6 +24,176 @@ const ORDER_CUSTOMER_KV: &str = "order_customer:";
 const TICKET_CUSTOMER_KV: &str = "ticket_customer:";
 /// The queued choice for a bill the server already has: one op per bill.
 pub(crate) const TICKET_CUSTOMER_OP: &str = "ticket-customer:";
+/// A customer edited at the till (`update_customer`), queued per edit.
+pub(crate) const EDIT_OP: &str = "update_customer";
+pub(crate) const EDIT_OP_PREFIX: &str = "customer-edit:";
+/// kv prefix: the server's copy of a customer this device edited, kept while
+/// an edit of theirs is queued, so a discarded edit puts the row back as the
+/// server has it (the feed does not re-send a row that did not change).
+const SERVER_COPY_KV: &str = "customer_srv:";
+
+/// Is an edit of `customer` (this device's, or a LAN peer's backup) still
+/// queued? `except_seq` leaves one op out (the one being acked).
+fn edit_waiting(tx: &rusqlite::Connection, customer: &str, except_seq: i64) -> Result<bool, CoreError> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND seq<>?3
+                         AND status IN ('pending','inflight','dead')
+                         AND (op_type=?4 OR (op_type='lan_mirror' AND json_extract(payload,'$.op')=?4)))",
+        rusqlite::params![TYPE, customer, except_seq, EDIT_OP],
+        |r| r.get(0),
+    )?)
+}
+
+/// Before the first queued edit of a customer: keep the server's copy of their
+/// row. A row only this device has (a create still queued) has none to keep.
+pub(crate) fn keep_server_copy(tx: &rusqlite::Connection, branch: &str, customer: &str) -> Result<(), CoreError> {
+    use rusqlite::OptionalExtension;
+    if edit_waiting(tx, customer, -1)? {
+        return Ok(());
+    }
+    let row: Option<(i64, String)> = tx
+        .query_row(
+            "SELECT seq, data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+            rusqlite::params![branch, TYPE, customer],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    if let Some((seq, data)) = row.filter(|(seq, _)| *seq > 0) {
+        let _ = seq;
+        tx.execute(
+            "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+             ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+            rusqlite::params![
+                format!("{SERVER_COPY_KV}{customer}"),
+                serde_json::json!({ "branch_id": branch, "data": data }).to_string(),
+                madar_time::OffsetDateTime::now_utc().rfc3339()
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Inside the ack's transaction: an edit landed. Once no other edit of the
+/// customer waits, the server's copy is not needed — the feed brings the row
+/// as the server stored it.
+pub(crate) fn edit_acked(tx: &rusqlite::Connection, item: &crate::store::OutboxItem) -> Result<(), CoreError> {
+    let Some(customer) = item.entity_id.as_deref() else { return Ok(()) };
+    if !edit_waiting(tx, customer, item.seq)? {
+        tx.execute("DELETE FROM kv WHERE k=?1", [format!("{SERVER_COPY_KV}{customer}")])?;
+    }
+    Ok(())
+}
+
+/// Inside a discard's transaction (the op is already gone): a customer edit
+/// that will never be sent. With no other edit of theirs waiting, the row goes
+/// back to the server's copy. A create that will never be sent takes its
+/// local row with it: the server never had the customer.
+pub(crate) fn discarded(tx: &rusqlite::Connection, op: &str, customer: &str) -> Result<(), CoreError> {
+    use rusqlite::OptionalExtension;
+    match op {
+        EDIT_OP => {
+            if edit_waiting(tx, customer, -1)? {
+                return Ok(());
+            }
+            let key = format!("{SERVER_COPY_KV}{customer}");
+            let kept: Option<String> = tx.query_row("SELECT v FROM kv WHERE k=?1", [&key], |r| r.get(0)).optional()?;
+            if let Some(v) = kept.and_then(|v| serde_json::from_str::<serde_json::Value>(&v).ok()) {
+                if let (Some(branch), Some(data)) =
+                    (v.get("branch_id").and_then(|b| b.as_str()), v.get("data").and_then(|d| d.as_str()))
+                {
+                    tx.execute(
+                        "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
+                        rusqlite::params![branch, TYPE, customer, data],
+                    )?;
+                }
+            }
+            tx.execute("DELETE FROM kv WHERE k=?1", [&key])?;
+        }
+        "create_customer" => {
+            tx.execute("DELETE FROM sync_rows WHERE type=?1 AND id=?2 AND seq=0", rusqlite::params![TYPE, customer])?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// A LAN peer's customer op, mirrored here: the row it stands for, at once
+/// (inside the mirror's own transaction; the backup op holds it from the feed
+/// until it lands). A create is a new row only this branch's devices know
+/// yet; an edit changes the row this device holds.
+pub(crate) fn apply_peer_op(
+    tx: &rusqlite::Connection,
+    branch: &str,
+    env: &serde_json::Value,
+    heard_at: &str,
+) -> Result<Option<String>, CoreError> {
+    use rusqlite::OptionalExtension;
+    let op = env.get("op").and_then(|v| v.as_str()).unwrap_or_default();
+    let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|x| x.as_str()).map(str::to_string);
+    match op {
+        "create_customer" => {
+            let Some(req) = env.get("request") else { return Ok(None) };
+            let (Some(id), Some(name)) = (s(req, "id"), s(req, "name")) else { return Ok(None) };
+            let phone = s(req, "phone").filter(|p| !p.trim().is_empty());
+            let row = serde_json::json!({
+                "id": id, "name": name, "phone": phone,
+                "phone_key": phone.as_deref().and_then(phone_key),
+                "loyalty_customer_id": null, "source": "pos",
+                "created_at": heard_at, "updated_at": heard_at,
+            });
+            tx.execute(
+                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,0,?4)
+                 ON CONFLICT(branch_id,type,id) DO NOTHING",
+                rusqlite::params![TYPE, id, branch, row.to_string()],
+            )?;
+            Ok(Some(id))
+        }
+        EDIT_OP => {
+            let Some(id) = s(env, "customer_id") else { return Ok(None) };
+            let Some(req) = env.get("request") else { return Ok(None) };
+            let data: Option<String> = tx
+                .query_row(
+                    "SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+                    rusqlite::params![branch, TYPE, id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(mut row) = data.and_then(|d| serde_json::from_str::<serde_json::Value>(&d).ok()) else {
+                return Ok(Some(id));
+            };
+            // An edit older than what the row already says is not applied
+            // over it (the server weighs it the same way).
+            let at = s(env, "edited_at");
+            let row_at = s(&row, "updated_at");
+            if let (Some(at), Some(row_at)) = (
+                at.as_deref().and_then(madar_time::wire::parse_rfc3339),
+                row_at.as_deref().and_then(madar_time::wire::parse_rfc3339),
+            ) {
+                if at < row_at {
+                    return Ok(Some(id));
+                }
+            }
+            keep_server_copy(tx, branch, &id)?;
+            if let Some(n) = s(req, "name").filter(|n| !n.trim().is_empty()) {
+                row["name"] = serde_json::json!(n);
+            }
+            if let Some(p) = req.get("phone").and_then(|p| p.as_str()) {
+                let p = Some(p).filter(|p| !p.trim().is_empty());
+                row["phone"] = serde_json::json!(p);
+                row["phone_key"] = serde_json::json!(p.and_then(phone_key));
+            }
+            if let Some(at) = at {
+                row["updated_at"] = serde_json::json!(at);
+            }
+            tx.execute(
+                "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
+                rusqlite::params![branch, TYPE, id, row.to_string()],
+            )?;
+            Ok(Some(id))
+        }
+        _ => Ok(None),
+    }
+}
 
 /// Who a settle says the bill is for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -230,6 +400,23 @@ pub(crate) fn search_rows(
     rows: &[serde_json::Value],
     query: &str,
 ) -> Vec<serde_json::Value> {
+    let mut hits: Vec<(u8, String, serde_json::Value)> = rank_rows(rows, query)
+        .into_iter()
+        .map(|(rank, r)| {
+            let lname = r.get("name").and_then(|v| v.as_str()).unwrap_or_default().to_lowercase();
+            (rank, lname, r)
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    hits.into_iter().map(|(_, _, r)| r).take(MAX_RESULTS).collect()
+}
+
+/// Every row `query` matches, with its rank: 0 is the best (a whole phone
+/// number, or a name that starts with the query), then word prefix (1) and
+/// contains (2); an empty query matches everyone at 3. Unsorted and uncapped:
+/// the picker sorts by rank then name ([`search_rows`]), the Customers tab by
+/// recency (`customer_profile::customers_page`).
+pub(crate) fn rank_rows(rows: &[serde_json::Value], query: &str) -> Vec<(u8, serde_json::Value)> {
     let q = query.trim().to_lowercase();
     let digits = crate::phone::digits(&q);
     // A part of a number typed the international way (`0020…`) sits in the key
@@ -237,8 +424,7 @@ pub(crate) fn search_rows(
     let part = digits.strip_prefix("00").unwrap_or(&digits).to_string();
     let phone_query = digits.len() >= 3 && digits.len() * 2 >= q.chars().filter(|c| !c.is_whitespace()).count();
     let key_q = phone_key(&q);
-    let mut hits: Vec<(u8, String, serde_json::Value)> = rows
-        .iter()
+    rows.iter()
         .filter_map(|r| {
             let name = r.get("name").and_then(|v| v.as_str())?.to_string();
             let lname = name.to_lowercase();
@@ -263,11 +449,9 @@ pub(crate) fn search_rows(
             } else {
                 return None;
             };
-            Some((rank, lname, r.clone()))
+            Some((rank, r.clone()))
         })
-        .collect();
-    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    hits.into_iter().map(|(_, _, r)| r).take(MAX_RESULTS).collect()
+        .collect()
 }
 
 impl MadarCore {
@@ -298,7 +482,7 @@ impl MadarCore {
 
     /// What every projection of a row needs: may the phone be shown, which ids
     /// are still queued, and the programme + language a balance is worded in.
-    fn view_of(&self) -> impl Fn(&serde_json::Value) -> Option<CustomerView> {
+    pub(crate) fn view_of(&self) -> impl Fn(&serde_json::Value) -> Option<CustomerView> {
         let see = self.can("customers.view".into());
         let pending = self.pending_customer_ids();
         let locale = self.current_locale();
@@ -851,6 +1035,8 @@ impl MadarCore {
             "phone": phone,
             "phone_key": phone.as_deref().and_then(phone_key),
             "loyalty_customer_id": null,
+            "source": "pos",
+            "created_at": now,
             "updated_at": now,
         });
         let (user_id, clock_offset_ms) = self.outbox_meta();
@@ -878,8 +1064,145 @@ impl MadarCore {
             )?;
             Ok(())
         })?;
-        self.send_in_background(Vec::new());
+        self.store.emit_changes(crate::changes::tables_for_op("create_customer"));
+        // The other devices on the LAN list them at once, and keep a backup of
+        // the create (`lan_mirror_publish`), like a sale.
+        self.send_in_background(vec![format!("customer:{id}")]);
         Ok(self.view_of()(&row).expect("row has id and name"))
+    }
+
+    /// Edit a customer's name and/or phone on the till. Needs `customers.edit`.
+    ///
+    /// `None` leaves a field as it is; an empty phone takes it off (never a
+    /// loyalty member's: their card is found by it). A number another customer
+    /// already has is refused HERE, by name, from this till's own list — the
+    /// server keeps one live customer per number and would otherwise keep the
+    /// old one quietly.
+    ///
+    /// Offline-first, like a sale: the row changes at once, the edit is queued
+    /// (`update_customer`, behind the customer's own create when that has not
+    /// synced yet) and protects the row from the feed until it lands, LAN peers
+    /// show it at once and keep a backup of it, and the server applies it as
+    /// of when it was made (a later edit of the same field wins). Returns the
+    /// customer as the till now shows them.
+    pub fn update_customer(
+        &self,
+        customer_id: String,
+        name: Option<String>,
+        phone: Option<String>,
+    ) -> Result<CustomerView, CoreError> {
+        self.require_cap("customers.edit")?;
+        let locale = self.current_locale();
+        let branch = self.session_branch_id()?;
+        let rows = self.customer_rows(&branch);
+        let id_of = |r: &serde_json::Value| r.get("id").and_then(|v| v.as_str()).map(str::to_string);
+        let Some(cur) = rows.iter().find(|r| id_of(r).as_deref() == Some(customer_id.as_str())).cloned() else {
+            return Err(CoreError::Validation {
+                field: "customer_id".into(),
+                detail: crate::i18n::tr(&locale, "customers.not_found"),
+            });
+        };
+        let text = |k: &str| cur.get(k).and_then(|v| v.as_str()).map(str::to_string);
+        let name = name
+            .map(|n| n.trim().chars().take(120).collect::<String>())
+            .filter(|n| Some(n.as_str()) != text("name").as_deref());
+        if name.as_deref() == Some("") {
+            return Err(CoreError::Validation {
+                field: "name".into(),
+                detail: crate::i18n::tr(&locale, "customers.name_required"),
+            });
+        }
+        let old_phone = text("phone").filter(|p| !p.trim().is_empty());
+        let phone = phone.map(|p| p.trim().to_string()).filter(|p| {
+            // The same number, however it is typed, is no edit.
+            match (phone_key(p), old_phone.as_deref().and_then(phone_key)) {
+                (Some(a), Some(b)) => a != b,
+                _ => Some(p.as_str()) != old_phone.as_deref() && !(p.is_empty() && old_phone.is_none()),
+            }
+        });
+        if let Some(p) = &phone {
+            if p.is_empty() {
+                if member_id(&cur).is_some() {
+                    return Err(CoreError::Validation {
+                        field: "phone".into(),
+                        detail: crate::i18n::tr(&locale, "customers.member_needs_phone"),
+                    });
+                }
+            } else {
+                let Some(key) = phone_key(p) else {
+                    return Err(CoreError::Validation {
+                        field: "phone".into(),
+                        detail: crate::i18n::tr(&locale, "customers.phone_invalid"),
+                    });
+                };
+                if let Some(holder) = rows
+                    .iter()
+                    .find(|r| id_of(r).as_deref() != Some(customer_id.as_str()) && row_key(r).as_deref() == Some(key.as_str()))
+                {
+                    let who = holder.get("name").and_then(|v| v.as_str()).unwrap_or_default();
+                    return Err(CoreError::Validation {
+                        field: "phone".into(),
+                        detail: crate::i18n::tr(&locale, "customers.phone_taken").replace("{name}", who),
+                    });
+                }
+            }
+        }
+        if name.is_none() && phone.is_none() {
+            return self.view_of()(&cur).ok_or_else(|| CoreError::Internal { detail: "customer row has no name".into() });
+        }
+
+        let edit_id = uuid::Uuid::new_v4().to_string();
+        let now = self.corrected_now().rfc3339();
+        let mut request = serde_json::Map::new();
+        if let Some(n) = &name {
+            request.insert("name".into(), serde_json::json!(n));
+        }
+        if let Some(p) = &phone {
+            // `""` takes the number off (the server's PATCH rule).
+            request.insert("phone".into(), serde_json::json!(p));
+        }
+        let payload = serde_json::json!({
+            "customer_id": customer_id, "edit_id": edit_id, "branch_id": branch,
+            "edited_at": now, "request": request,
+        });
+        let mut row = cur.clone();
+        if let Some(n) = &name {
+            row["name"] = serde_json::json!(n);
+        }
+        if let Some(p) = &phone {
+            let p = Some(p.as_str()).filter(|p| !p.is_empty());
+            row["phone"] = serde_json::json!(p);
+            row["phone_key"] = serde_json::json!(p.and_then(phone_key));
+        }
+        row["updated_at"] = serde_json::json!(now);
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        let op_id = format!("{EDIT_OP_PREFIX}{edit_id}");
+        let op = crate::store::NewOutboxOp {
+            id: op_id.clone(),
+            op_type: EDIT_OP.into(),
+            idempotency_key: op_id.clone(),
+            payload: payload.to_string(),
+            event_at: now.clone(),
+            // Behind the customer's own create, when this till queued it.
+            depends_on_seq: self.store.live_seq_of(&format!("customer:{customer_id}"))?,
+            user_id,
+            clock_offset_ms,
+            entity_type: Some(TYPE.into()),
+            entity_id: Some(customer_id.clone()),
+            ..Default::default()
+        };
+        self.store.with_tx_touch(|tx, touched| {
+            keep_server_copy(tx, &branch, &customer_id)?;
+            crate::store::enqueue_on(tx, &op)?;
+            tx.execute(
+                "UPDATE sync_rows SET data=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
+                rusqlite::params![branch, TYPE, customer_id, row.to_string()],
+            )?;
+            touched.extend(crate::changes::tables_for_op(EDIT_OP));
+            Ok(())
+        })?;
+        self.send_in_background(vec![op_id]);
+        self.view_of()(&row).ok_or_else(|| CoreError::Internal { detail: "customer row has no name".into() })
     }
 }
 

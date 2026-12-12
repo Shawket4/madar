@@ -20,7 +20,9 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart'
     show
+        CustomerTierTag,
         chargeOpenProvider,
+        customerProfileProvider,
         lastSaleProvider,
         loyaltyTrackProgress,
         loyaltyUnit,
@@ -376,6 +378,9 @@ class TapQuestion extends ConsumerWidget {
                   label: tr('tap.rewards_ready'),
                   tone: MadarTone.success,
                 ),
+              // Who they are to this shop, and what they usually have, from
+              // the till's own list: the teller knows before answering.
+              _TapProfileLine(customerId: tap.customerId),
               Text(stand.isEmpty ? left : '$stand · $left', style: muted),
               if (others > 0)
                 Text('$others ${tr('tap.more_waiting')}', style: muted),
@@ -400,6 +405,60 @@ class TapQuestion extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The tapper's standing and usual, when this till's list knows them.
+class _TapProfileLine extends ConsumerWidget {
+  const _TapProfileLine({required this.customerId});
+
+  final String customerId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (customerId.isEmpty) return const SizedBox.shrink();
+    final p = ref.watch(customerProfileProvider(customerId));
+    if (p == null || !p.hasHistory) return const SizedBox.shrink();
+    final bridge = ref.bridge;
+    final colors = context.madarColors;
+    final usual = p.usual;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.xs,
+      children: [
+        CustomerTierTag(tier: p.row.tier, label: p.row.tierLabel),
+        if (usual != null)
+          Row(
+            spacing: Space.xs,
+            children: [
+              MadarGlyphIcon(
+                MadarGlyph.star,
+                size: IconSize.xs,
+                color: colors.brand,
+                filled: true,
+              ),
+              Flexible(
+                child: Text(
+                  bridge
+                      .tr(key: 'customers.usually')
+                      .replaceAll(
+                        '{usual}',
+                        [
+                          usual.name,
+                          if (usual.words.isNotEmpty) usual.words,
+                        ].join(' · '),
+                      ),
+                  style: MadarType.body.copyWith(
+                    color: colors.brand,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }

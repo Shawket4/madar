@@ -48,6 +48,7 @@ pub mod catstyle;
 /// Checkout — assemble an order from the cart + place it via the outbox.
 pub mod checkout;
 pub mod customers;
+pub mod customer_profile;
 pub mod phone;
 pub mod waste;
 /// "N actions need a manager": the till's refused + flagged acts and the one
@@ -1916,6 +1917,24 @@ impl MadarCore {
                     serde_json::json!({ "op": "create_customer", "teller_id": teller_id, "request": request }),
                     Idem::Yes(&[]),
                 )
+            }
+            // A customer edited here: the queued payload IS the envelope but
+            // its author; the edit's own time is re-based like every stamp.
+            "update_customer" => {
+                let mut env: serde_json::Value = match serde_json::from_str(&item.payload) {
+                    Ok(c) => c,
+                    Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
+                };
+                if let Some(at) = env.get("edited_at").and_then(|v| v.as_str()) {
+                    if let Some(moved) = time_compat::rebase_text(at, delta) {
+                        env["edited_at"] = serde_json::json!(moved);
+                    }
+                }
+                env["op"] = serde_json::json!("update_customer");
+                env["teller_id"] = serde_json::json!(teller_id);
+                // The server applies it as of when it was made, field by
+                // field, so a re-flush is the same edit.
+                (env, Idem::Yes(&[]))
             }
             "attach_customer" => {
                 let cmd: serde_json::Value = match serde_json::from_str(&item.payload) {
@@ -3944,6 +3963,8 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
         .and_then(|r| r.get("idempotency_key").or_else(|| r.get("client_ref")).or_else(|| r.get("id")))
         .and_then(|v| v.as_str())
         .or_else(|| env.get("item_id").and_then(|v| v.as_str()))
+        // A customer edit is one per edit (its client-minted id).
+        .or_else(|| env.get("edit_id").and_then(|v| v.as_str()))
         .or_else(|| env.get("order_id").and_then(|v| v.as_str()))
         .or_else(|| env.get("ticket_id").and_then(|v| v.as_str()))
         .unwrap_or(op);
@@ -4127,6 +4148,22 @@ fn mirror_replay_op(store: &store::Store, envelope_json: &str) {
                 backup.till_id = Some(till);
                 ledger::local::commit_order(tx, &backup, &row)?;
             }
+            // A peer's customer, added or edited: the row at once, held by the
+            // backup from the feed until it lands (like this device's own).
+            "create_customer" | customers::EDIT_OP => {
+                let branch = str_of(&env, "branch_id")
+                    .or_else(|| str_of(&request, "branch_id"))
+                    .or_else(|| device::load(store).branch_id)
+                    .unwrap_or_default();
+                match customers::apply_peer_op(tx, &branch, &env, &event_at)? {
+                    Some(id) => {
+                        backup.entity_type = Some("customer".into());
+                        backup.entity_id = Some(id);
+                        enqueue_plain(tx, &backup)?;
+                    }
+                    None => enqueue_plain(tx, &backup)?,
+                }
+            }
             _ => enqueue_plain(tx, &backup)?,
         }
         touched.extend(changes::tables_for_op("lan_mirror"));
@@ -4204,10 +4241,19 @@ impl MadarCore {
             "settle_open_ticket" => "ticket.settled",
             "void_ticket" => "ticket.voided",
             "void_ticket_line" => "ticket.line_voided",
+            // A customer added or edited here: the peers list them at once.
+            "create_customer" => "customer.created",
+            customers::EDIT_OP => "customer.updated",
             _ => return,
         };
         let Ok((envelope, _)) = self.replay_envelope(&item) else { return };
-        let topic = if event.starts_with("ticket.") { "tickets" } else { "orders" };
+        let topic = if event.starts_with("ticket.") {
+            "tickets"
+        } else if event.starts_with("customer.") {
+            "customers"
+        } else {
+            "orders"
+        };
         self.lan_publish(topic, event, "{}".into(), Some(envelope.to_string())).await;
     }
 
@@ -4279,6 +4325,8 @@ impl MadarCore {
                 "cash_movement" => ("orders", "till.cash_movement"),
                 "record_staff_drink" => ("orders", "staff_drink.recorded"),
                 order_flow::OP => ("orders", order_flow::EVENT),
+                "create_customer" => ("customers", "customer.created"),
+                customers::EDIT_OP => ("customers", "customer.updated"),
                 _ => continue,
             };
             let Ok((envelope, _)) = self.replay_envelope(&item) else { continue };
@@ -7304,14 +7352,14 @@ impl MadarCore {
         // as the server has it (offline plan B §5 "Dead letters").
         let removed = self.store.with_tx_touch(|tx, touched| {
             use rusqlite::OptionalExtension;
-            let op: Option<(String, Option<String>, Option<String>)> = tx
+            let op: Option<(String, Option<String>, Option<String>, String)> = tx
                 .query_row(
-                    "SELECT op_type, entity_type, entity_id FROM outbox WHERE id=?1 AND status='dead'",
+                    "SELECT op_type, entity_type, entity_id, payload FROM outbox WHERE id=?1 AND status='dead'",
                     [&id],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
                 )
                 .optional()?;
-            let Some((op_type, ty, key)) = op else { return Ok(false) };
+            let Some((op_type, ty, key, payload)) = op else { return Ok(false) };
             tx.execute("DELETE FROM outbox WHERE id=?1 AND status='dead'", [&id])?;
             // The owner's record goes with it, in the same transaction.
             if let Some(rec) = &record {
@@ -7337,6 +7385,11 @@ impl MadarCore {
                     // A drink nobody will ever send is a drink the branch never
                     // spent: it stops counting against today's pool too.
                     tx.execute("DELETE FROM ledger_staff_drinks WHERE id=?1 AND origin='local'", [&key])?;
+                }
+                if ty == "customer" {
+                    // The customer row goes back to what the server has (an
+                    // edit), or away (a create the server never had).
+                    customers::discarded(tx, &discard_op_of(&op_type, &payload), &key)?;
                 }
             }
             touched.extend(changes::tables_for_op(&op_type));

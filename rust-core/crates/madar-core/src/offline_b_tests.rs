@@ -2865,3 +2865,175 @@ async fn with_the_grant_the_shift_totals_are_the_plain_ones() {
     assert!(!p.figures_hidden);
     assert!(p.methods.iter().any(|m| m.order_count > 0));
 }
+
+// ── The Customers tab (owner, 2026-12-12) ───────────────────────────────────
+
+/// A customer edited offline: the till shows it at once, the edit waits behind
+/// the customer's own create, a number someone else holds is refused by name,
+/// and a dead edit thrown away puts the server's row back.
+#[tokio::test]
+async fn a_customer_edited_offline_shows_at_once_and_queues_behind_their_create() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_methods(&core);
+    core.open_till(0, None).await.unwrap();
+    grant_customers(&core, &["customers.attach", "customers.create", "customers.view"]);
+    let omar = uid("cust-omar");
+    seed_customer(
+        &core,
+        serde_json::json!({"id": omar, "name": "Omar", "phone": "01112223333", "phone_key": "201112223333",
+                           "updated_at": "2026-09-01T08:00:00Z"}),
+    );
+    let hana = core.create_customer("Hana".into(), None).unwrap();
+    assert!(
+        matches!(core.update_customer(hana.id.clone(), Some("Hana A.".into()), None), Err(crate::error::CoreError::Forbidden { .. })),
+        "editing is customers.edit"
+    );
+    grant_customers(&core, &["customers.attach", "customers.create", "customers.view", "customers.edit"]);
+    match core.update_customer(hana.id.clone(), None, Some("+201112223333".into())) {
+        Err(crate::error::CoreError::Validation { field, detail }) => {
+            assert_eq!(field, "phone");
+            assert!(detail.contains("Omar"), "{detail}");
+        }
+        other => panic!("a number Omar holds: {other:?}"),
+    }
+    let v = core.update_customer(hana.id.clone(), Some(" Hana Adel ".into()), Some("0122 333 4444".into())).unwrap();
+    assert_eq!(v.name, "Hana Adel");
+    assert_eq!(core.customer_by_id(hana.id.clone()).unwrap().unwrap().name, "Hana Adel");
+    assert_eq!(core.search_customers("01223334444".into()).unwrap()[0].id, hana.id, "found by the new number");
+
+    let ops = core.store.list_active().unwrap();
+    let create = ops.iter().find(|o| o.op_type == "create_customer").unwrap();
+    let edit = ops.iter().find(|o| o.op_type == "update_customer").unwrap();
+    assert_eq!(edit.depends_on_seq, Some(create.seq), "the edit waits for the create");
+    assert_eq!(edit.entity_id.as_deref(), Some(hana.id.as_str()));
+    let (env, _) = core.replay_envelope(edit).map_err(|_| "no envelope").unwrap();
+    assert_eq!(env["op"], "update_customer");
+    assert_eq!(env["teller_id"], testkit::TELLER);
+    assert_eq!(env["customer_id"], hana.id.as_str());
+    assert_eq!(env["branch_id"], testkit::BRANCH);
+    assert_eq!(env["request"], serde_json::json!({"name": "Hana Adel", "phone": "0122 333 4444"}));
+    assert!(env["edit_id"].as_str().is_some_and(|e| uuid::Uuid::parse_str(e).is_ok()));
+    assert!(env["edited_at"].as_str().is_some());
+
+    // The same name and number, however typed, is no edit.
+    let before = core.store.list_active().unwrap().len();
+    core.update_customer(hana.id.clone(), Some("Hana Adel".into()), Some("+20 122 333 4444".into())).unwrap();
+    assert_eq!(core.store.list_active().unwrap().len(), before);
+
+    // An edit of a customer the server has: the row is the till's until it lands.
+    core.update_customer(omar.clone(), Some("Omar K".into()), None).unwrap();
+    assert!(crate::sync_pull::protected_rows(&core.store).contains(&("customer".to_string(), omar.clone())));
+    assert_eq!(core.customer_by_id(omar.clone()).unwrap().unwrap().name, "Omar K");
+    // Refused for good and thrown away: the server's row comes back.
+    core.store
+        .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE op_type='update_customer' AND entity_id=?1", [&omar])?))
+        .unwrap();
+    let dead = core.store.list_active().unwrap().into_iter().find(|o| o.entity_id.as_deref() == Some(omar.as_str())).unwrap();
+    assert!(core.discard_outbox_item(dead.id, None).unwrap());
+    assert_eq!(core.customer_by_id(omar.clone()).unwrap().unwrap().name, "Omar");
+    // A create thrown away takes its row: the server never had them.
+    core.store
+        .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE entity_id=?1", [&hana.id])?))
+        .unwrap();
+    for op in core.store.list_active().unwrap().into_iter().filter(|o| o.entity_id.as_deref() == Some(hana.id.as_str())) {
+        core.discard_outbox_item(op.id, None).unwrap();
+    }
+    assert!(core.customer_by_id(hana.id.clone()).unwrap().is_none());
+}
+
+/// The table is every customer, most recent first (a visit or being added),
+/// searchable and paged; a sale rung here moves its customer to the top and
+/// counts in their profile before it syncs.
+#[tokio::test]
+async fn the_customers_tab_is_most_recent_first_and_counts_this_tills_sale() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_methods(&core);
+    core.open_till(0, None).await.unwrap();
+    grant_customers(&core, &["customers.attach", "customers.create", "customers.view"]);
+    let (mona, ali, latte) = (uid("cust-mona"), uid("cust-ali"), uid("item-latte"));
+    seed_customer(
+        &core,
+        serde_json::json!({"id": mona, "name": "Mona", "created_at": "2026-01-01T08:00:00Z",
+            "orders_count": 4, "total_spent": 4000, "last_order_at": "2026-09-01T08:00:00.000Z",
+            "profile": {"v": 1, "orders": 4, "spent": 4000, "avg": 1000,
+                "first_at": "2026-08-01T08:00:00.000Z", "last_at": "2026-09-01T08:00:00.000Z",
+                "window": 4, "window_from": "2026-08-01T08:00:00.000Z", "lines": 4,
+                "items": [{"id": latte, "name": "Latte", "size": null, "n": 4, "qty": 4, "way": {"size": null, "addons": []}}],
+                "addons": [], "usual": {"id": latte, "name": "Latte", "size": null, "addons": [], "n": 4},
+                "last": [{"id": latte, "name": "Latte", "size": null, "addons": [], "qty": 1}],
+                "dayparts": {"morning": 4}, "modes": {"takeaway": 4}, "pay": {"cash": 4}, "stamps": []}}),
+    );
+    seed_customer(&core, serde_json::json!({"id": ali, "name": "Ali", "created_at": "2026-05-01T08:00:00Z"}));
+    let hana = core.create_customer("Hana".into(), None).unwrap();
+
+    let names = |p: &crate::customer_profile::CustomerPageView| -> Vec<String> {
+        p.rows.iter().map(|r| r.customer.name.clone()).collect()
+    };
+    let page = core.customers_page(String::new(), 0, 10).unwrap();
+    assert_eq!(names(&page), ["Hana", "Mona", "Ali"], "added now, visited in September, added in May");
+    assert_eq!(page.total, 3);
+    assert!(!page.has_more);
+    assert_eq!(page.rows[1].visits, 4);
+    assert_eq!(page.rows[1].favorite.as_deref(), Some("Latte"));
+    assert_eq!(page.rows[0].customer.id, hana.id);
+
+    core.cart_add(None, latte.clone(), "Latte".into(), 1_000).unwrap();
+    let receipt = core.checkout(None, sale_input(Some(&mona), None)).await.unwrap();
+    let page = core.customers_page(String::new(), 0, 10).unwrap();
+    assert_eq!(names(&page), ["Mona", "Hana", "Ali"], "served a moment ago");
+    assert_eq!(page.rows[0].visits, 5);
+    assert_eq!(page.rows[0].spent_minor, 4000 + receipt.total_minor);
+    assert!(!page.rows[0].last_visit_label.is_empty());
+
+    assert_eq!(names(&core.customers_page("ali".into(), 0, 10).unwrap()), ["Ali"]);
+    let paged = core.customers_page(String::new(), 1, 1).unwrap();
+    assert_eq!(names(&paged), ["Hana"]);
+    assert!(paged.has_more);
+    assert_eq!(paged.total, 3);
+
+    let p = core.customer_profile(mona.clone()).unwrap().unwrap();
+    assert!(p.has_history && p.includes_local);
+    assert_eq!(p.row.visits, 5);
+    assert_eq!(p.usual.as_ref().map(|u| u.name.as_str()), Some("Latte"));
+    assert_eq!(p.usual_detail, "5 of 5 visits");
+    assert_eq!(p.last_order.len(), 1, "today's sale is the last order");
+    assert_eq!(p.last_order[0].name, "Latte", "named from the profile: the menu here does not hold it");
+    assert!(!p.last_order[0].available, "not on this till's menu: shown, not offered");
+    assert!(core.customer_profile(uid("nobody")).unwrap().is_none());
+}
+
+/// A LAN peer's customer, added or edited: shown here at once, held by a
+/// backup until it lands, each create and each edit its own event, and an
+/// older edit heard later never undoes a newer one.
+#[tokio::test]
+async fn a_peers_customer_create_and_edit_show_here_and_are_backed_up() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_rows(&core, &[]);
+    grant_customers(&core, &["customers.attach", "customers.view"]);
+    let id = uid("peer-customer");
+    let create = serde_json::json!({"op": "create_customer", "teller_id": testkit::TELLER,
+        "request": {"id": id, "name": "Peer Hana", "phone": "01223334444", "branch_id": testkit::BRANCH}});
+    let mut sub = core.store.subscribe_changes();
+    crate::mirror_replay_op(&core.store, &create.to_string());
+    let got = sub.next(Duration::from_millis(5)).await.unwrap();
+    assert!(got.contains(&changes::CUSTOMERS.to_string()), "{got:?}");
+    assert_eq!(core.customer_by_id(id.clone()).unwrap().unwrap().name, "Peer Hana");
+    assert!(crate::sync_pull::protected_rows(&core.store).contains(&("customer".to_string(), id.clone())));
+    crate::mirror_replay_op(&core.store, &create.to_string());
+    assert_eq!(core.store.pending().unwrap().len(), 1, "heard twice, backed up once");
+
+    let later = (madar_time::OffsetDateTime::now_utc() + madar_time::Duration::minutes(1)).rfc3339();
+    let edit = |edit_id: &str, at: &str, name: &str| {
+        serde_json::json!({"op": "update_customer", "teller_id": testkit::TELLER, "customer_id": id,
+            "edit_id": uid(edit_id), "branch_id": testkit::BRANCH, "edited_at": at, "request": {"name": name}})
+    };
+    crate::mirror_replay_op(&core.store, &edit("e1", &later, "Peer Hana A.").to_string());
+    assert_eq!(core.customer_by_id(id.clone()).unwrap().unwrap().name, "Peer Hana A.");
+    crate::mirror_replay_op(&core.store, &edit("e0", "2020-01-01T00:00:00Z", "Stale").to_string());
+    assert_eq!(core.customer_by_id(id.clone()).unwrap().unwrap().name, "Peer Hana A.", "the older edit does not undo it");
+    assert_eq!(core.store.pending().unwrap().len(), 3, "each edit its own backup (the server weighs them)");
+    // Their keys on the LAN: one event per customer and per edit.
+    let k = |v: &serde_json::Value| crate::lan_sync::op_key(v).unwrap();
+    assert_ne!(k(&create), k(&serde_json::json!({"op": "create_customer", "request": {"id": uid("other")}})));
+    assert_ne!(k(&edit("e1", &later, "x")), k(&edit("e2", &later, "x")));
+}

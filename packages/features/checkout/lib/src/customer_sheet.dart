@@ -19,8 +19,17 @@ class CustomerSheet extends ConsumerStatefulWidget {
     this.initialQuery,
     this.onPicked,
     this.title,
+    this.startAdding = false,
+    this.saveLabel,
     super.key,
   });
+
+  /// Open on the new-customer form (the Customers tab's "New customer").
+  final bool startAdding;
+
+  /// The new-customer form's button; "Save and attach" by default (the sale
+  /// in hand gets them). The Customers tab attaches them to nothing.
+  final String? saveLabel;
 
   /// The sheet's heading; the sale's own by default.
   final String? title;
@@ -50,6 +59,7 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
   void initState() {
     super.initState();
     _query.text = widget.initialQuery?.trim() ?? '';
+    _adding = widget.startAdding;
     _search(_query.text);
   }
 
@@ -197,7 +207,11 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
               kind: MadarFieldKind.phone,
               focusNode: _phoneFocus,
             ),
-            MadarButton(label: t('customers.save'), onTap: _save),
+            MadarButton(
+              key: const ValueKey('customer.add.save'),
+              label: widget.saveLabel ?? t('customers.save'),
+              onTap: _save,
+            ),
           ],
           if (_error != null)
             Text(

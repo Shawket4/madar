@@ -36,6 +36,12 @@ void main() {
     expect(ticksForTables(['orders']), isNot(contains(tapTickProvider)));
   });
 
+  test('the customers move the Customers tab and nothing else', () {
+    expect(CoreTables.customers, 'customers');
+    expect(ticksForTables(['customers']), [customersTickProvider]);
+    expect(ticksForTables(['*']), contains(customersTickProvider));
+  });
+
   test('an unknown table bumps nothing', () {
     expect(ticksForTables(['nope']), isEmpty);
   });

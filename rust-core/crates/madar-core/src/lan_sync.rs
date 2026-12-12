@@ -147,6 +147,17 @@ pub(crate) fn op_key(envelope: &Value) -> Option<String> {
         let id = envelope.get("request").and_then(|r| r.get("id")).and_then(Value::as_str)?;
         return Some(format!("{op}:{id}"));
     }
+    // A customer's create is one per customer (its client-minted id), an edit
+    // one per edit: without these every create keyed as one event, and a
+    // peer that had heard one customer dropped the next as already heard.
+    if op == "create_customer" {
+        let id = envelope.get("request").and_then(|r| r.get("id")).and_then(Value::as_str)?;
+        return Some(format!("{op}:{id}"));
+    }
+    if op == "update_customer" {
+        let id = envelope.get("edit_id").and_then(Value::as_str)?;
+        return Some(format!("{op}:{id}"));
+    }
     let handle = envelope
         .get("request")
         .and_then(|r| r.get("idempotency_key").or_else(|| r.get("client_ref")))

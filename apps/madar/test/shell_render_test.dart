@@ -18,6 +18,7 @@ import 'dart:ui' as ui;
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show CustomerSheet;
 import 'package:feature_history/feature_history.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_settings/feature_settings.dart';
@@ -36,6 +37,7 @@ part 'shell_order_messages.dart';
 part 'shell_tap_question.dart';
 part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
+part 'shell_customers.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
@@ -1347,6 +1349,7 @@ void main() {
   group('order messages reach the screen', orderMessagesMain);
   group('the sell tile after a meal', mealTileMain);
   group('a customer tapped the stand', tapQuestionMain);
+  group('the Customers tab', customersMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,
@@ -1712,7 +1715,9 @@ void main() {
     await _shot(tester, 'shell-teller-till-phone');
   });
 
-  testWidgets('the waiter shell on an iPad: Floor, Bills, Me', (tester) async {
+  testWidgets('the waiter shell on an iPad: Floor, Bills, Customers, Me', (
+    tester,
+  ) async {
     await _mount(
       tester,
       bridge: _FakeBridge(role: 'waiter'),
@@ -1722,7 +1727,7 @@ void main() {
         .widgetList<MadarRailTab>(find.byType(MadarRailTab))
         .map((t) => t.tab.key)
         .toList();
-    expect(keys, ['floor', 'bills', 'me']);
+    expect(keys, ['floor', 'bills', 'customers', 'me']);
     await _shot(tester, 'shell-waiter-floor-ipad');
     await _tab(tester, 'bills');
     await _shot(tester, 'shell-waiter-bills-ipad');

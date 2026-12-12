@@ -2,22 +2,29 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/src/customer_profile.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
-/// Open the customer card over whatever is on screen.
-Future<void> showCustomerCard(BuildContext context, CustomerView customer) =>
-    showMadarSheet<void>(
-      context,
-      size: SheetSize.hug,
-      maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (_) => CustomerCardSheet(customer: customer),
-    );
+/// Open the customer card over whatever is on screen. [onAddLines] puts
+/// their usual (or a favourite, or their last order) on the sale in hand.
+Future<void> showCustomerCard(
+  BuildContext context,
+  CustomerView customer, {
+  AddProfileLines? onAddLines,
+}) => showMadarSheet<void>(
+  context,
+  size: SheetSize.hug,
+  builder: (_) => CustomerCardSheet(customer: customer, onAddLines: onAddLines),
+);
 
-/// Who a customer is, at a glance: the name, the phone (its last four digits
-/// for someone without `customers.view` — the core decides), the member
-/// badge with the balance the feed last carried, and their saved addresses.
+/// Who a customer is, at a glance: their profile (customer_profile.dart) —
+/// the name, the phone (its last four digits for someone without
+/// `customers.view`, the core decides), the member badge, their figures and
+/// what they usually have — and their saved addresses. A customer this till
+/// does not hold yet (a tap from someone who joined a moment ago) shows the
+/// name and phone alone.
 ///
 /// Everything but the addresses is already on the till and shows at once.
 /// The addresses are asked of the server when the card opens, only for
@@ -25,9 +32,12 @@ Future<void> showCustomerCard(BuildContext context, CustomerView customer) =>
 /// offline, or on a server that cannot answer, the card says so in their
 /// place and the rest of it stands.
 class CustomerCardSheet extends ConsumerStatefulWidget {
-  const CustomerCardSheet({required this.customer, super.key});
+  const CustomerCardSheet({required this.customer, this.onAddLines, super.key});
 
   final CustomerView customer;
+
+  /// Puts lines on the sale in hand; null when there is none.
+  final AddProfileLines? onAddLines;
 
   @override
   ConsumerState<CustomerCardSheet> createState() => _CustomerCardSheetState();
@@ -85,6 +95,7 @@ class _CustomerCardSheetState extends ConsumerState<CustomerCardSheet> {
     final phone = c.phone ?? c.phoneHint;
     final muted = MadarType.bodySm.copyWith(color: colors.textMuted);
 
+    final profiled = ref.watch(customerProfileProvider(c.id)) != null;
     return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
@@ -92,47 +103,54 @@ class _CustomerCardSheetState extends ConsumerState<CustomerCardSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: Space.md,
         children: [
-          Text(
-            t('customers.card_title'),
-            style: MadarType.bodySm.copyWith(color: colors.textMuted),
-            textAlign: TextAlign.center,
-          ),
-          Semantics(
-            header: true,
-            child: Text(
-              c.name,
-              style: MadarType.h3.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colors.textPrimary,
-              ),
+          if (profiled)
+            CustomerProfileBody(customerId: c.id, onAddLines: widget.onAddLines)
+          else ...[
+            Text(
+              t('customers.card_title'),
+              style: MadarType.bodySm.copyWith(color: colors.textMuted),
               textAlign: TextAlign.center,
             ),
-          ),
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.sm,
-            runSpacing: Space.xs,
-            children: [
-              Text(
-                phone == null
-                    ? t('customers.no_phone')
-                    : MadarFormat.ltr(phone),
-                style: MadarType.body.copyWith(color: colors.textSecondary),
-              ),
-              if (c.isMember)
-                MadarTag(label: t('customers.member'), tone: MadarTone.accent),
-              if (c.balanceLabel case final balance?)
-                Text(
-                  balance,
-                  style: MadarType.body.copyWith(
-                    color: colors.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+            Semantics(
+              header: true,
+              child: Text(
+                c.name,
+                style: MadarType.h3.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.textPrimary,
                 ),
-              if (c.pending) MadarTag(label: t('customers.pending')),
-            ],
-          ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.sm,
+              runSpacing: Space.xs,
+              children: [
+                Text(
+                  phone == null
+                      ? t('customers.no_phone')
+                      : MadarFormat.ltr(phone),
+                  style: MadarType.body.copyWith(color: colors.textSecondary),
+                ),
+                if (c.isMember)
+                  MadarTag(
+                    label: t('customers.member'),
+                    tone: MadarTone.accent,
+                  ),
+                if (c.balanceLabel case final balance?)
+                  Text(
+                    balance,
+                    style: MadarType.body.copyWith(
+                      color: colors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (c.pending) MadarTag(label: t('customers.pending')),
+              ],
+            ),
+          ],
           if (_mayViewAddresses) ...[
             const MadarHairline(),
             MadarSectionHeader(text: t('customers.addresses')),

@@ -208,6 +208,16 @@ pub(crate) fn fold(conn: &Connection, item: &OutboxItem, body: Option<&Value>, m
             }
             touched.push(c::TILLS);
         }
+        ("update_customer", _) => {
+            // The edit landed; the feed brings the row as the server stored it.
+            crate::customers::edit_acked(conn, item)?;
+            touched.push(c::CUSTOMERS);
+        }
+        // A LAN peer's customer create or edit this device backed up landed.
+        ("lan_mirror", _) if ty == "customer" => {
+            crate::customers::edit_acked(conn, item)?;
+            touched.push(c::CUSTOMERS);
+        }
         (_, _) => {
             if let Some(key) = key.as_deref() {
                 if !ty.is_empty() && super::is_ledger_type(ty) {

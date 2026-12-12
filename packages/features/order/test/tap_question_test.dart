@@ -114,6 +114,43 @@ const _bill = TicketView(
   lines: [],
 );
 
+const _usual = ProfileLineView(
+  itemId: 'latte',
+  name: 'Iced Latte',
+  sizeLabel: 'Large',
+  addons: [AddonSelection(addonItemId: 'oat', qty: 1)],
+  optionalFieldIds: [],
+  qty: 1,
+  words: 'Large · Oat milk',
+  available: true,
+);
+
+/// Mona's profile as the core reads it: a regular with a usual.
+CustomerProfileView _monaProfile() => const CustomerProfileView(
+  row: CustomerRowView(
+    customer: _mona,
+    visits: 9,
+    spentMinor: 180000,
+    lastVisitLabel: 'Yesterday',
+    tier: 'regular',
+    tierLabel: 'Regular',
+  ),
+  hasHistory: true,
+  avgTicketMinor: 20000,
+  visitsMonth: 4,
+  sinceLabel: 'Customer since Mar 3, 2025',
+  usual: _usual,
+  usualDetail: '6 of 9 visits',
+  usualSharePct: 67,
+  lastOrder: [_usual],
+  lastOrderLabel: 'Ordered yesterday',
+  topItems: [],
+  topAddons: [],
+  insights: [],
+  mayEdit: false,
+  includesLocal: false,
+);
+
 class _Fake implements MadarBridge {
   /// The core's waiting list, oldest first.
   final taps = <TapView>[];
@@ -148,6 +185,12 @@ class _Fake implements MadarBridge {
 
   final tickets = <TicketView>[];
 
+  /// The core's profile of whoever is asked about (null: none held).
+  CustomerProfileView? profile;
+
+  /// `(itemId, size, add-on ids, qty)` for every configured line added.
+  final configured = <(String, String?, String, int)>[];
+
   int networkCalls() => calls.entries
       .where((e) => _networkCapable.contains(e.key))
       .fold(0, (a, e) => a + e.value);
@@ -161,6 +204,18 @@ class _Fake implements MadarBridge {
     if (name == #can) return a[#cap] != Cap.loyaltyUse || mayUseLoyalty;
     if (name == #currentSession) return null;
     if (name == #pendingTaps) return List<TapView>.of(taps);
+    if (name == #customerProfile) return profile;
+    if (name == #cartAddConfigured) {
+      configured.add((
+        a[#itemId] as String,
+        a[#sizeLabel] as String?,
+        [
+          for (final x in a[#addons] as List<AddonSelection>) x.addonItemId,
+        ].join(','),
+        a[#qty] as int,
+      ));
+      return Future.value(const <CartLineView>[]);
+    }
     if (name == #acceptTap) {
       final id = a[#tapId] as String;
       accepted.add(id);
@@ -848,5 +903,48 @@ void main() {
     await _settle(tester);
     expect(bridge.ignored, ['t-1']);
     expect(_question, findsNothing);
+  });
+
+  testWidgets('a regular who taps is named with their standing and usual, '
+      'from the till list itself', (tester) async {
+    final bridge = _Fake()..profile = _monaProfile();
+    final c = await _mount(tester, bridge);
+    bridge.taps.add(_tap('t-1'));
+    await _tick(tester, c);
+    expect(find.text('REGULAR'), findsOneWidget);
+    expect(find.text('Usually: Iced Latte · Large · Oat milk'), findsOneWidget);
+    expect(bridge.networkCalls(), 0, reason: 'the profile is a local read');
+  });
+
+  testWidgets('the cart names its customer and adds their usual in one tap', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..profile = _monaProfile()
+      ..meta = const CartMeta(name: 'Mona Adel', customerId: 'c-mona');
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    expect(find.text('Mona Adel'), findsOneWidget);
+    expect(find.text('REGULAR'), findsOneWidget);
+    expect(find.text('Usually: Iced Latte · Large · Oat milk'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cart.add-usual')));
+    await _settle(tester);
+    expect(bridge.configured, [('latte', 'Large', 'oat', 1)]);
+    expect(c.read(appToastProvider)?.text, 'Added to the order');
+  });
+
+  testWidgets('a cart for nobody, or for someone the till has no profile '
+      'of, shows no customer bar', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(name: 'Mona Adel', customerId: 'c-mona');
+    await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsNothing);
   });
 }

@@ -4,6 +4,7 @@ import 'package:app_core/app_core.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_auth/feature_auth.dart';
+import 'package:feature_customers/feature_customers.dart';
 import 'package:feature_history/feature_history.dart';
 import 'package:feature_incoming/feature_incoming.dart';
 import 'package:feature_order/feature_order.dart';
@@ -225,6 +226,9 @@ enum _Tab {
   floor('nav.floor', MadarGlyph.grid),
   queue('nav.queue', MadarGlyph.inbox),
   orders('nav.orders', MadarGlyph.list),
+
+  /// Every customer, most recent first, and their profile (feature_customers).
+  customers('nav.customers', MadarGlyph.users),
   till('nav.till', MadarGlyph.wallet),
   bills('nav.bills', MadarGlyph.receipt),
   me('nav.me', MadarGlyph.user),
@@ -246,10 +250,12 @@ enum _Tab {
 /// the app-level alert toast + chime, and the routing that binds the
 /// feature packages together.
 ///
-/// Waiter: Floor · Bills · Me. Teller and manager: Sell · Floor · Queue ·
-/// Till. Floor exists only where a floor is authored. The home tab follows
-/// the shop: a teller with no till lands on Till (the open-till card is
-/// there), otherwise Floor when every sale goes on a table, else Sell.
+/// Waiter: Floor · Bills · Customers · Me. Teller and manager: Sell · Floor ·
+/// Queue · Orders · Customers · Till. Customers needs `customers.view` or
+/// `customers.attach`. Floor exists only where a floor is authored. The home
+/// tab follows the shop: a teller with no till lands on Till (the open-till
+/// card is there), otherwise Floor when every sale goes on a table, else
+/// Sell.
 class RoleShell extends ConsumerStatefulWidget {
   const RoleShell({super.key});
 
@@ -521,11 +527,26 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       // Orders is its own rail tab now; the Till's "orders this till" row
       // switches to it instead of pushing a page over the Till.
       _Tab.orders => const OrderHistoryScreen(),
+      // A teller starts the counter's order for a customer from here (their
+      // usual on it, when asked); a waiter's orders start at a table.
+      _Tab.customers => CustomersScreen(
+        onStartOrder: teller ? _startOrderFor : null,
+      ),
       _Tab.till => TillScreen(onOpenOrders: () => _select(_Tab.orders)),
       _Tab.bills => const BillsScreen(canCharge: false),
       _Tab.me => const MeScreen(),
       _Tab.settings => const SettingsScreen(),
     };
+  }
+
+  /// From the Customers tab: the counter's order for [customer], with
+  /// [lines] on it, and the teller taken to Sell where it is.
+  Future<void> _startOrderFor(
+    CustomerView customer,
+    List<ProfileLineView> lines,
+  ) async {
+    await startOrderFor(ref, customer, lines: lines);
+    if (mounted) _select(_Tab.sell);
   }
 
   // ── the name sheet ─────────────────────────────────────────────────────────
@@ -690,8 +711,14 @@ class _RoleShellState extends ConsumerState<RoleShell> {
     required bool locked,
     required bool hasQueue,
     required bool inactive,
+    required bool hasCustomers,
   }) => switch (kind) {
-    ShellKind.waiter => [if (hasFloor) _Tab.floor, _Tab.bills, _Tab.me],
+    ShellKind.waiter => [
+      if (hasFloor) _Tab.floor,
+      _Tab.bills,
+      if (hasCustomers) _Tab.customers,
+      _Tab.me,
+    ],
     ShellKind.teller when inactive => [_Tab.sell],
     ShellKind.teller when locked => [_Tab.till],
     ShellKind.teller => [
@@ -699,6 +726,7 @@ class _RoleShellState extends ConsumerState<RoleShell> {
       if (hasFloor) _Tab.floor,
       if (hasQueue) _Tab.queue,
       _Tab.orders,
+      if (hasCustomers) _Tab.customers,
       _Tab.till,
     ],
   };
@@ -789,12 +817,18 @@ class _RoleShellState extends ConsumerState<RoleShell> {
         plan.has(PlanFeature.floor) ||
         plan.has(PlanFeature.online) ||
         plan.has(PlanFeature.kitchen);
+    // The Customers tab is for whoever may find a customer: attach one to a
+    // sale, or see the list (capabilities, never the role).
+    final hasCustomers =
+        bridge.can(cap: Cap.customersView) ||
+        bridge.can(cap: Cap.customersAttach);
     final tabs = _tabsFor(
       kind,
       hasFloor: hasFloor,
       locked: locked,
       hasQueue: hasQueue,
       inactive: inactive,
+      hasCustomers: hasCustomers,
     );
     final home = _homeFor(
       kind,

@@ -41,6 +41,19 @@ export 'src/checkout_provider.dart'
         checkoutProvider;
 export 'src/customer_card.dart'
     show CustomerCardSheet, LinkedCustomerRow, showCustomerCard;
+export 'src/customer_profile.dart'
+    show
+        AddProfileLines,
+        CustomerProfileBody,
+        CustomerTierTag,
+        ProfileHue,
+        customerProfileProvider,
+        insightHue,
+        showCustomerProfile,
+        showEditCustomer,
+        strengthHue,
+        tierHue,
+        tierLook;
 export 'src/customer_sheet.dart' show CustomerSheet;
 export 'src/discount_sheet.dart' show cartDiscountLabel, showCartDiscountSheet;
 export 'src/done_card.dart'

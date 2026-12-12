@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart'
-    show CustomerSheet, showCustomerCard;
+    show AddProfileLines, CustomerSheet, showCustomerCard;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -20,10 +20,14 @@ class OrderCustomerRow extends ConsumerWidget {
   const OrderCustomerRow({
     required this.customerId,
     required this.onChanged,
+    this.onAddLines,
     super.key,
   });
 
   final String? customerId;
+
+  /// Puts their usual (or a favourite) on the order in hand, from their card.
+  final AddProfileLines? onAddLines;
 
   /// The pick, or null when the customer was taken off.
   final ValueChanged<CustomerView?> onChanged;
@@ -45,7 +49,9 @@ class OrderCustomerRow extends ConsumerWidget {
           : customer.name,
       meta: phone == null ? null : MadarFormat.ltr(phone),
       onTap: customer != null
-          ? () => unawaited(showCustomerCard(context, customer))
+          ? () => unawaited(
+              showCustomerCard(context, customer, onAddLines: onAddLines),
+            )
           : () => unawaited(
               showMadarSheet<void>(
                 context,
