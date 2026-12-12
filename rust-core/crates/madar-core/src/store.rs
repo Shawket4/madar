@@ -102,7 +102,17 @@ const MIGRATIONS: &[&str] = &[
     // "needs a manager" and re-send it with an approval. NULL for every other
     // dead-lettering (validation, 404, exhausted retries).
     "ALTER TABLE outbox ADD COLUMN refused_cap TEXT",
+    // ── a Dawam punch the server keeps failing (staff review r2 S2) ──
+    // Epoch ms of the first counted transient failure (a 5xx, or the server
+    // dropping the connection while it answers /health). A punch is never
+    // dropped for those; after an hour of them the person is told, and later
+    // punches of another shift stop waiting behind it.
+    "ALTER TABLE outbox ADD COLUMN failing_since INTEGER",
 ];
+
+/// How long a Dawam op may keep failing at the server before the person is
+/// told and later shifts stop waiting behind it (staff review r2 S2).
+pub(crate) const DAWAM_STUCK_MS: i64 = 60 * 60 * 1000;
 
 /// Tables + indexes created AFTER the column migrations (they reference them).
 const POST_MIGRATION_SCHEMA: &str = r#"
@@ -788,12 +798,64 @@ impl Store {
         let Some(till) = item.till_id.as_deref() else {
             return Ok(false);
         };
+        if till.starts_with("dawam:") {
+            return self.dawam_must_wait(till, item.seq, now_ms() - DAWAM_STUCK_MS);
+        }
         let conn = self.lock();
         let blocking: i64 = conn.query_row(
             "SELECT COUNT(*) FROM outbox WHERE till_id=?1 AND seq < ?2 AND ( \
                  status IN ('pending','inflight') \
                  OR (status='dead' AND op_type IN ('open_till','open_shift')) )",
             params![till, item.seq],
+            |r| r.get(0),
+        )?;
+        Ok(blocking > 0)
+    }
+
+    /// One person's Dawam queue (staff review r2 S2): FIFO, so a check-out
+    /// never overtakes its check-in, with two ways past an op the server has
+    /// kept failing since before `stuck_before_ms`:
+    /// - a stuck PING holds nothing (a location is never worth a punch);
+    /// - a later SHIFT goes: the ops from the next check-in or cover on (that
+    ///   shift's own punches, in their order) stop waiting for an earlier
+    ///   shift that is held by a stuck op. Ops of the held shift still wait.
+    ///
+    /// The server places each punch by its own time, so a later shift sent
+    /// first changes nothing about the held one when it lands.
+    fn dawam_must_wait(&self, till: &str, seq: i64, stuck_before_ms: i64) -> CoreResult<bool> {
+        let conn = self.lock();
+        let live = "status IN ('pending','inflight')";
+        let stuck = format!(
+            "{live} AND failing_since IS NOT NULL AND failing_since <= {stuck_before_ms}"
+        );
+        // Where this op's shift starts: the newest check-in or cover at or
+        // before it.
+        let boundary: Option<i64> = conn.query_row(
+            &format!(
+                "SELECT MAX(seq) FROM outbox WHERE till_id = ?1 AND seq <= ?2 AND {live} \
+                   AND op_type IN ('dawam_check_in','dawam_cover')"
+            ),
+            params![till, seq],
+            |r| r.get(0),
+        )?;
+        let held_before = |from: i64| -> CoreResult<bool> {
+            Ok(conn.query_row(
+                &format!("SELECT COUNT(*) FROM outbox WHERE till_id = ?1 AND seq < ?2 AND {stuck}"),
+                params![till, from],
+                |r| r.get::<_, i64>(0),
+            )? > 0)
+        };
+        // Only the ops of its own shift hold it when an earlier shift is held.
+        let from = match boundary {
+            Some(b) if held_before(b)? => b,
+            _ => i64::MIN,
+        };
+        let blocking: i64 = conn.query_row(
+            &format!(
+                "SELECT COUNT(*) FROM outbox WHERE till_id = ?1 AND seq < ?2 AND seq >= ?3 AND {live} \
+                   AND NOT (op_type = 'dawam_ping' AND {stuck})"
+            ),
+            params![till, seq, from],
             |r| r.get(0),
         )?;
         Ok(blocking > 0)
@@ -950,6 +1012,32 @@ impl Store {
             "UPDATE outbox SET status='pending', attempts=attempts+1, last_error=?2, next_attempt_at=?3 WHERE seq=?1",
             params![seq, error, next_attempt_at])?;
         Ok(())
+    }
+
+    /// When an op first failed at the server (a counted transient failure):
+    /// set once, kept until the op leaves the queue (staff review r2 S2).
+    pub fn note_failing(&self, seq: i64, at_ms: i64) -> CoreResult<()> {
+        self.lock().execute(
+            "UPDATE outbox SET failing_since = COALESCE(failing_since, ?2) WHERE seq = ?1",
+            params![seq, at_ms],
+        )?;
+        Ok(())
+    }
+
+    /// The person's Dawam ops (pending or in flight) that have kept failing
+    /// at the server since before `before_ms`: `(op_type, event_at)`, oldest
+    /// first (staff review r2 S2).
+    pub fn dawam_failing(&self, till_id: &str, before_ms: i64) -> CoreResult<Vec<(String, String)>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT op_type, event_at FROM outbox \
+              WHERE till_id = ?1 AND status IN ('pending','inflight') \
+                AND failing_since IS NOT NULL AND failing_since <= ?2 ORDER BY seq",
+        )?;
+        let rows = stmt
+            .query_map(params![till_id, before_ms], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
     }
 
     /// Uncounted reschedule: a connectivity blip or a 401-park must never push an
