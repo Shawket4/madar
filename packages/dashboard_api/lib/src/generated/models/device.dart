@@ -11,6 +11,7 @@ class Device {
     required this.codeConflict,
     this.credentialKeyedAt,
     this.credentialKeyedByName,
+    this.credentialSeenAt,
     required this.firstSeenAt,
     required this.id,
     required this.kind,
@@ -35,6 +36,10 @@ class Device {
     credentialKeyedByName: decStringN(
       json['credential_keyed_by_name'],
       'Device.credential_keyed_by_name',
+    ),
+    credentialSeenAt: decDateTimeN(
+      json['credential_seen_at'],
+      'Device.credential_seen_at',
     ),
     firstSeenAt: decDateTime(json['first_seen_at'], 'Device.first_seen_at'),
     id: decString(json['id'], 'Device.id'),
@@ -61,6 +66,12 @@ class Device {
   /// Who keyed this till by signing in on it (a tablet bound the old way;
   /// review round 1, S1), and when. Null for a key an activation code gave.
   final String? credentialKeyedByName;
+
+  /// When this till first showed its own key (on replay or the offline
+  /// bundle). From then on its ops vouch for who signed in on it only with
+  /// the key (review round 3, R3-S2). Null until then, and after a new key
+  /// or the owner's reset (T1b, R4-S2).
+  final DateTime? credentialSeenAt;
 
   final DateTime firstSeenAt;
 
@@ -100,6 +111,9 @@ class Device {
     if (credentialKeyedByName != null ||
         explicitNulls.contains('credential_keyed_by_name'))
       'credential_keyed_by_name': credentialKeyedByName,
+    if (credentialSeenAt != null ||
+        explicitNulls.contains('credential_seen_at'))
+      'credential_seen_at': encDateTimeN(credentialSeenAt),
     'first_seen_at': encDateTime(firstSeenAt),
     'id': id,
     'kind': kind.toJson(),
