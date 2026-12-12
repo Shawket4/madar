@@ -5,17 +5,25 @@ part of '../models.dart';
 @immutable
 class OfflineAuthBundle {
   const OfflineAuthBundle({
+    this.branchId,
     required this.generatedAt,
+    this.lanBranchKey,
     required this.lanSecret,
     required this.orgId,
     required this.tellers,
+    this.explicitNulls = const {},
   });
 
   factory OfflineAuthBundle.fromJson(Map<String, Object?> json) =>
       OfflineAuthBundle(
+        branchId: decStringN(json['branch_id'], 'OfflineAuthBundle.branch_id'),
         generatedAt: decDateTime(
           json['generated_at'],
           'OfflineAuthBundle.generated_at',
+        ),
+        lanBranchKey: decStringN(
+          json['lan_branch_key'],
+          'OfflineAuthBundle.lan_branch_key',
         ),
         lanSecret: decString(
           json['lan_secret'],
@@ -33,11 +41,18 @@ class OfflineAuthBundle {
         ),
       );
 
+  /// The device's branch.
+  final String? branchId;
+
   final DateTime generatedAt;
 
-  /// The org's stable LAN-relay secret, hex-encoded. Devices derive a per-branch
-  /// HMAC-SHA256 subkey from it to sign every LAN message (Phase E), so only
-  /// branch-provisioned devices are trusted on the shared Wi-Fi.
+  /// The branch's LAN key, hex: `HMAC-SHA256(org secret, branch_id)`, exactly
+  /// the key a till used to derive from the org secret, so old and new tills
+  /// of one branch still talk.
+  final String? lanBranchKey;
+
+  /// Empty: the org-wide LAN secret no longer leaves the server (sweep
+  /// 2026-12-11). Kept on the wire for old readers; see `lan_branch_key`.
   final String lanSecret;
 
   final String orgId;
@@ -47,8 +62,16 @@ class OfflineAuthBundle {
   /// every offline-capable role, distinguished by `role`.
   final List<OfflineTellerCredential> tellers;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
+    if (branchId != null || explicitNulls.contains('branch_id'))
+      'branch_id': branchId,
     'generated_at': encDateTime(generatedAt),
+    if (lanBranchKey != null || explicitNulls.contains('lan_branch_key'))
+      'lan_branch_key': lanBranchKey,
     'lan_secret': lanSecret,
     'org_id': orgId,
     'tellers': tellers.map((e) => e.toJson()).toList(),

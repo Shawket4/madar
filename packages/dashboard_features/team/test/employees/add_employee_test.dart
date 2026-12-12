@@ -468,6 +468,21 @@ void main() {
     expect(textHas('First pay'), findsNothing);
   });
 
+  testWidgets('FDASH-U6 "while that period is open" is the shop\'s day: at '
+      '00:30 on 1 November in Cairo, October is over though UTC still reads '
+      'the 31st', (tester) async {
+    final h = await pumpEmployees(
+      tester,
+      edit: (db) {
+        db.clock.set(DateTime.utc(2026, 10, 31, 22, 30));
+        empRow(db, 'adham')['hire_date'] = '2026-10-01';
+      },
+    );
+    await h.tap(inPage(find.text('Adham Reda')));
+    expect(find.byType(EmployeeDialog), findsOneWidget);
+    expect(textHas('First pay'), findsNothing);
+  });
+
   testWidgets('TEAM-ALL-025 phone field: a problem only after leaving the '
       'field; a good number reads back with a check', (tester) async {
     final h = await openAdd(tester);

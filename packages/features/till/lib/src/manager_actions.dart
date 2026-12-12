@@ -107,9 +107,19 @@ class _ManagerActionsScreenState extends ConsumerState<ManagerActionsScreen> {
     final res = await askManagerBatch(
       context,
       reason: bridge.tr(key: 'review.enter_pin'),
+      // "Everything" is everything a PIN here may clear: never a flag only
+      // the dashboard clears (review round 3, R3-S4).
       authorize: (pin) => ref
           .read(managerActionsProvider.notifier)
-          .authorize(pin, _picked.toList()),
+          .authorize(
+            pin,
+            _picked.isEmpty
+                ? [
+                    for (final i in ref.read(managerActionsProvider).items)
+                      if (i.kind != 'dashboard') i.id,
+                  ]
+                : _picked.toList(),
+          ),
     );
     if (res == null || !mounted) return;
     setState(() {
@@ -126,6 +136,15 @@ class _ManagerActionsScreenState extends ConsumerState<ManagerActionsScreen> {
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
     final view = ref.watch(managerActionsProvider);
+    // What a manager's PIN here can clear, and what only the dashboard can.
+    final pickable = [
+      for (final i in view.items)
+        if (i.kind != 'dashboard') i,
+    ];
+    final dashboardOnly = [
+      for (final i in view.items)
+        if (i.kind == 'dashboard') i,
+    ];
     final colors = context.madarColors;
 
     return MadarPageScaffold(
@@ -152,10 +171,10 @@ class _ManagerActionsScreenState extends ConsumerState<ManagerActionsScreen> {
           ],
           if (view.count == 0)
             EmptyState(icon: 'checkmark.circle', title: t('review.cleared'))
-          else
+          else if (pickable.isNotEmpty)
             MadarCard.column(
               children: [
-                for (final item in view.items)
+                for (final item in pickable)
                   MadarListRow.pick(
                     title: item.what,
                     glyph: item.kind == 'refused'
@@ -167,7 +186,7 @@ class _ManagerActionsScreenState extends ConsumerState<ManagerActionsScreen> {
                       // exactly what the person did NOT tap.
                       if (_picked.isEmpty) {
                         _picked
-                          ..addAll(view.items.map((i) => i.id))
+                          ..addAll(pickable.map((i) => i.id))
                           ..remove(item.id);
                       } else if (!_picked.remove(item.id)) {
                         _picked.add(item.id);
@@ -177,6 +196,27 @@ class _ManagerActionsScreenState extends ConsumerState<ManagerActionsScreen> {
                   ),
               ],
             ),
+          // A flag about trust is the owner's: listed, never cleared with a
+          // PIN here (review round 3, R3-S4).
+          if (dashboardOnly.isNotEmpty) ...[
+            const SizedBox(height: Space.md),
+            NoticeBanner(
+              key: const ValueKey('review-on-dashboard'),
+              text: t('review.on_dashboard'),
+              tone: ChipTone.info,
+              icon: 'lock',
+            ),
+            const SizedBox(height: Space.sm),
+            for (final item in dashboardOnly)
+              Padding(
+                key: ValueKey('dashboard-only-${item.id}'),
+                padding: const EdgeInsetsDirectional.only(bottom: Space.xs),
+                child: Text(
+                  '${item.what} — ${_meta(bridge, item)}',
+                  style: MadarType.bodySm.copyWith(color: colors.textMuted),
+                ),
+              ),
+          ],
           if (view.count > 0) ...[
             const SizedBox(height: Space.md),
             for (final item in view.items)

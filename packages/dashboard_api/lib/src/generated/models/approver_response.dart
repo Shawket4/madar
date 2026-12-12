@@ -4,19 +4,53 @@ part of '../models.dart';
 
 @immutable
 class ApproverResponse {
-  const ApproverResponse({required this.name, required this.userId});
+  const ApproverResponse({
+    this.approvalId,
+    this.approvalToken,
+    this.expiresAt,
+    required this.name,
+    required this.userId,
+    this.explicitNulls = const {},
+  });
 
-  factory ApproverResponse.fromJson(Map<String, Object?> json) =>
-      ApproverResponse(
-        name: decString(json['name'], 'ApproverResponse.name'),
-        userId: decString(json['user_id'], 'ApproverResponse.user_id'),
-      );
+  factory ApproverResponse.fromJson(
+    Map<String, Object?> json,
+  ) => ApproverResponse(
+    approvalId: decStringN(json['approval_id'], 'ApproverResponse.approval_id'),
+    approvalToken: decStringN(
+      json['approval_token'],
+      'ApproverResponse.approval_token',
+    ),
+    expiresAt: decDateTimeN(json['expires_at'], 'ApproverResponse.expires_at'),
+    name: decString(json['name'], 'ApproverResponse.name'),
+    userId: decString(json['user_id'], 'ApproverResponse.user_id'),
+  );
+
+  /// The approval's id, when `capability` was asked (= the token's).
+  final String? approvalId;
+
+  /// The signed approval to carry on the act (`ReplayApproval.token`). Opaque
+  /// to the till.
+  final String? approvalToken;
+
+  /// When the approval stops covering an act done after it.
+  final DateTime? expiresAt;
 
   final String name;
 
   final String userId;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
+    if (approvalId != null || explicitNulls.contains('approval_id'))
+      'approval_id': approvalId,
+    if (approvalToken != null || explicitNulls.contains('approval_token'))
+      'approval_token': approvalToken,
+    if (expiresAt != null || explicitNulls.contains('expires_at'))
+      'expires_at': encDateTimeN(expiresAt),
     'name': name,
     'user_id': userId,
   };

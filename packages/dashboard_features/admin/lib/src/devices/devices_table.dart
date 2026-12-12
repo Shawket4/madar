@@ -163,15 +163,41 @@ class DevicesTable extends ConsumerWidget {
           label: t('devices.label'),
           text: (d) => d.label ?? '',
           minWidth: 96,
-          cell: (context, d) => d.label == null
-              ? const DevicesDash()
-              : MadarClippedText(
-                  d.label!,
-                  textDirection: dashTextDirectionOf(d.label!),
+          cell: (context, d) {
+            final label = d.label == null
+                ? const DevicesDash()
+                : MadarClippedText(
+                    d.label!,
+                    textDirection: dashTextDirectionOf(d.label!),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashType.body.copyWith(color: c.textPrimary),
+                  );
+            // Who keyed this till by signing in on it (a tablet bound the old
+            // way), so the owner sees it (till trust, review round 1).
+            final keyedBy = d.credentialKeyedByName;
+            if (keyedBy == null) return label;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                label,
+                MadarClippedText(
+                  t(
+                    'devices.keyedBy',
+                    args: {
+                      'name': keyedBy,
+                      'when': fmt.fmtStamp(d.credentialKeyedAt),
+                    },
+                  ),
+                  key: ValueKey('device-keyed-${d.id}'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: DashType.body.copyWith(color: c.textPrimary),
+                  style: muted,
                 ),
+              ],
+            );
+          },
         ),
         DashColumn<Device>(
           id: 'kind',

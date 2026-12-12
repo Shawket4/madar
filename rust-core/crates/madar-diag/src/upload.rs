@@ -210,6 +210,7 @@ pub async fn upload(
         .use_preconfigured_tls(tls_config())
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(60))
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|e| UploadError::Offline(e.to_string()))?;
     let base = base_url.trim_end_matches('/');
@@ -314,4 +315,25 @@ pub async fn upload(
             _ => return Err(reply.refusal()),
         }
     }
+}
+
+/// Redirects followed only within the server's own origin (scheme, host,
+/// port): this upload carries the device credential and the release secret,
+/// which reqwest would hand to another host on a cross-host hop (custom
+/// headers survive it). The core's API clients use the same rule (madar-core
+/// `net::same_origin_redirects`; till trust review round 2, R2-N4).
+fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let same = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| first.origin() == attempt.url().origin());
+        if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else if same {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
 }

@@ -63,6 +63,16 @@ pub(crate) fn figures(
     madar_money::discount::figures(kind, preset, amount_minor, percent_bps, subtotal)
 }
 
+/// Do an approval's figures cover the act's? Each figure the approval names is
+/// a ceiling (by magnitude); one it does not name sets none — exactly the
+/// server's check of a token against its own framing of the act.
+pub(crate) fn approval_covers(a: &ApprovalView, req: &Request) -> bool {
+    let over = |limit: Option<i64>, asked: Option<i64>| {
+        matches!((limit, asked), (Some(l), Some(x)) if madar_authz::magnitude(x) > l)
+    };
+    !(over(a.amount_minor, req.amount) || over(a.percent_bps, req.percent) || over(a.value_minor, req.value))
+}
+
 impl MadarCore {
     pub(crate) fn preset_by_id(&self, id: &str) -> Option<models::Discount> {
         let raw: Vec<models::Discount> = self
@@ -174,6 +184,11 @@ impl MadarCore {
 
     /// Allowed outright (`None`), covered by a manager's approval for this
     /// capability (`Some`), or refused with the reason.
+    ///
+    /// The approval covers the figures it was given for and no more (review
+    /// round 1, TILL-U4; the server's token rule): a 10% approved on a 100.00
+    /// cart does not cover the 100.00 off a 1,000.00 cart it grew into, nor a
+    /// fixed 50.00 that became 83% of a cart that shrank. Ask again.
     pub(crate) fn discount_authority(
         &self,
         req: &Request,
@@ -182,8 +197,17 @@ impl MadarCore {
         let cap = Cap::from_id(req.cap).map(|c| c.key()).unwrap_or_default();
         match self.decision_for(req) {
             Decision::Allow => Ok(None),
-            Decision::NeedsApproval(_) if approval.as_ref().is_some_and(|a| a.capability == cap) => {
+            Decision::NeedsApproval(_)
+                if approval.as_ref().is_some_and(|a| a.capability == cap && approval_covers(a, req)) =>
+            {
                 Ok(approval)
+            }
+            Decision::NeedsApproval(_) if approval.as_ref().is_some_and(|a| a.capability == cap) => {
+                // Coded, so the host shows these words.
+                Err(CoreError::Forbidden {
+                    resource: "APPROVAL_FIGURES_CHANGED".into(),
+                    action: crate::i18n::tr(&self.current_locale(), "approval.figures_changed"),
+                })
             }
             d => Err(CoreError::Forbidden {
                 resource: "discount".into(),

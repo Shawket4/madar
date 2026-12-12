@@ -99,6 +99,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Someone holding the grant unlocks one action with their PIN.
   Future<ApprovalView> approveCashSpot({required String approverPin});
 
+  /// A manager approves throwing away a refused money record with their PIN.
+  Future<ApprovalView> approveDiscard({required String approverPin});
+
   /// A manager approves a discount on the cart with their PIN.
   Future<ApprovalView> approveDiscount({
     required String approverPin,
@@ -126,6 +129,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// A manager unlocks this act with their PIN.
   Future<ApprovalView> approveStaffDrink({required String approverPin});
+
+  /// A manager approves voiding a bill (`item_id` none) or one of its
+  /// lines with their PIN; online the server binds it to that bill or line.
+  Future<ApprovalView> approveTicketVoid({
+    required String approverPin,
+    required String ticketId,
+    String? itemId,
+  });
 
   /// A manager approves this waste with their PIN.
   Future<ApprovalView> approveWaste({
@@ -647,6 +658,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     double? discountValue,
   });
 
+  /// Allowed / needs a manager for throwing away the dead op `id` (a
+  /// refused money record needs `approvals.review` or a manager).
+  ActDecisionView decideDiscard({required String id});
+
   /// Allowed / needs a manager / refused for a discount on the cart
   /// (`kind`: preset | manual_amount | manual_percent). Offline.
   ActDecisionView decideDiscount({
@@ -668,6 +683,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String orderId,
     PlatformInt64? amountMinor,
   });
+
+  /// Allowed / needs a manager / refused for voiding a bill or one of its
+  /// lines (`tickets.void`). Offline.
+  ActDecisionView decideTicketVoid();
 
   /// Advance one step in the lifecycle from `current` (received→confirmed→…→
   /// delivered). Errors if there's no further forward step.
@@ -745,7 +764,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Discard a single DEAD command (the teller gives up on it). Returns true
   /// if a dead command with that id was removed.
-  Future<bool> discardOutboxItem({required String id});
+  Future<bool> discardOutboxItem({required String id, ApprovalView? approval});
 
   /// The cart is becoming a table's bill (aimed at a table or a ticket): its
   /// staff-drink marks go. Returns the reasons, already worded.
@@ -1143,6 +1162,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The party never came: release the table. Optimistic-local + queued.
   Future<void> noShowBooking({required String bookingId});
 
+  /// Is offline sign-in off on this tablet until a manager signs in on it
+  /// once? (The server serves the offline list only to a keyed tablet.)
+  bool offlineSignInNeedsManager();
+
   /// `None` when no bills are open.
   Future<OpenBillsNoticeView?> openBillsNotice();
 
@@ -1150,6 +1173,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required PlatformInt64 openingCashMinor,
     String? openingReason,
   });
+
+  /// The drawer's last declared close (0 included), or none when the
+  /// suggestion is only the standard float: a different opening needs a
+  /// reason only against THIS.
+  Future<PlatformInt64?> openingCashCarryoverMinor();
 
   /// The customer on a rung sale, by any of its ids. Offline.
   CustomerView? orderCustomer({required String orderId});
@@ -1316,6 +1344,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// The spot report of this look was printed.
   Future<SpotViewLineView> recordCashSpotPrint({required String viewId});
+
+  /// Record a press of the till's own "Open drawer" button (who, when, which
+  /// till); call it before kicking the drawer.
+  Future<void> recordDrawerOpen();
 
   /// A pay-out handed to an employee for shop purchases: their expense
   /// advance in Dawam, never deducted (AV-8). `amount_minor` is positive.
@@ -1993,7 +2025,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// VOID an open ticket (and pull its kitchen tickets off the KDS). Offline-first.
-  Future<bool> voidTicket({required String ticketId, String? reason});
+  Future<bool> voidTicket({
+    required String ticketId,
+    String? reason,
+    ApprovalView? approval,
+  });
 
   /// Take ONE line off an open bill — "they sent the calamari back".
   ///
@@ -2005,6 +2041,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String ticketId,
     required String itemId,
     String? reason,
+    ApprovalView? approval,
   });
 
   /// Catalog ingredients matching a name. Offline.

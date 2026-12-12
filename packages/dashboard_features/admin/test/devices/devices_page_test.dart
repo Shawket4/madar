@@ -34,7 +34,10 @@ Device _device(
   String kind = 'pos',
   String? platform,
   String? version,
+  String? keyedBy,
 }) => Device(
+  credentialKeyedByName: keyedBy,
+  credentialKeyedAt: keyedBy == null ? null : DateTime.utc(2026, 12, 12, 9),
   id: mockUuid('device:test:$branch:$code'),
   orgId: SeedIds.sabahOrg,
   branchId: MockSeed.branchIdOf(branch),
@@ -244,6 +247,25 @@ void main() {
       ]) {
         expect(find.byKey(ValueKey('code-conflict-$id')), findsOneWidget);
       }
+    });
+
+    // Till trust, review round 1 (S1): who keyed a till by signing in on it.
+    testWidgets('a till keyed on the tablet names who did it', (tester) async {
+      final b = DevicesBackend();
+      b.devices.insertAll([
+        _device('K1', label: 'Front', keyedBy: 'Mona').toJson(),
+        _device('K2', label: 'Back').toJson(),
+      ]);
+      await pumpDevices(
+        tester,
+        query: atBranch(SeedIds.heliopolis),
+        backend: b,
+      );
+      final keyed = mockUuid('device:test:heliopolis:K1');
+      final plain = mockUuid('device:test:heliopolis:K2');
+      expect(find.byKey(ValueKey('device-keyed-$keyed')), findsOneWidget);
+      expect(find.textContaining('Keyed on the till by Mona'), findsOneWidget);
+      expect(find.byKey(ValueKey('device-keyed-$plain')), findsNothing);
     });
 
     testWidgets('ADM-DEV-006 Name, Type, App: "—" when missing, an unknown '

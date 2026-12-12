@@ -412,7 +412,7 @@ This endpoint does not need any parameter.
 
 ## offline_auth_bundle
 
-> models::OfflineAuthBundle offline_auth_bundle(id)
+> models::OfflineAuthBundle offline_auth_bundle(id, x_madar_device, x_madar_device_token)
 
 
 ### Parameters
@@ -421,6 +421,8 @@ This endpoint does not need any parameter.
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Organization ID | [required] |
+**x_madar_device** | **String** | The device id | [required] |
+**x_madar_device_token** | **String** | The device credential (activation, or `POST /devices/me/credential`) | [required] |
 
 ### Return type
 
