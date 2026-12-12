@@ -447,7 +447,13 @@ export type Ticket = {
      */
     status: string,
     createdAt: string,
-    items: Array<Line>
+    items: Array<Line>,
+    /**
+     * When the kitchen finished it (its last line bumped), for a ticket the
+     * board keeps a while after that: the Expo's Ready lane and Recall (sweep
+     * APPS-W2-1). `None` while it is open.
+     */
+    finishedAt?: string
 }
 
 /**
@@ -479,7 +485,8 @@ const FfiConverterTypeTicket = (() => {
                 sourceType: FfiConverterString.readFromCursor(c), 
                 status: FfiConverterString.readFromCursor(c), 
                 createdAt: FfiConverterString.readFromCursor(c), 
-                items: FfiConverterSequenceTypeLine.readFromCursor(c)
+                items: FfiConverterSequenceTypeLine.readFromCursor(c), 
+                finishedAt: FfiConverterOptionalString.readFromCursor(c)
             };
         }
         writeIntoCursor(value: TypeName, c: Cursor): void {
@@ -492,6 +499,7 @@ const FfiConverterTypeTicket = (() => {
             FfiConverterString.writeIntoCursor(value.status, c);
             FfiConverterString.writeIntoCursor(value.createdAt, c);
             FfiConverterSequenceTypeLine.writeIntoCursor(value.items, c);
+            FfiConverterOptionalString.writeIntoCursor(value.finishedAt, c);
         }
         allocationSize(value: TypeName): number {
             return FfiConverterString.allocationSize(value.id) +
@@ -502,7 +510,8 @@ const FfiConverterTypeTicket = (() => {
              FfiConverterString.allocationSize(value.sourceType) +
              FfiConverterString.allocationSize(value.status) +
              FfiConverterString.allocationSize(value.createdAt) +
-             FfiConverterSequenceTypeLine.allocationSize(value.items);
+             FfiConverterSequenceTypeLine.allocationSize(value.items) +
+             FfiConverterOptionalString.allocationSize(value.finishedAt);
             
         }
     };
@@ -919,8 +928,10 @@ export interface KitchenCoreLike {
  */
     syncNow(asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
 /**
- * Open kitchen tickets; `station_id` limits to those with work left there.
- * Local rows only, with queued bumps and LAN fires overlaid (no network).
+ * Open kitchen tickets, and the ones the kitchen finished in the last half
+ * hour (`finished_at` set: the Expo's Ready lane, Recall); `station_id`
+ * limits to those with work there. Local rows only, with queued bumps and
+ * LAN fires overlaid (no network).
  */
     tickets(stationId: string | undefined, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<Array<Ticket>>;
     unbump(itemId: string, asyncOpts_?: { signal: AbortSignal }) /*throws*/: Promise<void>;
@@ -1387,8 +1398,10 @@ export class KitchenCore extends UniffiAbstractObject implements KitchenCoreLike
     }
     
 /**
- * Open kitchen tickets; `station_id` limits to those with work left there.
- * Local rows only, with queued bumps and LAN fires overlaid (no network).
+ * Open kitchen tickets, and the ones the kitchen finished in the last half
+ * hour (`finished_at` set: the Expo's Ready lane, Recall); `station_id`
+ * limits to those with work there. Local rows only, with queued bumps and
+ * LAN fires overlaid (no network).
  */
     async tickets(stationId: string | undefined, asyncOpts_?: { signal: AbortSignal }): Promise<Array<Ticket>> /*throws*/ {
     const __stack = uniffiIsDebug ? new Error().stack : undefined;
@@ -1622,7 +1635,7 @@ function uniffiEnsureInitialized() {
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_sync_now() !== 49038) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_sync_now");
     }
-    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_tickets() !== 43376) {
+    if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_tickets() !== 19248) {
         throw new UniffiInternalError.ApiChecksumMismatch("uniffi_madar_kitchen_ffi_checksum_method_kitchencore_tickets");
     }
     if (nativeModule().ubrn_uniffi_madar_kitchen_ffi_checksum_method_kitchencore_unbump() !== 22385) {

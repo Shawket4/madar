@@ -3,7 +3,7 @@
  * is how one device draws that feed — split by section (OF-1), aged (KB-3),
  * counted (KB-6). Moves into the core with the multi-section binding (APP-2).
  */
-import type { KitchenLine, KitchenPart, SourceType, Ticket } from "../../data/types.ts";
+import type { KitchenLine, KitchenPart, Section, SourceType, Ticket } from "../../data/types.ts";
 
 export type AgeTone = "fresh" | "amber" | "red" | "done";
 
@@ -12,6 +12,10 @@ export const AMBER_MIN = 5;
 export const RED_MIN = 10;
 /** A card the cook just finished stays on the board, green, this long. */
 export const DONE_LINGER_MS = 2500;
+/** KB-4: a finished part can be recalled this long after the kitchen finished it. */
+export const RECALL_MS = 10 * 60_000;
+/** KB-5: while a part is late the chime rings again this often. */
+export const LATE_REPEAT_MS = 30_000;
 
 export function ageMs(createdAt: string, now: number): number {
   return Math.max(0, now - Date.parse(createdAt));
@@ -59,15 +63,20 @@ export function isComplete(items: KitchenLine[]): boolean {
 
 /**
  * The feed → one part per (ticket, section). A line with no station goes to the
- * branch's default section (KS-4). Voided tickets never show.
+ * branch's default section (KS-4), and so does a line whose station is no
+ * longer an active section when `sections` is given (sweep APPS-U3: a station
+ * deleted or switched off since the fire showed its lines on no board).
+ * Voided tickets never show.
  */
-export function toParts(tickets: Ticket[], defaultSectionId: string | undefined): KitchenPart[] {
+export function toParts(tickets: Ticket[], defaultSectionId: string | undefined, sections?: Section[]): KitchenPart[] {
+  const live = sections ? new Set(sections.filter((s) => s.isActive).map((s) => s.id)) : undefined;
   const out: KitchenPart[] = [];
   for (const t of tickets) {
     if (t.status === "voided") continue;
     const bySection = new Map<string, KitchenLine[]>();
     for (const l of t.items) {
-      const sid = l.stationId ?? defaultSectionId ?? "";
+      const own = l.stationId && (!live || live.has(l.stationId)) ? l.stationId : undefined;
+      const sid = own ?? defaultSectionId ?? "";
       const list = bySection.get(sid) ?? [];
       list.push({ ...l, voided: false });
       bySection.set(sid, list);
@@ -82,6 +91,7 @@ export function toParts(tickets: Ticket[], defaultSectionId: string | undefined)
         tableLabel: t.tableLabel,
         roundNumber: t.roundNumber,
         createdAt: t.createdAt,
+        finishedAt: t.finishedAt,
         items,
         done: isComplete(items),
       });
@@ -98,11 +108,35 @@ export function boardParts(parts: KitchenPart[], sectionIds: string[], now: numb
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }
 
-/** KB-4: finished parts still on an open ticket, newest first — the ones a cook can bring back. */
-export function recallable(parts: KitchenPart[], sectionIds: string[]): KitchenPart[] {
+/**
+ * KB-4: finished parts a cook can bring back, newest first: those still on an
+ * open ticket, and whole tickets the kitchen finished in the last
+ * [`RECALL_MS`] (the core keeps them a while, sweep APPS-W2-1).
+ */
+export function recallable(parts: KitchenPart[], sectionIds: string[], now: number): KitchenPart[] {
   return parts
     .filter((p) => sectionIds.includes(p.sectionId) && p.done)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    .filter((p) => !p.finishedAt || now - Date.parse(p.finishedAt) < RECALL_MS)
+    .sort((a, b) => Date.parse(b.finishedAt ?? b.createdAt) - Date.parse(a.finishedAt ?? a.createdAt));
+}
+
+/** KB-5: the parts a chime announces, those not on the board last time. */
+export function newParts(seen: ReadonlySet<string>, parts: KitchenPart[]): KitchenPart[] {
+  return parts.filter((p) => !p.done && !seen.has(p.id));
+}
+
+/** KB-5: is any part late (red), so the alert repeats? */
+export function anyLate(parts: KitchenPart[], now: number): boolean {
+  return parts.some((p) => ageTone(p, now) === "red");
+}
+
+/**
+ * KB-5 (sweep APPS-W2-3): ring for this read? New work, the chime on, and not
+ * the board's first read (`seen` null): opening the app on a full board does
+ * not ring for every order on it.
+ */
+export function shouldRing(seen: ReadonlySet<string> | null, parts: KitchenPart[], chime: boolean): boolean {
+  return chime && seen !== null && newParts(seen, parts).length > 0;
 }
 
 /** All-day strip (KB-6): waiting quantity per item, most first. */

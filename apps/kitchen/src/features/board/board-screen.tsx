@@ -34,7 +34,7 @@ export function BoardScreen() {
   const sectionIds = device.sectionIds;
   const mine = parts.filter((p) => sectionIds.includes(p.sectionId));
   const shown = boardParts(parts, sectionIds, now, finishedAt);
-  const recent = recallable(parts, sectionIds);
+  const recent = recallable(parts, sectionIds, now);
   const open = mine.filter((p) => !p.done).length;
   const sectionName = (id: string) => sections.find((s) => s.id === id)?.name ?? "…";
   const title = sectionIds.map(sectionName).join(" · ");
@@ -127,7 +127,7 @@ function RecallSheet() {
   const sectionIds = useKitchen((s) => s.device.sectionIds);
   const setK = useKitchen((s) => s.set);
   const recall = useKitchen((s) => s.recall);
-  const list = recallable(parts, sectionIds);
+  const list = recallable(parts, sectionIds, Date.now());
 
   return (
     <Sheet open={open} onClose={() => setK("recallOpen", false)} title={t("recall.title")} subtitle={t("recall.subtitle")}>

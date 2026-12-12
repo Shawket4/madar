@@ -4,7 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import type { Ticket } from "../../data/types.ts";
-import { ageTone, allDay, boardParts, formatAge, orderReady, partStatus, recallable, toParts } from "./logic.ts";
+import {
+  ageTone, allDay, anyLate, boardParts, formatAge, LATE_REPEAT_MS, newParts, orderReady, partStatus, RECALL_MS, recallable, RED_MIN,
+  shouldRing, toParts,
+} from "./logic.ts";
 
 const NOW = Date.parse("2026-10-08T12:00:00Z");
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString();
@@ -51,7 +54,7 @@ test("board: own sections, oldest first; a finished part lingers only if finishe
   const parts = toParts([ticket({ id: "t2", createdAt: ago(0.5) }), ticket({ createdAt: ago(9) }), done], "grill");
   assert.deepEqual(boardParts(parts, ["grill"], NOW, {}).map((p) => p.orderId), ["t1", "t2"]);
   assert.deepEqual(boardParts(parts, ["grill"], NOW, { "t3:grill": NOW - 1000 }).map((p) => p.orderId), ["t1", "t3", "t2"]);
-  assert.deepEqual(recallable(parts, ["grill"]).map((p) => p.orderId), ["t3"]);
+  assert.deepEqual(recallable(parts, ["grill"], NOW).map((p) => p.orderId), ["t3"]);
 });
 
 test("all-day counts waiting lines only", () => {
@@ -71,4 +74,55 @@ test("expo: waiting, cooking, done, ready", () => {
   t.items.forEach((l) => (l.bumped = true));
   assert.equal(orderReady(toParts([t], "grill")), true);
   assert.equal(orderReady([grill, cold]), false);
+});
+
+// ── Sweep 2026-12 (T6) ──────────────────────────────────────────────────────
+
+test("APPS-W2-1: a ticket the kitchen finished is Ready on the expo and recallable for 10 minutes", () => {
+  const finished = (id: string, min: number) =>
+    ticket({ id, status: "ready", finishedAt: ago(min), items: [{ id: `${id}-l`, name: "Kofta", qty: 1, modifiers: [], stationId: "grill", bumped: true }] });
+  const parts = toParts([finished("f1", 1), finished("f12", 12), ticket({ id: "open" })], "grill");
+  assert.equal(orderReady(parts.filter((p) => p.orderId === "f1")), true, "the expo sees it ready");
+  assert.equal(parts.find((p) => p.orderId === "f1")?.finishedAt, ago(1));
+  assert.deepEqual(recallable(parts, ["grill"], NOW).map((p) => p.orderId), ["f1"], "recall: the last ten minutes only");
+  assert.equal(RECALL_MS, 10 * 60_000);
+  // Not on the board itself: a finished part leaves it (unless it was just finished here).
+  assert.deepEqual(boardParts(parts, ["grill"], NOW, {}).map((p) => p.orderId), ["open"]);
+});
+
+test("APPS-U3: a line on a section that no longer exists goes to the default section", () => {
+  const t = ticket({ items: [{ id: "a", name: "Kofta", qty: 1, modifiers: [], stationId: "deleted", bumped: false }] });
+  const sections = [
+    { id: "grill", name: "Grill", isDefault: true, isActive: true },
+    { id: "cold", name: "Cold", isDefault: false, isActive: false },
+  ];
+  assert.deepEqual(toParts([t], "grill", sections).map((p) => p.sectionId), ["grill"]);
+  const onInactive = ticket({ items: [{ id: "b", name: "Salad", qty: 1, modifiers: [], stationId: "cold", bumped: false }] });
+  assert.deepEqual(toParts([onInactive], "grill", sections).map((p) => p.sectionId), ["grill"], "an inactive one too");
+  assert.deepEqual(toParts([t], "grill").map((p) => p.sectionId), ["deleted"], "without the list, as before");
+});
+
+test("KB-5 (from madar #21): only a part not seen before rings, and only while it is not done", () => {
+  const parts = toParts([ticket({ id: "a" }), ticket({ id: "b" })], undefined);
+  const seen = new Set(parts.filter((p) => p.orderId === "a").map((p) => p.id));
+  const fresh = newParts(seen, parts);
+  assert.ok(fresh.length > 0 && fresh.every((p) => p.orderId === "b"), "only the new order's parts");
+  assert.deepEqual(newParts(new Set(parts.map((p) => p.id)), parts), [], "nothing new, no chime");
+  assert.deepEqual(newParts(new Set(), parts.map((p) => ({ ...p, done: true }))), [], "a finished part is not news");
+});
+
+test("KB-5 (from madar #21): the alert repeats while a part is red", () => {
+  const [late] = toParts([ticket({ id: "a", createdAt: ago(RED_MIN) })], undefined);
+  const [fresh] = toParts([ticket({ id: "b", createdAt: ago(1) })], undefined);
+  assert.equal(anyLate([fresh], NOW), false);
+  assert.equal(anyLate([fresh, late], NOW), true);
+  assert.equal(LATE_REPEAT_MS, 30_000);
+});
+
+test("APPS-W2-3: the chime rings for new work when it is on, never on the first read, never when off", () => {
+  const parts = toParts([ticket({ id: "a" })], "grill");
+  assert.equal(shouldRing(new Set(), parts, true), true, "a new order, chime on");
+  assert.equal(shouldRing(new Set(), parts, false), false, "chime off: silent");
+  assert.equal(shouldRing(null, parts, true), false, "the board's first read is not news");
+  assert.equal(shouldRing(new Set(parts.map((p) => p.id)), parts, true), false, "nothing new");
 });

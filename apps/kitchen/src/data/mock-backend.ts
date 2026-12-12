@@ -43,7 +43,7 @@ const DISHES: Record<string, { name: Tr; section: string; mods?: Tr[][] }> = {
 };
 
 interface MockLine { id: string; dish: string; qty: number; mod: number; bumped: boolean; notes?: Tr; size?: Tr }
-interface MockTicket { id: string; ref: number; table?: string; online?: boolean; round: number; at: number; lines: MockLine[] }
+interface MockTicket { id: string; ref: number; table?: string; online?: boolean; round: number; at: number; lines: MockLine[]; doneAt?: number }
 
 let seq = 0;
 const id = (p: string) => `${p}-${++seq}`;
@@ -116,7 +116,11 @@ export function mockBackend(): Backend & { tools: MockTools } {
 
   const write = (lineId: string, bumped: boolean) => {
     if (!branch) throw new KitchenFailure(ar ? "فعّل الشاشة أولًا" : "Activate this screen first");
-    for (const t of tickets) for (const l of t.lines) if (l.id === lineId) l.bumped = bumped;
+    for (const t of tickets) {
+      for (const l of t.lines) if (l.id === lineId) l.bumped = bumped;
+      // As the core: the kitchen's last bump finishes the ticket (APPS-W2-1).
+      t.doneAt = t.lines.every((l) => l.bumped) ? (t.doneAt ?? Date.now()) : undefined;
+    }
     if (tools.net !== "online") pending++;
   };
 
@@ -170,6 +174,7 @@ export function mockBackend(): Backend & { tools: MockTools } {
         sourceType: t.online ? "online" : t.table ? "open_ticket" : "order",
         status: t.lines.every((l) => l.bumped) ? "ready" : "firing",
         createdAt: new Date(t.at).toISOString(),
+        finishedAt: t.doneAt === undefined ? undefined : new Date(t.doneAt).toISOString(),
         items: t.lines.map((l): Line => {
           const d = DISHES[l.dish];
           const section = SECTIONS.find((s) => s.id === d.section)!;
