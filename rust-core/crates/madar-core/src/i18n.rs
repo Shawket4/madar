@@ -2014,6 +2014,9 @@ fn en(key: &str) -> Option<&'static str> {
         "err.network" => "Network problem, please try again.",
         "err.not_allowed" => "You don't have permission to do that.",
         "err.blocked_upstream" => "Something on this network is blocking the Madar server. Try another connection, or ask whoever runs the shop's internet.",
+        // Backend codes a till can receive (customer sweep 2026-12-12).
+        "err.delivery_past_preparing" => "This order is past preparing, so its time can't change now.",
+        "err.push_token_moved" => "This device was just registered somewhere else. Try again.",
         "login.org_suspended" => "This business is paused, so nobody can sign in. Ask the owner.",
         "login.wrong_branch" => "Your PIN is right, but you can't sign in at a till in this branch. Ask a manager to add you to it.",
         "login.device_moved" => "This tablet was moved to another branch in the dashboard. Reconfigure it in Settings to sign in there.",
@@ -4643,6 +4646,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "err.network" => "مشكلة في الشبكة، حاول مرة أخرى.",
         "err.not_allowed" => "ليس لديك صلاحية للقيام بذلك.",
         "err.blocked_upstream" => "شيء ما على هذه الشبكة يحجب خادم مدار. جرّب اتصالًا آخر، أو اسأل المسؤول عن إنترنت المحل.",
+        "err.delivery_past_preparing" => "تجاوز هذا الطلب مرحلة التحضير، فلم يعد ممكنًا تغيير وقته.",
+        "err.push_token_moved" => "سُجّل هذا الجهاز في مكان آخر للتو. حاول مرة أخرى.",
         "login.org_suspended" => "هذا النشاط متوقف مؤقتًا، فلا يمكن لأحد تسجيل الدخول. اسأل المالك.",
         "login.wrong_branch" => "الرقم السري صحيح، لكن لا يمكنك الدخول على نقطة بيع في هذا الفرع. اطلب من المدير إضافتك إليه.",
         "login.device_moved" => "نُقل هذا الجهاز إلى فرع آخر من لوحة التحكم. أعد تهيئته من الإعدادات لتسجيل الدخول هناك.",
