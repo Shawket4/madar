@@ -1627,6 +1627,12 @@ class _Summary extends ConsumerWidget {
               child: Text(attribution, style: small),
             ),
         ],
+        // Inside the total, so the lines add up to it (the web's ADMW-W2-9).
+        if ((o.serviceChargeAmount ?? 0) > 0)
+          DashSummaryLine(
+            label: t('orders.serviceCharge'),
+            value: fmt.fmtMoney(o.serviceChargeAmount),
+          ),
         if (o.taxAmount > 0)
           DashSummaryLine(
             label: t('orders.tax'),

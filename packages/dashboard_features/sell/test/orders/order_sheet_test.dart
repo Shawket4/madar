@@ -145,6 +145,43 @@ void main() {
     },
   );
 
+  // The web's ADMW-W2-9: the service charge is inside the total, so the
+  // lines above Total only add up to it with its own line.
+  testWidgets('the service charge has its own line above Total; none when '
+      'there is none', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('voided');
+    s.db['orders'].find(id)!['service_charge_amount'] = 1200;
+    final h = await _open(tester, id, server: s.server, db: s.db);
+    final fmt = h.container.read(formatProvider);
+    final line = find.byWidgetPredicate(
+      (w) =>
+          w is DashSummaryLine &&
+          w.label == h.t('orders.serviceCharge') &&
+          w.value == fmt.fmtMoney(1200),
+    );
+    expect(line, findsOneWidget);
+    expect(
+      tester.getTopLeft(line).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('order-sheet-total'))).dy,
+      ),
+    );
+  });
+
+  testWidgets('no service charge line on a sale without one', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('voided');
+    s.db['orders'].find(id)!['service_charge_amount'] = 0;
+    final h = await _open(tester, id, server: s.server, db: s.db);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is DashSummaryLine && w.label == h.t('orders.serviceCharge'),
+      ),
+      findsNothing,
+    );
+  });
+
   testWidgets('SELL-ORD-039 an unknown void reason shows raw', (tester) async {
     final s = ordersServer();
     s.db['orders'].find(OrderSeedIds.showcase('voided'))!['void_reason'] =
