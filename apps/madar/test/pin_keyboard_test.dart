@@ -35,6 +35,25 @@ final _onAComputer = TargetPlatformVariant.only(TargetPlatform.windows);
 class _Bridge implements MadarBridge {
   int submits = 0;
 
+  /// Someone is signed in: the re-sign-in sheet only exists over a session,
+  /// and since P1 it closes itself when a refusal leaves no session behind
+  /// (the account was removed).
+  bool signedIn = false;
+
+  static const _session = SessionSnapshot(
+    userId: 'u-1',
+    displayName: 'Sara',
+    role: 'teller',
+    currencyCode: 'EGP',
+    taxRate: 0.14,
+    taxInclusive: true,
+    serviceChargeRate: 0,
+    serviceChargeTaxable: false,
+    requireTableForOrders: false,
+    online: true,
+    permissionsLoaded: true,
+  );
+
   static const _wrong = MadarError.forbidden(
     action: 'That PIN is not right.',
     resource: 'pin',
@@ -47,7 +66,7 @@ class _Bridge implements MadarBridge {
     final name = invocation.memberName;
     if (name == #tr) return invocation.namedArguments[#key];
     if (name == #appRoute) return AppRoute.login;
-    if (name == #currentSession) return null;
+    if (name == #currentSession) return signedIn ? _session : null;
     if (name == #pinWaitSeconds) return 0;
     if (name == #ownOpenTill) return null;
     if (name == #tillLock) throw StateError('no lock in this test');
@@ -87,7 +106,10 @@ final _entries = <_Entry>[
   const _Entry('the sign-in pad', open: null, text: 'login.welcome_back'),
   _Entry(
     'the re-sign-in sheet',
-    open: (context, _) => showReauthSheet(context),
+    open: (context, bridge) {
+      bridge.signedIn = true;
+      showReauthSheet(context);
+    },
     text: 'chrome.reauth_title',
   ),
   _Entry(
