@@ -456,6 +456,14 @@ pub(crate) struct Beacon {
 /// move a peer (review S7).
 const BEACON_FRESH_MS: i64 = 2 * 60 * 1000;
 
+/// The last counted beacon taken from a peer and where it came from.
+#[derive(Debug, Clone)]
+struct BeaconMark {
+    at: (i64, u64),
+    host: String,
+    port: u16,
+}
+
 /// State shared with the spawned relay tasks.
 struct RelayShared {
     cfg: LanConfig,
@@ -481,9 +489,9 @@ struct RelayShared {
     /// When each peer last sent a SIGNED beacon. An unsigned discovery record
     /// never moves a peer one of these vouches for (sweep CORE-U2).
     signed_seen: Mutex<std::collections::HashMap<String, i64>>,
-    /// The last counted beacon taken from each peer, `(sent_at_ms, seq)`
-    /// (review S7).
-    beacon_last: Mutex<std::collections::HashMap<String, (i64, u64)>>,
+    /// The last counted beacon taken from each peer, `(sent_at_ms, seq)`, and
+    /// the address it came from (review S7, round 2).
+    beacon_last: Mutex<std::collections::HashMap<String, BeaconMark>>,
     /// This relay's own beacon counter.
     beacon_seq: std::sync::atomic::AtomicU64,
 }
@@ -1453,20 +1461,26 @@ fn ingest_beacon(shared: &Arc<RelayShared>, text: &str, src: std::net::IpAddr, n
     if beacon.branch_id != shared.cfg.branch_id || beacon.device_id == shared.cfg.device_id {
         return None;
     }
-    // A counted beacon moves the peer only when it is fresh on our corrected
+    // A counted beacon MOVES the peer only when it is fresh on our corrected
     // clock and newer than the last one taken from that device (review S7):
-    // the same bytes replayed from another address are not.
+    // the same bytes replayed from another address are not. From the address
+    // the device last beaconed from (or the first we hear of it) it only says
+    // the device is alive, so a device whose corrected clock is minutes off
+    // ours stays discovered (round 2).
     if let Some(seq) = beacon.seq {
-        let corrected = shared.inbound.corrected_now_ms();
-        if (corrected - beacon.sent_at_ms).abs() > BEACON_FRESH_MS {
-            return None;
-        }
+        let host = src.to_string();
+        let at = (beacon.sent_at_ms, seq);
         let mut last = shared.beacon_last.lock().unwrap();
-        let mark = (beacon.sent_at_ms, seq);
-        if last.get(&beacon.device_id).is_some_and(|prev| *prev >= mark) {
-            return None;
+        let moves = last.get(&beacon.device_id).is_some_and(|m| m.host != host || m.port != beacon.tcp_port);
+        if moves {
+            let corrected = shared.inbound.corrected_now_ms();
+            let fresh = (corrected - beacon.sent_at_ms).abs() <= BEACON_FRESH_MS;
+            if !fresh || last.get(&beacon.device_id).is_some_and(|m| m.at >= at) {
+                return None;
+            }
         }
-        last.insert(beacon.device_id.clone(), mark);
+        let newest = last.get(&beacon.device_id).map_or(at, |m| m.at.max(at));
+        last.insert(beacon.device_id.clone(), BeaconMark { at: newest, host, port: beacon.tcp_port });
     }
     shared.signed_seen.lock().unwrap().insert(beacon.device_id.clone(), now);
     let newly = upsert_peer(shared, Peer {
@@ -2312,6 +2326,32 @@ mod tests {
         let reg = relay.shared.registry.lock().unwrap();
         let p = reg.live_for_branch("b1", now + 200).into_iter().find(|p| p.device_id == "pos-old").unwrap().host.clone();
         assert_eq!(p, "10.0.0.66", "old format: today's behaviour");
+    }
+
+    /// Review round 2, S7: the freshness test applies only to a beacon that
+    /// would MOVE the peer. A device whose corrected clock is minutes off ours
+    /// (a raw-clock step during an outage) stays discovered at its own
+    /// address, and comes back there after a gap; from anywhere else it still
+    /// needs a fresh, newer beacon.
+    #[test]
+    fn a_skewed_peer_stays_discovered_at_its_own_address() {
+        let key = branch_key("aabbccdd", "b1");
+        let relay = LanRelay::new(lan_cfg("me", key.clone()), rec());
+        let now = now_ms();
+        let skew = -10 * 60_000;
+        ingest_beacon(&relay.shared, &signed_beacon(&key, Some(1), now + skew), "10.0.0.5".parse().unwrap(), now);
+        assert_eq!(host_of(&relay, now), "10.0.0.5", "found at its address");
+        // It keeps beaconing from there: kept alive past the peer TTL.
+        let later = now + PEER_TTL_MS - 1_000;
+        ingest_beacon(&relay.shared, &signed_beacon(&key, Some(2), later + skew), "10.0.0.5".parse().unwrap(), later);
+        assert_eq!(host_of(&relay, later + 2_000), "10.0.0.5", "refreshed");
+        // A gap long enough to expire it, then back at the same address.
+        let back = later + 3 * PEER_TTL_MS;
+        ingest_beacon(&relay.shared, &signed_beacon(&key, Some(3), back + skew), "10.0.0.5".parse().unwrap(), back);
+        assert_eq!(host_of(&relay, back), "10.0.0.5", "back after the gap");
+        // A stale-on-our-clock beacon from elsewhere does not move it.
+        ingest_beacon(&relay.shared, &signed_beacon(&key, Some(4), back + skew), "10.0.0.66".parse().unwrap(), back + 100);
+        assert_eq!(host_of(&relay, back + 200), "10.0.0.5", "not moved");
     }
 
     /// N2: a replayed old frame used to be counted as clock skew of the
