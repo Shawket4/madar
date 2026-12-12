@@ -1473,6 +1473,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required PrinterBrand brand,
   });
 
+  /// A round chit's slip rendered again for another printer (its station's
+  /// printer is off, so it goes to the till's, in the till's brand).
+  Uint8List renderKitchenSlip({
+    required KitchenSlip slip,
+    required PrinterBrand brand,
+  });
+
   /// Re-render a synced order as a receipt for reprint — same ESC/POS path as
   /// a fresh receipt. Offline-durable for any order seen online (cached).
   Future<Uint8List> renderOrderReceipt({

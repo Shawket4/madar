@@ -200,6 +200,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   KitchenChit dco_decode_box_autoadd_kitchen_chit(dynamic raw);
 
   @protected
+  KitchenSlip dco_decode_box_autoadd_kitchen_slip(dynamic raw);
+
+  @protected
   LanAdvertView dco_decode_box_autoadd_lan_advert_view(dynamic raw);
 
   @protected
@@ -1599,6 +1602,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   KitchenChit sse_decode_box_autoadd_kitchen_chit(SseDeserializer deserializer);
+
+  @protected
+  KitchenSlip sse_decode_box_autoadd_kitchen_slip(SseDeserializer deserializer);
 
   @protected
   LanAdvertView sse_decode_box_autoadd_lan_advert_view(
@@ -3430,6 +3436,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_kitchen_chit(
     KitchenChit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_kitchen_slip(
+    KitchenSlip self,
     SseSerializer serializer,
   );
 

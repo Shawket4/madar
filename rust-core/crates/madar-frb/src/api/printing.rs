@@ -85,6 +85,13 @@ impl MadarBridge {
         self.inner.kitchen_round_chits(line, table_label, ticket_ref, width, till_brand)
     }
 
+    /// A round chit's slip rendered again for another printer (its station's
+    /// printer is off, so it goes to the till's, in the till's brand).
+    #[frb(sync)]
+    pub fn render_kitchen_slip(&self, slip: KitchenSlip, brand: PrinterBrand) -> Vec<u8> {
+        self.inner.render_kitchen_slip(slip, brand)
+    }
+
     /// ONE cart line as a kitchen chit, sent early from the cart (the per-line
     /// print button). Renders the chit with the kitchen chit renderer and
     /// routes it like a fired round: the item's station printer, else the

@@ -1375,6 +1375,7 @@ class OrderNotifier extends Notifier<OrderState> {
     if (lines.isEmpty) return;
     final printer = ref.read(printerServiceProvider);
     final brand = printerBrandOf(_bridge.deviceConfig().printerBrand);
+    var lost = false;
     for (final line in lines) {
       final List<CartLineChit> chits;
       try {
@@ -1386,19 +1387,46 @@ class OrderNotifier extends Notifier<OrderState> {
           tillBrand: brand,
         );
       } on Object {
-        return;
+        continue;
       }
       for (final chit in chits) {
         final result = await printCartLineChit(_bridge, printer, chit);
-        if (result == PrintState.failed) {
-          showToast(
-            _tr('printing.failed'),
-            tone: ChipTone.danger,
-            icon: 'xmark.circle',
-          );
-          return;
+        if (result != PrintState.failed) continue;
+        // A station printer that is off never stops the round (review S12):
+        // its dish goes to this till's printer, in the till's own brand.
+        if (chit.target.host != null &&
+            await _printOnTill(printer, chit.chit, brand)) {
+          continue;
         }
+        lost = true;
       }
+    }
+    if (lost) {
+      showToast(
+        _tr('printing.failed'),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+    }
+  }
+
+  /// A station's chit on this till's printer instead: `false` when the till
+  /// has no printer or it failed too.
+  Future<bool> _printOnTill(
+    PrinterService printer,
+    KitchenSlip slip,
+    PrinterBrand brand,
+  ) async {
+    try {
+      final tx = printer.activeTransport();
+      if (tx == null) return false;
+      final bytes = _bridge.renderKitchenSlip(slip: slip, brand: brand);
+      await tx.send(bytes).timeout(kPrintTimeout);
+      return true;
+      // Every failure: a platform channel can throw an `Error`.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return false;
     }
   }
 

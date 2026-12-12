@@ -26,7 +26,8 @@ const _burger = CartLineView(
 );
 
 CartLineChit _chit(String? host, int byte) => CartLineChit(
-  chit: const KitchenSlip(at: '12:00', topNotes: [], items: []),
+  // The slip carries its marker in `at`, so the fake can render it again.
+  chit: KitchenSlip(at: '$byte', topNotes: const [], items: const []),
   preview: const [],
   bytes: Uint8List.fromList([byte]),
   target: ChitPrinterTarget(host: host, port: host == null ? null : 9100),
@@ -36,6 +37,9 @@ class _Fake implements MadarBridge {
   /// What the core routes each dish of the line to.
   List<CartLineChit> chits = [_chit('10.0.0.50', 1), _chit(null, 2)];
   final List<(String, List<int>)> sentToStation = [];
+
+  /// Station printers that are off.
+  Set<String> down = {};
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -48,11 +52,15 @@ class _Fake implements MadarBridge {
       return const DeviceConfigView(reconfiguring: false, configured: true);
     }
     if (name == #kitchenRoundChits) return chits;
+    if (name == #renderKitchenSlip) {
+      return Uint8List.fromList([int.parse((a[#slip] as KitchenSlip).at)]);
+    }
     if (name == #sendToPrinter) {
-      sentToStation.add((
-        a[#host] as String,
-        (a[#bytes] as Uint8List).toList(),
-      ));
+      final host = a[#host] as String;
+      if (down.contains(host)) {
+        return Future<void>.error(const MadarError.offline(detail: 'no route'));
+      }
+      sentToStation.add((host, (a[#bytes] as Uint8List).toList()));
       return Future<void>.value();
     }
     return null;
@@ -120,4 +128,30 @@ void main() {
     expect(bridge.sentToStation.map((s) => s.$1), ['10.0.0.50']);
     expect(till.sent, isEmpty);
   });
+
+  // Review S12: one station printer that is off must not stop the round.
+  test(
+    'a station printer that is off: its dish goes to the till, the rest go on',
+    () async {
+      final bridge = _Fake()
+        ..chits = [_chit('10.0.0.50', 1), _chit('10.0.0.51', 2), _chit(null, 3)]
+        ..down = {'10.0.0.50'};
+      final till = _TillPrinter(bridge);
+      final c = _container(bridge, till);
+      await c.read(orderProvider.notifier).printRound(const [
+        _burger,
+        _burger,
+      ], tableLabel: 'T4');
+      expect(bridge.sentToStation.map((s) => s.$1), [
+        '10.0.0.51',
+        '10.0.0.51',
+      ], reason: 'the bar printer still gets both lines');
+      expect(till.sent, [
+        [1],
+        [3],
+        [1],
+        [3],
+      ], reason: 'the grill dishes fall back to the till printer');
+    },
+  );
 }
