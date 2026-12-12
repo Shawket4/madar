@@ -143,6 +143,8 @@ mod testkit;
 #[cfg(test)]
 mod trust_tests;
 #[cfg(test)]
+mod account_ended_tests;
+#[cfg(test)]
 mod offline_b_tests;
 #[cfg(test)]
 mod staff_comp_tests;
@@ -324,6 +326,10 @@ const K_HELD_CLEANUP_LOG: &str = "held:cleanup_log";
 
 /// Unix seconds until which the server refuses PINs on this tablet (§3.4).
 pub(crate) const K_PIN_BLOCKED_UNTIL: &str = "auth:pin_blocked_until";
+/// The words the sign-in screen shows after the core signed someone out
+/// because a manager removed or turned off their account (P1): who, and
+/// why. Cleared by the next successful sign-in.
+pub(crate) const K_SIGNED_OUT_NOTICE: &str = "auth:signed_out_notice";
 /// Voiding a bill or a bill line (TILL-6).
 pub(crate) const TICKETS_VOID: &str = "tickets.void";
 /// Throwing away a refused money record (CORE-W2-3): the review capability.
@@ -847,6 +853,7 @@ impl MadarCore {
         let mut state = match session::unlock_from_bundle(&self.store, &name, &pin, &branch_id) {
             Ok(s) => {
                 offline_pin::cleared(&self.store);
+                let _ = self.store.kv_delete(K_SIGNED_OUT_NOTICE);
                 s
             }
             Err(e) => {
@@ -1400,9 +1407,18 @@ impl MadarCore {
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag("error", format!("{} refused: {err}", item.op_type));
                 }
+                // The signed-in person's account is gone (P1): they are signed
+                // out with words, the op waits (uncounted) for whoever signs in
+                // next, and the queue is not parked behind a PIN that can never
+                // work. A borrowed token's owner removed: as any refused token.
+                SendOutcome::AccountEnded(code) if self.account_ended(code) => {
+                    self.store
+                        .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
+                    return Ok(());
+                }
                 // Token expired → park the whole queue (no budget burned) until
                 // the next successful login re-drains.
-                SendOutcome::AuthExpired => {
+                SendOutcome::AuthExpired | SendOutcome::AccountEnded(_) => {
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
                     // A rejected BORROWED (foreign) token is no good — drop it and
@@ -2755,12 +2771,68 @@ impl MadarCore {
             }
             return;
         }
-        if madar_api::apis::auth_api::get_my_permissions(&self.api.config())
-            .await
-            .is_ok()
-        {
-            self.auth_paused.store(false, Relaxed);
+        match madar_api::apis::auth_api::get_my_permissions(&self.api.config()).await {
+            Ok(_) => self.auth_paused.store(false, Relaxed),
+            // The person, not just the session, is gone (P1).
+            Err(e) => {
+                if let Some(code) = net::account_ended_code(&net::map_api_error(e)) {
+                    self.account_ended(code);
+                }
+            }
         }
+    }
+
+    /// The server refused this till's own bearer because a manager REMOVED or
+    /// TURNED OFF the signed-in person's account (401 `ACCOUNT_REMOVED` /
+    /// `ACCOUNT_INACTIVE`, P1). Asking them for their PIN again (the reauth
+    /// sheet, and a queue parked behind it) could never work, and each try
+    /// counted toward the tablet's wrong-PIN wait. Instead:
+    ///
+    /// - they are signed out at once, as `logout` does (carts parked under
+    ///   them, the outbox kept whole, their open drawer left as device state);
+    /// - they leave this device's offline list, so they cannot sign in here
+    ///   again even before the next list is fetched;
+    /// - the sign-in screen says who and why (`signed_out_notice`);
+    /// - the outbox is NOT parked: it holds silently with nobody signed in and
+    ///   drains under the next person's online sign-in, every op keeping its
+    ///   own author (the server books and flags a removed author's work).
+    ///
+    /// Only when the refused bearer is the signed-in person's own: a borrowed
+    /// token whose owner was removed is dropped like any refused borrowed
+    /// token, and the person signed in now stays. Returns whether it acted.
+    pub(crate) fn account_ended(&self, code: &str) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        let Some(session) = self.current_session() else {
+            return false;
+        };
+        let own = self.api.bearer().as_deref().and_then(jwt_sub).as_deref() == Some(session.user_id.as_str());
+        if !own || self.borrowed_token.load(Relaxed) {
+            return false;
+        }
+        self.sign_out_removed(&session, code);
+        true
+    }
+
+    /// Sign `session`'s person out because the server said a manager removed
+    /// or turned off their account: the words, the offline list, the sign-out,
+    /// and no park (see [`Self::account_ended`]).
+    fn sign_out_removed(&self, session: &session::SessionSnapshot, code: &str) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let key = if code == net::ACCOUNT_INACTIVE {
+            "login.account_inactive"
+        } else {
+            "login.account_removed"
+        };
+        let words = i18n::tr(&self.current_locale(), key).replace("{name}", session.display_name.trim());
+        let _ = self.store.kv_put(K_SIGNED_OUT_NOTICE, &words);
+        session::forget_person(&self.store, &session.user_id);
+        let _ = self.logout(false);
+        self.auth_paused.store(false, Relaxed);
+        self.push_diag("warn", format!("signed out: {code} for {}", session.user_id));
+        // The shell re-reads the session on a till change and lands on sign-in;
+        // the sync chrome re-reads the outbox.
+        self.store
+            .emit_changes([changes::TILLS, changes::OUTBOX, changes::SYNC]);
     }
 
     /// Drop a BORROWED (foreign) bearer + its persisted token and require this teller
@@ -2797,6 +2869,9 @@ enum SendOutcome {
     Refused(String),
     /// 401 — park the whole queue until the next successful login.
     AuthExpired,
+    /// 401 `ACCOUNT_REMOVED` / `ACCOUNT_INACTIVE` — the signed-in person is
+    /// gone (P1): sign them out, keep the op for the next person.
+    AccountEnded(&'static str),
     /// Connectivity blip — reschedule without burning retry budget; stop the pass.
     Offline,
     /// Retryable server/transport error — counted exponential backoff.
@@ -2915,7 +2990,10 @@ pub(crate) const NO_APPROVAL_LIFTS: &[&str] = &["REPLAY_AUTHOR_UNVERIFIED", "REP
 pub(crate) fn classify_send(err: CoreError, idem: Idem, code: Option<&str>) -> SendOutcome {
     match err {
         CoreError::Offline { .. } => SendOutcome::Offline,
-        CoreError::Unauthenticated { .. } => SendOutcome::AuthExpired,
+        ref e @ CoreError::Unauthenticated { .. } => match net::account_ended_code(e) {
+            Some(code) => SendOutcome::AccountEnded(code),
+            None => SendOutcome::AuthExpired,
+        },
         // 5xx / timeouts / undecodable 2xx — retry with backoff.
         CoreError::Transient { detail } | CoreError::Internal { detail } => {
             SendOutcome::Retry(detail)
@@ -7704,6 +7782,13 @@ impl MadarCore {
                     // authority on the next online attempt.
                     offline_pin::server_wait(&self.store, secs);
                 }
+                // The right PIN of someone a manager removed or turned off
+                // (P1). Typed into the re-sign-in sheet of the person signed
+                // in here (a stale token cannot say it, only the PIN can):
+                // they are signed out with words, not left asking again.
+                if let (Some(code), Some(session)) = (net::account_ended_code(&e), self.current_session()) {
+                    self.sign_out_removed(&session, code);
+                }
                 return Err(self.sign_in_refusal(e).await);
             }
         };
@@ -7729,6 +7814,8 @@ impl MadarCore {
         // Token is live from here on. A fresh token un-parks a 401-stalled
         // outbox so a re-login resumes syncing immediately.
         self.api.set_bearer(Some(resp.token.clone()));
+        // Someone signed in: the last sign-out notice has been read (P1).
+        let _ = self.store.kv_delete(K_SIGNED_OUT_NOTICE);
         self.auth_paused
             .store(false, std::sync::atomic::Ordering::Relaxed);
         // A fresh online login installs THIS teller's own token, so any borrowed
@@ -7929,6 +8016,19 @@ impl MadarCore {
     pub fn pin_wait_seconds(&self) -> u32 {
         // Counted by the steady clock, never the wall clock (`offline_pin`).
         offline_pin::wait_left(&self.store)
+    }
+
+    /// Why the last person was signed out by the core, in the app's language,
+    /// when it was because a manager removed or turned off their account
+    /// ("Mona's account was removed by a manager, so they were signed out. Ask
+    /// someone else to sign in."). `None` otherwise. The sign-in screen shows
+    /// it until the next successful sign-in clears it (P1).
+    pub fn signed_out_notice(&self) -> Option<String> {
+        self.store
+            .kv_get(K_SIGNED_OUT_NOTICE)
+            .ok()
+            .flatten()
+            .filter(|w| !w.trim().is_empty())
     }
 
     /// One-call sign-in. The online→offline decision lives HERE, not in the host

@@ -93,6 +93,14 @@ impl MadarBridge {
         self.inner.pin_wait_seconds()
     }
 
+    /// Why the last person was signed out by the core, when a manager removed
+    /// or turned off their account; shown on the sign-in screen until someone
+    /// signs in. `None` otherwise.
+    #[frb(sync)]
+    pub fn signed_out_notice(&self) -> Option<String> {
+        self.inner.signed_out_notice()
+    }
+
     /// One-call sign-in: online first, offline PIN unlock fallback.
     pub async fn sign_in(&self, req: LoginRequest) -> Result<SessionSnapshot, MadarError> {
         self.inner.sign_in(req).await.map_err(MadarError::from)

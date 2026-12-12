@@ -1748,6 +1748,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// One-call sign-in: online first, offline PIN unlock fallback.
   Future<SessionSnapshot> signIn({required LoginRequest req});
 
+  /// Why the last person was signed out by the core, when a manager removed
+  /// or turned off their account; shown on the sign-in screen until someone
+  /// signs in. `None` otherwise.
+  String? signedOutNotice();
+
   /// The leg a typed amount auto-fills (the only one still open), if any.
   CheckoutSplit? splitAutoFill({
     required PlatformInt64 dueMinor,

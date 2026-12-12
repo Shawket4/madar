@@ -1,0 +1,203 @@
+//! P1 (2026-12-12): a manager removed or turned off the account of the person
+//! signed in on this till. The server's 401 says so (`ACCOUNT_REMOVED` /
+//! `ACCOUNT_INACTIVE`); the till signs them out with words, takes them off its
+//! offline list, keeps every queued op for the next person and never parks the
+//! queue behind a PIN that can no longer work. An older server's
+//! `SESSION_REVOKED` keeps today's behaviour.
+
+use std::sync::atomic::Ordering::Relaxed;
+
+use madar_time::ext::*;
+
+use serde_json::json;
+
+use crate::testkit::{self, Stub, StubResponse, BRANCH, TELLER};
+
+/// Unpadded base64url, to mint a token whose `sub` the core reads.
+fn b64url(bytes: &[u8]) -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let n = chunk.iter().enumerate().fold(0u32, |acc, (i, b)| acc | (u32::from(*b) << (16 - 8 * i)));
+        for i in 0..=chunk.len() {
+            out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+/// A token for `sub` that runs for another hour (the core never checks the
+/// signature; it reads `sub` and `exp` as hints).
+fn token_of(sub: &str) -> String {
+    let exp = madar_time::OffsetDateTime::now_utc().unix_timestamp() + 3600;
+    format!("hdr.{}.sig", b64url(json!({ "sub": sub, "exp": exp }).to_string().as_bytes()))
+}
+
+fn refused(code: &str) -> StubResponse {
+    StubResponse::json(401, json!({ "error": "Your session has ended.", "code": code }))
+}
+
+/// Sara is signed in on her own token, with a void she queued waiting to send
+/// (queued straight into the outbox, so no background send races the test).
+async fn sara_with_work(stub: &Stub) -> std::sync::Arc<crate::MadarCore> {
+    let core = testkit::online_core(&stub.base, "").await;
+    core.api.set_bearer(Some(token_of(TELLER)));
+    core.set_online(true);
+    let order = "00000000-0000-0000-0000-00000000a0e1";
+    core.store
+        .enqueue(&crate::store::NewOutboxOp {
+            id: format!("{order}:void"),
+            op_type: "void_order".into(),
+            idempotency_key: format!("{order}:void"),
+            payload: json!({ "order_id": order, "request": { "reason": "wrong_order" } }).to_string(),
+            event_at: madar_time::OffsetDateTime::now_utc().rfc3339(),
+            user_id: Some(TELLER.into()),
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(core.sync_status().pending_outbox, 1, "work waiting to send");
+    core
+}
+
+fn bundle_names(core: &crate::MadarCore) -> Vec<String> {
+    let raw = core.store.kv_get(crate::session::BUNDLE_KEY).unwrap().unwrap_or_default();
+    serde_json::from_str::<serde_json::Value>(&raw).unwrap()["tellers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_removed_account_is_signed_out_with_words_and_its_work_kept_for_the_next_person() {
+    let stub = Stub::start(|req| req.path.starts_with("/sync/replay").then(|| refused("ACCOUNT_REMOVED"))).await;
+    let core = sara_with_work(&stub).await;
+    let queued = core.sync_status().pending_outbox;
+
+    core.drain_outbox().await.unwrap();
+
+    assert!(core.current_session().is_none(), "Sara is signed out at once");
+    let words = core.signed_out_notice().expect("the sign-in screen says why");
+    assert!(words.contains("Sara") && words.contains("removed by a manager"), "{words}");
+    let status = core.sync_status();
+    assert!(!status.auth_paused, "no PIN sheet, no queue parked behind it");
+    assert_eq!(status.pending_outbox, queued, "every queued op kept for the next person");
+    assert_eq!(status.dead_outbox, 0, "nothing dead-lettered");
+    assert_eq!(core.pin_wait_seconds(), 0, "nobody is charged a wrong-PIN wait");
+    assert!(!bundle_names(&core).contains(&"Sara".to_string()), "off the offline list at once");
+    assert!(
+        core.unlock_offline("Sara".into(), "1234".into(), BRANCH.into()).is_err(),
+        "she cannot sign in here again offline"
+    );
+    assert!(
+        core.unlock_offline(String::new(), "1234".into(), BRANCH.into()).is_err(),
+        "nor by her PIN alone"
+    );
+}
+
+#[tokio::test]
+async fn a_turned_off_account_heard_from_a_pull_is_signed_out_the_same_way() {
+    let stub = Stub::start(|req| req.path.starts_with("/sync/pull").then(|| refused("ACCOUNT_INACTIVE"))).await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.api.set_bearer(Some(token_of(TELLER)));
+    core.set_online(true);
+
+    let _ = core.pull(false).await;
+
+    assert!(core.current_session().is_none());
+    let words = core.signed_out_notice().unwrap();
+    assert!(words.contains("Sara") && words.contains("turned off by a manager"), "{words}");
+    assert!(!core.sync_status().auth_paused);
+}
+
+/// The next person signs in (here offline, against the list) and the notice
+/// has done its job.
+#[tokio::test]
+async fn the_notice_lasts_until_someone_signs_in() {
+    use argon2::password_hash::SaltString;
+    use argon2::{Argon2, PasswordHasher};
+    let stub = Stub::start(|req| req.path.starts_with("/sync/replay").then(|| refused("ACCOUNT_REMOVED"))).await;
+    let core = sara_with_work(&stub).await;
+    // Omar is on the list too.
+    let raw = core.store.kv_get(crate::session::BUNDLE_KEY).unwrap().unwrap();
+    let mut bundle: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let salt = SaltString::encode_b64(b"madar-test-salt").unwrap();
+    let phc = Argon2::default().hash_password(b"5678", &salt).unwrap().to_string();
+    bundle["tellers"].as_array_mut().unwrap().push(json!({
+        "user_id": "00000000-0000-0000-0000-0000000000cc", "name": "Omar",
+        "role": "teller", "is_active": true, "offline_pin_hash": phc,
+    }));
+    core.store.kv_put(crate::session::BUNDLE_KEY, &bundle.to_string()).unwrap();
+
+    core.drain_outbox().await.unwrap();
+    assert!(core.signed_out_notice().is_some());
+    assert_eq!(bundle_names(&core), ["Omar"], "only Sara left the list");
+
+    core.set_online(false);
+    core.unlock_offline("Omar".into(), "5678".into(), BRANCH.into()).expect("Omar signs in");
+    assert!(core.signed_out_notice().is_none(), "read and done");
+}
+
+/// A BORROWED token (another person's, flushing Sara's offline backlog) whose
+/// owner was removed: Sara stays signed in, the borrowed token is dropped and
+/// she is asked to sign in under her own account, as for any refused borrowed
+/// token. An older server's SESSION_REVOKED on her own token: unchanged.
+#[tokio::test]
+async fn only_the_signed_in_persons_own_removed_account_signs_them_out() {
+    let stub = Stub::start(|req| req.path.starts_with("/sync/replay").then(|| refused("ACCOUNT_REMOVED"))).await;
+    let core = sara_with_work(&stub).await;
+    core.api.set_bearer(Some(token_of("00000000-0000-0000-0000-0000000000cc")));
+    core.borrowed_token.store(true, Relaxed);
+
+    core.drain_outbox().await.unwrap();
+
+    assert_eq!(core.current_session().map(|s| s.user_id), Some(TELLER.to_string()));
+    assert!(core.signed_out_notice().is_none());
+    assert!(!core.api.has_bearer(), "the borrowed token is dropped");
+    assert!(core.auth_paused.load(Relaxed), "Sara signs in under her own account");
+
+    let old = Stub::start(|req| req.path.starts_with("/sync/replay").then(|| refused("SESSION_REVOKED"))).await;
+    let core = sara_with_work(&old).await;
+    core.drain_outbox().await.unwrap();
+    assert_eq!(core.current_session().map(|s| s.user_id), Some(TELLER.to_string()), "an older server: as today");
+    assert!(core.auth_paused.load(Relaxed), "the queue parks for her sign-in, as today");
+    assert!(core.signed_out_notice().is_none());
+    assert!(bundle_names(&core).contains(&"Sara".to_string()));
+}
+
+/// A STALE token cannot say the account is gone (an expired token is refused
+/// before the session is looked at), so the till asks Sara for her PIN as
+/// ever. The server answers her right PIN with the account-ended code: she is
+/// signed out with words there and then, not left on the sheet.
+#[tokio::test]
+async fn a_removed_persons_pin_at_the_resign_in_sheet_signs_them_out() {
+    // Armed after the test core's own (offline) sign-in.
+    let armed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let arm = armed.clone();
+    let stub = Stub::start(move |req| {
+        (arm.load(Relaxed) && req.path.starts_with("/auth/login"))
+            .then(|| refused("ACCOUNT_REMOVED").on_auth())
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_online(true);
+    armed.store(true, Relaxed);
+    let err = core
+        .login(crate::session::LoginRequest {
+            mode: crate::session::LoginMode::Pin,
+            name: Some("Sara".into()),
+            pin: Some("1234".into()),
+            branch_id: Some(BRANCH.into()),
+            email: None,
+            password: None,
+            org_id: None,
+        })
+        .await
+        .expect_err("refused");
+    assert_eq!(crate::net::account_ended_code(&err), Some("ACCOUNT_REMOVED"));
+    assert!(core.current_session().is_none(), "signed out there and then");
+    assert!(core.signed_out_notice().unwrap().contains("Sara"));
+    assert!(!bundle_names(&core).contains(&"Sara".to_string()));
+    assert!(!core.sync_status().auth_paused);
+}

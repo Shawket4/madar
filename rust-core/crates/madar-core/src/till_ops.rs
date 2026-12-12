@@ -11,6 +11,11 @@ use crate::error::CoreError;
 use crate::till::{self, TillRecord, TillView};
 use crate::{cash_i32, checkout, device, net, store, till_views, MadarCore};
 
+/// A force-close refused while this device still holds the till's unsent work
+/// (worded by `till.force_close_wait_sync`).
+pub(crate) const TILL_STILL_SENDING: &str =
+    "This till still has sales waiting to send. Try again once they have gone.";
+
 struct SessionParts {
     branch_id: String,
     user_id: String,
@@ -809,7 +814,8 @@ impl MadarCore {
         })
     }
 
-    /// A manager closes someone's till from this device (online only).
+    /// A manager closes someone's till from this device (online only): one
+    /// open elsewhere, or one left open here by someone no longer signed in.
     pub async fn force_close_till(&self, till_id: String, reason: String) -> Result<(), CoreError> {
         let sp = self.session_parts()?;
         if !sp.online {
@@ -822,6 +828,23 @@ impl MadarCore {
             return Err(CoreError::Validation {
                 field: "reason".into(),
                 detail: "say why the till was closed for someone else".into(),
+            });
+        }
+        // The server works out the close from the sales it holds. A till open
+        // on THIS device (a person signed out because a manager removed their
+        // account, P1) may still hold sales, cash and voids waiting to send:
+        // send them first, and refuse while any still waits, so the close
+        // figures count every one of them.
+        let _ = self.drain_outbox().await;
+        if self
+            .store
+            .list_active_for_till(&till_id)?
+            .iter()
+            .any(|op| op.status != "dead")
+        {
+            return Err(CoreError::Validation {
+                field: "till".into(),
+                detail: TILL_STILL_SENDING.into(),
             });
         }
         tills_api::force_close_till(

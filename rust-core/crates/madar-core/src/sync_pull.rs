@@ -1255,6 +1255,9 @@ impl MadarCore {
             // included. Raise the sign-in prompt now, as a refused send does,
             // not when the next sale fails to send (owner, 2026-12-05: a till
             // back after a day rang a sale on a till force-closed meanwhile).
+            // The signed-in person's account is gone (P1): signed out with
+            // words, nothing parked behind their PIN.
+            Err(e) if crate::net::account_ended_code(e).is_some_and(|code| self.account_ended(code)) => {}
             Err(CoreError::Unauthenticated { .. }) if self.sync_branch().is_some() && self.api.has_bearer() => {
                 use std::sync::atomic::Ordering::Relaxed;
                 if self.borrowed_token.load(Relaxed) {

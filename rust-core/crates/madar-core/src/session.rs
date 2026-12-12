@@ -627,6 +627,23 @@ pub(crate) fn feed_lists_live(store: &Store, branch: &str, user_id: &str) -> boo
     })
 }
 
+/// Take a person off this device's offline list at once (P1): the server
+/// said a manager removed or turned off their account, so nobody signs in as
+/// them here again, by name or by PIN, nor approves as them — not even before
+/// the next list is fetched. Best-effort; nothing else in the list changes.
+pub(crate) fn forget_person(store: &Store, user_id: &str) {
+    let Ok(Some(raw)) = store.kv_get(BUNDLE_KEY) else {
+        return;
+    };
+    let Ok(mut bundle) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return;
+    };
+    if let Some(tellers) = bundle.get_mut("tellers").and_then(|t| t.as_array_mut()) {
+        tellers.retain(|t| t.get("user_id").and_then(|u| u.as_str()) != Some(user_id));
+    }
+    let _ = store.kv_put(BUNDLE_KEY, &bundle.to_string());
+}
+
 /// The name of a person in the offline bundle, for showing who did something
 /// while the till has no connection. `None` when this device never cached them.
 pub(crate) fn bundle_person_name(store: &Store, user_id: &str) -> Option<String> {

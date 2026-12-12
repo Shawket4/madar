@@ -912,6 +912,28 @@ pub(crate) const TOKEN_EXPIRED: &str = "TOKEN_EXPIRED";
 /// 401: this phone was signed out (a new phone, a new number, deactivated).
 pub(crate) const DEVICE_REVOKED: &str = "DEVICE_REVOKED";
 
+/// 401: the signed-in person's account was removed by a manager (MadarRust
+/// `auth::sessions::ACCOUNT_REMOVED`, P1). Their session ended with it.
+pub(crate) const ACCOUNT_REMOVED: &str = "ACCOUNT_REMOVED";
+/// 401: the signed-in person's account was turned off by a manager.
+pub(crate) const ACCOUNT_INACTIVE: &str = "ACCOUNT_INACTIVE";
+/// A 401 that says the PERSON is gone, not just their session: the core
+/// signs them out with words instead of asking for a PIN that can never
+/// work again (`MadarCore::account_ended`). It becomes
+/// `Unauthenticated { detail: code }`; a server older than these codes sends
+/// `SESSION_REVOKED` and nothing changes.
+pub(crate) const ACCOUNT_ENDED_CODES: &[&str] = &[ACCOUNT_REMOVED, ACCOUNT_INACTIVE];
+
+/// The account-ended code an error carries, if it carries one.
+pub(crate) fn account_ended_code(e: &CoreError) -> Option<&'static str> {
+    match e {
+        CoreError::Unauthenticated { detail } => {
+            ACCOUNT_ENDED_CODES.iter().copied().find(|c| *c == detail.as_str())
+        }
+        _ => None,
+    }
+}
+
 /// The staff principal's coded refusals. A 401 one becomes
 /// `Unauthenticated { detail: code }`, a 403 one `Forbidden { resource: code }`.
 pub(crate) const STAFF_CODES: &[&str] = &[
@@ -1024,6 +1046,11 @@ pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
             401 => CoreError::Unauthenticated { detail: code },
             _ => CoreError::Forbidden { resource: code, action: backend_envelope.unwrap_or_default() },
         };
+    }
+    if status == 401 {
+        if let Some(code) = extract_error_code(body).filter(|c| ACCOUNT_ENDED_CODES.contains(&c.as_str())) {
+            return CoreError::Unauthenticated { detail: code };
+        }
     }
     if let Some(code) = extract_error_code(body).filter(|c| DAWAM_CODES.contains(&c.as_str())) {
         return CoreError::Server { status, code, detail: backend_envelope.unwrap_or_else(|| reason(status).to_string()) };
@@ -1482,6 +1509,22 @@ mod tests {
             status_to_error(422, r#"{"error":"bad field"}"#),
             CoreError::Validation { .. }
         ));
+    }
+
+    /// P1: a 401 that says the PERSON is gone keeps its code, so the core can
+    /// sign them out with words; every other 401 is as before.
+    #[test]
+    fn status_to_error_401_keeps_an_account_ended_code() {
+        for code in [ACCOUNT_REMOVED, ACCOUNT_INACTIVE] {
+            let e = status_to_error(401, &format!(r#"{{"error":"Gone","code":"{code}"}}"#));
+            assert!(matches!(&e, CoreError::Unauthenticated { detail } if detail == code), "{e:?}");
+            assert_eq!(account_ended_code(&e), Some(code));
+        }
+        let old = status_to_error(401, r#"{"error":"Your session has ended.","code":"SESSION_REVOKED"}"#);
+        assert!(matches!(&old, CoreError::Unauthenticated { detail } if detail == "Your session has ended."));
+        assert_eq!(account_ended_code(&old), None);
+        // Not a 401: never an account-ended answer.
+        assert_eq!(account_ended_code(&status_to_error(403, r#"{"error":"x","code":"ACCOUNT_REMOVED"}"#)), None);
     }
 
     #[test]
