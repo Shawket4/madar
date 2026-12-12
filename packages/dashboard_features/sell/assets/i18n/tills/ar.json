@@ -1,1 +1,15 @@
-{}
+{
+  "payouts.type.expense": "نفقات",
+  "payouts.type.stock_purchase": "شراء بضاعة",
+  "payouts.type.owner_withdrawal": "سحب المالك",
+  "payouts.type.staff_payment": "مدفوعات للموظفين",
+  "payouts.type.bank_deposit": "إيداع في البنك",
+  "payouts.type.unspecified": "غير محدد",
+  "payouts.noItem": "بدون صنف",
+  "payouts.whatFor": "نوع السحب",
+  "payouts.whatForHint": "اختر نوع السحب أولًا.",
+  "payouts.item": "الصنف المشترى",
+  "payouts.itemHint": "اختياري: صنف من المخزون. لا يُضاف شيء إلى المخزون.",
+  "payouts.itemSearch": "ابحث عن صنف",
+  "payouts.itemEmpty": "لا توجد أصناف"
+}
