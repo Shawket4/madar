@@ -2024,14 +2024,15 @@ fn pull_customer(core: &crate::MadarCore, seq: i64, row: serde_json::Value) {
     crate::sync_pull::apply_page(&core.store, testkit::BRANCH, &resp, &crate::sync_pull::protected_rows(&core.store), true).unwrap();
 }
 
-/// The server's answer to a queued customer op, folded as the drain folds it.
+/// The server's answer to a queued customer op, with the feed horizon it
+/// came with, folded as the drain folds it.
 #[cfg(test)]
-fn ack_customer_op(core: &crate::MadarCore, op_id: &str, answer: serde_json::Value) {
+fn ack_customer_op(core: &crate::MadarCore, op_id: &str, answer: serde_json::Value, sync_seq: Option<i64>) {
     let item = core.store.list_active().unwrap().into_iter().find(|i| i.id == op_id).expect("queued");
     core.store
         .with_conn(|c| {
-            crate::ledger::fold::fold(c, &item, Some(&answer), &[])?;
             c.execute("DELETE FROM outbox WHERE seq=?1", [item.seq])?;
+            crate::customer_sync::acked(c, &item, Some(&answer), sync_seq)?;
             Ok(())
         })
         .unwrap();
@@ -3000,9 +3001,9 @@ async fn the_customers_tab_is_most_recent_first_and_counts_this_tills_sale() {
         &core,
         // The server's real shapes (MadarRust `customer_profile_compute`, v1).
         serde_json::json!({"id": mona, "name": "Mona", "created_at": "2026-01-01T08:00:00Z",
-            "visit_count": 4, "total_spent": 4000, "last_order_at": "2026-09-01T08:00:00.000Z",
+            "visit_count": 4, "total_spent": 4000, "last_visit_on": "2026-09-01",
             "profile": {"v": 1, "visits": 4, "spent": 4000, "avg": 1000,
-                "first_at": "2026-08-01T08:00:00.000Z", "last_at": "2026-09-01T08:00:00.000Z",
+                "first_on": "2026-08-01", "last_on": "2026-09-01",
                 "window": 4, "lines": 4, "cadence_days": 10.3, "daypart": "morning",
                 "items": [{"id": latte, "name": "Latte", "size": null, "n": 4, "qty": 4, "way": {"size": null, "addons": []}}],
                 "addons": [], "usual": {"id": latte, "name": "Latte", "size": null, "addons": [], "n": 4},
@@ -3021,6 +3022,12 @@ async fn the_customers_tab_is_most_recent_first_and_counts_this_tills_sale() {
     assert!(!page.has_more);
     assert_eq!(page.rows[1].visits, 4);
     assert_eq!(page.rows[1].favorite.as_deref(), Some("Latte"));
+    // Days only, never times (owner, 2026-12-12).
+    assert_eq!(page.rows[1].last_visit_at.as_deref(), Some("2026-09-01"));
+    // Ali never bought: the server says so (0), so the profile shows the real
+    // empty state, never "history on its way" (re-check NB6).
+    let ali_profile = core.customer_profile(ali.clone()).unwrap().unwrap();
+    assert!(!ali_profile.history_pending && !ali_profile.has_history);
     assert_eq!(page.rows[0].customer.id, hana.id);
 
     core.cart_add(None, latte.clone(), "Latte".into(), 1_000).unwrap();
@@ -3119,7 +3126,7 @@ async fn a_customer_edit_rides_over_the_servers_latest_copy() {
     assert!(core.discard_outbox_item(ops[0].id.clone(), None).unwrap());
     assert_eq!(shown(&core), ("Omar K.".into(), "01112223333".into()));
     // The rename lands: folded in, nothing queued, the row is the server's.
-    ack_customer_op(&core, &ops[1].id, serde_json::json!({"id": omar, "status": "updated", "kept": []}));
+    ack_customer_op(&core, &ops[1].id, serde_json::json!({"id": omar, "status": "updated", "kept": []}), None);
     assert_eq!(shown(&core), ("Omar K.".into(), "01112223333".into()));
     assert!(!core.customer_by_id(omar.clone()).unwrap().unwrap().pending);
     assert!(!crate::sync_pull::protected_rows(&core.store).contains(&("customer".to_string(), omar.clone())));
@@ -3129,7 +3136,7 @@ async fn a_customer_edit_rides_over_the_servers_latest_copy() {
     pull_customer(&core, 8, srv("Dashboard name", "01112223333"));
     assert_eq!(shown(&core).0, "Till name");
     let op = core.store.list_active().unwrap().into_iter().find(|o| o.op_type == "update_customer").unwrap();
-    ack_customer_op(&core, &op.id, serde_json::json!({"id": omar, "status": "updated", "kept": ["name_newer"]}));
+    ack_customer_op(&core, &op.id, serde_json::json!({"id": omar, "status": "updated", "kept": ["name_newer"]}), None);
     assert_eq!(shown(&core).0, "Dashboard name");
     // The next feed row replaces the row as usual.
     pull_customer(&core, 9, srv("Omar Final", "01112223333"));
@@ -3335,7 +3342,7 @@ async fn the_customers_tab_pages_and_stays_quick_with_thousands() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     grant_customers(&core, &["customers.attach", "customers.view"]);
     let profile = serde_json::json!({"v": 1, "visits": 30, "spent": 30000, "avg": 1000,
-        "first_at": "2026-01-01T08:00:00.000Z", "last_at": "2026-12-01T08:00:00.000Z", "window": 30, "lines": 45,
+        "first_on": "2026-01-01", "last_on": "2026-12-01", "window": 30, "lines": 45,
         "cadence_days": 11.0, "daypart": "morning",
         "items": (0..5).map(|i| serde_json::json!({"id": format!("item-{i}"), "name": format!("Item {i}"), "size": "Large", "n": 10 - i, "qty": 12,
             "way": {"size": "Large", "addons": [{"id": "oat", "qty": 1}]}})).collect::<Vec<_>>(),
@@ -3351,7 +3358,7 @@ async fn the_customers_tab_pages_and_stays_quick_with_thousands() {
                 let id = uid(&format!("bulk-{i}"));
                 let row = serde_json::json!({"id": id, "name": format!("Customer {i:04}"), "phone": format!("0100{:07}", i),
                     "phone_key": format!("20100{:07}", i), "created_at": "2026-01-01T08:00:00Z",
-                    "visit_count": 30, "total_spent": 30000, "last_order_at": format!("2026-11-{:02}T08:00:00.000Z", 1 + i % 28),
+                    "visit_count": 30, "total_spent": 30000, "last_visit_on": format!("2026-11-{:02}", 1 + i % 28),
                     "profile": profile});
                 tx.execute(
                     "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('customer',?1,?2,5,?3)",
@@ -3410,4 +3417,84 @@ async fn the_customers_tab_pages_and_stays_quick_with_thousands() {
     // per row or a parse of every profile.
     assert!(page_ms < 3_000 && search_ms < 3_000, "page {page_ms} ms, search {search_ms} ms");
     assert!(picker_ms < 1_500 && profile_ms < 1_500, "picker {picker_ms} ms, profile {profile_ms} ms");
+}
+
+/// An edit's ack never folds over a newer server row: a change someone made
+/// to the same field after the edit landed (the feed brought it before the
+/// ack was read) is not undone by the ack (re-check NT1).
+#[tokio::test]
+async fn an_ack_never_folds_over_a_newer_server_row() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    grant_customers(&core, &["customers.attach", "customers.view", "customers.edit"]);
+    serve_edits(&core);
+    let omar = uid("cust-omar");
+    let srv = |name: &str| serde_json::json!({"id": omar, "name": name, "updated_at": "2026-12-01T08:00:00Z", "visit_count": 2});
+    seed_customer(&core, srv("Omar"));
+    let name = |core: &crate::MadarCore| core.customer_by_id(omar.clone()).unwrap().unwrap().name;
+    core.update_customer(omar.clone(), Some("Till name".into()), None).unwrap();
+    // The server took the edit (its feed then stood at 8), and the dashboard
+    // renamed him after it (seq 9); the pull lands before the ack is read.
+    pull_customer(&core, 9, srv("Dashboard name"));
+    let op = core.store.list_active().unwrap().into_iter().find(|o| o.op_type == "update_customer").unwrap();
+    ack_customer_op(&core, &op.id, serde_json::json!({"id": omar, "status": "updated", "kept": []}), Some(8));
+    assert_eq!(name(&core), "Dashboard name", "the later rename stands");
+    // An ack from after the row the till holds is folded in as before.
+    core.update_customer(omar.clone(), Some("Till again".into()), None).unwrap();
+    let op = core.store.list_active().unwrap().into_iter().find(|o| o.op_type == "update_customer").unwrap();
+    ack_customer_op(&core, &op.id, serde_json::json!({"id": omar, "status": "updated", "kept": []}), Some(12));
+    assert_eq!(name(&core), "Till again");
+}
+
+/// A LAN peer's create that will never be sent from here, thrown away: the
+/// customer it stood for goes from this till, as before this round (re-check
+/// NT3).
+#[tokio::test]
+async fn a_discarded_peer_create_takes_its_customer_with_it() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_rows(&core, &[]);
+    grant_customers(&core, &["customers.attach", "customers.view"]);
+    let id = uid("peer-ghost");
+    let create = serde_json::json!({"op": "create_customer", "teller_id": testkit::TELLER,
+        "request": {"id": id, "name": "Ghost", "phone": null, "branch_id": testkit::BRANCH}});
+    crate::mirror_replay_op(&core.store, &create.to_string());
+    assert!(core.customer_by_id(id.clone()).unwrap().is_some());
+    let backup = core.store.list_active().unwrap().into_iter().find(|o| o.op_type == "lan_mirror").unwrap();
+    core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE seq=?1", [backup.seq])?)).unwrap();
+    assert!(core.discard_outbox_item(backup.id, None).unwrap());
+    assert!(core.customer_by_id(id.clone()).unwrap().is_none(), "the server never had them");
+}
+
+/// An edit waiting for a customer whose create never reaches the server is
+/// held for a while, then shown in the Sync list as stuck, with its reason
+/// and the usual discard: never invisible, never forever (re-check NT4).
+#[tokio::test]
+async fn an_edit_waiting_for_a_customer_that_never_comes_is_shown() {
+    let stub = Stub::start(|r| {
+        if r.path.starts_with("/sync/replay") {
+            return Some(StubResponse::json(409, serde_json::json!({"error": "not yet", "code": "CUSTOMER_NOT_YET"})));
+        }
+        None
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    grant_customers(&core, &["customers.attach", "customers.view", "customers.edit"]);
+    serve_edits(&core);
+    core.set_online(true);
+    let mona = uid("cust-mona-elsewhere");
+    seed_customer(&core, serde_json::json!({"id": mona, "name": "Mona", "updated_at": "2026-12-01T08:00:00Z"}));
+    core.update_customer(mona.clone(), Some("Mona A.".into()), None).unwrap();
+    drain(&core).await;
+    let edit = || core.store.list_active().unwrap().into_iter().find(|o| o.op_type == "update_customer").unwrap();
+    assert_eq!((edit().status.as_str(), edit().attempts), ("pending", 0), "held while it may wait");
+    // Half an hour of waiting later: stuck, said why, discardable.
+    let key = format!("{}{}", crate::customer_sync::WAIT_KV, edit().id);
+    let long_ago = crate::now_ms() - crate::customer_sync::WAIT_MS - 1;
+    core.store.kv_put(&key, &long_ago.to_string()).unwrap();
+    drain(&core).await;
+    let stuck = edit();
+    assert_eq!(stuck.status, "dead");
+    assert!(stuck.last_error.as_deref().is_some_and(|e| e.contains("never reached the server")), "{:?}", stuck.last_error);
+    assert!(core.discard_outbox_item(stuck.id.clone(), None).unwrap());
+    assert!(core.store.kv_get(&key).unwrap().is_none());
+    assert_eq!(core.customer_by_id(mona.clone()).unwrap().unwrap().name, "Mona", "back to the server's");
 }

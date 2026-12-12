@@ -1352,6 +1352,14 @@ impl MadarCore {
                     self.store.with_tx_touch(|tx, touched| {
                         store::mark_acked_on(tx, item.seq, server_id.as_deref())?;
                         touched.extend(ledger::fold::fold(tx, &item, body.as_ref(), &methods)?);
+                        // A customer's add or edit (or a peer's backup of one):
+                        // folded into the row's base as the server answered,
+                        // unless the base already holds a server row from at
+                        // or after this answer (`customer_sync::acked`).
+                        if item.entity_type.as_deref() == Some(customer_sync::TYPE) {
+                            customer_sync::acked(tx, &item, body.as_ref(), sync_seq)?;
+                            touched.push(changes::CUSTOMERS);
+                        }
                         // The horizon that includes this op: the feed decides by
                         // seq, not by time, when the row may be treated as gone.
                         if let (Some(seq), Some(ty)) = (sync_seq, item.entity_type.as_deref()) {
@@ -2651,7 +2659,20 @@ impl MadarCore {
                     let code = raw.as_ref().and_then(|(_, text)| net::extract_error_code(text));
                     if customer_edit {
                         if let Some(why) = customer_edit_waits(code.as_deref(), raw.as_ref().map(|(_, t)| t.as_str())) {
-                            return SendOutcome::Held(why);
+                            // Waiting for its customer to reach the server: for a
+                            // while, then shown as stuck with its reason (and the
+                            // usual discard), never forever and unseen.
+                            let for_customer = code.as_deref() == Some("CUSTOMER_NOT_YET");
+                            let may_wait = !for_customer
+                                || self
+                                    .store
+                                    .with_conn(|c| customer_sync::may_wait(c, &item.id, now_ms()))
+                                    .unwrap_or(true);
+                            return if may_wait {
+                                SendOutcome::Held(why)
+                            } else {
+                                SendOutcome::Dead(i18n::tr(&self.current_locale(), "customers.err_never_reached"))
+                            };
                         }
                     }
                     *refusal_out = raw;
