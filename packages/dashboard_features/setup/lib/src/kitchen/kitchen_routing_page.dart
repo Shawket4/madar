@@ -144,6 +144,7 @@ class _KitchenRoutingPageState extends ConsumerState<KitchenRoutingPage>
     final List<MenuItemWithCosts> items;
     try {
       items = await fetchAllPages<MenuItemWithCosts>(
+        idOf: (m) => m.id,
         run: ref.read(exportRunProvider.notifier),
         (offset, limit) async {
           final res = await api.menu.listMenuCatalog(

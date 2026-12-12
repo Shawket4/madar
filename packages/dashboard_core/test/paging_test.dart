@@ -44,6 +44,7 @@ void main() {
       final seen = <ExportProgress?>[];
       c.listen(exportRunProvider, (_, v) => seen.add(v));
       final all = await fetchAllPages<int>(
+        idOf: (r) => r,
         run: c.read(exportRunProvider.notifier),
         (offset, limit) async => ExportPage([
           for (var i = offset; i < offset + limit && i < 1200; i++) i,
@@ -64,11 +65,12 @@ void main() {
       final c = _container(MemoryPreferences());
       final run = c.read(exportRunProvider.notifier);
       var calls = 0;
-      Future<List<int>> walk() => fetchAllPages<int>(run: run, (o, l) async {
-        calls++;
-        if (calls == 2) run.cancel();
-        return ExportPage(List.generate(l, (i) => o + i));
-      });
+      Future<List<int>> walk() =>
+          fetchAllPages<int>(idOf: (r) => r, run: run, (o, l) async {
+            calls++;
+            if (calls == 2) run.cancel();
+            return ExportPage(List.generate(l, (i) => o + i));
+          });
       await expectLater(walk(), throwsA(isA<ExportCancelled>()));
       expect(calls, 2);
       expect(c.read(exportRunProvider), isNull);
@@ -80,6 +82,7 @@ void main() {
       run.cancel();
       calls = 10;
       final next = await fetchAllPages<int>(
+        idOf: (r) => r,
         run: run,
         (o, l) async => ExportPage(o == 0 ? [1, 2, 3] : const []),
       );

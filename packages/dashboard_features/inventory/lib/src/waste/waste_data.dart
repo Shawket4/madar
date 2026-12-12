@@ -94,6 +94,7 @@ Future<List<StockMovement>> fetchWholeWasteLog(
 }) {
   final api = apiWithHeaders(transport, exportRequestHeaders);
   return fetchAllPages(
+    idOf: (m) => m.id,
     run: run,
     (offset, limit) async => ExportPage(
       await api.inventory.listWaste(

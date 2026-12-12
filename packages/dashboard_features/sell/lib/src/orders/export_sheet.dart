@@ -83,34 +83,28 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       );
       // Walked by pages (progress, cancel, never one huge body), with the
       // list's own type and channel. An order rung up mid-walk shifts the
-      // pages by one: a repeated id is dropped.
-      final seen = <String>{};
-      final orders =
-          await fetchAllPages<OrderExport>(
-            run: ref.read(exportRunProvider.notifier),
-            (offset, limit) async {
-              final res = await api.orders.exportOrders(
-                branchId: m.branchId,
-                tillId: m.till,
-                tellerName: m.teller,
-                waiterName: m.waiter,
-                paymentMethod: m.payment,
-                status: m.status,
-                orderType: widget.listKey.type,
-                channel: widget.listKey.channel,
-                from: m.from == null ? null : DateTime.parse(m.from!),
-                to: m.to == null ? null : DateTime.parse(m.to!),
-                limit: limit,
-                offset: offset,
-              );
-              return ExportPage(res.data, total: res.total);
-            },
-          ).then(
-            (all) => [
-              for (final o in all)
-                if (seen.add(o.id)) o,
-            ],
+      // pages by one: the walk keeps each id once.
+      final orders = await fetchAllPages<OrderExport>(
+        idOf: (o) => o.id,
+        run: ref.read(exportRunProvider.notifier),
+        (offset, limit) async {
+          final res = await api.orders.exportOrders(
+            branchId: m.branchId,
+            tillId: m.till,
+            tellerName: m.teller,
+            waiterName: m.waiter,
+            paymentMethod: m.payment,
+            status: m.status,
+            orderType: widget.listKey.type,
+            channel: widget.listKey.channel,
+            from: m.from == null ? null : DateTime.parse(m.from!),
+            to: m.to == null ? null : DateTime.parse(m.to!),
+            limit: limit,
+            offset: offset,
           );
+          return ExportPage(res.data, total: res.total);
+        },
+      );
       if (!mounted) return;
       if (orders.isEmpty) {
         DashToast.error(context, t('ordersExport.noOrders'));
