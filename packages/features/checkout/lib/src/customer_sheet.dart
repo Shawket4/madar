@@ -6,6 +6,22 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
+/// What "Add new" fills in from the search typed before it: a search that is
+/// mostly digits is a phone, anything else a name. The digits are folded
+/// first ([MadarDigitsFormatter.foldDigits]), so a number typed on an Arabic
+/// keyboard's number row (٠-٩) is a phone too and lands as ASCII, the way the
+/// phone field would have kept it.
+@visibleForTesting
+({String name, String phone}) newCustomerFromQuery(String query) {
+  final typed = query.trim();
+  final q = MadarDigitsFormatter.foldDigits(typed);
+  final digits = q.replaceAll(RegExp('[^0-9]'), '');
+  if (digits.length >= 3 && digits.length * 2 >= q.length) {
+    return (name: '', phone: q);
+  }
+  return (name: typed, phone: '');
+}
+
 /// Pick (or add) the customer a sale is for.
 ///
 /// By default the pick lands on the open charge; [onPicked] takes it instead
@@ -171,12 +187,11 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
                 onTap: () => setState(() {
                   _adding = true;
                   _error = null;
-                  final q = _query.text.trim();
-                  final digits = q.replaceAll(RegExp('[^0-9]'), '');
-                  if (digits.length >= 3 && digits.length * 2 >= q.length) {
-                    _phone.text = q;
+                  final q = newCustomerFromQuery(_query.text);
+                  if (q.phone.isNotEmpty) {
+                    _phone.text = q.phone;
                   } else {
-                    _name.text = q;
+                    _name.text = q.name;
                   }
                 }),
               ),
