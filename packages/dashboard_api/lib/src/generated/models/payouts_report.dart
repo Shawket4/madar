@@ -9,6 +9,7 @@ class PayoutsReport {
     required this.byTeller,
     required this.cashFlow,
     required this.granularity,
+    this.payoutRows,
     this.previousFrom,
     this.previousTo,
     required this.previousTotals,
@@ -37,6 +38,7 @@ class PayoutsReport {
       PayoutsCashFlow.fromJson,
     ),
     granularity: decString(json['granularity'], 'PayoutsReport.granularity'),
+    payoutRows: decIntN(json['payout_rows'], 'PayoutsReport.payout_rows'),
     previousFrom: decDateTimeN(
       json['previous_from'],
       'PayoutsReport.previous_from',
@@ -78,8 +80,15 @@ class PayoutsReport {
   /// `day` | `week` | `month`.
   final String granularity;
 
-  /// The previous period of equal length (`from − (to − from)` to `from`),
-  /// when both `from` and `to` were given.
+  /// How many rows `payouts/rows` holds for this scope and range (every
+  /// pay-out, corrected ones included): the export's exact size. Additive.
+  final int? payoutRows;
+
+  /// The period the change is measured against: the same span of the shop's
+  /// calendar just before `from` (a calendar month for a calendar month,
+  /// else as many days), and while the period is still running only as much
+  /// of it as has elapsed (today so far against yesterday up to the same
+  /// time). `previous_to` is the last instant included.
   final DateTime? previousFrom;
 
   final DateTime? previousTo;
@@ -105,6 +114,8 @@ class PayoutsReport {
     'by_teller': byTeller.map((e) => e.toJson()).toList(),
     'cash_flow': cashFlow.toJson(),
     'granularity': granularity,
+    if (payoutRows != null || explicitNulls.contains('payout_rows'))
+      'payout_rows': payoutRows,
     if (previousFrom != null || explicitNulls.contains('previous_from'))
       'previous_from': encDateTimeN(previousFrom),
     if (previousTo != null || explicitNulls.contains('previous_to'))

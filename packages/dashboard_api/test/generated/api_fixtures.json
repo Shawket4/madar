@@ -636,6 +636,7 @@
     "tills": 7
    },
    "granularity": "text",
+   "payout_rows": 7,
    "previous_from": "2026-10-08T07:00:00.000Z",
    "previous_to": "2026-10-08T07:00:00.000Z",
    "previous_totals": [
@@ -27775,6 +27776,7 @@
     "tills": 7
    },
    "granularity": "text",
+   "payout_rows": 7,
    "previous_from": "2026-10-08T07:00:00.000Z",
    "previous_to": "2026-10-08T07:00:00.000Z",
    "previous_totals": [

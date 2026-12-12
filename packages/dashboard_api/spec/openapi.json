@@ -51409,7 +51409,7 @@
           {
             "name": "from",
             "in": "query",
-            "description": "Tills OPENED at or after this instant.",
+            "description": "Tills OPENED at or after this instant. Required (400 without).",
             "required": false,
             "schema": {
               "type": "string",
@@ -51419,7 +51419,7 @@
           {
             "name": "to",
             "in": "query",
-            "description": "Tills OPENED at or before this instant.",
+            "description": "Tills OPENED at or before this instant. Required (400 without).",
             "required": false,
             "schema": {
               "type": "string",
@@ -51552,6 +51552,29 @@
             }
           },
           {
+            "name": "limit",
+            "in": "query",
+            "description": "Read the list a page at a time, for an export (no cap: exports are\nevery row): at most this many pay-outs (1 to [`MAX_PAYOUT_ROWS_PAGE`];\nmore is clamped), newest first. Absent, the answer is the whole list in\none body, refused past [`MAX_PAYOUT_ROWS`], as before. Additive.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "maximum": 2000,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Pay-outs to skip before the page (with `limit`; default 0).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
             "name": "branch_id",
             "in": "path",
             "required": true,
@@ -51563,7 +51586,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Every pay-out on the tills opened in the range, newest first, corrected ones flagged. Refused (400) past 5000 rows: narrow the range.",
+            "description": "Every pay-out on the tills opened in the range, newest first, corrected ones flagged. Without `limit`, refused (400) past 5000 rows: narrow the range. With `limit`/`offset`, one page, never refused for its size (exports read every row this way).",
             "content": {
               "application/json": {
                 "schema": {
@@ -102500,13 +102523,18 @@
             "type": "string",
             "description": "`day` | `week` | `month`."
           },
+          "payout_rows": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many rows `payouts/rows` holds for this scope and range (every\npay-out, corrected ones included): the export's exact size. Additive."
+          },
           "previous_from": {
             "type": [
               "string",
               "null"
             ],
             "format": "date-time",
-            "description": "The previous period of equal length (`from − (to − from)` to `from`),\nwhen both `from` and `to` were given."
+            "description": "The period the change is measured against: the same span of the shop's\ncalendar just before `from` (a calendar month for a calendar month,\nelse as many days), and while the period is still running only as much\nof it as has elapsed (today so far against yesterday up to the same\ntime). `previous_to` is the last instant included."
           },
           "previous_to": {
             "type": [

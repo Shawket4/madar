@@ -264,6 +264,8 @@ class ReportsApi {
     required String branchId,
     DateTime? from,
     DateTime? to,
+    int? limit,
+    int? offset,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -272,6 +274,8 @@ class ReportsApi {
         query: {
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
+          if (limit != null) 'limit': [queryValue(limit)],
+          if (offset != null) 'offset': [queryValue(offset)],
         },
       ),
     );
