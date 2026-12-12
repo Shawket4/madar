@@ -17,7 +17,7 @@ pub struct OfflineTellerCredential {
     pub is_active: bool,
     #[serde(rename = "name")]
     pub name: String,
-    /// argon2id verifier of the user's PIN (derived at online login). `null` until the user has logged in online at least once.
+    /// argon2id verifier of the user's PIN (derived at online login). `null` until the user has logged in online at least once. Always `null` in a bundle served to a device (sweep 2026-12-11, AUTH-3): its verifier is `offline_pin_v2`, which only that device can use.
     #[serde(
         rename = "offline_pin_hash",
         default,
@@ -25,6 +25,14 @@ pub struct OfflineTellerCredential {
         skip_serializing_if = "Option::is_none"
     )]
     pub offline_pin_hash: Option<Option<String>>,
+    /// This device's own verifier for the person (see `auth::offline`): recompute `pre` from the typed PIN, then check `phc` with the device's key. Additive; absent when the person has no verifier yet.
+    #[serde(
+        rename = "offline_pin_v2",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub offline_pin_v2: Option<Option<Box<models::OfflinePinV2>>>,
     /// PIN-login role: `teller`, `waiter`, or `kitchen`. The device uses this to route the offline session (a waiter lands on tickets, a kitchen device on the KDS) without re-querying the backend.
     #[serde(rename = "role")]
     pub role: String,
@@ -43,6 +51,7 @@ impl OfflineTellerCredential {
             is_active,
             name,
             offline_pin_hash: None,
+            offline_pin_v2: None,
             role,
             user_id,
         }

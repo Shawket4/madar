@@ -3,25 +3,96 @@
 part of '../models.dart';
 
 /// Who a PIN belongs to, asked by a till for a manager's approval.
+///
+/// With `capability` it is the approval itself (sweep 2026-12-11, AUTH-8): the
+/// server checks the PIN AND that its holder may approve this act at this
+/// branch, and answers with a token bound to the act. Without it the answer is
+/// exactly the old one (identify only). Every field after `branch_id` is
+/// additive.
 @immutable
 class ApproverRequest {
-  const ApproverRequest({required this.branchId, required this.pin});
+  const ApproverRequest({
+    this.act,
+    this.ageMinutes,
+    this.amountMinor,
+    required this.branchId,
+    this.capability,
+    this.own,
+    this.percentBps,
+    required this.pin,
+    this.subjectUserId,
+    this.valueMinor,
+    this.explicitNulls = const {},
+  });
 
-  factory ApproverRequest.fromJson(Map<String, Object?> json) =>
-      ApproverRequest(
-        branchId: decString(json['branch_id'], 'ApproverRequest.branch_id'),
-        pin: decString(json['pin'], 'ApproverRequest.pin'),
-      );
+  factory ApproverRequest.fromJson(
+    Map<String, Object?> json,
+  ) => ApproverRequest(
+    act: decStringN(json['act'], 'ApproverRequest.act'),
+    ageMinutes: decIntN(json['age_minutes'], 'ApproverRequest.age_minutes'),
+    amountMinor: decIntN(json['amount_minor'], 'ApproverRequest.amount_minor'),
+    branchId: decString(json['branch_id'], 'ApproverRequest.branch_id'),
+    capability: decStringN(json['capability'], 'ApproverRequest.capability'),
+    own: decBoolN(json['own'], 'ApproverRequest.own'),
+    percentBps: decIntN(json['percent_bps'], 'ApproverRequest.percent_bps'),
+    pin: decString(json['pin'], 'ApproverRequest.pin'),
+    subjectUserId: decStringN(
+      json['subject_user_id'],
+      'ApproverRequest.subject_user_id',
+    ),
+    valueMinor: decIntN(json['value_minor'], 'ApproverRequest.value_minor'),
+  );
+
+  /// What it is for: `order:<id>`, `ticket:<id>`, `line:<item_id>`,
+  /// `till:<id>` or `flags:<branch>`; absent when the till does not know yet
+  /// (a sale not rung, a waste).
+  final String? act;
+
+  final int? ageMinutes;
+
+  /// The act's figures as the till framed them; the server judges the act it
+  /// is spent on by its own, never more than these.
+  final int? amountMinor;
 
   /// The till's branch. The organization is derived from it.
   final String branchId;
 
+  /// The act to approve, e.g. `orders.void`. Absent: identify only.
+  final String? capability;
+
+  final bool? own;
+
+  final int? percentBps;
+
   /// The PIN the approver typed.
   final String pin;
 
+  /// Who the approval is FOR (the person doing the act). Default: the caller.
+  final String? subjectUserId;
+
+  final int? valueMinor;
+
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
+    if (act != null || explicitNulls.contains('act')) 'act': act,
+    if (ageMinutes != null || explicitNulls.contains('age_minutes'))
+      'age_minutes': ageMinutes,
+    if (amountMinor != null || explicitNulls.contains('amount_minor'))
+      'amount_minor': amountMinor,
     'branch_id': branchId,
+    if (capability != null || explicitNulls.contains('capability'))
+      'capability': capability,
+    if (own != null || explicitNulls.contains('own')) 'own': own,
+    if (percentBps != null || explicitNulls.contains('percent_bps'))
+      'percent_bps': percentBps,
     'pin': pin,
+    if (subjectUserId != null || explicitNulls.contains('subject_user_id'))
+      'subject_user_id': subjectUserId,
+    if (valueMinor != null || explicitNulls.contains('value_minor'))
+      'value_minor': valueMinor,
   };
 
   @override

@@ -72,6 +72,10 @@ fn cache_flag(core: &crate::MadarCore, id: i64, cap: &str, reason: &str) {
 fn the_capability_of_a_refused_op_comes_from_its_type_and_its_discount_kind() {
     use super::capability_for_op;
     assert_eq!(capability_for_op("void_order", "{}"), Some("orders.void"));
+    // A bill or a line comes off under the ticket's own capability (TILL-6):
+    // an `orders.void` approval never lifted the server's `open_tickets:delete`.
+    assert_eq!(capability_for_op("void_ticket", "{}"), Some("tickets.void"));
+    assert_eq!(capability_for_op("void_ticket_line", "{}"), Some("tickets.void"));
     assert_eq!(capability_for_op("refund_order", "{}"), Some("refunds.create"));
     assert_eq!(capability_for_op("record_waste", "{}"), Some("inventory.waste.record"));
     // The payloads' flat `discount_*` fields (real payloads built through the
@@ -371,7 +375,8 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
             });
         }
         if r.path.starts_with("/authz/flags") {
-            return Some(if r.path.contains("approval=") {
+            // The approval rides the X-Madar-Approval header, never the URL.
+            return Some(if r.header("x-madar-approval").is_some() {
                 StubResponse::json(
                     200,
                     json!([{ "id": 7, "branch_id": BRANCH, "op": "CreateOrder",
@@ -403,13 +408,17 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
     assert!(res.authorized.contains(&"flag:7".to_string()));
     assert_eq!(res.summary, "2 of 2");
 
-    // The pull carried the approval...
-    let pulls = stub.requests("/authz/flags?");
+    // The pull carried the approval, in a header and not the URL...
+    let pulls: Vec<_> = stub
+        .requests("/authz/flags")
+        .into_iter()
+        .filter(|r| r.method == "GET")
+        .collect();
     assert!(
-        pulls.iter().any(|r| r.path.contains("approval=")),
-        "the GET pull carries the minted approval: {:?}",
-        pulls.iter().map(|r| r.path.clone()).collect::<Vec<_>>()
+        pulls.iter().any(|r| r.header("x-madar-approval").is_some()),
+        "the GET pull carries the minted approval"
     );
+    assert!(pulls.iter().all(|r| !r.path.contains("approval")), "never in the URL");
     // ...and so did the bulk call, naming Mona as the approver, for Sara's act.
     let calls = stub.requests("/authz/flags/bulk-review");
     let body: serde_json::Value = serde_json::from_str(&calls.last().unwrap().body).unwrap();
@@ -459,4 +468,59 @@ async fn an_approver_without_the_review_right_still_gets_the_servers_403_on_the_
     assert_eq!(res.authorized, vec![format!("op:{seq}")]);
     assert_eq!(res.left.len(), 1);
     assert!(res.left[0].why.contains("approvals.review"), "{}", res.left[0].why);
+}
+
+/// Review round 3, R3-S4: a flag about trust is listed as the dashboard's;
+/// a manager's PIN on the till clears the operational one only.
+#[tokio::test]
+async fn a_trust_flag_is_left_for_the_dashboard() {
+    let stub = Stub::start(|r| {
+        if r.path.starts_with("/authz/flags/bulk-review") {
+            let body: serde_json::Value = serde_json::from_str(&r.body).unwrap_or_default();
+            let ids = body["flag_ids"].clone();
+            return Some(StubResponse::json(
+                200,
+                json!({ "resolved": ids, "pending": [] }),
+            ));
+        }
+        if r.path.starts_with("/authz/flags") {
+            return Some(StubResponse::json(403, json!({ "error": "no" })));
+        }
+        None
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    core.set_online(true);
+    add_manager(&core, &["orders.void", "approvals.review"]);
+    cache_flag(&core, 7, "orders.void", "unauthorized_offline");
+    cache_flag(&core, 8, "orders.void", "approved_offline");
+    let view = core.pending_manager_actions();
+    let kind = |id: &str| view.items.iter().find(|i| i.id == id).unwrap().kind.clone();
+    assert_eq!(kind("flag:7"), "flagged");
+    assert_eq!(kind("flag:8"), "dashboard");
+    assert!(
+        view.can_authorize,
+        "the operational one can be cleared here"
+    );
+
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
+    assert_eq!(res.authorized, vec!["flag:7".to_string()]);
+    assert_eq!(res.left.len(), 1);
+    assert_eq!(res.left[0].id, "flag:8");
+    let sent: serde_json::Value = serde_json::from_str(
+        &stub
+            .requests("/authz/flags/bulk-review")
+            .last()
+            .unwrap()
+            .body,
+    )
+    .unwrap();
+    assert_eq!(
+        sent["flag_ids"],
+        json!([7]),
+        "the trust flag is never sent with a PIN"
+    );
 }

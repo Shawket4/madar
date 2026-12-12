@@ -338,7 +338,7 @@ async fn parity_one_device_online_offline_reconnect_close() {
     fire(&core, 2).await;
     let t_void = fire(&core, 1).await;
     converge(&core).await;
-    core.void_ticket(t_void.clone(), Some("customer_changed_mind".into())).await.unwrap();
+    core.void_ticket(t_void.clone(), Some("customer_changed_mind".into()), None).await.unwrap();
     let synced: Vec<_> = core.list_till_orders().await.unwrap().into_iter().filter(|o| !o.queued).collect();
     core.refund_order(synced[0].id.clone(), synced[0].total_minor / 2, "cash".into(), "damaged".into(), None).await.unwrap();
     converge(&core).await;

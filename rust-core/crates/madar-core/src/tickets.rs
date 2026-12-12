@@ -52,6 +52,11 @@ pub(crate) struct SettleTicketCommand {
 pub(crate) struct VoidTicketCommand {
     pub ticket_id: String,
     pub request: models::VoidOpenTicketRequest,
+    /// A manager's approval when the person may not void bills themselves
+    /// (`tickets.void`, TILL-6): the envelope's `approval`. Absent on ops
+    /// queued by older builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<serde_json::Value>,
 }
 
 /// Take ONE line off a bill — "they sent the calamari back". The same request
@@ -62,6 +67,9 @@ pub(crate) struct VoidTicketLineCommand {
     pub ticket_id: String,
     pub item_id: String,
     pub request: models::VoidOpenTicketRequest,
+    /// As [`VoidTicketCommand::approval`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<serde_json::Value>,
 }
 
 // ── FFI view DTOs ─────────────────────────────────────────────────────────────

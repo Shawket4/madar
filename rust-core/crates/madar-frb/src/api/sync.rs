@@ -5,6 +5,7 @@ use flutter_rust_bridge::frb;
 
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
+use madar_core::approvals::ApprovalView;
 
 pub use madar_core::timefmt::TimeStyle;
 pub use madar_core::assets::AssetSyncView;
@@ -128,8 +129,19 @@ impl MadarBridge {
 
     /// Discard a single DEAD command (the teller gives up on it). Returns true
     /// if a dead command with that id was removed.
-    pub fn discard_outbox_item(&self, id: String) -> Result<bool, MadarError> {
-        self.inner.discard_outbox_item(id).map_err(MadarError::from)
+    pub fn discard_outbox_item(
+        &self,
+        id: String,
+        approval: Option<ApprovalView>,
+    ) -> Result<bool, MadarError> {
+        self.inner.discard_outbox_item(id, approval).map_err(MadarError::from)
+    }
+
+    /// Is offline sign-in off on this tablet until a manager signs in on it
+    /// once? (The server serves the offline list only to a keyed tablet.)
+    #[frb(sync)]
+    pub fn offline_sign_in_needs_manager(&self) -> bool {
+        self.inner.offline_sign_in_needs_manager()
     }
 
     /// Local table changes, as batches of logical table names (`orders`, `tills`,

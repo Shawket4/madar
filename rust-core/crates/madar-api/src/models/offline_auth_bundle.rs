@@ -13,9 +13,25 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct OfflineAuthBundle {
+    /// The device's branch.
+    #[serde(
+        rename = "branch_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "generated_at")]
     pub generated_at: String,
-    /// The org's stable LAN-relay secret, hex-encoded. Devices derive a per-branch HMAC-SHA256 subkey from it to sign every LAN message (Phase E), so only branch-provisioned devices are trusted on the shared Wi-Fi.
+    /// The branch's LAN key, hex: `HMAC-SHA256(org secret, branch_id)`, exactly the key a till used to derive from the org secret, so old and new tills of one branch still talk.
+    #[serde(
+        rename = "lan_branch_key",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lan_branch_key: Option<Option<String>>,
+    /// Empty: the org-wide LAN secret no longer leaves the server (sweep 2026-12-11). Kept on the wire for old readers; see `lan_branch_key`.
     #[serde(rename = "lan_secret")]
     pub lan_secret: String,
     #[serde(rename = "org_id")]
@@ -33,7 +49,9 @@ impl OfflineAuthBundle {
         tellers: Vec<models::OfflineTellerCredential>,
     ) -> OfflineAuthBundle {
         OfflineAuthBundle {
+            branch_id: None,
             generated_at,
+            lan_branch_key: None,
             lan_secret,
             org_id,
             tellers,

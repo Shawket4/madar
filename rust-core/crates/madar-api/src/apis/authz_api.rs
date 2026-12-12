@@ -51,8 +51,10 @@ pub struct GetMyAuthzParams {
 pub struct ListFlagsParams {
     /// Include flags already reviewed. Default false: the queue is what is left to look at.
     pub include_reviewed: Option<bool>,
-    /// Optional one-time manager approval, the ordinary `ReplayApproval` shape JSON-encoded (a GET has no body). A till signed in as a TELLER uses it to pull its own branch's flags with a manager's PIN; leaving it out is exactly the old behaviour, `approvals.review` on the bearer.
+    /// Optional one-time manager approval, the ordinary `ReplayApproval` shape JSON-encoded (a GET has no body). A till signed in as a TELLER uses it to pull its own branch's flags with a manager's PIN; leaving it out is exactly the old behaviour, `approvals.review` on the bearer. Tills from review round 1 send it as the `X-Madar-Approval` header instead, which wins; this parameter stays for the tills before them.
     pub approval: Option<String>,
+    /// A one-time manager approval (a `ReplayApproval` as JSON), preferred over the `approval` query parameter, which proxies log.
+    pub x_madar_approval: Option<String>,
 }
 
 /// struct for passing parameters to the method [`rename_role`]
@@ -629,6 +631,9 @@ pub async fn list_flags(
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(param_value) = params.x_madar_approval {
+        req_builder = req_builder.header("X-Madar-Approval", param_value.to_string());
     }
     if let Some(ref token) = configuration.bearer_access_token {
         req_builder = req_builder.bearer_auth(token.to_owned());
