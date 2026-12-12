@@ -22,6 +22,8 @@ struct Req {
 
 enum Resp {
     Reply(u16, serde_json::Value),
+    /// A 302 to this location.
+    Redirect(String),
     /// Close the connection without answering.
     Drop,
 }
@@ -82,6 +84,13 @@ async fn serve(handler: Handler) -> String {
                 };
                 match handler(&req) {
                     Resp::Drop => drop(sock),
+                    Resp::Redirect(to) => {
+                        let out = format!(
+                            "HTTP/1.1 302 X\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        );
+                        let _ = sock.write_all(out.as_bytes()).await;
+                        let _ = sock.shutdown().await;
+                    }
                     Resp::Reply(status, json) => {
                         let body = json.to_string();
                         let out = format!(
@@ -424,4 +433,35 @@ async fn refusals_are_named() {
     )
     .await;
     assert_eq!(r, Err(UploadError::TooLarge));
+}
+
+/// A redirect to another host is not followed: the device's credential and
+/// the release secret never reach it (till trust review round 2, R2-N4).
+#[tokio::test]
+async fn a_redirect_to_another_host_is_not_followed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (path, _) = dump_file(&tmp, 500);
+    let elsewhere: Arc<Mutex<Vec<Req>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen = elsewhere.clone();
+    let other = serve(Arc::new(move |r: &Req| {
+        seen.lock().unwrap().push(r.clone());
+        Resp::Reply(200, serde_json::json!({}))
+    }))
+    .await;
+    let to = other.clone();
+    let ours = serve(Arc::new(move |r: &Req| {
+        Resp::Redirect(format!("{to}{}", r.target))
+    }))
+    .await;
+    let auth = Auth {
+        device_id: Some("dev-1".into()),
+        device_token: Some("tok".into()),
+        bearer: None,
+    };
+    let result = upload(&path, &ours, SECRET, &auth, &claims(), None, &|_, _| {}).await;
+    assert!(result.is_err(), "{result:?}");
+    assert!(
+        elsewhere.lock().unwrap().is_empty(),
+        "the other host saw nothing"
+    );
 }
