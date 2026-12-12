@@ -705,8 +705,14 @@ class _History extends ConsumerWidget {
                       cost: r.lines[i].lineCost != null
                           ? f.fmtMoney(r.lines[i].lineCost)
                           : '—',
-                      unitCost: r.lines[i].unitCostExact != null
-                          ? formatUnitCost(f, r.lines[i].unitCostExact!)
+                      unitCost:
+                          (r.lines[i].unitCostExact ?? r.lines[i].unitCost) !=
+                              null
+                          ? formatUnitCost(
+                              f,
+                              (r.lines[i].unitCostExact ??
+                                  r.lines[i].unitCost)!,
+                            )
                           : '—',
                       mono: mono,
                     ),

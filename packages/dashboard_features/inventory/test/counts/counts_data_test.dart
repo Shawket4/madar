@@ -144,4 +144,21 @@ void main() {
     expect(r.unitCost, 3.5);
     expect(r.isNew, isTrue);
   });
+
+  // Catalog review round 2, N5: the exact cost is preferred, so a past count
+  // keeps its value on screen after kg → g (whole 0, exact 0.4 piastres/g).
+  test('a count row takes the exact cost when the count kept it', () {
+    final exact = CountRow.fromItem(
+      StocktakeItem.fromJson({
+        ...item('flour').toJson(),
+        'unit_cost': 0,
+        'unit_cost_exact': 0.4,
+      }),
+    );
+    expect(exact.unitCost, 0.4);
+    final whole = CountRow.fromItem(
+      StocktakeItem.fromJson({...item('sugar').toJson(), 'unit_cost': 400}),
+    );
+    expect(whole.unitCost, 400);
+  });
 }
