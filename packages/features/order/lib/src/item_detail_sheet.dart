@@ -1768,17 +1768,32 @@ class ItemDoseDial extends StatelessWidget {
           ),
         ],
         const SizedBox(height: Space.sm),
-        Opacity(
-          opacity: untouched ? 0.45 : 1,
-          child: MadarWheel(
-            labels: [for (final s in stops) s.label],
-            // A stop the core does not list (a rule edited since) rests on
-            // the first: the core holds whatever is sent to its range anyway.
-            index: at < 0 ? 0 : at,
-            suffix: dose.unit,
-            semanticLabel: dose.name,
-            onChanged: (i) => onDialled(stops[i].ticks),
-          ),
+        // Untouched, a tap on the wheel dials where it rests (an explicit
+        // amount at the opening stop, with no chip there to tap). The tap
+        // layer sits above the wheel, which still turns under a drag.
+        Stack(
+          children: [
+            Opacity(
+              opacity: untouched ? 0.45 : 1,
+              child: MadarWheel(
+                labels: [for (final s in stops) s.label],
+                // A stop the core does not list (a rule edited since) rests
+                // on the first: the core holds whatever is sent to its range.
+                index: at < 0 ? 0 : at,
+                suffix: dose.unit,
+                semanticLabel: dose.name,
+                onChanged: (i) => onDialled(stops[i].ticks),
+              ),
+            ),
+            if (untouched)
+              Positioned.fill(
+                child: GestureDetector(
+                  key: ValueKey('dose-wheel-tap:${dose.groupId}'),
+                  behavior: HitTestBehavior.translucent,
+                  onTap: () => onDialled(stops[at < 0 ? 0 : at].ticks),
+                ),
+              ),
+          ],
         ),
       ],
     );

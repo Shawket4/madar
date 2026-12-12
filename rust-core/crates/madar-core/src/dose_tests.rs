@@ -569,6 +569,7 @@ async fn the_order_sends_the_dose_as_its_amount() {
 
     let dialled = wire_addon(&req, 0, COFFEE).expect("the dose option is on the line");
     assert_eq!(dialled["amount"], json!(17.5), "real units, not ticks");
+    assert_eq!(dialled["amount_asked"], json!(true), "someone dialled it");
     assert_eq!(dialled["quantity"], json!(1));
     assert_eq!(dialled["unit_price"], json!(875), "the whole dose's charge");
     // An ordinary add-on goes out exactly as it always did.
@@ -576,6 +577,7 @@ async fn the_order_sends_the_dose_as_its_amount() {
     assert_eq!(shot, &json!({ "addon_item_id": SHOT, "quantity": 2, "unit_price": 1500 }));
     // Nobody dialled the second line: the till still says the amount it rang.
     assert_eq!(wire_addon(&req, 1, COFFEE).unwrap()["amount"], json!(14.0));
+    assert!(wire_addon(&req, 1, COFFEE).unwrap().get("amount_asked").is_none(), "the size's own amount says nothing");
 }
 
 #[tokio::test]
@@ -759,6 +761,7 @@ async fn an_asked_for_zero_is_sent_named_by_its_stop_and_printed() {
     let (req, receipt) = sold(&core).await;
     let none = wire_addon(&req, 0, COFFEE).expect("Sada is said");
     assert_eq!((none["amount"].clone(), none["unit_price"].clone()), (json!(0.0), json!(0)));
+    assert_eq!(none["amount_asked"], json!(true), "the server books Sada only when asked");
     let printed: Vec<(&str, i64)> = receipt.lines[0].addons.iter().map(|a| (a.name.as_str(), a.price_minor)).collect();
     assert_eq!(printed, [("Coffee: Sada (0 tsp)", 0)], "asked for, so on the receipt too");
 }

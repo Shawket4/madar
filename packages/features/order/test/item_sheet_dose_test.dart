@@ -520,6 +520,28 @@ void main() {
     expect(again.adds.single[#doses], isEmpty);
   });
 
+  testWidgets('untouched, a tap on the wheel dials where it rests', (
+    tester,
+  ) async {
+    final fake = await _open(tester, item: 'turkish');
+    expect(find.text('Not set'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dose-wheel-tap:g-sugar')));
+    await _settle(tester);
+    expect(find.text('Not set'), findsNothing, reason: 'dialled at its start');
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    final doses = fake.adds.single[#doses] as List<DoseSelection>;
+    expect((doses.single.optionId, doses.single.ticks), ('sugar', 0));
+  });
+
+  testWidgets('untouched, the wheel still turns under a drag', (tester) async {
+    final fake = await _open(tester, item: 'turkish');
+    await _turn(tester, 2);
+    expect(_resting(tester), '1.0');
+    expect(find.text('Not set'), findsNothing);
+    expect(fake.previewed.last.single.ticks, 10);
+  });
+
   testWidgets("the untouched words are the core's, in Arabic too", (
     tester,
   ) async {

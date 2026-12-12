@@ -1363,6 +1363,13 @@ fn component_addons(addons: &[cart::CartAddonView]) -> CoreResult<Vec<models::Ad
                 // and makes the drink at the size's own amount.
                 if let Some(d) = a.dose {
                     ai.amount = Some(Some(madar_catalog::dose::from_ticks(d.decimals, d.ticks)));
+                    // Someone dialled it: the server then takes an optional
+                    // dose's zero as an asked-for "none" ("Sugar: Sada"). An
+                    // older till sends no marker, and its zero is an untouched
+                    // dial. A dose left at the size's own amount says nothing.
+                    if d.dialled {
+                        ai.amount_asked = Some(Some(true));
+                    }
                 }
                 Ok(ai)
             })())
