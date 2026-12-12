@@ -14,6 +14,7 @@ class GroupAmount {
     this.step,
     this.stops,
     this.unit,
+    this.unitAr,
     this.explicitNulls = const {},
   });
 
@@ -30,6 +31,7 @@ class GroupAmount {
       (e) => decObject(e, 'GroupAmount.stops[]', DoseStop.fromJson),
     ),
     unit: decStringN(json['unit'], 'GroupAmount.unit'),
+    unitAr: decStringN(json['unit_ar'], 'GroupAmount.unit_ar'),
   );
 
   /// How many decimal places an amount has: 0 (whole) or 1 (to a tenth).
@@ -64,6 +66,12 @@ class GroupAmount {
   /// What one unit is called on the till and the chit ("g"). Display only.
   final String? unit;
 
+  /// The unit's Arabic word ("معلقة"): Arabic lines read it in place of
+  /// `unit`; without one `unit` is read in every language. Answered when
+  /// set; left out of a save (an older editor), what is stored stays; `""`
+  /// clears it.
+  final String? unitAr;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -80,6 +88,7 @@ class GroupAmount {
     if (stops != null || explicitNulls.contains('stops'))
       'stops': stops?.map((e) => e.toJson()).toList(),
     if (unit != null || explicitNulls.contains('unit')) 'unit': unit,
+    if (unitAr != null || explicitNulls.contains('unit_ar')) 'unit_ar': unitAr,
   };
 
   @override

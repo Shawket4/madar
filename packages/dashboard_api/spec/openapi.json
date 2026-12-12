@@ -92998,6 +92998,13 @@
               "null"
             ],
             "description": "What one unit is called on the till and the chit (\"g\"). Display only."
+          },
+          "unit_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The unit's Arabic word (\"معلقة\"): Arabic lines read it in place of\n`unit`; without one `unit` is read in every language. Answered when\nset; left out of a save (an older editor), what is stored stays; `\"\"`\nclears it."
           }
         }
       },

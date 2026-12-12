@@ -2281,7 +2281,8 @@
       "label": "text"
      }
     ],
-    "unit": "text"
+    "unit": "text",
+    "unit_ar": "text"
    },
    "effect": "text",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3795,7 +3796,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "stops": [
      {
@@ -3841,7 +3843,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "stops": [
      {
@@ -6047,7 +6050,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "stops": [
      {
@@ -7707,7 +7711,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "stops": [
      {
@@ -8325,7 +8330,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     }
    }
   ],
@@ -8513,7 +8519,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "effect": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -12115,7 +12122,8 @@
       "label": "text"
      }
     ],
-    "unit": "text"
+    "unit": "text",
+    "unit_ar": "text"
    },
    "effect": "text",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -13268,7 +13276,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "stops": [
      {
@@ -13977,7 +13986,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "stops": [
      {
@@ -14009,7 +14019,8 @@
      "optional": true,
      "step": 1.5,
      "stops": [],
-     "unit": "text"
+     "unit": "text",
+     "unit_ar": "text"
     },
     "stops": [
      {
@@ -14034,7 +14045,8 @@
      "label_ar": "text"
     }
    ],
-   "unit": "text"
+   "unit": "text",
+   "unit_ar": "text"
   },
   "put_modifier_groups": {
    "availability": {
@@ -18701,7 +18713,8 @@
       "label": "text"
      }
     ],
-    "unit": "text"
+    "unit": "text",
+    "unit_ar": "text"
    },
    "stops": [
     {
@@ -22907,7 +22920,8 @@
       "label": "text"
      }
     ],
-    "unit": "text"
+    "unit": "text",
+    "unit_ar": "text"
    }
   },
   "DoseStop": {
@@ -23812,7 +23826,8 @@
      "label_ar": "text"
     }
    ],
-   "unit": "text"
+   "unit": "text",
+   "unit_ar": "text"
   },
   "GroupAttachInput": {
    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -23867,7 +23882,8 @@
       "label": "text"
      }
     ],
-    "unit": "text"
+    "unit": "text",
+    "unit_ar": "text"
    },
    "effect": "text",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24088,7 +24104,8 @@
       "label": "text"
      }
     ],
-    "unit": "text"
+    "unit": "text",
+    "unit_ar": "text"
    },
    "stops": [
     {
