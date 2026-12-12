@@ -35,7 +35,9 @@ Device _device(
   String? platform,
   String? version,
   String? keyedBy,
+  DateTime? keySeen,
 }) => Device(
+  credentialSeenAt: keySeen,
   credentialKeyedByName: keyedBy,
   credentialKeyedAt: keyedBy == null ? null : DateTime.utc(2026, 12, 12, 9),
   id: mockUuid('device:test:$branch:$code'),
@@ -266,6 +268,48 @@ void main() {
       expect(find.byKey(ValueKey('device-keyed-$keyed')), findsOneWidget);
       expect(find.textContaining('Keyed on the till by Mona'), findsOneWidget);
       expect(find.byKey(ValueKey('device-keyed-$plain')), findsNothing);
+    });
+
+    // Till trust T1b (R4-S2): a till that has shown its own key must keep
+    // showing it; the owner resets that from its dialog.
+    testWidgets('the owner resets a till\'s key check; no one else sees it', (
+      tester,
+    ) async {
+      for (final (persona, sees) in [
+        (Persona.owner, true),
+        (Persona.manager, false),
+      ]) {
+        final b = DevicesBackend(persona: persona);
+        b.devices.insertAll([
+          _device(
+            'K1',
+            branch: 'zamalek',
+            label: 'Front',
+            keySeen: DateTime.utc(2026, 12, 11, 9),
+          ).toJson(),
+        ]);
+        final h = await pumpDevices(
+          tester,
+          persona: persona,
+          query: _zamalek,
+          backend: b,
+        );
+        await h.tap(top('Front'));
+        expect(
+          find.byKey(const ValueKey('device-key-check')),
+          sees ? findsOneWidget : findsNothing,
+          reason: '$persona',
+        );
+        if (!sees) continue;
+        await h.tap(find.byKey(const ValueKey('device-key-check-reset')));
+        final id = mockUuid('device:test:zamalek:K1');
+        final call = h.server.callsTo(DevicesRoutes.keyCheckReset).single;
+        expect(call.method, 'POST');
+        expect(call.path, '/devices/$id/credential-seen/reset');
+        expect(b.devices.find(id)!['credential_seen_at'], isNull);
+        expect(find.text('Edit device'), findsNothing);
+        await h.expectToast('Key check reset');
+      }
     });
 
     testWidgets('ADM-DEV-006 Name, Type, App: "—" when missing, an unknown '
