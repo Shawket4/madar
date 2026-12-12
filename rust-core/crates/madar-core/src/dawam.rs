@@ -78,8 +78,14 @@ tokio::task_local! {
 
 // ── time since boot (CL-11) ───────────────────────────────────────────────
 
-/// Milliseconds since the phone booted, counting deep sleep: `CLOCK_BOOTTIME`
-/// on Android, `CLOCK_MONOTONIC` on Apple (which keeps counting asleep).
+/// Milliseconds since the device booted, counting deep sleep: `CLOCK_BOOTTIME`
+/// on Android and Linux, `CLOCK_MONOTONIC` on Apple (which keeps counting
+/// asleep), `GetTickCount64` on Windows (below). A queued punch is dated by it
+/// (CL-11) and only goes live when it says moments ago (STAFF-7), so it must
+/// be the machine's clock on every platform the core ships for: a process
+/// clock makes every restart of the app read as a reboot, and each punch
+/// queued before it lose its elapsed time and go unverified.
+#[cfg(not(windows))]
 pub(crate) fn boot_ms() -> i64 {
     #[cfg(any(target_os = "linux", target_os = "android"))]
     const CLOCK: libc::clockid_t = libc::CLOCK_BOOTTIME;
@@ -95,9 +101,25 @@ pub(crate) fn boot_ms() -> i64 {
             return ts.tv_sec as i64 * 1000 + ts.tv_nsec as i64 / 1_000_000;
         }
     }
-    // ponytail: elsewhere (Windows desktop) process uptime; a restart reads as a reboot.
+    // Any other target (none ships today): process uptime, so a restart
+    // reads as a reboot and a punch from an earlier run goes stamped.
     static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     START.get_or_init(std::time::Instant::now).elapsed().as_millis() as i64
+}
+
+/// Windows (the desktop till and the host tests): `GetTickCount64`, the
+/// milliseconds since the system started, sleep and hibernation included,
+/// like the phones' boot clocks. It used to be the process's uptime: every
+/// restart of the app read as a reboot, and the host tests, which forge a
+/// punch queued at boot time 0, saw it go live in the run's first 30 s.
+#[cfg(windows)]
+pub(crate) fn boot_ms() -> i64 {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTickCount64() -> u64;
+    }
+    // SAFETY: takes no arguments and touches no memory of ours; it cannot fail.
+    unsafe { GetTickCount64() as i64 }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -8989,6 +9011,16 @@ mod tests {
     }
 
     // ── review round 2 (2026-12-12): S2, N7 ──────────────────────────────
+
+    /// The boot clock is the machine's on every platform (Windows included,
+    /// `GetTickCount64`), never the process's: a test process has run for
+    /// seconds, any machine for longer than a minute.
+    #[test]
+    fn the_boot_clock_is_the_machines_not_the_processes() {
+        let up = boot_ms();
+        assert!(up > 60_000, "{up} ms: that is this process's uptime, not the machine's");
+        assert!(boot_ms() >= up, "it never runs backwards");
+    }
 
     /// A stub whose check-in for `{"case":"A"}` always fails with a 500 (a
     /// server bug that op keeps meeting) and whose pings answer 503;
