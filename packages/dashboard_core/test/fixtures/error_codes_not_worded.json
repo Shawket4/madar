@@ -51,6 +51,14 @@
     "IDENTITY_LOCKED_AFTER_MERGE": "the online-order identity flow branches on it (use-order-identity.tsx) and shows its own words",
     "IDENTITY_REPLACE_LIMIT": "the online-order identity flow branches on it (use-order-identity.tsx) and shows its own words",
     "NOTHING_TO_COMBINE": "the online-order identity flow branches on it (use-order-identity.tsx) and shows its own words",
-    "PHONE_BELONGS_TO_ANOTHER": "the online-order identity flow branches on it (use-order-identity.tsx) and shows its own words"
+    "PHONE_BELONGS_TO_ANOTHER": "the online-order identity flow branches on it (use-order-identity.tsx) and shows its own words",
+    "APPROVAL_ACT_REQUIRED": "the till's manager approval, device key or replay (till trust); the till words it (madar-core)",
+    "APPROVER_CANNOT": "the till's manager approval, device key or replay (till trust); the till words it (madar-core)",
+    "CREDENTIAL_NOT_ON_DEVICE": "the till's manager approval, device key or replay (till trust); the till words it (madar-core)",
+    "DEVICE_HAS_CREDENTIAL": "the till's manager approval, device key or replay (till trust); the till words it (madar-core)",
+    "DEVICE_CREDENTIAL_REQUIRED": "the till's offline sign-in bundle (till trust); the till words it (madar-core)",
+    "REPLAY_AUTHOR_UNVERIFIED": "the till's sync and replay; the till words it (madar-core)",
+    "REPLAY_WRONG_BRANCH": "the till's sync and replay; the till words it (madar-core)",
+    "WASTE_VALUE_UNKNOWN": "the till's waste record (POST /inventory/waste); the dashboard's waste uses its own route"
   }
 }

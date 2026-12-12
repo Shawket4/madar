@@ -2574,6 +2574,8 @@
  "errors.codes.LOYALTY_TAP_EXPIRED": "That tap has expired. Ask the customer to tap again.",
  "errors.codes.LOYALTY_TRACK_BALANCE_SHORT": "Their balance on that track doesn't cover those rewards.",
  "errors.codes.LOYALTY_TRACK_NOT_ON_OFFER": "That item isn't one of this track's rewards.",
+ "errors.codes.GEOCODE_UNAVAILABLE": "Address search isn't available right now. Place the pin on the map.",
+ "errors.codes.APPROVAL_NOT_VERIFIED": "A manager's approval has to be checked online. Ask for it again while connected.",
  "errors.tooManyRequests": "Too many requests just now. Try again in a moment.",
  "errors.contact": "Contact Madar",
  "errors.contactMessage.field": "Hello Madar, I would like to change a setting on my shop that only Madar can change.",

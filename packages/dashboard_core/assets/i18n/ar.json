@@ -2618,6 +2618,8 @@
  "errors.codes.LOYALTY_TAP_EXPIRED": "انتهت صلاحية هذا اللمس. اطلب من العميل اللمس مرة أخرى.",
  "errors.codes.LOYALTY_TRACK_BALANCE_SHORT": "رصيده في هذا المسار لا يكفي لهذه المكافآت.",
  "errors.codes.LOYALTY_TRACK_NOT_ON_OFFER": "هذا الصنف ليس من مكافآت هذا المسار.",
+ "errors.codes.GEOCODE_UNAVAILABLE": "البحث عن العنوان غير متاح الآن. حدّد موقعك على الخريطة.",
+ "errors.codes.APPROVAL_NOT_VERIFIED": "يجب التحقق من موافقة المدير عبر الإنترنت. اطلبها مرة أخرى أثناء الاتصال.",
  "errors.tooManyRequests": "طلبات كثيرة في الوقت الحالي. حاول مرة أخرى بعد لحظات.",
  "errors.contact": "تواصل مع مدار",
  "errors.contactMessage.field": "مرحباً مدار، أرغب في تغيير إعداد في متجري لا يمكن تغييره إلا من خلال مدار.",
