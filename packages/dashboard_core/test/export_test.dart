@@ -169,8 +169,9 @@ void main() {
     });
 
     test('Arabic words in the generated sheet', () async {
-      await exporter('ar')
-          .exportFile(ExcelConfig(filename: 'o', sheets: [sheet]));
+      await exporter(
+        'ar',
+      ).exportFile(ExcelConfig(filename: 'o', sheets: [sheet]));
       final s = exports.built.single.sheets.single;
       expect(s.totalsRow![0], strings.translate('ar', 'excel.totals'));
       expect(s.subtitle, contains(strings.translate('ar', 'excel.generated')));
@@ -702,8 +703,9 @@ void main() {
       );
       expect(pdfs.printed, isEmpty);
       expect(
-        (await pdf.exportFile(const ExcelConfig(filename: 'r', sheets: [book])))
-            .message(Translator(strings, 'en')),
+        (await pdf.exportFile(
+          const ExcelConfig(filename: 'r', sheets: [book]),
+        )).message(Translator(strings, 'en')),
         'Exported 1 row',
         reason: 'a sheet of tables counts its tables, as the workbook',
       );
@@ -1025,6 +1027,69 @@ void main() {
         expect(asked, [0, 2, 4], reason: 'it still advances by what arrived');
       },
     );
+
+    test('fetchAllByCursor: a row that leaves mid-walk pushes nobody out '
+        '(review F6)', () async {
+      // Rows 1..5; row 2 is merged away after the first page is read.
+      final rows = [1, 2, 3, 4, 5];
+      final asked = <(String?, int)>[];
+      var pages = 0;
+      final all = await fetchAllByCursor<int>(cursorOf: (r) => '$r', (
+        after,
+        offset,
+        limit,
+      ) async {
+        asked.add((after, offset));
+        if (pages++ == 1) rows.remove(2);
+        final from = after == null ? 0 : int.parse(after);
+        return ExportPage(rows.where((r) => r > from).take(2).toList());
+      });
+      expect(all, [1, 2, 3, 4, 5]);
+      expect(asked, [(null, 0), ('2', 2), ('4', 4), ('5', 5)]);
+    });
+
+    test('fetchAllByCursor: an older server that ignores `after` still '
+        'exports every row by the offset', () async {
+      final rows = List.generate(7, (i) => i);
+      var calls = 0;
+      final all = await fetchAllByCursor<int>(
+        cursorOf: (r) => '$r',
+        idOf: (r) => r,
+        (after, offset, limit) async {
+          calls++;
+          return ExportPage(rows.skip(offset).take(3).toList());
+        },
+      );
+      expect(all, rows);
+      expect(calls, 4, reason: '3 + 3 + 1, then the empty page');
+    });
+
+    test('fetchAllByCursor: a server that ignores `after` and the offset '
+        'cannot loop the walk forever', () async {
+      var calls = 0;
+      final all = await fetchAllByCursor<int>(
+        cursorOf: (r) => '$r',
+        idOf: (r) => r,
+        (after, offset, limit) async {
+          calls++;
+          return ExportPage([1, 2, 3]);
+        },
+      );
+      expect(all, [1, 2, 3]);
+      expect(calls, 2);
+      // Without idOf the cursor that does not move ends it the same way.
+      calls = 0;
+      final plain = await fetchAllByCursor<int>(cursorOf: (r) => '$r', (
+        after,
+        offset,
+        limit,
+      ) async {
+        calls++;
+        return ExportPage([1, 2, 3]);
+      });
+      expect(plain, [1, 2, 3]);
+      expect(calls, 2);
+    });
 
     test('stops at the reported total', () async {
       var calls = 0;

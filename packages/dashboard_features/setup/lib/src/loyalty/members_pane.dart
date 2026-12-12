@@ -413,28 +413,44 @@ class _MembersPaneState extends ConsumerState<MembersPane>
       final api = apiWithHeaders(transport, exportRequestHeaders);
       final List<PersonRow> people;
       if (source == MembersSource.customers) {
-        final all = await fetchAllPages<Customer>(
+        // A keyset walk in an order no activity changes, each id once, then
+        // the list's order (latest activity first): the FDASH-U4 fix of the
+        // customers export, here too (review F2, F6).
+        final all = await fetchAllByCursor<Customer>(
           run: ref.read(exportRunProvider.notifier),
-          (offset, limit) async => ExportPage(
+          idOf: (c) => c.id,
+          cursorOf: (c) => '${c.createdAt.toUtc().toIso8601String()},${c.id}',
+          (after, offset, limit) async => ExportPage(
             await api.customers.listCustomers(
               q: q.isEmpty ? null : q,
               member: true,
               source: from,
-              limit: limit,
+              sort: 'created',
+              after: after,
               offset: offset,
+              limit: limit,
             ),
           ),
         );
+        all.sort((a, b) {
+          final byActivity = (b.lastOrderAt ?? b.createdAt).compareTo(
+            a.lastOrderAt ?? a.createdAt,
+          );
+          return byActivity != 0 ? byActivity : a.id.compareTo(b.id);
+        });
         people = [for (final cu in all) PersonRow.ofCustomer(cu, mode)];
       } else {
-        final all = await fetchAllPages<MemberView>(
+        final all = await fetchAllByCursor<MemberView>(
           run: ref.read(exportRunProvider.notifier),
-          (offset, limit) async {
+          idOf: (m) => m.id,
+          cursorOf: (m) => '${m.enrolledAt.toUtc().toIso8601String()},${m.id}',
+          (after, offset, limit) async {
             final page = await api.loyalty.listLoyaltyMembers(
               branchId: branchId,
               q: q.isEmpty ? null : q,
-              limit: limit,
+              after: after,
               offset: offset,
+              limit: limit,
             );
             return ExportPage(page.members, total: page.total);
           },

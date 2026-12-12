@@ -1711,6 +1711,52 @@ Future<T> _paced<T>(Future<T> Function() read, ExportRun? run) async {
   }
 }
 
+/// Walks a list by a KEYSET cursor to the end (`fetchAllByCursor`): each page
+/// asks for the rows after the last one received ([cursorOf] of it), so a row
+/// that leaves the list mid-walk (merged, erased, a member joining during a
+/// non-members export) cannot push another out of the file, as it could with
+/// offsets (customer sweep review F6). The offset of the rows received so far
+/// goes too: a server that has the cursor ignores it, an older one that does
+/// not still pages by it, so a new dashboard on an old server exports every
+/// row rather than the first page. Stops on an empty page, or when a page
+/// brings nothing new or the cursor would not move (a server that ignores
+/// both would otherwise send the same page forever); [idOf] drops a row the
+/// walk already holds. With [run], pages are reported and the walk can be
+/// cancelled.
+Future<List<T>> fetchAllByCursor<T>(
+  Future<ExportPage<T>> Function(String? after, int offset, int limit) page, {
+  required String Function(T row) cursorOf,
+  ExportRun? run,
+  Object? Function(T row)? idOf,
+}) async {
+  final out = <T>[];
+  final seen = <Object?>{};
+  String? after;
+  var offset = 0;
+  try {
+    run?._start();
+    for (;;) {
+      final p = await _paced(() => page(after, offset, exportPageSize), run);
+      // A page that ends where the last one did is a repeat, not new rows.
+      final next = p.rows.isEmpty ? null : cursorOf(p.rows.last);
+      final repeat = next == null || next == after;
+      final before = out.length;
+      if (!repeat) {
+        for (final row in p.rows) {
+          if (idOf == null || seen.add(idOf(row))) out.add(row);
+        }
+      }
+      run?._report(out.length, p.total);
+      if (repeat || out.length == before) break;
+      after = next;
+      offset += p.rows.length;
+    }
+  } finally {
+    run?._done();
+  }
+  return out;
+}
+
 /// Walks a paged endpoint to the end (`fetchAllPages`): stops on an EMPTY
 /// page (never a short one: endpoints clamp the limit), advances by what
 /// arrived, and never refuses or stops on a row count (owner, 2026-12-04: a

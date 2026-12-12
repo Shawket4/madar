@@ -325,21 +325,24 @@ class _CustomersListState extends ConsumerState<CustomersList>
     setState(() => _exporting = true);
     try {
       final api = apiWithHeaders(transport, exportRequestHeaders);
-      // Walked in an order no activity changes (`sort: created`), each id
-      // once, then put back in the list's order (latest activity first): a
-      // customer who ordered mid-walk used to be written twice and push
-      // another out of the file (sweep FDASH-U4).
-      final people = await fetchAllPages<Customer>(
+      // Walked in an order no activity changes (`sort: created`) by a keyset
+      // cursor, each id once, then put back in the list's order (latest
+      // activity first): a customer who ordered or left mid-walk used to be
+      // written twice or push another out of the file (sweep FDASH-U4,
+      // review F6).
+      final people = await fetchAllByCursor<Customer>(
         run: ref.read(exportRunProvider.notifier),
         idOf: (c) => c.id,
-        (offset, limit) async => ExportPage(
+        cursorOf: customerCursor,
+        (after, offset, limit) async => ExportPage(
           await api.customers.listCustomers(
             q: key.q.isEmpty ? null : key.q,
             member: key.member,
             source: key.source,
             sort: 'created',
-            limit: limit,
+            after: after,
             offset: offset,
+            limit: limit,
           ),
         ),
       );
@@ -509,3 +512,7 @@ class _MembersOnlySwitch extends StatelessWidget {
     ),
   );
 }
+
+/// The keyset cursor of a customer row for `GET /customers?sort=created&after=`.
+String customerCursor(Customer c) =>
+    '${c.createdAt.toUtc().toIso8601String()},${c.id}';

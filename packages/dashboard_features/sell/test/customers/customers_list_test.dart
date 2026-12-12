@@ -581,7 +581,9 @@ void main() {
         },
         {'/customers'},
       );
-      // An order no activity changes (sweep FDASH-U4).
+      // An order no activity changes, walked by a keyset cursor (sweep
+      // FDASH-U4, review F6).
+      // The offset goes too, for an older server without the cursor.
       expect(q1(walk[0]), {
         'member': 'true',
         'sort': 'created',
@@ -592,13 +594,24 @@ void main() {
       expect(first, 200);
       final members = h.db!['customers'].rows
           .where((c) => c['is_member'] == true)
-          .length;
-      expect(q1(walk[1])['offset'], '$members');
+          .toList();
+      final last =
+          (members..sort((a, b) {
+                final at = DateTime.parse(
+                  a['created_at']! as String,
+                ).compareTo(DateTime.parse(b['created_at']! as String));
+                return at != 0
+                    ? at
+                    : (a['id']! as String).compareTo(b['id']! as String);
+              }))
+              .last;
+      expect(q1(walk[1])['after'], endsWith(',${last['id']}'));
+      expect(q1(walk[1])['offset'], '${members.length}');
       expect(h.files.saved.single.filename, startsWith('Madar-Customers-'));
       expect(h.files.saved.single.filename, endsWith('.xlsx'));
       final sheet = h.exports.built.single.sheets.single;
       expect(sheet.name, 'Customers');
-      expect(sheet.rows, hasLength(members));
+      expect(sheet.rows, hasLength(members.length));
     });
 
     testWidgets('SELL-CUS-019 the search text is the subtitle', (tester) async {

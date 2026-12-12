@@ -824,12 +824,42 @@ class _Handlers {
     });
     String seen(MockRow c) =>
         (c['last_order_at'] ?? c['created_at'])! as String;
-    rows.sort((a, b) {
-      final d = seen(b).compareTo(seen(a));
-      return d != 0 ? d : (a['id']! as String).compareTo(b['id']! as String);
-    });
+    // `sort=created` (+ the keyset `after`), as the server (review F6).
+    final sort = req.q('sort')?.trim();
+    final after = req.q('after');
+    final list = rows.toList();
+    if (sort == 'created') {
+      // Parsed once per request (an export walks every page of a big list).
+      final parsed = Map<MockRow, DateTime>.identity();
+      DateTime at0(MockRow c) => parsed.putIfAbsent(
+        c,
+        () => DateTime.parse(c['created_at']! as String),
+      );
+      int created(MockRow a, MockRow b) {
+        final d = at0(a).compareTo(at0(b));
+        return d != 0 ? d : (a['id']! as String).compareTo(b['id']! as String);
+      }
+
+      list.sort(created);
+      if (after != null && after.isNotEmpty) {
+        final at = DateTime.parse(after.substring(0, after.lastIndexOf(',')));
+        final id = after.substring(after.lastIndexOf(',') + 1);
+        list.retainWhere((c) {
+          final t = at0(c);
+          return t.isAfter(at) ||
+              (t.isAtSameMomentAs(at) &&
+                  (c['id']! as String).compareTo(id) > 0);
+        });
+      }
+    } else {
+      list.sort((a, b) {
+        final d = seen(b).compareTo(seen(a));
+        return d != 0 ? d : (a['id']! as String).compareTo(b['id']! as String);
+      });
+    }
+    final skip = after != null && after.isNotEmpty ? 0 : offset;
     return MockResponse.ok([
-      for (final c in rows.skip(offset).take(limit))
+      for (final c in list.skip(skip).take(limit))
         {...Customer.fromJson(c).toJson(), 'source': _source(c)},
     ]);
   }
@@ -913,15 +943,36 @@ class _Handlers {
     req.requireCap('loyalty.members.list');
     if (branchId != null) req.requireBranch(branchId);
     final limit = (req.qInt('limit') ?? 50).clamp(1, 200);
-    final offset = math.max(req.qInt('offset') ?? 0, 0);
     final needle = req.q('q')?.trim().toLowerCase() ?? '';
+    // Newest joined first, ties by id (descending), and the keyset `after`
+    // (`<enrolled_at>,<id>` of the last row received), like the server.
+    final enrolledOf = Map<MockRow, DateTime>.identity();
+    DateTime enrolled(MockRow c) =>
+        enrolledOf.putIfAbsent(c, () => _enrolled(c));
+    int byList(MockRow a, MockRow b) {
+      final at = enrolled(b).compareTo(enrolled(a));
+      return at != 0 ? at : (b['id']! as String).compareTo(a['id']! as String);
+    }
+
+    final after = req.q('after');
+    final cursor = after == null || after.isEmpty
+        ? null
+        : (
+            DateTime.parse(after.substring(0, after.lastIndexOf(','))),
+            after.substring(after.lastIndexOf(',') + 1),
+          );
+    final offset = cursor != null ? 0 : math.max(req.qInt('offset') ?? 0, 0);
     final rows = db['customers'].where(
       (c) =>
           c['is_member'] == true &&
           (needle.isEmpty ||
               '${c['name']}'.toLowerCase().contains(needle) ||
-              '${c['phone'] ?? ''}'.toLowerCase().contains(needle)),
-    )..sort((a, b) => _enrolled(b).compareTo(_enrolled(a)));
+              '${c['phone'] ?? ''}'.toLowerCase().contains(needle)) &&
+          (cursor == null ||
+              enrolled(c).isBefore(cursor.$1) ||
+              (enrolled(c).isAtSameMomentAs(cursor.$1) &&
+                  (c['id']! as String).compareTo(cursor.$2) < 0)),
+    )..sort(byList);
     return MockResponse.ok(
       MembersPage(
         members: [
