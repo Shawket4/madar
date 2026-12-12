@@ -2736,7 +2736,7 @@ final List<OperationCall> operationCalls = [
     'GET',
     '/loyalty/members/{id}',
     '/loyalty/members/p-id',
-    ['branch_id', 'q', 'limit', 'offset', 'after'],
+    ['branch_id', 'q', 'limit', 'offset'],
     [],
     'json',
     (api, s) => api.loyalty.getLoyaltyMember(
@@ -2745,7 +2745,6 @@ final List<OperationCall> operationCalls = [
       q: 'text',
       limit: 7,
       offset: 7,
-      after: 'text',
     ),
   ),
   OperationCall(

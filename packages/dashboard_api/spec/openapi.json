@@ -27233,15 +27233,6 @@
               "type": "integer",
               "format": "int64"
             }
-          },
-          {
-            "name": "after",
-            "in": "query",
-            "description": "Continue after this row, `<enrolled_at>,<id>` of the last one received\n(a keyset walk in the list's order, newest joined first; `offset` is\nthen ignored), so a member leaving mid-export cannot push another out\nof the file (review F6).",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
