@@ -2308,6 +2308,7 @@
  "errors.networkError": "خطأ في الشبكة — يرجى التحقق من الاتصال.",
  "errors.saveUnconfirmed": "تعذّر التأكد من الحفظ — جارٍ التحقق…",
  "errors.saveMaybeSaved": "ربما حُفظ هذا بالفعل. راجع القائمة، ثم اضغط حفظ مرة أخرى لحفظه مرة ثانية.",
+ "errors.saveFoundSaved": "تم الحفظ.",
  "errors.unauthorized": "ليس لديك صلاحية لتنفيذ هذا الإجراء.",
  "errors.notFound": "غير موجود.",
  "errors.conflict": "هذا الإجراء يتعارض مع الحالة الحالية.",
