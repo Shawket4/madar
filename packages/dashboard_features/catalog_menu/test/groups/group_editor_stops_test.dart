@@ -4,7 +4,7 @@
 // with the open-above-zero hint, suggested and never forced; the
 // organisation's stops editor with the server's checks said first; the
 // server's DOSE_STOP_INVALID in words; the list's Optional and stop-count
-// marks.
+// marks; the unit's Arabic word (optional, always sent, "" clears it).
 //
 // Seed facts: Sweetness (four options that deduct nothing) is on the Turkish
 // coffee. No seeded group is a dose: a test makes one.
@@ -43,11 +43,13 @@ Future<void> save(DashHarness h) =>
 Map<String, Object?> body(MockCall c) => (c.body! as Map).cast();
 
 /// A server where Sweetness is already Sash's sugar dial (0 to 4 tsp in
-/// halves, starting at [start]), with [stops] and [optional].
+/// halves, starting at [start]), with [stops], [optional] and the unit's
+/// Arabic word [unitAr].
 ({MockServer server, MockDb db}) sugarServer({
   List<Map<String, Object?>> stops = const [],
   bool optional = false,
   double start = 0,
+  String? unitAr,
 }) {
   final s = groupsServer();
   s.db[MenuTables.groups].update(sweetnessId, {
@@ -59,12 +61,17 @@ Map<String, Object?> body(MockCall c) => (c.body! as Map).cast();
       'default': start,
       'decimals': 1,
       'unit': 'tsp',
+      'unit_ar': ?unitAr,
       'optional': optional,
       'stops': stops,
     },
   });
   return s;
 }
+
+/// The rule Sweetness holds now, as the mock stored it.
+Map<String, Object?> storedRule(MockDb db) =>
+    (db[MenuTables.groups].find(sweetnessId)!['amount']! as Map).cast();
 
 Future<DashHarness> openSweetness(
   WidgetTester tester, {
@@ -94,8 +101,9 @@ void main() {
         valueOf(tester, field('Step')),
         valueOf(tester, field('Starts at')),
         valueOf(tester, field('Unit')),
+        valueOf(tester, field('Unit in Arabic')),
       ),
-      ('0.0', '4.0', '0.5', '0.0', 'tsp'),
+      ('0.0', '4.0', '0.5', '0.0', 'tsp', 'معلقة'),
     );
     expect(tester.widget<DashSwitch>(switchNamed('Optional')).value, isTrue);
     expect(
@@ -115,6 +123,7 @@ void main() {
       'min': 0.0,
       'step': 0.5,
       'unit': 'tsp',
+      'unit_ar': 'معلقة',
       'optional': true,
       'stops': [
         {'amount': 0.0, 'label': 'Sada', 'label_ar': 'سادة'},
@@ -260,5 +269,119 @@ void main() {
     expect(find.text('استخدم مستويات السكر المعتادة'), findsOneWidget);
     expect(find.text('Named stops'), findsNothing);
     await h.shot('groups/dose-stops-editor');
+  });
+
+  group('DOSE-UNIT-AR the unit in Arabic', () {
+    testWidgets('DOSE-UNIT-AR-001 beside Unit, empty by default; typed, '
+        'Save sends it trimmed and the server keeps it', (tester) async {
+      final s = sugarServer();
+      final h = await openSweetness(tester, seeded: s);
+      expect(field('Unit'), findsOneWidget);
+      expect(valueOf(tester, field('Unit in Arabic')), '');
+      final f = tester.widget<DashTextField>(field('Unit in Arabic'));
+      expect((f.placeholder, f.textDirection), ('معلقة', TextDirection.rtl));
+      expect(
+        inEditor(
+          find.text(
+            'Arabic receipts and the Arabic menu read this word. Leave it '
+            'empty to use the unit above.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      await h.enterText(field('Unit in Arabic'), ' معلقة ');
+      await save(h);
+      expect(body(callsTo(h, 'PUT', amountT).single)['unit_ar'], 'معلقة');
+      await h.flushTimers();
+      expect(storedRule(s.db)['unit_ar'], 'معلقة');
+    });
+
+    testWidgets('DOSE-UNIT-AR-002 a stored word opens in the field; '
+        'unchanged, nothing is written', (tester) async {
+      final h = await openSweetness(
+        tester,
+        seeded: sugarServer(unitAr: 'معلقة'),
+      );
+      expect(valueOf(tester, field('Unit in Arabic')), 'معلقة');
+      await save(h);
+      expect(callsTo(h, 'PUT', amountT), isEmpty);
+      await h.flushTimers();
+    });
+
+    testWidgets('DOSE-UNIT-AR-003 cleared, Save sends "" and the server '
+        'forgets it (the unit is read in every language again)', (
+      tester,
+    ) async {
+      final s = sugarServer(unitAr: 'معلقة');
+      final h = await openSweetness(tester, seeded: s);
+      await h.enterText(field('Unit in Arabic'), '');
+      await save(h);
+      final sent = body(callsTo(h, 'PUT', amountT).single);
+      expect((sent['unit'], sent['unit_ar']), ('tsp', ''));
+      await h.flushTimers();
+      expect(storedRule(s.db).containsKey('unit_ar'), isFalse);
+      expect(storedRule(s.db)['unit'], 'tsp');
+    });
+
+    testWidgets('DOSE-UNIT-AR-004 over 12 characters: said under the field, '
+        'nothing is written', (tester) async {
+      final h = await openSweetness(tester, seeded: sugarServer());
+      await h.enterText(field('Unit in Arabic'), 'ثلاثة عشر حرف');
+      await save(h);
+      expect(
+        tester.widget<DashTextField>(field('Unit in Arabic')).errorText,
+        '12 characters at most.',
+      );
+      expect(callsTo(h, 'PUT', amountT), isEmpty);
+      expect(editor(), findsOneWidget);
+    });
+
+    testWidgets('DOSE-UNIT-AR-005 phone, Arabic: its words, and the stops '
+        'read the Arabic word', (tester) async {
+      final h = await openSweetness(
+        tester,
+        seeded: sugarServer(
+          unitAr: 'معلقة',
+          stops: [
+            {'label': 'Mazboot', 'label_ar': 'مظبوط', 'amount': 1.0},
+          ],
+        ),
+        size: DashSize.phone,
+        locale: 'ar',
+      );
+      expect(valueOf(tester, field('الوحدة بالعربية')), 'معلقة');
+      expect(
+        inEditor(
+          find.text(
+            'تظهر هذه الكلمة في الإيصالات والقائمة بالعربية. اتركها فارغة '
+            'لاستخدام الوحدة أعلاه.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<DashTextField>(stopField('amount', 0)).label,
+        'الكمية (معلقة)',
+      );
+      await h.shot('groups/dose-unit-ar');
+    });
+
+    testWidgets('DOSE-UNIT-AR-006 English: the stops read the unit word', (
+      tester,
+    ) async {
+      await openSweetness(
+        tester,
+        seeded: sugarServer(
+          unitAr: 'معلقة',
+          stops: [
+            {'label': 'Mazboot', 'amount': 1.0},
+          ],
+        ),
+      );
+      expect(
+        tester.widget<DashTextField>(stopField('amount', 0)).label,
+        'Amount (tsp)',
+      );
+    });
   });
 }

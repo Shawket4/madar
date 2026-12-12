@@ -99,7 +99,9 @@ void main() {
       'min': 0.0,
       'step': 0.5,
       'unit': 'g',
-      // This editor shows both, so both always go.
+      // This editor shows these three, so they always go (`""` = no
+      // Arabic word, which clears a stored one).
+      'unit_ar': '',
       'optional': false,
       'stops': <Object?>[],
     });
@@ -408,6 +410,7 @@ void main() {
           default_: 0,
           decimals: 1,
           unit: 'tsp',
+          unitAr: 'معلقة',
           optional: true,
           stops: [
             DoseStop(label: 'Sada', labelAr: 'سادة', amount: 0),
@@ -421,6 +424,7 @@ void main() {
         (d.on, d.decimals, d.min, d.max, d.step, d.start, d.unit, d.optional),
         (true, 1, '0.0', '4.0', '0.5', '0.0', 'tsp', true),
       );
+      expect(d.unitAr, 'معلقة');
       expect([for (final s in d.stops) s.amount], ['0.0', '0.5', '1.0', '2.0']);
       expect(optionalOpensAboveZero(d), isFalse);
       expect(optionalOpensAboveZero(d..start = '1.0'), isTrue);
@@ -447,6 +451,83 @@ void main() {
       );
       const plain = DoseStop(label: 'Sada', amount: 0);
       expect(stopText(plain, sugar, text, 'ar'), 'Sada · \u20660.0 tsp\u2069');
+      // With the unit's Arabic word, Arabic reads it right to left (only the
+      // number kept whole); every other language reads the unit word.
+      const arabic = GroupAmount(
+        min: 0,
+        max: 4,
+        step: 0.5,
+        default_: 0,
+        decimals: 1,
+        unit: 'tsp',
+        unitAr: 'معلقة',
+      );
+      expect(
+        stopText(mazboot, arabic, text, 'ar'),
+        'مظبوط · \u20661.0\u2069 معلقة',
+      );
+      expect(
+        stopText(mazboot, arabic, text, 'en'),
+        'Mazboot · \u20661.0 tsp\u2069',
+      );
+    });
+  });
+
+  group('the unit in Arabic', () {
+    const stored = GroupAmount(
+      min: 0,
+      max: 4,
+      step: 0.5,
+      default_: 0,
+      decimals: 1,
+      unit: 'tsp',
+      unitAr: 'معلقة',
+    );
+
+    test('read in a language as dose::unit_in reads it', () {
+      expect(unitIn('tsp', 'معلقة', 'ar'), 'معلقة');
+      expect(unitIn('tsp', 'معلقة', 'en'), 'tsp');
+      expect(unitIn(' tsp ', '  ', 'ar'), 'tsp', reason: 'none: the unit');
+      expect(unitIn('', 'معلقة', 'ar'), 'معلقة');
+      expect(unitIn('', 'معلقة', 'en'), '');
+      expect(ruleUnitIn(stored, 'ar'), 'معلقة');
+      expect(ruleUnitIn(const GroupAmount(default_: 0, max: 4), 'ar'), '');
+    });
+
+    test('a stored word seeds the form; the body sends it trimmed, and '
+        '"" when empty', () {
+      final d = doseDraftOf(stored);
+      expect(d.unitAr, 'معلقة');
+      expect(doseBody(d).toJson()['unit_ar'], 'معلقة');
+      expect(doseBody(d..unitAr = '  ملعقة ').toJson()['unit_ar'], 'ملعقة');
+      expect(doseBody(d..unitAr = '   ').toJson()['unit_ar'], '');
+      // A rule stored without one opens empty and still sends "".
+      expect(doseDraftOf(const GroupAmount(default_: 0, max: 4)).unitAr, '');
+      expect(_draft().unitAr, '');
+      expect(doseBody(_draft()).toJson()['unit_ar'], '');
+    });
+
+    test('a change of the word is a change; none stored equals empty', () {
+      expect(sameRule(stored, doseBody(doseDraftOf(stored))), isTrue);
+      expect(
+        sameRule(stored, doseBody(doseDraftOf(stored)..unitAr = 'م')),
+        isFalse,
+      );
+      expect(
+        sameRule(stored, doseBody(doseDraftOf(stored)..unitAr = '')),
+        isFalse,
+        reason: 'clearing it is a save',
+      );
+      const none = GroupAmount(default_: 16, max: 20, unit: 'g');
+      expect(sameRule(none, doseBody(doseDraftOf(none))), isTrue);
+    });
+
+    test('12 characters at most, like the unit; the dial still holds', () {
+      final long = _draft()..unitAr = 'ثلاثة عشر حرف';
+      expect(_check(long), {DoseField.unitAr: 'unitTooLong'});
+      expect(_check(_draft()..unitAr = ' اثنا عشر حرف '), isEmpty);
+      // A word too long never hides the dial the stops are checked against.
+      expect(dialOfDraft(long), isNotNull);
     });
   });
 }

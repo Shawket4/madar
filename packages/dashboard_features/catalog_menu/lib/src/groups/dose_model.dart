@@ -35,6 +35,7 @@ class DoseDraft {
     this.step = '1',
     this.start = '',
     this.unit = '',
+    this.unitAr = '',
     this.optional = false,
     List<StopDraft>? stops,
   }) : stops = stops ?? [];
@@ -51,6 +52,10 @@ class DoseDraft {
   /// Where the dial starts (`default` on the wire).
   String start;
   String unit;
+
+  /// The unit's Arabic word ("معلقة"): Arabic lines read it in place of
+  /// [unit]. Empty = [unit] in every language.
+  String unitAr;
 
   /// An OPTIONAL dose (sugar in a Turkish coffee): untouched sells none,
   /// not the starting amount.
@@ -78,6 +83,7 @@ DoseDraft doseDraftOf(GroupAmount? rule) {
     step: _typed(rule.step ?? 1, places),
     start: _typed(rule.default_, places),
     unit: rule.unit ?? '',
+    unitAr: rule.unitAr ?? '',
     optional: rule.optional ?? false,
     stops: stopDraftsOf(rule.stops ?? const [], places),
   );
@@ -148,12 +154,14 @@ abstract final class DoseField {
   static const String step = 'amount.step';
   static const String start = 'amount.default';
   static const String unit = 'amount.unit';
+  static const String unitAr = 'amount.unit_ar';
 }
 
 /// The rule's messages (`makeDoseSchema`): off, it asks nothing; on, it
 /// holds what the server holds: every number present and with no more places
 /// than `decimals`, least ≥ 0, most ≥ least, step above 0, the start inside
-/// the range, a short unit word. [swaps] = the group swaps an ingredient.
+/// the range, a short unit word (its Arabic word too). [swaps] = the group
+/// swaps an ingredient.
 Map<String, String> validateDose(
   DoseDraft d,
   DoseMessages m, {
@@ -181,6 +189,9 @@ Map<String, String> validateDose(
   }
   if (d.unit.trim().runes.length > maxUnitChars) {
     errors[DoseField.unit] = m.unitTooLong;
+  }
+  if (d.unitAr.trim().runes.length > maxUnitChars) {
+    errors[DoseField.unitAr] = m.unitTooLong;
   }
   if (numbers.length < typed.length) return errors;
   final min = numbers[DoseField.min]!;
@@ -211,6 +222,9 @@ GroupAmount doseBody(DoseDraft d) {
     default_: _number(d.start) ?? 0,
     decimals: d.decimals,
     unit: unit.isEmpty ? null : unit,
+    // Always sent, like the two below: this editor shows it, so what it
+    // shows is what is stored (`""` clears the Arabic word).
+    unitAr: d.unitAr.trim(),
     // Always sent: this editor shows both, so what it shows is what is
     // stored (`[]` clears the organisation's stops).
     optional: d.optional,
@@ -227,6 +241,7 @@ bool sameRule(GroupAmount a, GroupAmount b) =>
     a.default_ == b.default_ &&
     amountPlaces(a) == amountPlaces(b) &&
     (a.unit ?? '') == (b.unit ?? '') &&
+    (a.unitAr ?? '') == (b.unitAr ?? '') &&
     (a.optional ?? false) == (b.optional ?? false) &&
     sameStops(a.stops ?? const [], b.stops ?? const []);
 
@@ -242,6 +257,7 @@ void applyPreset(DoseDraft d, GroupAmount preset) {
     ..step = p.step
     ..start = p.start
     ..unit = p.unit
+    ..unitAr = p.unitAr
     ..optional = p.optional
     ..stops = p.stops;
 }
@@ -255,6 +271,20 @@ bool optionalOpensAboveZero(DoseDraft d) =>
 /// An amount for reading at [places] decimals, in the app's language (the
 /// page passes `Format.fmtNumber` with both fraction limits at [places]).
 typedef AmountText = String Function(num n, int places);
+
+/// The unit word read in [lang] (`dose::unit_in`): the Arabic word in Arabic
+/// when there is one, else the unit word (every language); '' for none.
+String unitIn(String unit, String unitAr, String lang) {
+  final own = unit.trim();
+  final arabic = unitAr.trim();
+  return lang.toLowerCase().startsWith('ar') && arabic.isNotEmpty
+      ? arabic
+      : own;
+}
+
+/// A stored rule's unit word in [lang] ([unitIn]).
+String ruleUnitIn(GroupAmount rule, String lang) =>
+    unitIn(rule.unit ?? '', rule.unitAr ?? '', lang);
 
 /// "0–20 g": the rule's range and its unit word, for the quiet label on a
 /// dose group.
@@ -534,7 +564,9 @@ Dial dialOf(GroupAmount rule) {
 Dial? dialOfDraft(DoseDraft d) {
   if (!d.on) return null;
   final rule = validateDose(d, doseMessagesPlain, swaps: false);
-  if (rule.keys.any((k) => k != DoseField.unit)) return null;
+  if (rule.keys.any((k) => k != DoseField.unit && k != DoseField.unitAr)) {
+    return null;
+  }
   return dialOf(doseBody(d));
 }
 
@@ -640,12 +672,17 @@ String stopsSourceKey(String source) => switch (source) {
   _ => 'menu.dose.stops.none',
 };
 
-/// "Mazboot · 1 tsp" (the Arabic name in Arabic when it has one), for a
-/// stop read rather than edited. The amount and unit stay left to right.
+/// "Mazboot · 1 tsp" (the Arabic name, and the unit's Arabic word, in Arabic
+/// when there is one), for a stop read rather than edited. An amount with a
+/// Latin unit word stays left to right ("1.0 tsp"); with the Arabic word it
+/// reads right to left ("1.0 معلقة"), only the number kept whole.
 String stopText(DoseStop s, GroupAmount rule, AmountText text, String lang) {
   final ar = (s.labelAr ?? '').trim();
   final name = lang == 'ar' && ar.isNotEmpty ? ar : s.label;
-  final unit = (rule.unit ?? '').trim();
+  final unit = ruleUnitIn(rule, lang);
   final amount = text(s.amount, amountPlaces(rule));
+  final arabicWord =
+      unit.isNotEmpty && unit == unitIn('', rule.unitAr ?? '', lang);
+  if (arabicWord) return '$name · ${ltr(amount)} $unit';
   return '$name · ${ltr(unit.isEmpty ? amount : '$amount $unit')}';
 }

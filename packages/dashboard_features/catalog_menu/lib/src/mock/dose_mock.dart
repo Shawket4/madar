@@ -37,6 +37,9 @@
 ///   branch shows it (`stops_source` `branch`, `organisation`, `none`;
 ///   `drinks_with_own`).
 /// - `GET /dose-presets`: the standard Egyptian sugar levels.
+/// The unit's Arabic word (`unit_ar`, "معلقة") rides on `GroupAmount` too:
+/// left out of a save, kept; sent, trimmed and `""` clears it; answered only
+/// when set.
 /// A new range or step drops the stops it no longer allows at every level
 /// (a branch's or drink's list left with none goes); switching the dose off
 /// drops them all.
@@ -155,6 +158,7 @@ const Map<String, Object?> sugarPresetRule = {
   'default': 0.0,
   'decimals': 1,
   'unit': 'tsp',
+  'unit_ar': 'معلقة',
   'optional': true,
   'stops': [
     {'label': 'Sada', 'label_ar': 'سادة', 'amount': 0.0},
@@ -226,6 +230,12 @@ class DoseBackend {
     if (unit != null && unit.runes.length > 12) {
       bad('The unit is at most 12 characters');
     }
+    // Sent: trimmed, and an empty word is none (cleared); left out (or
+    // null, as serde reads it): kept.
+    final unitAr = (body['unit_ar'] as String?)?.trim();
+    if (unitAr != null && unitAr.runes.length > 12) {
+      bad('The unit is at most 12 characters');
+    }
     final dial = (decimals: decimals, min: min, max: max, step: step);
     // The organisation's stops, when this save names them, checked against
     // the rule being saved; left out, what is stored stays.
@@ -241,6 +251,7 @@ class DoseBackend {
     final precisionChanged = was != null && was.toInt() != decimals;
     double n(int ticks) => ticks / _scale(decimals);
     final stored = (g['amount'] as Map?)?.cast<String, Object?>();
+    final arabic = unitAr ?? stored?['unit_ar'] as String?;
     final rule = <String, Object?>{
       'min': n(min),
       'max': n(max),
@@ -248,6 +259,7 @@ class DoseBackend {
       'default': n(start),
       'decimals': decimals,
       if (unit != null && unit.isNotEmpty) 'unit': unit,
+      if (arabic != null && arabic.isNotEmpty) 'unit_ar': arabic,
       'optional':
           body['optional'] as bool? ?? stored?['optional'] as bool? ?? false,
       // A stored stop the new dial cannot rest on is dropped.

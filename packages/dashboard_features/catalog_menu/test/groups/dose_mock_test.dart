@@ -2,7 +2,8 @@
 // (MadarRust src/menu/dose.rs): the gates, what a rule must hold, the 409 for
 // a swap group, state across calls, the per-size amounts a new rule drops,
 // the deducted-twice flag, and the named stops at three levels (the
-// organisation's on the rule, a branch's, a drink's) with the sugar preset.
+// organisation's on the rule, a branch's, a drink's) with the sugar preset,
+// and the unit's Arabic word.
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
@@ -400,6 +401,80 @@ void main() {
       );
     });
 
+    test('the unit\'s Arabic word: trimmed and answered when set, kept when a '
+        'save leaves it out (or sends null), "" clears it, 12 characters at '
+        'most; the item\'s dose and the list carry it', () async {
+      GroupAmount rule({String? unitAr, Set<String> nulls = const {}}) =>
+          GroupAmount(
+            min: sugar.min,
+            max: sugar.max,
+            step: sugar.step,
+            default_: sugar.default_,
+            decimals: sugar.decimals,
+            unit: sugar.unit,
+            unitAr: unitAr,
+            explicitNulls: nulls,
+          );
+      // None sent, none stored: not answered.
+      final plain = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: rule(),
+      );
+      expect(plain.toJson().containsKey('unit_ar'), isFalse);
+      final saved = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: rule(unitAr: ' معلقة '),
+      );
+      expect(saved.unitAr, 'معلقة');
+      expect((await listed(sweetnessId)).amount?.unitAr, 'معلقة');
+      expect(
+        (await api.menu.getMenuItemDoses(id: turkish)).single.rule.unitAr,
+        'معلقة',
+      );
+      // An older editor's save (no unit_ar), or an explicit null: kept.
+      expect(
+        (await api.menu.putModifierGroupAmount(
+          gid: sweetnessId,
+          body: rule(),
+        )).unitAr,
+        'معلقة',
+      );
+      expect(
+        (await api.menu.putModifierGroupAmount(
+          gid: sweetnessId,
+          body: rule(nulls: const {'unit_ar'}),
+        )).unitAr,
+        'معلقة',
+      );
+      // Too long: refused, the stored word stays.
+      final e = await refused(
+        api.menu.putModifierGroupAmount(
+          gid: sweetnessId,
+          body: rule(unitAr: 'ثلاثة عشر حرف'),
+        ),
+      );
+      expect((e.status, e.code), (400, 'DOSE_RULE_INVALID'));
+      expect((await listed(sweetnessId)).amount?.unitAr, 'معلقة');
+      // "" (or only spaces) clears it.
+      final cleared = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: rule(unitAr: '  '),
+      );
+      expect(cleared.toJson().containsKey('unit_ar'), isFalse);
+      expect(cleared.unit, 'tsp');
+      // Switching the dose off forgets it with the rest of the rule.
+      await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: rule(unitAr: 'معلقة'),
+      );
+      await api.menu.deleteModifierGroupAmount(gid: sweetnessId);
+      final again = await api.menu.putModifierGroupAmount(
+        gid: sweetnessId,
+        body: rule(),
+      );
+      expect(again.unitAr, isNull);
+    });
+
     test('a list that cannot be saved is 400 DOSE_STOP_INVALID at every '
         'level, and nothing changes', () async {
       await api.menu.putModifierGroupAmount(gid: sweetnessId, body: sugar);
@@ -661,6 +736,7 @@ void main() {
         (0, 4, 0.5, 0),
       );
       expect((p.rule.decimals, p.rule.unit, p.rule.optional), (1, 'tsp', true));
+      expect(p.rule.unitAr, 'معلقة');
       expect(
         [for (final x in p.rule.stops!) (x.label, x.labelAr, x.amount)],
         [

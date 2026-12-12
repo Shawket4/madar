@@ -263,7 +263,7 @@ class LevelStopsPanel extends ConsumerWidget {
             stops: shown,
             errors: errors,
             enabled: !form.busy,
-            unit: rule.unit,
+            unit: ruleUnitIn(rule, t.lang),
             keyPrefix: _prefix,
             onChanged: ctrl.edit,
             onSubmit: save,

@@ -19,8 +19,10 @@
 ///   switching a stored dose off asks first (its items lose their per-size
 ///   amounts), and so does a change of decimals when an item holds any.
 ///   The rule carries "Optional" (untouched sells none) and the
-///   organisation's named stops (Sada, Mazboot…); "Use the standard sugar
-///   levels" fills all of it from `GET /dose-presets`, saved only by Save.
+///   organisation's named stops (Sada, Mazboot…) and an optional Arabic unit
+///   word ("معلقة", read on Arabic lines; Save always sends it, `""` when
+///   empty); "Use the standard sugar levels" fills all of it from
+///   `GET /dose-presets`, saved only by Save.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -1235,8 +1237,25 @@ class _DoseSection extends ConsumerWidget {
                     onSubmitted: (_) => onSubmit(),
                   ),
                 ),
+                // Optional: Arabic lines read it in place of the unit word;
+                // empty = the unit word in every language.
+                SizedBox(
+                  width: _Metrics.amount,
+                  child: DashTextField(
+                    key: const ValueKey('dose-unit-ar'),
+                    label: t('menu.dose.unitAr'),
+                    value: a.unitAr,
+                    enabled: enabled,
+                    placeholder: t('menu.dose.unitArPh'),
+                    textDirection: TextDirection.rtl,
+                    errorText: errors[DoseField.unitAr],
+                    onChanged: (v) => onEdit(() => a.unitAr = v),
+                    onSubmitted: (_) => onSubmit(),
+                  ),
+                ),
               ],
             ),
+            _Info(t('menu.dose.unitArHelp')),
             // Optional: untouched sells none (the start is only where the
             // dial opens). An older till rings the start on an untouched
             // dial, so 0 is suggested, never forced.
@@ -1265,7 +1284,7 @@ class _DoseSection extends ConsumerWidget {
                   stops: a.stops,
                   errors: errors,
                   enabled: enabled,
-                  unit: a.unit,
+                  unit: unitIn(a.unit, a.unitAr, t.lang),
                   keyPrefix: 'dose-stops-org',
                   onChanged: (next) => onEdit(() => a.stops = next),
                   onSubmit: onSubmit,
