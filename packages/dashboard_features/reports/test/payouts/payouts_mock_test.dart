@@ -8,6 +8,8 @@ import 'dart:convert';
 import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show allBranchesId;
+import 'package:dashboard_reports/src/mock/payouts_mock.dart'
+    show payoutPreviousWindow;
 import 'package:dashboard_reports/src/mock/tills_report_mock.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -52,6 +54,29 @@ Future<List<PayoutRow>> _rows(MockServer s, {String branch = ''}) async => [
     PayoutRow.fromJson((r as Map).cast<String, Object?>()),
 ];
 
+Future<List<PayoutRow>> _rowsPage(
+  MockServer s, {
+  required int limit,
+  required int offset,
+}) async {
+  final r = await s.send(
+    ApiRequest(
+      method: 'GET',
+      path: '/reports/branches/$allBranchesId/payouts/rows',
+      query: {
+        'from': [_from.toIso8601String()],
+        'to': [_to.toIso8601String()],
+        'limit': ['$limit'],
+        'offset': ['$offset'],
+      },
+    ),
+  );
+  return [
+    for (final x in jsonDecode(utf8.decode(r.bodyBytes)) as List)
+      PayoutRow.fromJson((x as Map).cast<String, Object?>()),
+  ];
+}
+
 Future<ApiException> _refused(Future<Object?> f) async {
   try {
     await f;
@@ -79,8 +104,104 @@ void main() {
     expect(r.totals.first.payoutType, 'owner_withdrawal');
     expect(_amount(r.previousTotals, 'expense'), 5000);
     expect(_amount(r.previousTotals, null), 6000);
-    expect(r.previousTo, _from);
-    expect(r.previousFrom, _from.subtract(_to.difference(_from)));
+    // The 30 days before, from Cairo's midnight; the period is still
+    // running at 10:00, so only its elapsed part is compared: up to 10:00
+    // thirty days back (MadarRust `previous_window`).
+    expect(r.previousFrom, DateTime.utc(2026, 8, 9, 21));
+    expect(
+      r.previousTo,
+      DateTime.utc(2026, 9, 8, 7).subtract(const Duration(microseconds: 1)),
+    );
+    // Every pay-out row of the scope, the corrected one included.
+    expect(r.payoutRows, 6);
+  });
+
+  test('the previous period: as many days just before, a calendar month '
+      'the month before, the elapsed part only while it runs', () {
+    DateTime cairo(int y, int m, int d, [int h = 0]) =>
+        MockClock.fromCairo(y, m, d, h);
+    const us = Duration(microseconds: 1);
+    // A finished week: the seven days before.
+    var w = payoutPreviousWindow(
+      cairo(2026, 9, 1),
+      cairo(2026, 9, 8).subtract(us),
+      cairo(2026, 10, 8, 10),
+    );
+    expect(w.from, cairo(2026, 8, 25));
+    expect(w.to, cairo(2026, 9, 1).subtract(us));
+    // September (whole): August, all of it.
+    w = payoutPreviousWindow(
+      cairo(2026, 9, 1),
+      cairo(2026, 10, 1).subtract(us),
+      cairo(2026, 10, 8, 10),
+    );
+    expect(w.from, cairo(2026, 8, 1));
+    expect(w.to, cairo(2026, 9, 1).subtract(us));
+    // October so far, at 8 Oct 10:00: September up to 8 Sept 10:00.
+    w = payoutPreviousWindow(
+      cairo(2026, 10, 1),
+      cairo(2026, 11, 1).subtract(us),
+      cairo(2026, 10, 8, 10),
+    );
+    expect(w.from, cairo(2026, 9, 1));
+    expect(w.to, cairo(2026, 9, 8, 10).subtract(us));
+    // Today at 10:00: yesterday up to 10:00.
+    w = payoutPreviousWindow(
+      cairo(2026, 10, 8),
+      cairo(2026, 10, 9).subtract(us),
+      cairo(2026, 10, 8, 10),
+    );
+    expect(w.from, cairo(2026, 10, 7));
+    expect(w.to, cairo(2026, 10, 7, 10).subtract(us));
+  });
+
+  test('the report needs both ends; past 5000 tills it is refused with the '
+      'Tills report\'s words', () async {
+    final s = payoutsServer();
+    final e = await _refused(_get(s.server, '/payouts', range: false));
+    expect(e.status, 400);
+    final base = s.db['tills'].get(seedTill(1));
+    for (var i = 0; i <= maxTillSessions; i++) {
+      s.db['tills'].insert({...base, 'id': 'many-$i'}, timestamps: false);
+    }
+    final big = await _refused(_report(s.server));
+    expect(big.status, 400);
+    expect(big.message, contains('More than 5000 till sessions'));
+  });
+
+  test('rows by page: newest first, as many as asked (at most 2000), never '
+      'refused for the range; without a limit, refused past 5000', () async {
+    final s = payoutsServer();
+    final till = seedTill(1);
+    for (var i = 0; i < 5003; i++) {
+      addMove(
+        s.db,
+        till,
+        id: 'bulk-${i.toString().padLeft(5, '0')}',
+        amount: -100,
+        type: 'expense',
+        minutes: i % 600,
+      );
+    }
+    expect((await _refused(_rows(s.server))).status, 400);
+    final pages = <List<PayoutRow>>[];
+    for (var offset = 0; ; offset += 2000) {
+      final page = await _rowsPage(s.server, limit: 5000, offset: offset);
+      pages.add(page);
+      if (page.length < 2000) break;
+    }
+    expect([for (final p in pages) p.length], [2000, 2000, 1003]);
+    final ids = [
+      for (final p in pages)
+        for (final r in p) r.id,
+    ];
+    expect(ids.toSet(), hasLength(5003));
+    for (var i = 1; i < ids.length; i++) {
+      final a = pages.expand((p) => p).elementAt(i - 1).createdAt;
+      final b = pages.expand((p) => p).elementAt(i).createdAt;
+      expect(b.isAfter(a), isFalse);
+    }
+    expect((await _report(s.server)).payoutRows, 5003);
   });
 
   test('the total equals the Tills report\'s Pay-outs column over the same '

@@ -1,9 +1,14 @@
 /// The mock backend for Pay-outs (owner, 2026-12-12), behaving like MadarRust
 /// `branch_payouts` / `branch_payout_rows`:
 ///
-/// - `GET /reports/branches/{branch_id}/payouts?from&to&granularity`;
-/// - `GET /reports/branches/{branch_id}/payouts/rows?from&to` (newest first,
-///   400 past [maxPayoutRows]).
+/// - `GET /reports/branches/{branch_id}/payouts?from&to&granularity`: both
+///   ends required (400), and refused past [maxTillSessions] tills with the
+///   Tills report's words; `payout_rows` counts what `/rows` holds; the
+///   previous period is [payoutPreviousWindow];
+/// - `GET /reports/branches/{branch_id}/payouts/rows?from&to[&limit&offset]`
+///   (newest first, a stable order): without `limit`, every row and 400 past
+///   [maxPayoutRows]; with it, one page of at most [maxPayoutRowsPage],
+///   never refused for its size (exports walk it).
 ///
 /// The Tills report's rules, so the two agree to the piastre: the movements
 /// of the tills OPENED in the range (the same branch narrowing and the same
@@ -19,10 +24,14 @@ library;
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart' show bindReportDb, reportBranchIds;
-import 'tills_report_mock.dart' show tillMovementsTable, tillSessionRow;
+import 'tills_report_mock.dart'
+    show maxTillSessions, tillMovementsTable, tillSessionRow;
 
 /// MadarRust's cap on the rows read: past this the range is refused.
 const int maxPayoutRows = 5000;
+
+/// The largest page `/rows` answers with `limit` (`MAX_PAYOUT_ROWS_PAGE`).
+const int maxPayoutRowsPage = 2000;
 
 const List<String> _granularities = ['day', 'week', 'month'];
 
@@ -35,18 +44,20 @@ void registerPayoutsMocks(MockServer server, MockDb db) {
     if (!_granularities.contains(granularity)) {
       req.badRequest('granularity must be day, week or month');
     }
-    final current = _payouts(req, db, range.from, range.to);
     final from = range.from;
     final to = range.to;
-    final previous = from != null && to != null
-        ? _payouts(
-            req,
-            db,
-            from.subtract(to.difference(from)),
-            from,
-            toExclusive: true,
-          )
-        : null;
+    if (from == null || to == null) {
+      req.badRequest('`from` and `to` are required');
+    }
+    if (_tills(req, db, from, to).length > maxTillSessions) {
+      req.badRequest(
+        'More than $maxTillSessions till sessions in this range; narrow '
+        '`from`/`to`',
+      );
+    }
+    final current = _payouts(req, db, from, to);
+    final window = payoutPreviousWindow(from, to, req.now);
+    final previous = _payouts(req, db, window.from, window.to);
 
     int sum(Iterable<_Payout> ps) => ps.fold<int>(0, (s, p) => s + p.net);
     int count(Iterable<_Payout> ps) => ps.where((p) => !p.corrected).length;
@@ -83,18 +94,13 @@ void registerPayoutsMocks(MockServer server, MockDb db) {
 
     return MockResponse.ok({
       'granularity': granularity,
-      'previous_from': from != null && to != null
-          ? from.subtract(to.difference(from)).toUtc().toIso8601String()
-          : null,
-      'previous_to': from != null && to != null
-          ? from.toUtc().toIso8601String()
-          : null,
+      'previous_from': window.from.toUtc().toIso8601String(),
+      'previous_to': window.to.toUtc().toIso8601String(),
+      'payout_rows': current.payouts.length,
       'totals': grouped(current.payouts, (p) => p.type, totalRow)
         ..sort(largestFirst),
-      'previous_totals': previous == null
-          ? const <Object?>[]
-          : (grouped(previous.payouts, (p) => p.type, totalRow)
-              ..sort(largestFirst)),
+      'previous_totals': grouped(previous.payouts, (p) => p.type, totalRow)
+        ..sort(largestFirst),
       'trend':
           grouped(
             current.payouts,
@@ -154,16 +160,26 @@ void registerPayoutsMocks(MockServer server, MockDb db) {
 
   server.on('GET', '/reports/branches/{branch_id}/payouts/rows', (req) {
     final range = _range(req);
-    final ps = _payouts(req, db, range.from, range.to).payouts;
-    if (ps.length > maxPayoutRows) {
+    final all = _payouts(req, db, range.from, range.to).payouts;
+    final limit = int.tryParse(req.q('limit') ?? '');
+    if (limit == null && all.length > maxPayoutRows) {
       req.badRequest(
         'More than $maxPayoutRows pay-outs in this range; narrow `from`/`to`',
       );
     }
-    ps.sort((a, b) {
+    all.sort((a, b) {
       final d = b.createdAt.compareTo(a.createdAt);
       return d != 0 ? d : a.id.compareTo(b.id);
     });
+    final offset = limit == null
+        ? 0
+        : (int.tryParse(req.q('offset') ?? '') ?? 0).clamp(0, all.length);
+    final ps = limit == null
+        ? all
+        : all.sublist(
+            offset,
+            (offset + limit.clamp(1, maxPayoutRowsPage)).clamp(0, all.length),
+          );
     return MockResponse.ok([
       for (final p in ps)
         {
@@ -251,28 +267,9 @@ int _int(Object? v) => v is num ? v.toInt() : 0;
   MockRequest req,
   MockDb db,
   DateTime? from,
-  DateTime? to, {
-  bool toExclusive = false,
-}) {
-  final branches = reportBranchIds(req, req.param('branch_id')).toSet();
-  final seesAll = req.persona.can('till.read.branch');
-  bool opened(MockRow t) {
-    final at = DateTime.tryParse('${t['opened_at']}');
-    if (at == null) return false;
-    if (from != null && at.isBefore(from)) return false;
-    if (to != null && (toExclusive ? !at.isBefore(to) : at.isAfter(to))) {
-      return false;
-    }
-    return true;
-  }
-
-  final tills = [
-    for (final t in db['tills'].rows)
-      if (branches.contains(t['branch_id']) &&
-          (seesAll || t['teller_id'] == req.persona.userId) &&
-          opened(t))
-        t,
-  ];
+  DateTime? to,
+) {
+  final tills = _tills(req, db, from, to);
   final movesByTill = <Object?, List<MockRow>>{};
   for (final m in db[tillMovementsTable].rows) {
     (movesByTill[m['till_id']] ??= []).add(m);
@@ -332,6 +329,81 @@ int _int(Object? v) => v is num ? v.toInt() : 0;
     }
   }
   return (payouts: payouts, sessions: sessions);
+}
+
+/// The tills of the scope the caller may see, opened in [from]…[to] (both
+/// inclusive, as MadarRust's `TILLS_CTE`).
+List<MockRow> _tills(MockRequest req, MockDb db, DateTime? from, DateTime? to) {
+  final branches = reportBranchIds(req, req.param('branch_id')).toSet();
+  final seesAll = req.persona.can('till.read.branch');
+  bool opened(MockRow t) {
+    final at = DateTime.tryParse('${t['opened_at']}');
+    if (at == null) return false;
+    if (from != null && at.isBefore(from)) return false;
+    if (to != null && at.isAfter(to)) return false;
+    return true;
+  }
+
+  return [
+    for (final t in db['tills'].rows)
+      if (branches.contains(t['branch_id']) &&
+          (seesAll || t['teller_id'] == req.persona.userId) &&
+          opened(t))
+        t,
+  ];
+}
+
+/// MadarRust `previous_window`, in Cairo (the mock's zone): the same span of
+/// the calendar just before [from]…[to]. A run of whole calendar months
+/// moves back as many months, anything else as many days. While the period
+/// runs ([now] inside it) only its elapsed part is compared: [now]'s wall
+/// date and time moved back the same way, never past the previous period's
+/// end. Both ends inclusive (the last instant is a microsecond before).
+({DateTime from, DateTime to}) payoutPreviousWindow(
+  DateTime from,
+  DateTime to,
+  DateTime now,
+) {
+  final f = MockClock.wall(from);
+  final l = MockClock.wall(to);
+  final first = DateTime.utc(f.year, f.month, f.day);
+  final last = DateTime.utc(l.year, l.month, l.day);
+  final wholeMonths =
+      first.day == 1 && last.add(const Duration(days: 1)).day == 1;
+  final months =
+      (last.year * 12 + last.month) - (first.year * 12 + first.month) + 1;
+  final days = last.difference(first).inDays + 1;
+  DateTime back(DateTime d) {
+    if (!wholeMonths) return d.subtract(Duration(days: days));
+    // `add_months`: the same day, or the month's last when it has fewer.
+    final month = DateTime.utc(d.year, d.month - months);
+    final lastDay = DateTime.utc(month.year, month.month + 1, 0).day;
+    return DateTime.utc(
+      month.year,
+      month.month,
+      d.day > lastDay ? lastDay : d.day,
+      d.hour,
+      d.minute,
+      d.second,
+    );
+  }
+
+  DateTime instant(DateTime wall) => MockClock.fromCairo(
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+  final start = instant(back(first));
+  final fullEnd = instant(first);
+  var end = fullEnd;
+  if (!now.isBefore(from) && now.isBefore(to)) {
+    final moved = instant(back(MockClock.wall(now)));
+    if (moved.isBefore(fullEnd)) end = moved;
+  }
+  return (from: start, to: end.subtract(const Duration(microseconds: 1)));
 }
 
 /// The org's inventory item's current name, when the db holds the items.
