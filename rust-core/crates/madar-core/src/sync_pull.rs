@@ -1233,6 +1233,8 @@ impl MadarCore {
 
     /// One pull (single-flight). `full` = snapshot; otherwise from `sync:next`.
     pub(crate) async fn pull(&self, full: bool) -> Result<u32, CoreError> {
+        // The token the pull goes out with (a refusal is judged against it).
+        let pulled_with = self.api.bearer();
         let res = single_flight(&self.scheduler.pull_flight, || self.pull_inner(full)).await;
         if let Some(branch) = self.sync_branch() {
             record_pull_outcome(&self.store, &branch, res.as_ref().map(|_| ()), madar_time::OffsetDateTime::now_utc().unix_millis());
@@ -1257,7 +1259,9 @@ impl MadarCore {
             // back after a day rang a sale on a till force-closed meanwhile).
             // The signed-in person's account is gone (P1): signed out with
             // words, nothing parked behind their PIN.
-            Err(e) if crate::net::account_ended_code(e).is_some_and(|code| self.account_ended(code)) => {}
+            Err(e)
+                if crate::net::account_ended_code(e)
+                    .is_some_and(|code| self.account_ended(code, pulled_with.as_deref())) => {}
             Err(CoreError::Unauthenticated { .. }) if self.sync_branch().is_some() && self.api.has_bearer() => {
                 use std::sync::atomic::Ordering::Relaxed;
                 if self.borrowed_token.load(Relaxed) {

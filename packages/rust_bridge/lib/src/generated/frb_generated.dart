@@ -22250,8 +22250,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   TicketView dco_decode_ticket_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return TicketView(
       id: dco_decode_String(arr[0]),
       ticketRef: dco_decode_opt_String(arr[1]),
@@ -22261,13 +22261,14 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       customerName: dco_decode_opt_String(arr[5]),
       customerId: dco_decode_opt_String(arr[6]),
       waiterName: dco_decode_opt_String(arr[7]),
-      guestCount: dco_decode_opt_box_autoadd_i_32(arr[8]),
-      subtotalMinor: dco_decode_i_64(arr[9]),
-      bill: dco_decode_opt_box_autoadd_ticket_bill_view(arr[10]),
-      orderId: dco_decode_opt_String(arr[11]),
-      openedAt: dco_decode_String(arr[12]),
-      queuedOffline: dco_decode_bool(arr[13]),
-      lines: dco_decode_list_ticket_line_view(arr[14]),
+      waiterId: dco_decode_opt_String(arr[8]),
+      guestCount: dco_decode_opt_box_autoadd_i_32(arr[9]),
+      subtotalMinor: dco_decode_i_64(arr[10]),
+      bill: dco_decode_opt_box_autoadd_ticket_bill_view(arr[11]),
+      orderId: dco_decode_opt_String(arr[12]),
+      openedAt: dco_decode_String(arr[13]),
+      queuedOffline: dco_decode_bool(arr[14]),
+      lines: dco_decode_list_ticket_line_view(arr[15]),
     );
   }
 
@@ -29167,6 +29168,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_customerName = sse_decode_opt_String(deserializer);
     var var_customerId = sse_decode_opt_String(deserializer);
     var var_waiterName = sse_decode_opt_String(deserializer);
+    var var_waiterId = sse_decode_opt_String(deserializer);
     var var_guestCount = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_subtotalMinor = sse_decode_i_64(deserializer);
     var var_bill = sse_decode_opt_box_autoadd_ticket_bill_view(deserializer);
@@ -29183,6 +29185,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       customerName: var_customerName,
       customerId: var_customerId,
       waiterName: var_waiterName,
+      waiterId: var_waiterId,
       guestCount: var_guestCount,
       subtotalMinor: var_subtotalMinor,
       bill: var_bill,
@@ -34846,6 +34849,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_String(self.customerName, serializer);
     sse_encode_opt_String(self.customerId, serializer);
     sse_encode_opt_String(self.waiterName, serializer);
+    sse_encode_opt_String(self.waiterId, serializer);
     sse_encode_opt_box_autoadd_i_32(self.guestCount, serializer);
     sse_encode_i_64(self.subtotalMinor, serializer);
     sse_encode_opt_box_autoadd_ticket_bill_view(self.bill, serializer);

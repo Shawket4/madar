@@ -15,6 +15,10 @@ use crate::{cash_i32, checkout, device, net, store, till_views, MadarCore};
 /// (worded by `till.force_close_wait_sync`).
 pub(crate) const TILL_STILL_SENDING: &str =
     "This till still has sales waiting to send. Try again once they have gone.";
+/// A force-close refused because a record of the till is stuck (refused by
+/// the server, or held behind one): `Forbidden { resource: TILL_STUCK,
+/// action: <the words naming it> }`, so the host can offer Sync (review S5).
+pub(crate) const TILL_STUCK: &str = "TILL_STUCK";
 
 struct SessionParts {
     branch_id: String,
@@ -836,6 +840,17 @@ impl MadarCore {
         // send them first, and refuse while any still waits, so the close
         // figures count every one of them.
         let _ = self.drain_outbox().await;
+        // Something nothing will move by itself (review S5): a record of this
+        // till the server refused, or one held behind a refused record. The
+        // manager is told exactly which, and to retry or discard it in Sync
+        // (discarding asks for a manager there); then the close goes ahead
+        // with figures that count everything.
+        if let Some(words) = self.stuck_on_till(&till_id)? {
+            return Err(CoreError::Forbidden {
+                resource: TILL_STUCK.into(),
+                action: words,
+            });
+        }
         if self
             .store
             .list_active_for_till(&till_id)?
@@ -866,6 +881,63 @@ impl MadarCore {
         till::clear_till(&self.store, &till_id)?;
         self.lan_sync_open_tills();
         Ok(())
+    }
+
+    /// The words for the first record of `till_id` that nothing will send by
+    /// itself: one the server refused (dead), or one held behind a refused
+    /// record (its own dependency, or the till's refused open) — named by that
+    /// refused root, its time and the server's reason. `None` when there is
+    /// none (review S5).
+    pub(crate) fn stuck_on_till(&self, till_id: &str) -> Result<Option<String>, CoreError> {
+        let mine = self.store.list_active_for_till(till_id)?;
+        let blocked: std::collections::HashSet<String> = self
+            .store
+            .blocked_by_dead_root()?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let root = match mine.iter().find(|op| op.status == "dead") {
+            Some(dead) => Some(dead.clone()),
+            None => match mine.iter().find(|op| blocked.contains(&op.id)) {
+                None => None,
+                Some(held) => {
+                    let all = self.store.list_active()?;
+                    all.iter()
+                        .find(|d| d.status == "dead" && Some(d.seq) == held.depends_on_seq)
+                        .or_else(|| {
+                            all.iter().find(|d| {
+                                d.status == "dead"
+                                    && d.till_id == held.till_id
+                                    && matches!(d.op_type.as_str(), "open_till" | "open_shift")
+                            })
+                        })
+                        .cloned()
+                        .or_else(|| Some(held.clone()))
+                }
+            },
+        };
+        let Some(root) = root else {
+            return Ok(None);
+        };
+        let locale = self.current_locale();
+        let label_key = format!("sync.op_{}", root.op_type);
+        let label = match crate::i18n::tr(&locale, &label_key) {
+            l if l == label_key => root.op_type.replace('_', " "),
+            l => l,
+        };
+        let when = crate::timefmt::format_stamp(
+            &self.store,
+            &root.event_at,
+            &locale,
+            self.corrected_now(),
+        );
+        let reason = root.last_error.clone().unwrap_or_default();
+        Ok(Some(
+            crate::i18n::tr(&locale, "till.force_close_stuck")
+                .replace("{op}", &label)
+                .replace("{time}", &when)
+                .replace("{reason}", reason.trim()),
+        ))
     }
 
     /// Tills open at the branch: the synced rows ∪ LAN adverts ∪ this device.

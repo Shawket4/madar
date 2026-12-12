@@ -314,11 +314,13 @@ pub(crate) fn wire_login_request(req: &LoginRequest) -> CoreResult<models::Login
         LoginMode::Pin => {
             // PIN-only sign-in (POS_SIGNIN_OVERHAUL §8.5): the name is
             // optional — the backend finds the person by the PIN alone.
+            // "No name" by the name rule itself (review N2): only spaces or
+            // invisible marks is no name. Sent trimmed, as ever.
             let name = req
                 .name
                 .as_deref()
                 .map(str::trim)
-                .filter(|n| !n.is_empty())
+                .filter(|n| !madar_ids::person_name::tidy(n).is_empty())
                 .map(str::to_string);
             let pin = nonblank(&req.pin, "pin")?;
             let branch = nonblank(&req.branch_id, "branch_id")?;
@@ -575,12 +577,34 @@ pub(crate) fn unlock_from_bundle(
             ),
         });
     }
-    let teller = by_name
+    // Every same-named person the PIN opens. Two (legacy duplicate PINs
+    // under one name key): the one whose name is EXACTLY the one typed (both
+    // trimmed) wins, else nobody — never whichever came first in the list
+    // (review S2, the server's rule).
+    let mut hits: Vec<&models::OfflineTellerCredential> = by_name
         .into_iter()
-        .find(|t| verifies(t, pin, key.as_ref()))
-        .ok_or_else(|| CoreError::Unauthenticated {
-            detail: PIN_NOT_RECOGNIZED.into(),
-        })?;
+        .filter(|t| verifies(t, pin, key.as_ref()))
+        .collect();
+    let teller = match hits.len() {
+        0 => {
+            return Err(CoreError::Unauthenticated {
+                detail: PIN_NOT_RECOGNIZED.into(),
+            })
+        }
+        1 => hits.remove(0),
+        _ => {
+            let mut exact: Vec<&models::OfflineTellerCredential> = hits
+                .into_iter()
+                .filter(|t| t.name.trim() == name.trim())
+                .collect();
+            if exact.len() != 1 {
+                return Err(CoreError::Unauthenticated {
+                    detail: PIN_NOT_UNIQUE_OFFLINE.into(),
+                });
+            }
+            exact.remove(0)
+        }
+    };
     session_from_bundle_teller(store, &bundle, teller, branch_id)
 }
 
@@ -642,6 +666,35 @@ pub(crate) fn forget_person(store: &Store, user_id: &str) {
         tellers.retain(|t| t.get("user_id").and_then(|u| u.as_str()) != Some(user_id));
     }
     let _ = store.kv_put(BUNDLE_KEY, &bundle.to_string());
+}
+
+/// Take off this device's offline list everyone the typed PIN opens — by the
+/// name typed when there is one (its key), else anyone on the list — when the
+/// server said the PIN belongs to an account a manager removed or turned off
+/// (review S2). The ids taken off. Nothing changes when the PIN opens nobody.
+pub(crate) fn forget_by_pin(store: &Store, name: &str, pin: &str) -> Vec<String> {
+    let Ok(Some(raw)) = store.kv_get(BUNDLE_KEY) else {
+        return Vec::new();
+    };
+    let Ok(bundle) = serde_json::from_str::<models::OfflineAuthBundle>(&raw) else {
+        return Vec::new();
+    };
+    if pin.trim().is_empty() {
+        return Vec::new();
+    }
+    let key = crate::offline_pin::this_device_key(store);
+    let wanted = madar_ids::person_name::key(name);
+    let opened: Vec<String> = bundle
+        .tellers
+        .iter()
+        .filter(|t| wanted.is_empty() || madar_ids::person_name::key(&t.name) == wanted)
+        .filter(|t| verifies(t, pin, key.as_ref()))
+        .map(|t| t.user_id.to_string())
+        .collect();
+    for id in &opened {
+        forget_person(store, id);
+    }
+    opened
 }
 
 /// The name of a person in the offline bundle, for showing who did something
@@ -899,7 +952,7 @@ mod tests {
     /// P1 (2026-12-12, live): a name typed at the till and the name the offline
     /// list holds are compared by ONE key on both sides (`madar_ids::person_name`):
     /// trimmed, white space runs (NBSP and the other Unicode spaces too) made
-    /// one space, case folded — Arabic and non-ASCII letters included. The list
+    /// one space, lower case — Arabic and non-ASCII letters included. The list
     /// holds names as the server stores them, stray spaces and all.
     #[test]
     fn offline_unlock_by_name_ignores_stray_spaces_and_case() {
@@ -969,6 +1022,45 @@ mod tests {
             unlock_from_bundle(&store, "Ali", "999999", branch),
             Err(CoreError::Unauthenticated { detail }) if detail == PIN_NOT_RECOGNIZED
         ));
+    }
+
+    /// Review S2: two people whose names share a key AND a legacy PIN. The
+    /// name typed exactly (both trimmed) decides; when it cannot ("Ali" and
+    /// "Ali " both trim to "Ali"), nobody is signed in — never whichever came
+    /// first in the list.
+    #[test]
+    fn offline_unlock_by_name_never_picks_one_of_two_with_the_same_pin() {
+        let branch = "00000000-0000-0000-0000-000000000001";
+        let person = |id: &str, name: &str, pin: &str| {
+            serde_json::json!({
+                "user_id": id, "name": name, "role": "teller", "is_active": true,
+                "offline_pin_hash": backend_hash(pin),
+            })
+        };
+        let bundle = serde_json::json!({
+            "org_id": "00000000-0000-0000-0000-0000000000aa",
+            "generated_at": "2026-06-19T10:00:00Z",
+            "lan_secret": "",
+            "tellers": [
+                person("00000000-0000-0000-0000-0000000000a1", "Ali", "424242"),
+                person("00000000-0000-0000-0000-0000000000a2", "Ali ", "424242"),
+                person("00000000-0000-0000-0000-0000000000a3", "Mona Adel", "515151"),
+                person("00000000-0000-0000-0000-0000000000a4", "mona adel", "515151"),
+            ]
+        });
+        let store = Store::open("").unwrap();
+        store.kv_put(BUNDLE_KEY, &bundle.to_string()).unwrap();
+        assert!(matches!(
+            unlock_from_bundle(&store, "Ali", "424242", branch),
+            Err(CoreError::Unauthenticated { detail }) if detail == PIN_NOT_UNIQUE_OFFLINE
+        ));
+        for (typed, want) in [
+            ("Mona Adel", "00000000-0000-0000-0000-0000000000a3"),
+            ("mona adel", "00000000-0000-0000-0000-0000000000a4"),
+        ] {
+            let s = unlock_from_bundle(&store, typed, "515151", branch).unwrap();
+            assert_eq!(s.snapshot.user_id, want, "{typed}");
+        }
     }
 
     /// CORE-U4: someone deactivated today drops out of the teller rows at the

@@ -23050,6 +23050,7 @@ const _: fn() = || {
         let _: Option<String> = TicketView.customer_name;
         let _: Option<String> = TicketView.customer_id;
         let _: Option<String> = TicketView.waiter_name;
+        let _: Option<String> = TicketView.waiter_id;
         let _: Option<i32> = TicketView.guest_count;
         let _: i64 = TicketView.subtotal_minor;
         let _: Option<crate::api::tickets::TicketBillView> = TicketView.bill;
@@ -29637,6 +29638,7 @@ impl SseDecode for crate::api::tickets::TicketView {
         let mut var_customerName = <Option<String>>::sse_decode(deserializer);
         let mut var_customerId = <Option<String>>::sse_decode(deserializer);
         let mut var_waiterName = <Option<String>>::sse_decode(deserializer);
+        let mut var_waiterId = <Option<String>>::sse_decode(deserializer);
         let mut var_guestCount = <Option<i32>>::sse_decode(deserializer);
         let mut var_subtotalMinor = <i64>::sse_decode(deserializer);
         let mut var_bill = <Option<crate::api::tickets::TicketBillView>>::sse_decode(deserializer);
@@ -29653,6 +29655,7 @@ impl SseDecode for crate::api::tickets::TicketView {
             customer_name: var_customerName,
             customer_id: var_customerId,
             waiter_name: var_waiterName,
+            waiter_id: var_waiterId,
             guest_count: var_guestCount,
             subtotal_minor: var_subtotalMinor,
             bill: var_bill,
@@ -37241,6 +37244,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::tickets::TicketVie
             self.0.customer_name.into_into_dart().into_dart(),
             self.0.customer_id.into_into_dart().into_dart(),
             self.0.waiter_name.into_into_dart().into_dart(),
+            self.0.waiter_id.into_into_dart().into_dart(),
             self.0.guest_count.into_into_dart().into_dart(),
             self.0.subtotal_minor.into_into_dart().into_dart(),
             self.0.bill.into_into_dart().into_dart(),
@@ -42097,6 +42101,7 @@ impl SseEncode for crate::api::tickets::TicketView {
         <Option<String>>::sse_encode(self.customer_name, serializer);
         <Option<String>>::sse_encode(self.customer_id, serializer);
         <Option<String>>::sse_encode(self.waiter_name, serializer);
+        <Option<String>>::sse_encode(self.waiter_id, serializer);
         <Option<i32>>::sse_encode(self.guest_count, serializer);
         <i64>::sse_encode(self.subtotal_minor, serializer);
         <Option<crate::api::tickets::TicketBillView>>::sse_encode(self.bill, serializer);

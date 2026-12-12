@@ -1318,6 +1318,9 @@ impl MadarCore {
             let mut body = None;
             let mut sync_seq = None;
             let mut refusal = None;
+            // The token this op goes out with: a refusal is judged against it
+            // (review N1), not against one installed while it was in flight.
+            let sent_with = self.api.bearer();
             let outcome = self.send_outbox_item_body(&item, &mut body, &mut sync_seq, &mut refusal).await;
             // What the stuck list says for a refusal: the server's code worded
             // in the till's language (B-POS-6); the server's own text stays in
@@ -1411,7 +1414,9 @@ impl MadarCore {
                 // out with words, the op waits (uncounted) for whoever signs in
                 // next, and the queue is not parked behind a PIN that can never
                 // work. A borrowed token's owner removed: as any refused token.
-                SendOutcome::AccountEnded(code) if self.account_ended(code) => {
+                SendOutcome::AccountEnded(code)
+                    if self.account_ended(code, sent_with.as_deref()) =>
+                {
                     self.store
                         .mark_retry_no_count(item.seq, now_ms() + K_NETWORK_RETRY_MS)?;
                     return Ok(());
@@ -2775,12 +2780,13 @@ impl MadarCore {
             }
             return;
         }
+        let asked_with = self.api.bearer();
         match madar_api::apis::auth_api::get_my_permissions(&self.api.config()).await {
             Ok(_) => self.auth_paused.store(false, Relaxed),
             // The person, not just the session, is gone (P1).
             Err(e) => {
                 if let Some(code) = net::account_ended_code(&net::map_api_error(e)) {
-                    self.account_ended(code);
+                    self.account_ended(code, asked_with.as_deref());
                 }
             }
         }
@@ -2801,16 +2807,28 @@ impl MadarCore {
     ///   drains under the next person's online sign-in, every op keeping its
     ///   own author (the server books and flags a removed author's work).
     ///
-    /// Only when the refused bearer is the signed-in person's own: a borrowed
-    /// token whose owner was removed is dropped like any refused borrowed
-    /// token, and the person signed in now stays. Returns whether it acted.
-    pub(crate) fn account_ended(&self, code: &str) -> bool {
+    /// Only when the REFUSED token (`sent_with`, the bearer the request went
+    /// out with — not whatever is installed by the time the answer lands,
+    /// review N1) is the signed-in person's own. A borrowed token whose owner
+    /// was removed is dropped like any refused borrowed token and the person
+    /// signed in now stays; its owner leaves the offline list (review N3).
+    /// Returns whether it signed someone out.
+    pub(crate) fn account_ended(&self, code: &str, sent_with: Option<&str>) -> bool {
         use std::sync::atomic::Ordering::Relaxed;
+        let Some(sub) = sent_with.and_then(jwt_sub) else {
+            return false;
+        };
         let Some(session) = self.current_session() else {
             return false;
         };
-        let own = self.api.bearer().as_deref().and_then(jwt_sub).as_deref() == Some(session.user_id.as_str());
-        if !own || self.borrowed_token.load(Relaxed) {
+        if sub != session.user_id {
+            // Someone else's token (borrowed, or one still in flight across a
+            // sign-in): the server just said THEIR account is gone, so they
+            // leave the list; the person signed in now stays.
+            session::forget_person(&self.store, &sub);
+            return false;
+        }
+        if self.borrowed_token.load(Relaxed) {
             return false;
         }
         self.sign_out_removed(&session, code);
@@ -2827,7 +2845,8 @@ impl MadarCore {
         } else {
             "login.account_removed"
         };
-        let words = i18n::tr(&self.current_locale(), key).replace("{name}", session.display_name.trim());
+        let words =
+            i18n::tr(&self.current_locale(), key).replace("{name}", session.display_name.trim());
         let _ = self.store.kv_put(K_SIGNED_OUT_NOTICE, &words);
         session::forget_person(&self.store, &session.user_id);
         let _ = self.logout(false);
@@ -3207,6 +3226,9 @@ pub(crate) fn queued_ticket_view(
         customer_name: cmd.request.customer_name.clone().flatten(),
         customer_id: cmd.request.customer_id.flatten().map(|u| u.to_string()),
         waiter_name,
+        // Fired here by the person signed in; the server's copy names them by
+        // id once it lands (the till matches by name meanwhile).
+        waiter_id: None,
         guest_count: cmd.request.guest_count.flatten(),
         subtotal_minor,
         bill,
@@ -7787,11 +7809,30 @@ impl MadarCore {
                     offline_pin::server_wait(&self.store, secs);
                 }
                 // The right PIN of someone a manager removed or turned off
-                // (P1). Typed into the re-sign-in sheet of the person signed
-                // in here (a stale token cannot say it, only the PIN can):
-                // they are signed out with words, not left asking again.
-                if let (Some(code), Some(session)) = (net::account_ended_code(&e), self.current_session()) {
-                    self.sign_out_removed(&session, code);
+                // (P1). Whoever on this device's offline list that PIN opens
+                // leaves it now (review S2: from the sign-in screen too, so
+                // they cannot turn the Wi-Fi off and sign in offline). Typed
+                // into the re-sign-in sheet of the person signed in here (a
+                // stale token cannot say it, only the PIN can): they are
+                // signed out with words — only when the answer is about THEM
+                // (their name, or their own entry opened), never a namesake's
+                // (review N2).
+                if let Some(code) = net::account_ended_code(&e) {
+                    let name = req.name.clone().unwrap_or_default();
+                    let opened = session::forget_by_pin(
+                        &self.store,
+                        &name,
+                        req.pin.as_deref().unwrap_or_default(),
+                    );
+                    if let Some(session) = self.current_session() {
+                        let theirs = (!name.trim().is_empty()
+                            && madar_ids::person_name::key(&name)
+                                == madar_ids::person_name::key(&session.display_name))
+                            || opened.contains(&session.user_id);
+                        if theirs {
+                            self.sign_out_removed(&session, code);
+                        }
+                    }
                 }
                 return Err(self.sign_in_refusal(e).await);
             }
