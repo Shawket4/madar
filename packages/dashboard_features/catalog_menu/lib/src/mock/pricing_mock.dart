@@ -10,7 +10,8 @@
 /// /menu-price-overrides`) and the studio unit (`/menu-items/{id}/studio`),
 /// all over the one unified override table ([MenuTables.priceOverrides]),
 /// which the legacy add-on lists are views of on the backend
-/// (`deploy/menu_unification_shim.sql`).
+/// (`deploy/menu_unification_shim.sql`). The page's named-stops section
+/// (`/branch-dose-stops`) is served by the dose unit (`dose_mock.dart`).
 library;
 
 import 'package:dashboard_api/mock.dart';

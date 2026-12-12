@@ -10,10 +10,11 @@
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
-    show GroupAmount, ItemDoseInput;
+    show DoseStop, GroupAmount, ItemDoseInput;
 
 import 'package:dashboard_core/dashboard_core.dart'
-    show DashFormat, NumberOptions;
+    show DashFormat, NumberOptions, ltr;
+import 'package:flutter/foundation.dart' show Key, UniqueKey, immutable;
 
 import '../shared/menu_text.dart';
 
@@ -34,7 +35,9 @@ class DoseDraft {
     this.step = '1',
     this.start = '',
     this.unit = '',
-  });
+    this.optional = false,
+    List<StopDraft>? stops,
+  }) : stops = stops ?? [];
 
   /// "Sold as an amount".
   bool on;
@@ -48,6 +51,13 @@ class DoseDraft {
   /// Where the dial starts (`default` on the wire).
   String start;
   String unit;
+
+  /// An OPTIONAL dose (sugar in a Turkish coffee): untouched sells none,
+  /// not the starting amount.
+  bool optional;
+
+  /// The organisation's named stops on the dial.
+  List<StopDraft> stops;
 }
 
 /// A number of a rule as its field shows it: "20" at whole numbers, "20.0"
@@ -68,6 +78,8 @@ DoseDraft doseDraftOf(GroupAmount? rule) {
     step: _typed(rule.step ?? 1, places),
     start: _typed(rule.default_, places),
     unit: rule.unit ?? '',
+    optional: rule.optional ?? false,
+    stops: stopDraftsOf(rule.stops ?? const [], places),
   );
 }
 
@@ -199,18 +211,46 @@ GroupAmount doseBody(DoseDraft d) {
     default_: _number(d.start) ?? 0,
     decimals: d.decimals,
     unit: unit.isEmpty ? null : unit,
+    // Always sent: this editor shows both, so what it shows is what is
+    // stored (`[]` clears the organisation's stops).
+    optional: d.optional,
+    stops: stopsBody(d.stops),
   );
 }
 
 /// Two rules that say the same thing (a stored one may leave out what
-/// defaults).
+/// defaults; stops in any order).
 bool sameRule(GroupAmount a, GroupAmount b) =>
     (a.min ?? 0) == (b.min ?? 0) &&
     a.max == b.max &&
     (a.step ?? 1) == (b.step ?? 1) &&
     a.default_ == b.default_ &&
     amountPlaces(a) == amountPlaces(b) &&
-    (a.unit ?? '') == (b.unit ?? '');
+    (a.unit ?? '') == (b.unit ?? '') &&
+    (a.optional ?? false) == (b.optional ?? false) &&
+    sameStops(a.stops ?? const [], b.stops ?? const []);
+
+/// The form a preset (`GET /dose-presets`, the standard sugar levels) fills
+/// [d] with: its whole rule, optional and stops. Nothing is saved until the
+/// group is; every field stays editable.
+void applyPreset(DoseDraft d, GroupAmount preset) {
+  final p = doseDraftOf(preset);
+  d
+    ..decimals = p.decimals
+    ..min = p.min
+    ..max = p.max
+    ..step = p.step
+    ..start = p.start
+    ..unit = p.unit
+    ..optional = p.optional
+    ..stops = p.stops;
+}
+
+/// An optional dose opening above zero: an older till rings the starting
+/// amount on a line whose dial was not touched (it knows no "optional").
+/// Said, never refused.
+bool optionalOpensAboveZero(DoseDraft d) =>
+    d.on && d.optional && (_number(d.start) ?? 0) != 0;
 
 /// An amount for reading at [places] decimals, in the app's language (the
 /// page passes `Format.fmtNumber` with both fraction limits at [places]).
@@ -367,3 +407,245 @@ AmountText amountText(DashFormat fmt) =>
         maximumFractionDigits: places,
       ),
     );
+
+// ── Named stops on the dial: Sada at 0, Mazboot at 1 tsp ──────────────────
+//
+// madar-shared's `madar_catalog::dose::{fits, stops_problem}` is the rule;
+// the server checks it on every save (400 `DOSE_STOP_INVALID`). These are
+// the same checks said before the request, in the person's words. Three
+// levels hold a list (the organisation's on the group, a branch's, a
+// drink's); the most specific wins and replaces the whole list.
+
+/// The most stops one dial may name (`MOST_STOPS`).
+const int mostStops = 12;
+
+/// The longest a stop's name may be, in characters (`LONGEST_STOP_LABEL`).
+const int longestStopLabel = 40;
+
+/// One named stop as an editor holds it: every field as typed. [key] keeps
+/// a row's fields with it when a row above is removed.
+@immutable
+class StopDraft {
+  StopDraft({Key? key, this.label = '', this.labelAr = '', this.amount = ''})
+    : key = key ?? UniqueKey();
+
+  final Key key;
+  final String label;
+  final String labelAr;
+
+  /// The amount as typed, in the dial's units ("0.5").
+  final String amount;
+
+  StopDraft copyWith({String? label, String? labelAr, String? amount}) =>
+      StopDraft(
+        key: key,
+        label: label ?? this.label,
+        labelAr: labelAr ?? this.labelAr,
+        amount: amount ?? this.amount,
+      );
+}
+
+/// A stored list as an editor opens it, least first, each amount as its
+/// field shows it at [places] decimals.
+List<StopDraft> stopDraftsOf(Iterable<DoseStop> stops, int places) => [
+  for (final s in [...stops]..sort((a, b) => a.amount.compareTo(b.amount)))
+    StopDraft(
+      label: s.label,
+      labelAr: s.labelAr ?? '',
+      amount: _typed(s.amount, places),
+    ),
+];
+
+/// The list as the API takes it (a level's `stops`, or the rule's): names
+/// trimmed, an empty Arabic name left out, least first. Only for a list
+/// [validateStops] passed.
+List<DoseStop> stopsBody(List<StopDraft> stops) {
+  final out = [
+    for (final s in stops)
+      DoseStop(
+        label: s.label.trim(),
+        labelAr: s.labelAr.trim().isEmpty ? null : s.labelAr.trim(),
+        amount: _number(s.amount) ?? 0,
+      ),
+  ]..sort((a, b) => a.amount.compareTo(b.amount));
+  return out;
+}
+
+/// Two lists naming the same stops, in any order.
+bool sameStops(List<DoseStop> a, List<DoseStop> b) {
+  if (a.length != b.length) return false;
+  int byAmount(DoseStop x, DoseStop y) => x.amount.compareTo(y.amount);
+  final x = [...a]..sort(byAmount);
+  final y = [...b]..sort(byAmount);
+  for (var i = 0; i < x.length; i++) {
+    if (x[i].label != y[i].label ||
+        (x[i].labelAr ?? '') != (y[i].labelAr ?? '') ||
+        x[i].amount != y[i].amount) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// A dial in ticks (`amount × 10^decimals`), as madar-shared counts it.
+@immutable
+class Dial {
+  const Dial({
+    required this.decimals,
+    required this.min,
+    required this.max,
+    required this.step,
+  });
+
+  final int decimals;
+  final int min;
+  final int max;
+  final int step;
+
+  /// [ticks] as a number a person reads.
+  double amountOf(int ticks) => ticks / _scale(decimals);
+}
+
+int _scale(int decimals) => decimals == 1 ? 10 : 1;
+
+/// `exact_ticks`: [n] in ticks when it has no more decimal places than
+/// [decimals] (float noise forgiven), else null.
+int? exactTicks(int decimals, double n) {
+  if (!n.isFinite) return null;
+  final scaled = n * _scale(decimals);
+  final ticks = scaled.round();
+  return (scaled - ticks).abs() < 1e-6 ? ticks : null;
+}
+
+/// A stored rule's dial.
+Dial dialOf(GroupAmount rule) {
+  final places = amountPlaces(rule);
+  int t(double n) => exactTicks(places, n) ?? (n * _scale(places)).round();
+  return Dial(
+    decimals: places,
+    min: t(rule.min ?? 0),
+    max: t(rule.max),
+    step: t(rule.step ?? 1),
+  );
+}
+
+/// The dial the group editor's form describes; null while its numbers do
+/// not hold together (their own messages show, and stops wait for them).
+Dial? dialOfDraft(DoseDraft d) {
+  if (!d.on) return null;
+  final rule = validateDose(d, doseMessagesPlain, swaps: false);
+  if (rule.keys.any((k) => k != DoseField.unit)) return null;
+  return dialOf(doseBody(d));
+}
+
+/// `dose::fits`: [ticks] is an amount the dial can rest on, inside the range
+/// and on the step counted from the least.
+bool dialFits(Dial dial, int ticks) {
+  final step = dial.step < 1 ? 1 : dial.step;
+  return ticks >= dial.min &&
+      ticks <= dial.max &&
+      (ticks - dial.min) % step == 0;
+}
+
+/// The stops editor's words. [range] and [step] name the dial's numbers
+/// (the caller formats them).
+class StopMessages {
+  const StopMessages({
+    required this.required,
+    required this.name,
+    required this.tooLong,
+    required this.range,
+    required this.step,
+    required this.duplicate,
+    required this.tooMany,
+  });
+
+  final String required;
+  final String name;
+  final String tooLong;
+  final String range;
+  final String step;
+  final String duplicate;
+  final String tooMany;
+}
+
+/// What the stop checks say when a caller gives them no words.
+StopMessages stopMessagesPlain(Dial? dial) => const StopMessages(
+  required: 'Enter a number',
+  name: 'Each stop needs a name',
+  tooLong: '40 characters at most',
+  range: 'Outside the range',
+  step: 'Off the step',
+  duplicate: 'Another stop is on this amount',
+  tooMany: 'At most 12 named stops',
+);
+
+/// The message paths [validateStops] reports.
+abstract final class StopField {
+  /// The list as a whole (too many).
+  static const String list = 'stops';
+  static String label(int i) => 'stops.$i.label';
+  static String labelAr(int i) => 'stops.$i.label_ar';
+  static String amount(int i) => 'stops.$i.amount';
+}
+
+/// The list's messages (`stops_problem`, field by field): at most
+/// [mostStops]; each named, in at most [longestStopLabel] characters (the
+/// Arabic name too); each amount a number inside the dial's range and on its
+/// step (a finer amount than the dial's decimals is off its step); no two on
+/// one amount. With no [dial] (the rule itself is still wrong) only the names
+/// and the numbers are checked.
+Map<String, String> validateStops(
+  Dial? dial,
+  List<StopDraft> stops,
+  StopMessages m,
+) {
+  final errors = <String, String>{};
+  if (stops.length > mostStops) errors[StopField.list] = m.tooMany;
+  final seen = <int>{};
+  for (final (i, s) in stops.indexed) {
+    final label = s.label.trim();
+    if (label.isEmpty) {
+      errors[StopField.label(i)] = m.name;
+    } else if (label.runes.length > longestStopLabel) {
+      errors[StopField.label(i)] = m.tooLong;
+    }
+    if (s.labelAr.trim().runes.length > longestStopLabel) {
+      errors[StopField.labelAr(i)] = m.tooLong;
+    }
+    final n = _number(s.amount);
+    if (n == null) {
+      errors[StopField.amount(i)] = m.required;
+      continue;
+    }
+    if (dial == null) continue;
+    final ticks = exactTicks(dial.decimals, n);
+    if (n < dial.amountOf(dial.min) || n > dial.amountOf(dial.max)) {
+      errors[StopField.amount(i)] = m.range;
+    } else if (ticks == null || !dialFits(dial, ticks)) {
+      errors[StopField.amount(i)] = m.step;
+    } else if (!seen.add(ticks)) {
+      errors[StopField.amount(i)] = m.duplicate;
+    }
+  }
+  return errors;
+}
+
+/// Where a level's list comes from (`stops_source`), as an i18n key:
+/// "This drink", "This branch", "From the organisation", "No named stops".
+String stopsSourceKey(String source) => switch (source) {
+  'drink' => 'menu.dose.stops.fromDrink',
+  'branch' => 'menu.dose.stops.fromBranch',
+  'organisation' => 'menu.dose.stops.fromOrg',
+  _ => 'menu.dose.stops.none',
+};
+
+/// "Mazboot · 1 tsp" (the Arabic name in Arabic when it has one), for a
+/// stop read rather than edited. The amount and unit stay left to right.
+String stopText(DoseStop s, GroupAmount rule, AmountText text, String lang) {
+  final ar = (s.labelAr ?? '').trim();
+  final name = lang == 'ar' && ar.isNotEmpty ? ar : s.label;
+  final unit = (rule.unit ?? '').trim();
+  final amount = text(s.amount, amountPlaces(rule));
+  return '$name · ${ltr(unit.isEmpty ? amount : '$amount $unit')}';
+}
