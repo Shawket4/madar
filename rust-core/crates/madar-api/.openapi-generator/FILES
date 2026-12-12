@@ -84,6 +84,7 @@ docs/BranchAvailabilityOut.md
 docs/BranchChannelOverride.md
 docs/BranchComparison.md
 docs/BranchDeliverySettings.md
+docs/BranchDoseStops.md
 docs/BranchFairness.md
 docs/BranchKind.md
 docs/BranchMenuOverride.md
@@ -335,6 +336,9 @@ docs/DisciplineRow.md
 docs/Discount.md
 docs/DiscountAuditEntry.md
 docs/DiscountsApi.md
+docs/DosePreset.md
+docs/DoseStop.md
+docs/DoseStopsInput.md
 docs/DrinkRecipe.md
 docs/EarningItem.md
 docs/EarningItemList.md
@@ -1229,6 +1233,7 @@ src/models/branch_availability_out.rs
 src/models/branch_channel_override.rs
 src/models/branch_comparison.rs
 src/models/branch_delivery_settings.rs
+src/models/branch_dose_stops.rs
 src/models/branch_fairness.rs
 src/models/branch_kind.rs
 src/models/branch_menu_override.rs
@@ -1471,6 +1476,9 @@ src/models/discipline_report.rs
 src/models/discipline_row.rs
 src/models/discount.rs
 src/models/discount_audit_entry.rs
+src/models/dose_preset.rs
+src/models/dose_stop.rs
+src/models/dose_stops_input.rs
 src/models/drink_recipe.rs
 src/models/earning_item.rs
 src/models/earning_item_list.rs

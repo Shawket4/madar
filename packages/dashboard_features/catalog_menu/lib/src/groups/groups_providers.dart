@@ -45,3 +45,11 @@ final groupSizeLabelsProvider = Provider.autoDispose
       }
       return labels.toList();
     });
+
+/// `GET /dose-presets`: the built-in starting points a dose group can be
+/// filled from (the standard sugar levels). One copy, madar-shared's.
+final dosePresetsProvider = FutureProvider.autoDispose<List<DosePreset>>((ref) {
+  ref.webCache();
+  watchMenuPath(ref, MenuPaths.dosePresets);
+  return ref.watch(apiProvider).menu.listDosePresets();
+});

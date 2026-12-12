@@ -1679,6 +1679,8 @@ class _SizeBridge extends _FakeBridge {
             stops: _sizeDoseStops,
             startTicks: 160,
             unitPriceMinor: 50,
+            optional: false,
+            namedStops: const [],
           ),
       ]);
     }

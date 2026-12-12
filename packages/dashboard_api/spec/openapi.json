@@ -6912,6 +6912,336 @@
         ]
       }
     },
+    "/branch-dose-stops": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "Every dose group of the organisation, with the named stops a branch's\ndials show and where they come from.",
+        "operationId": "list_branch_dose_stops",
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BranchDoseStops"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/branch-dose-stops/{bid}/{gid}": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "A branch's own named stops for a dose group: they replace the\norganisation's at this branch (a drink's own list still wins). Answers the\nbranch's dose groups.",
+        "operationId": "put_branch_dose_stops",
+        "parameters": [
+          {
+            "name": "bid",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoseStopsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BranchDoseStops"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The branch goes back to the organisation's named stops for a dose group.\nAnswers the branch's dose groups.",
+        "operationId": "delete_branch_dose_stops",
+        "parameters": [
+          {
+            "name": "bid",
+            "in": "path",
+            "description": "Branch id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BranchDoseStops"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/branch-menu-overrides": {
       "get": {
         "tags": [
@@ -17176,6 +17506,95 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Discount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/dose-presets": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The built-in starting points a shop may fill a dose group from (the\nstandard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One\ncopy, madar-shared's; nothing is applied until the group is saved.",
+        "operationId": "list_dose_presets",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DosePreset"
+                  }
                 }
               }
             }
@@ -31325,6 +31744,236 @@
         ]
       }
     },
+    "/menu-items/{id}/doses/{gid}/stops": {
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "A drink's own named stops for one of its dose groups: they replace the\norganisation's and any branch's for this drink. Answers the item's doses.",
+        "operationId": "put_menu_item_dose_stops",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Menu item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DoseStopsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDose"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "summary": "The drink goes back to the branch's or the organisation's named stops.\nAnswers the item's doses.",
+        "operationId": "delete_menu_item_dose_stops",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Menu item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "gid",
+            "in": "path",
+            "description": "Dose group id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemDose"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/menu-items/{id}/duplicate": {
       "post": {
         "tags": [
@@ -34288,7 +34937,7 @@
         "tags": [
           "menu"
         ],
-        "summary": "Make a dose group an ordinary choice group again. Its starting amounts per\nsize go with it.",
+        "summary": "Make a dose group an ordinary choice group again. Its starting amounts per\nsize and its named stops, at every level, go with it.",
         "operationId": "delete_modifier_group_amount",
         "parameters": [
           {
@@ -75970,6 +76619,13 @@
             "format": "double",
             "description": "THE DOSE, for the option of a dose group (`madar_catalog::dose`): the\namount that was dialled, in real units and to at most one decimal\n(`17.5`), zero included. Only an app that shows the\ndial sends it. A line that names a dose option WITHOUT it (an older\ntill or the online menu, where the dose looks like an ordinary add-on\nand is merely ticked) says nothing about the dose, and is made at the\nsize's own amount: a tick must never be read as \"one gram\". Ignored for\nevery other option."
           },
+          "amount_asked": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The dose's `amount` was ASKED FOR: an app that knows named stops and\noptional doses (tills and the storefront from this release) sends\n`true` with every dose someone dialled. On an OPTIONAL dose, an\n`amount` of 0 WITHOUT it is a dial left at its start by an older app\n(every till before named stops sends every dose, untouched ones at\ntheir start; so does a cached storefront tab, and a sale queued by one\nand replayed later): nothing was said, and no line is sold. With it,\n0 is an asked-for \"none\" (\"Sugar: Sada\"). Ignored for every other\ndose and every other amount."
+          },
           "quantity": {
             "type": "integer",
             "format": "int32"
@@ -79226,6 +79882,47 @@
           },
           "umbrella_override": {
             "type": "string"
+          }
+        }
+      },
+      "BranchDoseStops": {
+        "type": "object",
+        "description": "One dose group as a branch's dials show it.",
+        "required": [
+          "group_id",
+          "group_name",
+          "rule",
+          "stops",
+          "stops_source",
+          "drinks_with_own"
+        ],
+        "properties": {
+          "drinks_with_own": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Drinks with a list of their own for this group: theirs wins at every\nbranch, this one too."
+          },
+          "group_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "group_name": {
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupAmount",
+            "description": "The group's rule, with the organisation's stops."
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "What this branch's dials show for a drink with no list of its own:\nthe branch's list, else the organisation's."
+          },
+          "stops_source": {
+            "type": "string",
+            "description": "Where `stops` come from: `branch`, `organisation` or `none`."
           }
         }
       },
@@ -90243,6 +90940,66 @@
           }
         }
       },
+      "DosePreset": {
+        "type": "object",
+        "description": "A built-in starting point for a dose group.",
+        "required": [
+          "key",
+          "rule"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "`sugar`: the standard Egyptian sugar levels. The dashboards name it."
+          },
+          "rule": {
+            "$ref": "#/components/schemas/GroupAmount",
+            "description": "The whole rule it sets, with its stops."
+          }
+        }
+      },
+      "DoseStop": {
+        "type": "object",
+        "description": "A named stop on a dose dial, in the numbers a person reads.",
+        "required": [
+          "label",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "format": "double",
+            "description": "The amount, in the dial's units (`0.5`)."
+          },
+          "label": {
+            "type": "string",
+            "description": "Its name (\"Mazboot\"), read in English and every language without its own."
+          },
+          "label_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its Arabic name (\"مظبوط\")."
+          }
+        }
+      },
+      "DoseStopsInput": {
+        "type": "object",
+        "description": "A whole list of named stops, replacing what the level held.",
+        "required": [
+          "stops"
+        ],
+        "properties": {
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "Least first or in any order (they are stored least first). `[]` is a\nlist too: this level names no stops, whatever the next one says."
+          }
+        }
+      },
       "DrinkRecipe": {
         "type": "object",
         "required": [
@@ -92549,10 +93306,27 @@
             "format": "double",
             "description": "The least a dose may be. 0 lets the drink be made without."
           },
+          "optional": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "An OPTIONAL dose (sugar in a Turkish coffee): a line that says nothing\nabout it sells none, not the default (the default is only where the\ndial opens); a dialled zero is sold as a free line, so \"no sugar\" is\non the chit. Always answered; left out of a save (an editor that\npredates it), what is stored stays."
+          },
           "step": {
             "type": "number",
             "format": "double",
             "description": "The dial moves in multiples of this, counted from `min` (1, 0.5, 0.1…)."
+          },
+          "stops": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "The organisation's named stops on the dial, least first. A branch or a\ndrink may replace them (`/branch-dose-stops`,\n`/menu-items/{id}/doses/{gid}/stops`). Always answered; left out of a\nsave, what is stored stays; `[]` clears them. Each must be inside the\nrange and on the step (400 `DOSE_STOP_INVALID`)."
           },
           "unit": {
             "type": [
@@ -92560,6 +93334,13 @@
               "null"
             ],
             "description": "What one unit is called on the till and the chit (\"g\"). Display only."
+          },
+          "unit_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The unit's Arabic word (\"معلقة\"): Arabic lines read it in place of\n`unit`; without one `unit` is read in every language. Answered when\nset; left out of a save (an older editor), what is stored stays; `\"\"`\nclears it."
           }
         }
       },
@@ -93377,6 +94158,17 @@
           },
           "rule": {
             "$ref": "#/components/schemas/GroupAmount"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoseStop"
+            },
+            "description": "The named stops this drink's dial shows wherever a branch has no list\nof its own: the drink's own list, else the organisation's (`rule.stops`).\nAlways answered by this server; optional in the schema so a client\nstill reads a server that predates named stops."
+          },
+          "stops_source": {
+            "type": "string",
+            "description": "Where `stops` come from: `drink` (its own list, which also wins over\nany branch's), `organisation`, or `none`. Always answered by this\nserver; optional in the schema, like `stops`."
           }
         }
       },

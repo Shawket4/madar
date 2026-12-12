@@ -2359,8 +2359,16 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
-    "unit": "text"
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text"
    },
    "effect": "text",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -3861,6 +3869,31 @@
    "total_amount_minor": 7,
    "total_count": 7
   },
+  "delete_branch_dose_stops": [
+   {
+    "drinks_with_own": 7,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "delete_loyalty_tap_stand": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "enabled": true,
@@ -3875,6 +3908,39 @@
     }
    ]
   },
+  "delete_menu_item_dose_stops": [
+   {
+    "by_size": {
+     "key": 1.5
+    },
+    "doubles_up": true,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "max_by_size": {
+     "key": 1.5
+    },
+    "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "option_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "delete_recipe_link": {
    "in_sync": true,
    "linked_copy_ids": [
@@ -6067,9 +6133,19 @@
      "default": 1.5,
      "max": 1.5,
      "min": 1.5,
+     "optional": true,
      "step": 1.5,
-     "unit": "text"
-    }
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
    }
   ],
   "get_menu_lint": [
@@ -7717,6 +7793,31 @@
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
+  "list_branch_dose_stops": [
+   {
+    "drinks_with_own": 7,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "list_branch_menu_overrides": [
    {
     "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -8316,6 +8417,22 @@
     "uploaded_by": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    }
   ],
+  "list_dose_presets": [
+   {
+    "key": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    }
+   }
+  ],
   "list_drink_recipes": [
    {
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -8497,8 +8614,11 @@
      "default": 1.5,
      "max": 1.5,
      "min": 1.5,
+     "optional": true,
      "step": 1.5,
-     "unit": "text"
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
     },
     "effect": "text",
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -12092,8 +12212,16 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
-    "unit": "text"
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text"
    },
    "effect": "text",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -13233,6 +13361,31 @@
    ],
    "restricted": true
   },
+  "put_branch_dose_stops": [
+   {
+    "drinks_with_own": 7,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
   "put_branch_settings": {
    "auto_reject_minutes": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -13928,9 +14081,52 @@
      "default": 1.5,
      "max": 1.5,
      "min": 1.5,
+     "optional": true,
      "step": 1.5,
-     "unit": "text"
-    }
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
+   }
+  ],
+  "put_menu_item_dose_stops": [
+   {
+    "by_size": {
+     "key": 1.5
+    },
+    "doubles_up": true,
+    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "group_name": "text",
+    "max_by_size": {
+     "key": 1.5
+    },
+    "option_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+    "option_name": "text",
+    "rule": {
+     "decimals": 7,
+     "default": 1.5,
+     "max": 1.5,
+     "min": 1.5,
+     "optional": true,
+     "step": 1.5,
+     "stops": [],
+     "unit": "text",
+     "unit_ar": "text"
+    },
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "stops_source": "text"
    }
   ],
   "put_modifier_group_amount": {
@@ -13938,8 +14134,17 @@
    "default": 1.5,
    "max": 1.5,
    "min": 1.5,
+   "optional": true,
    "step": 1.5,
-   "unit": "text"
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "unit": "text",
+   "unit_ar": "text"
   },
   "put_modifier_groups": {
    "availability": {
@@ -17589,6 +17794,7 @@
   "AddonInput": {
    "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "amount": 1.5,
+   "amount_asked": true,
    "quantity": 7,
    "unit_price": 7
   },
@@ -18588,6 +18794,35 @@
    "umbrella_fee": 7,
    "umbrella_open_time": "text",
    "umbrella_override": "text"
+  },
+  "BranchDoseStops": {
+   "drinks_with_own": 7,
+   "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "group_name": "text",
+   "rule": {
+    "decimals": 7,
+    "default": 1.5,
+    "max": 1.5,
+    "min": 1.5,
+    "optional": true,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text"
+   },
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "stops_source": "text"
   },
   "BranchFairness": {
    "accepted": 7,
@@ -19732,6 +19967,7 @@
     {
      "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 1.5,
+     "amount_asked": true,
      "quantity": 7,
      "unit_price": 7
     }
@@ -20527,6 +20763,7 @@
     {
      "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 1.5,
+     "amount_asked": true,
      "quantity": 7,
      "unit_price": 7
     }
@@ -22777,6 +23014,39 @@
    "preset_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "preset_name": "text"
   },
+  "DosePreset": {
+   "key": "text",
+   "rule": {
+    "decimals": 7,
+    "default": 1.5,
+    "max": 1.5,
+    "min": 1.5,
+    "optional": true,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text"
+   }
+  },
+  "DoseStop": {
+   "amount": 1.5,
+   "label": "text",
+   "label_ar": "text"
+  },
+  "DoseStopsInput": {
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ]
+  },
   "DrinkRecipe": {
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "ingredient_name": "text",
@@ -23656,8 +23926,17 @@
    "default": 1.5,
    "max": 1.5,
    "min": 1.5,
+   "optional": true,
    "step": 1.5,
-   "unit": "text"
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "unit": "text",
+   "unit_ar": "text"
   },
   "GroupAttachInput": {
    "group_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -23704,8 +23983,16 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
-    "unit": "text"
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text"
    },
    "effect": "text",
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -23918,9 +24205,25 @@
     "default": 1.5,
     "max": 1.5,
     "min": 1.5,
+    "optional": true,
     "step": 1.5,
-    "unit": "text"
-   }
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text"
+   },
+   "stops": [
+    {
+     "amount": 1.5,
+     "label": "text",
+     "label_ar": "text"
+    }
+   ],
+   "stops_source": "text"
   },
   "ItemDoseInput": {
    "by_size": {
@@ -26783,6 +27086,7 @@
     {
      "addon_item_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
      "amount": 1.5,
+     "amount_asked": true,
      "quantity": 7,
      "unit_price": 7
     }

@@ -7,6 +7,9 @@
 /// attachment, so the Studio's Save of the attached groups never touches
 /// them.
 ///
+/// Below them, [StudioDoseStops]: the named stops this drink's dial shows,
+/// and the drink's own list.
+///
 /// Divergence from the web: after a save the item's doses are read again
 /// (the web writes the PUT's answer into its cache); see
 /// `docs/fdash/divergences/catalog_menu-studio.md`.
@@ -21,6 +24,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../groups/dose_model.dart';
+import '../groups/dose_stops_level.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 
@@ -346,6 +350,47 @@ class _StudioDoseBySizeState extends ConsumerState<StudioDoseBySize> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The named stops this drink's dial shows (the web's drink override in
+/// the studio's dose block): the organisation's, or the drink's own list,
+/// which then wins at every branch; "Remove this drink's own stops" drops
+/// it. It saves on its own, like the amounts above it. Shown only for a dose
+/// the server answered with `stops_source`: a server from before named
+/// stops leaves it out, and the per-size amounts above still work (S1).
+class StudioDoseStops extends ConsumerWidget {
+  const StudioDoseStops({
+    required this.itemId,
+    required this.dose,
+    required this.readOnly,
+    super.key,
+  });
+
+  final String itemId;
+  final ItemDose dose;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    return Container(
+      key: ValueKey('studio-dose-stops-${dose.groupId}'),
+      padding: const EdgeInsets.only(top: Space.md),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: context.madarColors.hairline)),
+      ),
+      child: LevelStopsPanel(
+        level: StopsLevel.drink,
+        ownerId: itemId,
+        groupId: dose.groupId,
+        rule: dose.rule,
+        stops: dose.stops ?? const [],
+        source: dose.stopsSource ?? 'none',
+        readOnly: readOnly,
+        help: t('menu.dose.stops.drinkHelp'),
       ),
     );
   }

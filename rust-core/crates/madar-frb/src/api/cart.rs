@@ -12,13 +12,13 @@ pub use madar_core::cart::{
     ItemAddonView, LinePreviewView, LinePriceRowView, LineSummaryPartView, ModifierGroupKind, ModifierGroupView, ModifierOptionView,
 };
 pub use madar_core::cart::CartDoseView;
-pub use madar_core::dose::{DoseSelection, DoseStopView, ItemDoseView};
+pub use madar_core::dose::{DoseNamedStopView, DoseSelection, DoseStopView, ItemDoseView};
 pub use madar_core::recipe::ComputedRecipeLineView;
 
 /// A dose someone dialled on the item sheet's wheel: the option the dose
 /// group sells and the stop the wheel rests on. Zero is an answer (made
 /// without). A dose nobody touched is NOT sent: the line is then made at the
-/// size's own amount.
+/// size's own amount (an optional dose: not at all).
 #[frb(mirror(DoseSelection))]
 pub struct _DoseSelection {
     pub option_id: String,
@@ -32,9 +32,20 @@ pub struct _DoseStopView {
     pub label: String,
 }
 
+/// A named stop of a dose wheel ("Mazboot", `1 tsp`): a chip that jumps the
+/// wheel to `ticks`.
+#[frb(mirror(DoseNamedStopView))]
+pub struct _DoseNamedStopView {
+    pub ticks: i64,
+    pub label: String,
+    pub amount_label: String,
+}
+
 /// A dose of an item, as the item sheet's wheel shows it: its name, the
 /// option it sells, the unit word, every stop the wheel can rest on, where it
-/// starts for the size asked about, and what one whole unit costs.
+/// starts for the size asked about, and what one whole unit costs. An
+/// `optional` dose starts untouched and is sent only once dialled; its
+/// `named_stops` are chips that jump the wheel.
 #[frb(mirror(ItemDoseView))]
 pub struct _ItemDoseView {
     pub group_id: String,
@@ -44,15 +55,19 @@ pub struct _ItemDoseView {
     pub stops: Vec<DoseStopView>,
     pub start_ticks: i64,
     pub unit_price_minor: i64,
+    pub optional: bool,
+    pub named_stops: Vec<DoseNamedStopView>,
 }
 
 /// The amount a dose add-on was sold in (ticks = the wheel's stop).
 /// `dialled` false = the size's own amount, which follows a change of size.
+/// `optional`: on the line only because someone asked (a zero is printed).
 #[frb(mirror(CartDoseView))]
 pub struct _CartDoseView {
     pub ticks: i64,
     pub decimals: u8,
     pub dialled: bool,
+    pub optional: bool,
 }
 
 /// A host-supplied addon choice (id + how many). The CORE resolves its price.

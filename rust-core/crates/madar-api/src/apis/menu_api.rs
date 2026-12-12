@@ -169,6 +169,15 @@ pub struct DeleteBranchChannelsParams {
     pub branch_id: String,
 }
 
+/// struct for passing parameters to the method [`delete_branch_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct DeleteBranchDoseStopsParams {
+    /// Branch id
+    pub bid: String,
+    /// Dose group id
+    pub gid: String,
+}
+
 /// struct for passing parameters to the method [`delete_branch_menu_override`]
 #[derive(Clone, Debug)]
 pub struct DeleteBranchMenuOverrideParams {
@@ -218,6 +227,15 @@ pub struct DeleteGroupParams {
 pub struct DeleteMenuItemParams {
     /// Menu item ID
     pub id: String,
+}
+
+/// struct for passing parameters to the method [`delete_menu_item_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct DeleteMenuItemDoseStopsParams {
+    /// Menu item id
+    pub id: String,
+    /// Dose group id
+    pub gid: String,
 }
 
 /// struct for passing parameters to the method [`delete_modifier_group_amount`]
@@ -420,6 +438,12 @@ pub struct ListBranchAddonOverridesParams {
     pub branch_id: String,
 }
 
+/// struct for passing parameters to the method [`list_branch_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct ListBranchDoseStopsParams {
+    pub branch_id: String,
+}
+
 /// struct for passing parameters to the method [`list_branch_menu_overrides`]
 #[derive(Clone, Debug)]
 pub struct ListBranchMenuOverridesParams {
@@ -569,6 +593,16 @@ pub struct PutBranchChannelsParams {
     pub channel_override: models::ChannelOverride,
 }
 
+/// struct for passing parameters to the method [`put_branch_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct PutBranchDoseStopsParams {
+    /// Branch id
+    pub bid: String,
+    /// Dose group id
+    pub gid: String,
+    pub dose_stops_input: models::DoseStopsInput,
+}
+
 /// struct for passing parameters to the method [`put_deal_branch`]
 #[derive(Clone, Debug)]
 pub struct PutDealBranchParams {
@@ -603,6 +637,16 @@ pub struct PutMenuItemDoseParams {
     /// Dose group id
     pub gid: String,
     pub item_dose_input: models::ItemDoseInput,
+}
+
+/// struct for passing parameters to the method [`put_menu_item_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct PutMenuItemDoseStopsParams {
+    /// Menu item id
+    pub id: String,
+    /// Dose group id
+    pub gid: String,
+    pub dose_stops_input: models::DoseStopsInput,
 }
 
 /// struct for passing parameters to the method [`put_modifier_group_amount`]
@@ -1098,6 +1142,19 @@ pub enum DeleteBranchChannelsError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`delete_branch_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteBranchDoseStopsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`delete_branch_menu_override`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1181,6 +1238,19 @@ pub enum DeleteGroupError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteMenuItemError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_menu_item_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteMenuItemDoseStopsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1543,6 +1613,19 @@ pub enum ListBranchAddonOverridesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`list_branch_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListBranchDoseStopsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_branch_menu_overrides`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1612,6 +1695,19 @@ pub enum ListCombosError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ListDealsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_dose_presets`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListDosePresetsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1791,6 +1887,19 @@ pub enum PutBranchChannelsError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`put_branch_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutBranchDoseStopsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`put_deal_branch`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1834,6 +1943,19 @@ pub enum PutMealError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum PutMenuItemDoseError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_menu_item_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutMenuItemDoseStopsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -3158,6 +3280,56 @@ pub async fn delete_branch_channels(
     }
 }
 
+pub async fn delete_branch_dose_stops(
+    configuration: &configuration::Configuration,
+    params: DeleteBranchDoseStopsParams,
+) -> Result<Vec<models::BranchDoseStops>, Error<DeleteBranchDoseStopsError>> {
+    let uri_str = format!(
+        "{}/branch-dose-stops/{bid}/{gid}",
+        configuration.base_path,
+        bid = crate::apis::urlencode(params.bid),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteBranchDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn delete_branch_menu_override(
     configuration: &configuration::Configuration,
     params: DeleteBranchMenuOverrideParams,
@@ -3415,6 +3587,56 @@ pub async fn delete_menu_item(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteMenuItemError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_menu_item_dose_stops(
+    configuration: &configuration::Configuration,
+    params: DeleteMenuItemDoseStopsParams,
+) -> Result<Vec<models::ItemDose>, Error<DeleteMenuItemDoseStopsError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses/{gid}/stops",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteMenuItemDoseStopsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -4648,6 +4870,50 @@ pub async fn list_branch_addon_overrides(
     }
 }
 
+pub async fn list_branch_dose_stops(
+    configuration: &configuration::Configuration,
+    params: ListBranchDoseStopsParams,
+) -> Result<Vec<models::BranchDoseStops>, Error<ListBranchDoseStopsError>> {
+    let uri_str = format!("{}/branch-dose-stops", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("branch_id", &params.branch_id.to_string())]);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListBranchDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn list_branch_menu_overrides(
     configuration: &configuration::Configuration,
     params: ListBranchMenuOverridesParams,
@@ -4918,6 +5184,48 @@ pub async fn list_deals(
     } else {
         let content = resp.text().await?;
         let entity: Option<ListDealsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_dose_presets(
+    configuration: &configuration::Configuration,
+) -> Result<Vec<models::DosePreset>, Error<ListDosePresetsError>> {
+    let uri_str = format!("{}/dose-presets", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::DosePreset&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::DosePreset&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListDosePresetsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -5558,6 +5866,55 @@ pub async fn put_branch_channels(
     }
 }
 
+pub async fn put_branch_dose_stops(
+    configuration: &configuration::Configuration,
+    params: PutBranchDoseStopsParams,
+) -> Result<Vec<models::BranchDoseStops>, Error<PutBranchDoseStopsError>> {
+    let uri_str = format!(
+        "{}/branch-dose-stops/{bid}/{gid}",
+        configuration.base_path,
+        bid = crate::apis::urlencode(params.bid),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.dose_stops_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutBranchDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn put_deal_branch(
     configuration: &configuration::Configuration,
     params: PutDealBranchParams,
@@ -5722,6 +6079,55 @@ pub async fn put_menu_item_dose(
     } else {
         let content = resp.text().await?;
         let entity: Option<PutMenuItemDoseError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_menu_item_dose_stops(
+    configuration: &configuration::Configuration,
+    params: PutMenuItemDoseStopsParams,
+) -> Result<Vec<models::ItemDose>, Error<PutMenuItemDoseStopsError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses/{gid}/stops",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.dose_stops_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutMenuItemDoseStopsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

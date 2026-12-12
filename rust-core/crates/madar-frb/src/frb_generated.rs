@@ -21609,6 +21609,7 @@ const _: fn() = || {
         let _: i64 = CartDoseView.ticks;
         let _: u8 = CartDoseView.decimals;
         let _: bool = CartDoseView.dialled;
+        let _: bool = CartDoseView.optional;
     }
     {
         let CartKitchenChit = None::<crate::api::printing::CartKitchenChit>.unwrap();
@@ -22054,6 +22055,12 @@ const _: fn() = || {
         let _: bool = DiscountView.is_active;
     }
     {
+        let DoseNamedStopView = None::<crate::api::cart::DoseNamedStopView>.unwrap();
+        let _: i64 = DoseNamedStopView.ticks;
+        let _: String = DoseNamedStopView.label;
+        let _: String = DoseNamedStopView.amount_label;
+    }
+    {
         let DoseSelection = None::<crate::api::cart::DoseSelection>.unwrap();
         let _: String = DoseSelection.option_id;
         let _: i64 = DoseSelection.ticks;
@@ -22232,6 +22239,8 @@ const _: fn() = || {
         let _: Vec<crate::api::cart::DoseStopView> = ItemDoseView.stops;
         let _: i64 = ItemDoseView.start_ticks;
         let _: i64 = ItemDoseView.unit_price_minor;
+        let _: bool = ItemDoseView.optional;
+        let _: Vec<crate::api::cart::DoseNamedStopView> = ItemDoseView.named_stops;
     }
     {
         let ItemSizeView = None::<crate::api::catalog::ItemSizeView>.unwrap();
@@ -23908,10 +23917,12 @@ impl SseDecode for crate::api::cart::CartDoseView {
         let mut var_ticks = <i64>::sse_decode(deserializer);
         let mut var_decimals = <u8>::sse_decode(deserializer);
         let mut var_dialled = <bool>::sse_decode(deserializer);
+        let mut var_optional = <bool>::sse_decode(deserializer);
         return crate::api::cart::CartDoseView {
             ticks: var_ticks,
             decimals: var_decimals,
             dialled: var_dialled,
+            optional: var_optional,
         };
     }
 }
@@ -24962,6 +24973,20 @@ impl SseDecode for crate::api::catalog::DiscountView {
     }
 }
 
+impl SseDecode for crate::api::cart::DoseNamedStopView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ticks = <i64>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
+        let mut var_amountLabel = <String>::sse_decode(deserializer);
+        return crate::api::cart::DoseNamedStopView {
+            ticks: var_ticks,
+            label: var_label,
+            amount_label: var_amountLabel,
+        };
+    }
+}
+
 impl SseDecode for crate::api::cart::DoseSelection {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -25368,6 +25393,9 @@ impl SseDecode for crate::api::cart::ItemDoseView {
         let mut var_stops = <Vec<crate::api::cart::DoseStopView>>::sse_decode(deserializer);
         let mut var_startTicks = <i64>::sse_decode(deserializer);
         let mut var_unitPriceMinor = <i64>::sse_decode(deserializer);
+        let mut var_optional = <bool>::sse_decode(deserializer);
+        let mut var_namedStops =
+            <Vec<crate::api::cart::DoseNamedStopView>>::sse_decode(deserializer);
         return crate::api::cart::ItemDoseView {
             group_id: var_groupId,
             name: var_name,
@@ -25376,6 +25404,8 @@ impl SseDecode for crate::api::cart::ItemDoseView {
             stops: var_stops,
             start_ticks: var_startTicks,
             unit_price_minor: var_unitPriceMinor,
+            optional: var_optional,
+            named_stops: var_namedStops,
         };
     }
 }
@@ -26170,6 +26200,20 @@ impl SseDecode for Vec<crate::api::catalog::DiscountView> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::catalog::DiscountView>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::cart::DoseNamedStopView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::cart::DoseNamedStopView>::sse_decode(
                 deserializer,
             ));
         }
@@ -32773,6 +32817,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::cart::CartDoseView
             self.0.ticks.into_into_dart().into_dart(),
             self.0.decimals.into_into_dart().into_dart(),
             self.0.dialled.into_into_dart().into_dart(),
+            self.0.optional.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -34032,6 +34077,28 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::catalog::DiscountV
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::cart::DoseNamedStopView> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.ticks.into_into_dart().into_dart(),
+            self.0.label.into_into_dart().into_dart(),
+            self.0.amount_label.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<crate::api::cart::DoseNamedStopView>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<crate::api::cart::DoseNamedStopView>>
+    for crate::api::cart::DoseNamedStopView
+{
+    fn into_into_dart(self) -> FrbWrapper<crate::api::cart::DoseNamedStopView> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::cart::DoseSelection> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -34487,6 +34554,8 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::cart::ItemDoseView
             self.0.stops.into_into_dart().into_dart(),
             self.0.start_ticks.into_into_dart().into_dart(),
             self.0.unit_price_minor.into_into_dart().into_dart(),
+            self.0.optional.into_into_dart().into_dart(),
+            self.0.named_stops.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -38480,6 +38549,7 @@ impl SseEncode for crate::api::cart::CartDoseView {
         <i64>::sse_encode(self.ticks, serializer);
         <u8>::sse_encode(self.decimals, serializer);
         <bool>::sse_encode(self.dialled, serializer);
+        <bool>::sse_encode(self.optional, serializer);
     }
 }
 
@@ -39111,6 +39181,15 @@ impl SseEncode for crate::api::catalog::DiscountView {
     }
 }
 
+impl SseEncode for crate::api::cart::DoseNamedStopView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i64>::sse_encode(self.ticks, serializer);
+        <String>::sse_encode(self.label, serializer);
+        <String>::sse_encode(self.amount_label, serializer);
+    }
+}
+
 impl SseEncode for crate::api::cart::DoseSelection {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -39363,6 +39442,8 @@ impl SseEncode for crate::api::cart::ItemDoseView {
         <Vec<crate::api::cart::DoseStopView>>::sse_encode(self.stops, serializer);
         <i64>::sse_encode(self.start_ticks, serializer);
         <i64>::sse_encode(self.unit_price_minor, serializer);
+        <bool>::sse_encode(self.optional, serializer);
+        <Vec<crate::api::cart::DoseNamedStopView>>::sse_encode(self.named_stops, serializer);
     }
 }
 
@@ -39906,6 +39987,16 @@ impl SseEncode for Vec<crate::api::catalog::DiscountView> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::catalog::DiscountView>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::cart::DoseNamedStopView> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::cart::DoseNamedStopView>::sse_encode(item, serializer);
         }
     }
 }

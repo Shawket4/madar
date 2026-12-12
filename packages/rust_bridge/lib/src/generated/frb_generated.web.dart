@@ -443,6 +443,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DiscountView dco_decode_discount_view(dynamic raw);
 
   @protected
+  DoseNamedStopView dco_decode_dose_named_stop_view(dynamic raw);
+
+  @protected
   DoseSelection dco_decode_dose_selection(dynamic raw);
 
   @protected
@@ -663,6 +666,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<DiscountView> dco_decode_list_discount_view(dynamic raw);
+
+  @protected
+  List<DoseNamedStopView> dco_decode_list_dose_named_stop_view(dynamic raw);
 
   @protected
   List<DoseSelection> dco_decode_list_dose_selection(dynamic raw);
@@ -1917,6 +1923,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DiscountView sse_decode_discount_view(SseDeserializer deserializer);
 
   @protected
+  DoseNamedStopView sse_decode_dose_named_stop_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DoseSelection sse_decode_dose_selection(SseDeserializer deserializer);
 
   @protected
@@ -2201,6 +2212,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<DiscountView> sse_decode_list_discount_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DoseNamedStopView> sse_decode_list_dose_named_stop_view(
     SseDeserializer deserializer,
   );
 
@@ -3855,6 +3871,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_discount_view(DiscountView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_dose_named_stop_view(
+    DoseNamedStopView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_dose_selection(DoseSelection self, SseSerializer serializer);
 
   @protected
@@ -4214,6 +4236,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_discount_view(
     List<DiscountView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_dose_named_stop_view(
+    List<DoseNamedStopView> self,
     SseSerializer serializer,
   );
 

@@ -18381,12 +18381,13 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   CartDoseView dco_decode_cart_dose_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return CartDoseView(
       ticks: dco_decode_i_64(arr[0]),
       decimals: dco_decode_u_8(arr[1]),
       dialled: dco_decode_bool(arr[2]),
+      optional: dco_decode_bool(arr[3]),
     );
   }
 
@@ -19207,6 +19208,19 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  DoseNamedStopView dco_decode_dose_named_stop_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return DoseNamedStopView(
+      ticks: dco_decode_i_64(arr[0]),
+      label: dco_decode_String(arr[1]),
+      amountLabel: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
   DoseSelection dco_decode_dose_selection(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -19517,8 +19531,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   ItemDoseView dco_decode_item_dose_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return ItemDoseView(
       groupId: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -19527,6 +19541,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       stops: dco_decode_list_dose_stop_view(arr[4]),
       startTicks: dco_decode_i_64(arr[5]),
       unitPriceMinor: dco_decode_i_64(arr[6]),
+      optional: dco_decode_bool(arr[7]),
+      namedStops: dco_decode_list_dose_named_stop_view(arr[8]),
     );
   }
 
@@ -20016,6 +20032,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   List<DiscountView> dco_decode_list_discount_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_discount_view).toList();
+  }
+
+  @protected
+  List<DoseNamedStopView> dco_decode_list_dose_named_stop_view(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_dose_named_stop_view).toList();
   }
 
   @protected
@@ -23622,10 +23644,12 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_ticks = sse_decode_i_64(deserializer);
     var var_decimals = sse_decode_u_8(deserializer);
     var var_dialled = sse_decode_bool(deserializer);
+    var var_optional = sse_decode_bool(deserializer);
     return CartDoseView(
       ticks: var_ticks,
       decimals: var_decimals,
       dialled: var_dialled,
+      optional: var_optional,
     );
   }
 
@@ -24653,6 +24677,21 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  DoseNamedStopView sse_decode_dose_named_stop_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ticks = sse_decode_i_64(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    var var_amountLabel = sse_decode_String(deserializer);
+    return DoseNamedStopView(
+      ticks: var_ticks,
+      label: var_label,
+      amountLabel: var_amountLabel,
+    );
+  }
+
+  @protected
   DoseSelection sse_decode_dose_selection(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_optionId = sse_decode_String(deserializer);
@@ -25032,6 +25071,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_stops = sse_decode_list_dose_stop_view(deserializer);
     var var_startTicks = sse_decode_i_64(deserializer);
     var var_unitPriceMinor = sse_decode_i_64(deserializer);
+    var var_optional = sse_decode_bool(deserializer);
+    var var_namedStops = sse_decode_list_dose_named_stop_view(deserializer);
     return ItemDoseView(
       groupId: var_groupId,
       name: var_name,
@@ -25040,6 +25081,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       stops: var_stops,
       startTicks: var_startTicks,
       unitPriceMinor: var_unitPriceMinor,
+      optional: var_optional,
+      namedStops: var_namedStops,
     );
   }
 
@@ -25830,6 +25873,20 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var ans_ = <DiscountView>[];
     for (var idx_ = 0; idx_ < len_; ++idx_) {
       ans_.add(sse_decode_discount_view(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<DoseNamedStopView> sse_decode_list_dose_named_stop_view(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <DoseNamedStopView>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_dose_named_stop_view(deserializer));
     }
     return ans_;
   }
@@ -30733,6 +30790,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_64(self.ticks, serializer);
     sse_encode_u_8(self.decimals, serializer);
     sse_encode_bool(self.dialled, serializer);
+    sse_encode_bool(self.optional, serializer);
   }
 
   @protected
@@ -31405,6 +31463,17 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   }
 
   @protected
+  void sse_encode_dose_named_stop_view(
+    DoseNamedStopView self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.ticks, serializer);
+    sse_encode_String(self.label, serializer);
+    sse_encode_String(self.amountLabel, serializer);
+  }
+
+  @protected
   void sse_encode_dose_selection(DoseSelection self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.optionId, serializer);
@@ -31669,6 +31738,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_list_dose_stop_view(self.stops, serializer);
     sse_encode_i_64(self.startTicks, serializer);
     sse_encode_i_64(self.unitPriceMinor, serializer);
+    sse_encode_bool(self.optional, serializer);
+    sse_encode_list_dose_named_stop_view(self.namedStops, serializer);
   }
 
   @protected
@@ -32296,6 +32367,18 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_i_32(self.length, serializer);
     for (final item in self) {
       sse_encode_discount_view(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_dose_named_stop_view(
+    List<DoseNamedStopView> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_dose_named_stop_view(item, serializer);
     }
   }
 

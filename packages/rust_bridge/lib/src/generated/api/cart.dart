@@ -106,19 +106,23 @@ class CartAddonView {
 
 /// The amount a dose add-on was sold in (ticks = the wheel's stop).
 /// `dialled` false = the size's own amount, which follows a change of size.
+/// `optional`: on the line only because someone asked (a zero is printed).
 class CartDoseView {
   final PlatformInt64 ticks;
   final int decimals;
   final bool dialled;
+  final bool optional;
 
   const CartDoseView({
     required this.ticks,
     required this.decimals,
     required this.dialled,
+    required this.optional,
   });
 
   @override
-  int get hashCode => ticks.hashCode ^ decimals.hashCode ^ dialled.hashCode;
+  int get hashCode =>
+      ticks.hashCode ^ decimals.hashCode ^ dialled.hashCode ^ optional.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -127,7 +131,8 @@ class CartDoseView {
           runtimeType == other.runtimeType &&
           ticks == other.ticks &&
           decimals == other.decimals &&
-          dialled == other.dialled;
+          dialled == other.dialled &&
+          optional == other.optional;
 }
 
 /// A cart line as the host renders it (with the derived line total).
@@ -556,10 +561,36 @@ class DealSuggestion {
           lineKeys == other.lineKeys;
 }
 
+/// A named stop of a dose wheel ("Mazboot", `1 tsp`): a chip that jumps the
+/// wheel to `ticks`.
+class DoseNamedStopView {
+  final PlatformInt64 ticks;
+  final String label;
+  final String amountLabel;
+
+  const DoseNamedStopView({
+    required this.ticks,
+    required this.label,
+    required this.amountLabel,
+  });
+
+  @override
+  int get hashCode => ticks.hashCode ^ label.hashCode ^ amountLabel.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DoseNamedStopView &&
+          runtimeType == other.runtimeType &&
+          ticks == other.ticks &&
+          label == other.label &&
+          amountLabel == other.amountLabel;
+}
+
 /// A dose someone dialled on the item sheet's wheel: the option the dose
 /// group sells and the stop the wheel rests on. Zero is an answer (made
 /// without). A dose nobody touched is NOT sent: the line is then made at the
-/// size's own amount.
+/// size's own amount (an optional dose: not at all).
 class DoseSelection {
   final String optionId;
   final PlatformInt64 ticks;
@@ -793,7 +824,9 @@ class ItemAddonView {
 
 /// A dose of an item, as the item sheet's wheel shows it: its name, the
 /// option it sells, the unit word, every stop the wheel can rest on, where it
-/// starts for the size asked about, and what one whole unit costs.
+/// starts for the size asked about, and what one whole unit costs. An
+/// `optional` dose starts untouched and is sent only once dialled; its
+/// `named_stops` are chips that jump the wheel.
 class ItemDoseView {
   final String groupId;
   final String name;
@@ -802,6 +835,8 @@ class ItemDoseView {
   final List<DoseStopView> stops;
   final PlatformInt64 startTicks;
   final PlatformInt64 unitPriceMinor;
+  final bool optional;
+  final List<DoseNamedStopView> namedStops;
 
   const ItemDoseView({
     required this.groupId,
@@ -811,6 +846,8 @@ class ItemDoseView {
     required this.stops,
     required this.startTicks,
     required this.unitPriceMinor,
+    required this.optional,
+    required this.namedStops,
   });
 
   @override
@@ -821,7 +858,9 @@ class ItemDoseView {
       unit.hashCode ^
       stops.hashCode ^
       startTicks.hashCode ^
-      unitPriceMinor.hashCode;
+      unitPriceMinor.hashCode ^
+      optional.hashCode ^
+      namedStops.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -834,7 +873,9 @@ class ItemDoseView {
           unit == other.unit &&
           stops == other.stops &&
           startTicks == other.startTicks &&
-          unitPriceMinor == other.unitPriceMinor;
+          unitPriceMinor == other.unitPriceMinor &&
+          optional == other.optional &&
+          namedStops == other.namedStops;
 }
 
 /// A parked cart, summarized for the drafts list. Now server-backed: shared
