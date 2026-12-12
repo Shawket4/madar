@@ -2567,6 +2567,7 @@
  "errors.codes.NAME_TAKEN": "Someone who signs in at the till already goes by this name. Choose a different name.",
  "errors.codes.NAME_REQUIRED": "Enter a name.",
  "errors.codes.DOSE_STOP_INVALID": "A named stop must have a name of at most 40 characters, sit inside the dial's range and on its step, and have an amount of its own (12 stops at most).",
+ "errors.codes.CUSTOMER_NOT_YET": "This customer has not reached the server yet. The change is kept and sent once they have.",
  "errors.tooManyRequests": "Too many requests just now. Try again in a moment.",
  "errors.contact": "Contact Madar",
  "errors.contactMessage.field": "Hello Madar, I would like to change a setting on my shop that only Madar can change.",
