@@ -304,7 +304,10 @@ async fn a_pull_keeps_only_this_branch_s_flags() {
     let n = core.refresh_review_flags().await.unwrap();
     assert_eq!(n, 2, "this branch's flag and the branch-less one");
     let v = core.pending_manager_actions();
-    assert_eq!(v.count, 2);
+    assert_eq!(v.items.len(), 2);
+    // A PIN at the wrong branch is the dashboard's: listed, not counted on the
+    // till's badge (T1b, R4-N5).
+    assert_eq!(v.count, 1);
     assert!(v.items.iter().any(|i| i.why.contains("branch they don't work at")));
 }
 
@@ -502,6 +505,9 @@ async fn a_trust_flag_is_left_for_the_dashboard() {
         view.can_authorize,
         "the operational one can be cleared here"
     );
+    // The badge counts only what a PIN here clears (T1b, R4-N5).
+    assert_eq!(view.count, 1);
+    assert_eq!(view.items.len(), 2, "both are listed");
 
     let res = core
         .authorize_manager_actions("9999".into(), vec![])

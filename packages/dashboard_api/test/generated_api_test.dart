@@ -61,9 +61,9 @@ void main() {
 
   group('coverage', () {
     test(
-      'the spec is the one the SPEC describes (733 operations, 1003 schemas)',
+      'the spec is the one the SPEC describes (734 operations, 1003 schemas)',
       () {
-        expect(specOps, hasLength(733));
+        expect(specOps, hasLength(734));
         expect(schemas, hasLength(1003));
       },
     );
