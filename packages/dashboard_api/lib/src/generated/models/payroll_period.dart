@@ -9,6 +9,8 @@ class PayrollPeriod {
     required this.createdAt,
     required this.employeeCount,
     required this.endDate,
+    this.fullEnd,
+    this.fullStart,
     this.generatedAt,
     this.generatedBy,
     required this.id,
@@ -30,6 +32,8 @@ class PayrollPeriod {
       'PayrollPeriod.employee_count',
     ),
     endDate: decString(json['end_date'], 'PayrollPeriod.end_date'),
+    fullEnd: decStringN(json['full_end'], 'PayrollPeriod.full_end'),
+    fullStart: decStringN(json['full_start'], 'PayrollPeriod.full_start'),
     generatedAt: decDateTimeN(
       json['generated_at'],
       'PayrollPeriod.generated_at',
@@ -55,6 +59,13 @@ class PayrollPeriod {
   final int employeeCount;
 
   final String endDate;
+
+  final String? fullEnd;
+
+  /// A bridge after the pay day changed (STAFF-8): the whole month it is
+  /// part of, first and last day. Its base and monthly lines are paid for
+  /// its days over that month's days. `null` = a full period.
+  final String? fullStart;
 
   final DateTime? generatedAt;
 
@@ -86,6 +97,10 @@ class PayrollPeriod {
     'created_at': encDateTime(createdAt),
     'employee_count': employeeCount,
     'end_date': endDate,
+    if (fullEnd != null || explicitNulls.contains('full_end'))
+      'full_end': fullEnd,
+    if (fullStart != null || explicitNulls.contains('full_start'))
+      'full_start': fullStart,
     if (generatedAt != null || explicitNulls.contains('generated_at'))
       'generated_at': encDateTimeN(generatedAt),
     if (generatedBy != null || explicitNulls.contains('generated_by'))

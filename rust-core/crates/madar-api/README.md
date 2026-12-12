@@ -523,6 +523,8 @@ Class | Method | HTTP request | Description
 *ReportsApi* | [**branch_inventory_valuation**](docs/ReportsApi.md#branch_inventory_valuation) | **GET** /reports/branches/{branch_id}/inventory-valuation | 
 *ReportsApi* | [**branch_low_stock**](docs/ReportsApi.md#branch_low_stock) | **GET** /reports/branches/{branch_id}/low-stock | 
 *ReportsApi* | [**branch_material_cost_trend**](docs/ReportsApi.md#branch_material_cost_trend) | **GET** /reports/branches/{branch_id}/material-cost-trend | 
+*ReportsApi* | [**branch_payout_rows**](docs/ReportsApi.md#branch_payout_rows) | **GET** /reports/branches/{branch_id}/payouts/rows | 
+*ReportsApi* | [**branch_payouts**](docs/ReportsApi.md#branch_payouts) | **GET** /reports/branches/{branch_id}/payouts | 
 *ReportsApi* | [**branch_po_lead_time**](docs/ReportsApi.md#branch_po_lead_time) | **GET** /reports/branches/{branch_id}/po-lead-time | 
 *ReportsApi* | [**branch_pos_metrics**](docs/ReportsApi.md#branch_pos_metrics) | **GET** /reports/branches/{branch_id}/pos-metrics | 
 *ReportsApi* | [**branch_sales**](docs/ReportsApi.md#branch_sales) | **GET** /reports/branches/{branch_id}/sales | 
@@ -1339,6 +1341,15 @@ Class | Method | HTTP request | Description
  - [PaymentMethodAvailability](docs/PaymentMethodAvailability.md)
  - [PaymentSplitInput](docs/PaymentSplitInput.md)
  - [PaymentSummaryRow](docs/PaymentSummaryRow.md)
+ - [PayoutBranchTotal](docs/PayoutBranchTotal.md)
+ - [PayoutItemTotal](docs/PayoutItemTotal.md)
+ - [PayoutRow](docs/PayoutRow.md)
+ - [PayoutTellerTotal](docs/PayoutTellerTotal.md)
+ - [PayoutTrendPoint](docs/PayoutTrendPoint.md)
+ - [PayoutType](docs/PayoutType.md)
+ - [PayoutTypeTotal](docs/PayoutTypeTotal.md)
+ - [PayoutsCashFlow](docs/PayoutsCashFlow.md)
+ - [PayoutsReport](docs/PayoutsReport.md)
  - [PayrollAdjustment](docs/PayrollAdjustment.md)
  - [PayrollHistoryRow](docs/PayrollHistoryRow.md)
  - [PayrollPeriod](docs/PayrollPeriod.md)

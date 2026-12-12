@@ -13,6 +13,8 @@ Method | HTTP request | Description
 [**branch_inventory_valuation**](ReportsApi.md#branch_inventory_valuation) | **GET** /reports/branches/{branch_id}/inventory-valuation | 
 [**branch_low_stock**](ReportsApi.md#branch_low_stock) | **GET** /reports/branches/{branch_id}/low-stock | 
 [**branch_material_cost_trend**](ReportsApi.md#branch_material_cost_trend) | **GET** /reports/branches/{branch_id}/material-cost-trend | 
+[**branch_payout_rows**](ReportsApi.md#branch_payout_rows) | **GET** /reports/branches/{branch_id}/payouts/rows | 
+[**branch_payouts**](ReportsApi.md#branch_payouts) | **GET** /reports/branches/{branch_id}/payouts | 
 [**branch_po_lead_time**](ReportsApi.md#branch_po_lead_time) | **GET** /reports/branches/{branch_id}/po-lead-time | 
 [**branch_pos_metrics**](ReportsApi.md#branch_pos_metrics) | **GET** /reports/branches/{branch_id}/pos-metrics | 
 [**branch_sales**](ReportsApi.md#branch_sales) | **GET** /reports/branches/{branch_id}/sales | 
@@ -314,6 +316,67 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::MaterialCostTrendRow>**](MaterialCostTrendRow.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## branch_payout_rows
+
+> Vec<models::PayoutRow> branch_payout_rows(branch_id, from, to)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | **uuid::Uuid** |  | [required] |
+**from** | Option<**String**> | Tills OPENED at or after this instant. |  |
+**to** | Option<**String**> | Tills OPENED at or before this instant. |  |
+
+### Return type
+
+[**Vec<models::PayoutRow>**](PayoutRow.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## branch_payouts
+
+> models::PayoutsReport branch_payouts(branch_id, from, to, granularity)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | **uuid::Uuid** |  | [required] |
+**from** | Option<**String**> | Tills OPENED at or after this instant. |  |
+**to** | Option<**String**> | Tills OPENED at or before this instant. |  |
+**granularity** | Option<**String**> | The trend's periods: `day` (default), `week` (starting Saturday) or `month`, of the tills' business dates. |  |
+
+### Return type
+
+[**models::PayoutsReport**](PayoutsReport.md)
 
 ### Authorization
 

@@ -3111,6 +3111,20 @@ const List<ApiOperation> apiOperations = [
     'branchMaterialCostTrend',
   ),
   ApiOperation(
+    'branch_payouts',
+    'GET',
+    '/reports/branches/{branch_id}/payouts',
+    'reports',
+    'branchPayouts',
+  ),
+  ApiOperation(
+    'branch_payout_rows',
+    'GET',
+    '/reports/branches/{branch_id}/payouts/rows',
+    'reports',
+    'branchPayoutRows',
+  ),
+  ApiOperation(
     'branch_po_lead_time',
     'GET',
     '/reports/branches/{branch_id}/po-lead-time',

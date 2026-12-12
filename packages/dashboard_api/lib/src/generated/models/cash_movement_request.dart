@@ -13,6 +13,8 @@ class CashMovementRequest {
     this.expenseAdvanceTo,
     this.kind,
     required this.note,
+    this.payoutItemId,
+    this.payoutType,
     this.explicitNulls = const {},
   });
 
@@ -40,6 +42,15 @@ class CashMovementRequest {
       CashMovementKind.fromJson,
     ),
     note: decString(json['note'], 'CashMovementRequest.note'),
+    payoutItemId: decStringN(
+      json['payout_item_id'],
+      'CashMovementRequest.payout_item_id',
+    ),
+    payoutType: decEnumN(
+      json['payout_type'],
+      'CashMovementRequest.payout_type',
+      PayoutType.fromJson,
+    ),
   );
 
   final int amount;
@@ -60,6 +71,13 @@ class CashMovementRequest {
 
   final String note;
 
+  /// For a stock purchase only: the org inventory item it bought. A label:
+  /// no stock movement, no cost, no PO. Live, another org's item is a 404;
+  /// on replay it is dropped.
+  final String? payoutItemId;
+
+  final PayoutType? payoutType;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -79,6 +97,10 @@ class CashMovementRequest {
       'expense_advance_to': expenseAdvanceTo,
     if (kind != null || explicitNulls.contains('kind')) 'kind': kind?.toJson(),
     'note': note,
+    if (payoutItemId != null || explicitNulls.contains('payout_item_id'))
+      'payout_item_id': payoutItemId,
+    if (payoutType != null || explicitNulls.contains('payout_type'))
+      'payout_type': payoutType?.toJson(),
   };
 
   @override

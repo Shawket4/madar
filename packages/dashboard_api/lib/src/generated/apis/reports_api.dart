@@ -234,6 +234,58 @@ class ReportsApi {
     );
   }
 
+  /// `GET /reports/branches/{branch_id}/payouts` (branch_payouts)
+  Future<PayoutsReport> branchPayouts({
+    required String branchId,
+    DateTime? from,
+    DateTime? to,
+    String? granularity,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/reports/branches/${pathSegment(branchId)}/payouts',
+        query: {
+          if (from != null) 'from': [queryValue(from)],
+          if (to != null) 'to': [queryValue(to)],
+          if (granularity != null) 'granularity': [queryValue(granularity)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'branch_payouts',
+      (json) => decObject(json, 'branch_payouts', PayoutsReport.fromJson),
+    );
+  }
+
+  /// `GET /reports/branches/{branch_id}/payouts/rows` (branch_payout_rows)
+  Future<List<PayoutRow>> branchPayoutRows({
+    required String branchId,
+    DateTime? from,
+    DateTime? to,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/reports/branches/${pathSegment(branchId)}/payouts/rows',
+        query: {
+          if (from != null) 'from': [queryValue(from)],
+          if (to != null) 'to': [queryValue(to)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'branch_payout_rows',
+      (json) => decList<PayoutRow>(
+        json,
+        'branch_payout_rows',
+        (e) => decObject(e, 'branch_payout_rows[]', PayoutRow.fromJson),
+      ),
+    );
+  }
+
   /// `GET /reports/branches/{branch_id}/po-lead-time` (branch_po_lead_time)
   Future<PoLeadTimeReport> branchPoLeadTime({
     required String branchId,

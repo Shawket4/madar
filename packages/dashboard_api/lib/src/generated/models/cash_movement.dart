@@ -15,6 +15,9 @@ class CashMovement {
     required this.movedBy,
     required this.movedByName,
     required this.note,
+    this.payoutItemId,
+    this.payoutItemName,
+    this.payoutType,
     required this.shiftId,
     required this.tillId,
     this.explicitNulls = const {},
@@ -31,6 +34,15 @@ class CashMovement {
     movedBy: decString(json['moved_by'], 'CashMovement.moved_by'),
     movedByName: decString(json['moved_by_name'], 'CashMovement.moved_by_name'),
     note: decString(json['note'], 'CashMovement.note'),
+    payoutItemId: decStringN(
+      json['payout_item_id'],
+      'CashMovement.payout_item_id',
+    ),
+    payoutItemName: decStringN(
+      json['payout_item_name'],
+      'CashMovement.payout_item_name',
+    ),
+    payoutType: decStringN(json['payout_type'], 'CashMovement.payout_type'),
     shiftId: decString(json['shift_id'], 'CashMovement.shift_id'),
     tillId: decString(json['till_id'], 'CashMovement.till_id'),
   );
@@ -55,6 +67,17 @@ class CashMovement {
 
   final String note;
 
+  /// A stock purchase's inventory item (a label only). Additive.
+  final String? payoutItemId;
+
+  /// That item's current name. Additive.
+  final String? payoutItemName;
+
+  /// A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A plain
+  /// string, like `kind`, so a word added later never breaks a decode.
+  /// Additive.
+  final String? payoutType;
+
   /// DEPRECATED: same value as `till_id` (kept for POS v0.5.1/v0.6.0).
   final String shiftId;
 
@@ -78,6 +101,12 @@ class CashMovement {
     'moved_by': movedBy,
     'moved_by_name': movedByName,
     'note': note,
+    if (payoutItemId != null || explicitNulls.contains('payout_item_id'))
+      'payout_item_id': payoutItemId,
+    if (payoutItemName != null || explicitNulls.contains('payout_item_name'))
+      'payout_item_name': payoutItemName,
+    if (payoutType != null || explicitNulls.contains('payout_type'))
+      'payout_type': payoutType,
     'shift_id': shiftId,
     'till_id': tillId,
   };
