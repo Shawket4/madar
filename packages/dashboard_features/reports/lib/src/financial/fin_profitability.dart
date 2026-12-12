@@ -527,7 +527,9 @@ class _FinProfitabilityViewState extends ConsumerState<FinProfitabilityView>
         label: t('insights.columns.flags'),
         flex: 4,
         minWidth: 160,
-        text: (r) => r.flags.map((s) => finSignalLabel(t, s.kind)).join(', '),
+        text: (r) => r.flags
+            .map((s) => finSignalLabel(t, s.kind, params: s.params))
+            .join(', '),
         cell: (context, r) => r.flags.isEmpty
             ? const SizedBox.shrink()
             : Wrap(
@@ -683,7 +685,7 @@ class FinFlagChip extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
-    final label = finSignalLabel(t, signal.kind);
+    final label = finSignalLabel(t, signal.kind, params: signal.params);
     return DashPopover(
       width: finPopoverWidth,
       anchor: (context, pc) => DashPressable(

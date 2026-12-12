@@ -80,7 +80,12 @@ String signalReason(Translator t, DashFormat fmt, Signal signal) {
     case 'removal_candidate':
       return t('insights.signals.reason.removal_candidate');
     case 'recipe_incomplete':
-      return t('insights.signals.reason.recipe_incomplete');
+      // Priced in part (`params.partial`, servers since the 2026-12 sweep).
+      return t(
+        p['partial'] == true
+            ? 'insights.signals.reason.recipe_partial'
+            : 'insights.signals.reason.recipe_incomplete',
+      );
     default:
       return signal.kind;
   }
