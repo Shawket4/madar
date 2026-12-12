@@ -363,6 +363,8 @@ void main() {
         tester.widget<DashTextField>(stopField('amount', 0)).label,
         'الكمية (معلقة)',
       );
+      await tester.ensureVisible(field('الوحدة بالعربية'));
+      await tester.pumpAndSettle();
       await h.shot('groups/dose-unit-ar');
     });
 
