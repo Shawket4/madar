@@ -289,8 +289,9 @@ class ScopeNotifier extends Notifier<ScopeState> {
     if (session == null) return;
     final role = session.user.role;
     // The header says what the scope bar says. A branch manager or a teller
-    // never picks (the server scopes them): their "All branches" is every
-    // branch they work at, asked for with the all-branches id, which the
+    // picks only among their own branches (W2WEB-F7), and the server scopes
+    // them: their "All branches" is every branch they work at, asked for with
+    // the all-branches id, which the
     // server reads as no selection (`header_branch_id` drops the nil id). So
     // the header-scoped reads (the metrics query, Basira) cover the branches
     // the path reports do. Never sign-in's `branch_id`: that is one of their
@@ -351,10 +352,14 @@ final scopeProvider = NotifierProvider<ScopeNotifier, ScopeState>(
 );
 
 /// Whether this person picks a branch (`canPickBranch`): someone who works
-/// every branch; everyone else is scoped by the server.
+/// every branch (one branch or twenty: the organisation is a scope of its
+/// own), or anyone who works several. The server answers `GET /branches`
+/// with only the caller's own branches, and their "All branches" is all of
+/// them (sweep W2WEB-F7, the web's `scope-bar.tsx`).
 final canPickBranchProvider = Provider<bool>((ref) {
   final a = ref.watch(authzProvider);
-  return a.platform || a.owner;
+  if (a.platform || a.owner) return true;
+  return (ref.watch(activeBranchesProvider)?.length ?? 0) > 1;
 });
 
 // ── The zone ──────────────────────────────────────────────────────────────
