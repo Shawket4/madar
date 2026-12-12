@@ -565,4 +565,18 @@ void main() {
       },
     );
   });
+
+  test('CUST-B8: the booking rules pane needs EVERY one of its allCaps', () {
+    final leaf = settingsNav
+        .expand((g) => g.items)
+        .singleWhere((i) => i.to == '/settings/bookings');
+    expect(leaf.allCaps, ['bookings.edit', 'delivery.settings.edit']);
+    bool shows(Set<String> held) => visibleSettings(
+      _holding(held.toList()),
+      const ['pos'],
+    ).expand((g) => g.items).any((i) => i.to == '/settings/bookings');
+    expect(shows({'bookings.edit'}), isFalse, reason: 'a teller or waiter');
+    expect(shows({'delivery.settings.edit'}), isFalse);
+    expect(shows({'bookings.edit', 'delivery.settings.edit'}), isTrue);
+  });
 }

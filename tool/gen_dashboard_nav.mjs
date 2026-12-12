@@ -397,6 +397,7 @@ function toDart(d) {
         `lucide: ${dstr(kebab(i.icon))}`,
       ];
       if (i.caps) parts.push(`caps: ${dlist(i.caps)}`);
+      if (i.allCaps) parts.push(`allCaps: ${dlist(i.allCaps)}`);
       if (i.module) parts.push(`module: ${dstr(i.module)}`);
       if (i.superAdminOnly) parts.push("superAdminOnly: true");
       w(`    SettingsNavLeaf(${parts.join(", ")}),`);
