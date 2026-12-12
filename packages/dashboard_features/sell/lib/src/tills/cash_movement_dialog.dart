@@ -5,9 +5,12 @@
 /// five types as chips, REQUIRED, none picked at first (a default would turn
 /// every hurried tap into "Expense" and the Pay-outs report would lie), Save
 /// off with the hint until one is. A stock purchase may name what was
-/// bought from the org's inventory items, for a person who can read them
-/// (hidden otherwise); nothing is added to stock. Both are labels: the
-/// amount and the drawer are exactly as before. Cash in sends neither.
+/// bought from the org's active, unarchived inventory items, when the plan
+/// has inventory and the person can read it (hidden otherwise, as on the
+/// web); nothing is added to stock. Both are labels: the amount and the
+/// drawer are exactly as before. Cash in sends neither. The fields come in
+/// the till's order: direction, amount, type, item, note. The words are the
+/// web's (`tills.payout*`).
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -179,15 +182,15 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
           if (_out) ...[
             DashFormField<String>(
               key: const ValueKey('payout-type'),
-              label: t('payouts.whatFor'),
+              label: t('tills.payoutFor'),
               requiredMark: true,
               description: _payoutType == null
-                  ? t('payouts.whatForHint')
+                  ? t('tills.payoutTypeRequired')
                   : null,
               value: _payoutType,
               builder: (context, invalid) => Semantics(
                 container: true,
-                label: t('payouts.whatFor'),
+                label: t('tills.payoutFor'),
                 child: Wrap(
                   spacing: Space.sm,
                   runSpacing: Space.xs,
@@ -229,14 +232,22 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
     );
   }
 
-  /// "What was bought": the org's active inventory items, searchable, "Not
-  /// named" first; only for a person who can read inventory.
+  /// "What was bought": the org's active, unarchived inventory items,
+  /// searchable, "Not named" first; only when the plan has inventory and
+  /// the person can read it (the web's `useHasFeature("inventory")` and
+  /// `inventory.read`): nothing is read otherwise.
   Widget _itemPicker(Translator t) {
     final orgId = ref.watch(currentScopeProvider.select((s) => s.orgId));
     final canRead = ref.watch(
       authzProvider.select((a) => a.can(Cap.inventoryRead)),
     );
-    if (!canRead || orgId == null) return const SizedBox.shrink();
+    final hasInventory = planHasFeature(
+      ref.watch(planFeaturesProvider),
+      'inventory',
+    );
+    if (!hasInventory || !canRead || orgId == null) {
+      return const SizedBox.shrink();
+    }
     final items = [
       for (final i
           in ref.watch(orderCatalogProvider(orgId)).value ??
@@ -245,14 +256,15 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return DashSelectField<String>(
       key: const ValueKey('payout-item'),
-      label: t('payouts.item'),
-      description: t('payouts.itemHint'),
+      label: t('tills.payoutItem'),
+      description: t('tills.payoutItemHint'),
       searchable: true,
-      searchPlaceholder: t('payouts.itemSearch'),
-      emptyText: t('payouts.itemEmpty'),
+      // The web's Combobox defaults.
+      searchPlaceholder: t('common.search'),
+      emptyText: t('common.noResults'),
       value: _itemId ?? '',
       options: [
-        DashOption(value: '', label: t('payouts.noItem')),
+        DashOption(value: '', label: t('tills.payoutItemNone')),
         for (final i in items) DashOption(value: i.id, label: i.name),
       ],
       onChanged: (v) => setState(() => _itemId = v.isEmpty ? null : v),

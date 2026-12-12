@@ -1,6 +1,7 @@
 // Tills (SELL-TIL rows): the row menu, force close, delete, and the open /
 // cash movement / close dialogs, with each persona's refusals.
-import 'package:dashboard_api/dashboard_api.dart' show DashboardApi;
+import 'package:dashboard_api/dashboard_api.dart'
+    show DashboardApi, OrgIngredient;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart' show DashHarness;
@@ -736,6 +737,81 @@ void main() {
       expect(sent(h), {
         'amount': -8500,
         'note': 'Corner shop',
+        'client_ref': isA<String>(),
+        'payout_type': 'stock_purchase',
+      });
+      await h.expectToast('Cash movement recorded');
+    });
+
+    testWidgets('"What was bought" offers only active, unarchived items', (
+      tester,
+    ) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final at = DateTime.utc(2025, 11, 2, 8);
+      OrgIngredient item(
+        MockRequest req,
+        String id,
+        String name, {
+        bool active = true,
+        bool archived = false,
+      }) => OrgIngredient(
+        id: id,
+        orgId: req.param('org_id'),
+        name: name,
+        unit: 'l',
+        categoryId: 'dairy',
+        categoryName: 'Dairy',
+        categorySlug: 'dairy',
+        isActive: active,
+        archivedAt: archived ? at : null,
+        createdAt: at,
+        updatedAt: at,
+      );
+      s.server.on(
+        'GET',
+        '/inventory/orgs/{org_id}/catalog',
+        (req) => MockResponse.ok([
+          item(req, 'milk', 'Full cream milk'),
+          item(req, 'syrup', 'Seasonal syrup', active: false),
+          item(req, 'old', 'Old beans', archived: true),
+        ]),
+      );
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      final select = tester.widget<DashSelectField<String>>(
+        find.byKey(const ValueKey('payout-item')),
+      );
+      expect(
+        [for (final o in select.options) o.label],
+        ['Not named', 'Full cream milk'],
+      );
+      expect(select.searchPlaceholder, h.t('common.search'));
+      expect(select.emptyText, h.t('common.noResults'));
+    });
+
+    testWidgets('a plan without inventory (Free): no item picker, nothing '
+        'asked of inventory, even with inventory.read', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      h.container.read(planFeaturesProvider.notifier).set(const {'floor'});
+      await h.settle();
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '85');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Bread');
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      expect(find.byKey(const ValueKey('payout-item')), findsNothing);
+      expect(h.server.callsTo('/inventory/orgs/{org_id}/catalog'), isEmpty);
+      await h.tap(inSurface(find.text('Save')));
+      expect(sent(h), {
+        'amount': -8500,
+        'note': 'Bread',
         'client_ref': isA<String>(),
         'payout_type': 'stock_purchase',
       });

@@ -1,15 +1,1 @@
-{
-  "payouts.type.expense": "Expense",
-  "payouts.type.stock_purchase": "Stock purchase",
-  "payouts.type.owner_withdrawal": "Owner withdrawal",
-  "payouts.type.staff_payment": "Staff payment",
-  "payouts.type.bank_deposit": "Bank deposit",
-  "payouts.type.unspecified": "Unspecified",
-  "payouts.noItem": "Not named",
-  "payouts.whatFor": "What was it for?",
-  "payouts.whatForHint": "Pick what the pay-out was for.",
-  "payouts.item": "What was bought",
-  "payouts.itemHint": "Optional: an item from your inventory. Nothing is added to stock.",
-  "payouts.itemSearch": "Search items",
-  "payouts.itemEmpty": "No items found"
-}
+{}
