@@ -67,6 +67,17 @@ fn seed_kitchen(core: &MadarCore, mode: &str) {
     );
 }
 
+/// A kitchen screen registered at the branch (a synced `device` row of kind `kds`).
+fn seed_kitchen_screen(core: &MadarCore) {
+    seed_rows(
+        core,
+        &[(
+            "device",
+            serde_json::json!({ "id": uid("kds-1"), "code": "K1", "label": "Grill screen", "kind": "kds", "plan_inactive": false }),
+        )],
+    );
+}
+
 fn now_ms() -> i64 {
     madar_time::OffsetDateTime::now_utc().unix_millis()
 }
@@ -221,6 +232,7 @@ async fn a_lan_fire_older_than_the_feed_window_never_shows_or_rings() {
             now - 13 * H,
             vec![line(&uid("l-13"), false)],
         )],
+        now_ms(),
     );
     assert!(board_ids(&core).await.is_empty());
     assert!(
@@ -242,6 +254,7 @@ async fn a_lan_copy_of_a_ticket_that_left_the_feed_gives_way() {
             now_ms() - 60_000,
             vec![line(&uid("l-r"), false)],
         )],
+        now_ms(),
     );
     assert_eq!(board_ids(&core).await, vec![id.clone()]);
     core.store
@@ -261,8 +274,9 @@ async fn a_done_lan_copy_leaves_the_pos_board_and_stays_for_recall() {
     crate::lan_kds_write(
         &core.store,
         &[lan_ticket(&id, now_ms() - 60_000, vec![line(&l, false)])],
+        now_ms(),
     );
-    crate::lan_kds_apply_bump(&core.store, &l, true);
+    crate::lan_kds_apply_bump(&core.store, &l, true, now_ms());
     assert!(
         board_ids(&core).await.is_empty(),
         "done is off the POS board"
@@ -281,6 +295,7 @@ fn a_resent_lan_ticket_keeps_its_finished_lines() {
     crate::lan_kds_merge_ticket(
         &s,
         lan_ticket("kt", now, vec![line("a", true), line("b", false)]),
+        now,
     );
     crate::lan_kds_merge_ticket(
         &s,
@@ -289,6 +304,7 @@ fn a_resent_lan_ticket_keeps_its_finished_lines() {
             now,
             vec![line("a", false), line("b", false), line("c", false)],
         ),
+        now,
     );
     let v = crate::lan_kds_read(&s);
     assert_eq!(
@@ -431,6 +447,7 @@ async fn a_cloud_event_under_a_reused_sse_id_still_reaches_a_lan_only_tablet() {
         branch_id: testkit::BRANCH.into(),
         store: till.store.clone(),
         device_id: "till-1".into(),
+        skew: till.clock_skew_secs.clone(),
     };
     let ev = |t: &str, d: &str| crate::realtime::RealtimeEvent {
         event_type: t.into(),
@@ -585,15 +602,23 @@ async fn a_fired_round_reaches_the_lan_routed_and_with_its_table() {
 /// server derives from the sale's key; at a `till` branch nothing changes.
 #[tokio::test]
 async fn a_counter_sale_reaches_the_kitchen_screens_over_the_lan() {
-    for (mode, expect) in [
-        ("kds", true),
-        ("both", true),
-        ("till", false),
-        ("off", false),
+    // Review S3: only where a kitchen screen is registered (a `kds` device),
+    // not merely `kds` mode from printer stations.
+    for (mode, screen, expect) in [
+        ("kds", true, true),
+        ("both", true, true),
+        ("kds", false, false),
+        ("till", true, false),
+        ("off", true, false),
     ] {
+        let mode_label = format!("{mode}/screen={screen}");
+        let mode = mode_label.as_str();
         let core = testkit::offline_core("http://127.0.0.1:1", "").await;
         seed_methods(&core);
-        seed_kitchen(&core, mode);
+        seed_kitchen(&core, mode.split('/').next().unwrap());
+        if screen {
+            seed_kitchen_screen(&core);
+        }
         core.open_till(0, None).await.unwrap();
         core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
             .unwrap();
@@ -821,4 +846,251 @@ async fn a_fired_rounds_chits_go_to_each_dishs_station_printer() {
         vec![Some("10.0.0.50".to_string()), None],
         "burger to the grill printer, cola to the till"
     );
+}
+
+// ── Review round 1 (2026-12-12) ─────────────────────────────────────────────
+
+/// The `kretract:` keys this device logged.
+fn withdrawn(core: &MadarCore) -> Vec<String> {
+    logged(core, "kitchen.retracted")
+        .into_iter()
+        .map(|e| e.key)
+        .collect()
+}
+
+/// Drain until the op is no longer pending (dead or acked), with the retry
+/// budget all but spent so one more failure is the last.
+async fn drain_to_the_end(core: &Arc<MadarCore>, id: &str, spend_budget: bool) {
+    if spend_budget {
+        core.store
+            .with_conn(|c| {
+                Ok(c.execute(
+                    "UPDATE outbox SET attempts = ?1, next_attempt_at = 0 WHERE id = ?2",
+                    rusqlite::params![crate::K_MAX_RETRIES - 1, id],
+                )?)
+            })
+            .unwrap();
+    }
+    for _ in 0..100 {
+        let _ = core.drain_outbox().await;
+        let st = core
+            .store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.id == id)
+            .map(|o| o.status);
+        if st.as_deref() != Some("pending") && st.as_deref() != Some("inflight") {
+            return;
+        }
+        core.store
+            .with_conn(|c| {
+                Ok(c.execute("UPDATE outbox SET next_attempt_at = 0 WHERE id = ?1", [id])?)
+            })
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// B1: a backend that answers 5xx for a few minutes made every queued fire
+/// and counter sale exhaust its retries and withdraw itself from the kitchen
+/// boards while the kitchen still had to make it. A transient failure says
+/// nothing about whether the ticket will exist: nothing is withdrawn.
+#[tokio::test]
+async fn a_five_minute_5xx_spell_takes_nothing_off_the_boards() {
+    let stub = Stub::start(|req| {
+        req.path
+            .starts_with("/sync/replay")
+            .then(|| StubResponse::text(503, "busy"))
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    seed_methods(&waiter);
+    seed_kitchen(&waiter, "kds");
+    seed_kitchen_screen(&waiter);
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let fired = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &fired.ticket_id, true).await;
+    let st = waiter
+        .store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.id == fired.ticket_id)
+        .map(|o| o.status);
+    assert_eq!(st.as_deref(), Some("dead"), "the retries ran out");
+    assert!(
+        withdrawn(&waiter).is_empty(),
+        "but the fire stays on the boards"
+    );
+}
+
+/// B1: a counter sale is withdrawn only when the server definitively refused
+/// it (a coded 4xx), never because the server was unreachable or erroring.
+#[tokio::test]
+async fn a_counter_sale_is_withdrawn_only_when_refused_outright() {
+    for (status, expect) in [(422u16, 1usize), (503, 0)] {
+        let stub = Stub::start(move |req| {
+            req.path.starts_with("/sync/replay").then(|| {
+                if req.body.contains("create_order") {
+                    StubResponse::json(
+                        status,
+                        serde_json::json!({ "error": "refused", "code": "VALIDATION" }),
+                    )
+                } else {
+                    StubResponse::json(
+                        200,
+                        serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+                    )
+                }
+            })
+        })
+        .await;
+        let till = testkit::online_core(&stub.base, "").await;
+        seed_methods(&till);
+        seed_kitchen(&till, "kds");
+        seed_kitchen_screen(&till);
+        till.open_till(0, None).await.unwrap();
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        let receipt = till.checkout(None, cash_sale()).await.unwrap();
+        assert_eq!(logged(&till, "kitchen.fired").len(), 1);
+        drain_to_the_end(&till, &receipt.local_order_id, status >= 500).await;
+        assert_eq!(withdrawn(&till).len(), expect, "status {status}");
+    }
+}
+
+fn cash_sale() -> crate::checkout::CheckoutInput {
+    crate::checkout::CheckoutInput {
+        sold_by: None,
+        serve_split: None,
+        payment_method_id: "00000000-0000-0000-0000-0000000000e1".into(),
+        amount_tendered_minor: 1_000,
+        tip_minor: 0,
+        tip_payment_method_id: None,
+        customer_name: None,
+        notes: None,
+        splits: vec![],
+        loyalty_customer_id: None,
+        dine_in: false,
+        customer_id: None,
+        loyalty_redemptions: vec![],
+    }
+}
+
+/// S2 (coordinator): a counter sale replayed more than 30 min late is
+/// recorded closed on the server, but its LAN copy stays on the board until a
+/// cook bumps it (or it is 12 h old): never pull a ticket the kitchen may
+/// still be making.
+#[tokio::test]
+async fn a_late_counter_sale_closed_on_the_server_stays_until_the_cook_bumps_it() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let id = uid("kt-late-sale");
+    let l = uid("kt-late-sale-line");
+    let mut copy = lan_ticket(&id, now_ms() - 40 * 60_000, vec![line(&l, false)]);
+    copy.source_type = "order".into();
+    crate::lan_kds_write(&core.store, &[copy], now_ms());
+    let mut row = synced_ticket("kt-late-sale", Some(0), Some("settled"));
+    row["id"] = serde_json::Value::String(id.clone());
+    row["source_type"] = "order".into();
+    row["items"][0]["id"] = serde_json::Value::String(l.clone());
+    row["items"][0]["bumped"] = false.into();
+    seed_rows(&core, &[("kitchen_ticket", row)]);
+    assert_eq!(
+        board_ids(&core).await,
+        vec![id.clone()],
+        "still on the board, unbumped"
+    );
+    crate::lan_kds_apply_bump(&core.store, &l, true, now_ms());
+    assert!(
+        board_ids(&core).await.is_empty(),
+        "the cook bumped it: done"
+    );
+}
+
+/// N10: a till published a LAN copy under its cached mode and routes; the
+/// server, under newer ones, made no kitchen ticket. Once the feed has passed
+/// the op's ack and holds no ticket for it, the copy is withdrawn.
+#[tokio::test]
+async fn a_lan_copy_the_server_made_no_ticket_for_is_withdrawn_once_the_feed_passes_it() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            StubResponse::json(
+                201,
+                serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+            )
+            .with_header("x-madar-sync-seq", "100")
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    seed_kitchen(&waiter, "kds");
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let fired = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &fired.ticket_id, false).await;
+    let cursor_key = format!("{}{}", crate::sync_pull::K_NEXT, testkit::BRANCH);
+    waiter.store.kv_put(&cursor_key, "99").unwrap();
+    waiter.settle_kitchen_watches();
+    assert!(
+        withdrawn(&waiter).is_empty(),
+        "the feed has not reached the ack yet"
+    );
+    waiter.store.kv_put(&cursor_key, "100").unwrap();
+    waiter.settle_kitchen_watches();
+    assert_eq!(
+        withdrawn(&waiter).len(),
+        1,
+        "past the ack and no ticket: withdrawn"
+    );
+}
+
+/// S13 / N3: the relay stamps and the done time use the server-corrected
+/// clock, as every age rule here does, never the raw device clock.
+#[tokio::test]
+async fn relay_stamps_and_done_times_use_the_corrected_clock() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    core.clock_skew_secs
+        .store(3 * 3600, std::sync::atomic::Ordering::Relaxed);
+    let relay = crate::LanCloudRelay {
+        lan: Arc::new(Mutex::new(None)),
+        branch_id: testkit::BRANCH.into(),
+        store: core.store.clone(),
+        device_id: "till-1".into(),
+        skew: core.clock_skew_secs.clone(),
+    };
+    let ev = crate::realtime::RealtimeEvent {
+        event_type: "booking.created".into(),
+        data: r#"{"id":"b"}"#.into(),
+    };
+    crate::realtime::CloudRelay::relay(&relay, "7", &ev);
+    let stamp = logged(&core, "booking.created")[0].sent_at_ms;
+    assert!(
+        (stamp - core.corrected_now_ms()).abs() < 60_000,
+        "stamped on the corrected clock"
+    );
+    // A LAN copy going done now is finished now, by the corrected clock.
+    let id = uid("kt-skew");
+    let l = uid("kt-skew-line");
+    crate::lan_kds_write(
+        &core.store,
+        &[lan_ticket(
+            &id,
+            core.corrected_now_ms() - 60_000,
+            vec![line(&l, false)],
+        )],
+        core.corrected_now_ms(),
+    );
+    crate::lan_kds_apply_bump(&core.store, &l, true, core.corrected_now_ms());
+    let board = core.kds_board(None).await.unwrap();
+    assert_eq!(board.len(), 1, "on the Ready lane, not already 3 h old");
 }

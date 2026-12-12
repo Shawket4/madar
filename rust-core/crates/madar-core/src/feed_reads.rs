@@ -276,20 +276,26 @@ impl MadarCore {
         // it even when the board won't show it (closed by its last bump, voided,
         // nothing left at this station), or the stale copy came back as a ghost
         // with every line unbumped once its queued bumps had drained.
+        //
+        // Except a counter sale the server recorded closed `settled` at birth
+        // (replayed more than 30 min late): its LAN copy stays until a cook
+        // bumps it or it ages out, so a ticket the kitchen may still be making
+        // never leaves the board (review S2, the coordinator's rule).
         let synced: std::collections::HashSet<String> = all
             .iter()
+            .filter(|v| crate::server_row_supersedes(v))
             .filter_map(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
             .collect();
         // Which station a line counts for: its own while that station is still
         // an active one here, else the default station (sweep APPS-U3: a line on
         // a station deleted since showed on no board).
-        let routing = self.projection_routing();
+        // The stations only: the whole menu is not read on every board
+        // refresh (review N8).
+        let stations = self.routing_stations();
         let at_station = |line_station: Option<&str>| -> Option<String> {
             match line_station {
-                Some(s) if routing.stations.is_empty() || routing.stations.iter().any(|k| k.id == s && k.is_active) => {
-                    Some(s.to_string())
-                }
-                _ => routing.stations.iter().find(|k| k.is_default && k.is_active).map(|k| k.id.clone()),
+                Some(s) if stations.is_empty() || stations.iter().any(|k| k.id == s && k.is_active) => Some(s.to_string()),
+                _ => stations.iter().find(|k| k.is_default && k.is_active).map(|k| k.id.clone()),
             }
         };
         let wanted = station_id.as_deref().and_then(|s| uuid::Uuid::parse_str(s).ok()).map(|u| u.to_string());
@@ -330,7 +336,7 @@ impl MadarCore {
         let before = lan.len();
         lan.retain(|t| crate::lan_copy_live(&self.store, &branch, t, now_ms, Some(&synced)));
         if lan.len() != before {
-            crate::lan_kds_write(&self.store, &lan);
+            crate::lan_kds_write(&self.store, &lan, now_ms);
         }
         // A copy with every line done is off the board, as a server ticket is
         // when its last bump closes it (from madar #21); the kitchen screen's
@@ -338,7 +344,7 @@ impl MadarCore {
         let mut done_at = crate::lan_kds_done_at(&self.store);
         if lan.iter().any(|t| crate::lan_copy_done(t) && !done_at.contains_key(&t.id)) {
             // A copy that went done before its time was kept: stamped now.
-            crate::lan_kds_write(&self.store, &lan);
+            crate::lan_kds_write(&self.store, &lan, now_ms);
             done_at = crate::lan_kds_done_at(&self.store);
         }
         let (lan_done, lan_open): (Vec<_>, Vec<_>) = lan.into_iter().partition(crate::lan_copy_done);

@@ -1356,6 +1356,8 @@ impl MadarCore {
                         }
                         Ok(())
                     })?;
+                    // A projected fire / sale: watch the feed for its ticket (review N10).
+                    self.watch_ack(&item, sync_seq);
                     acked_any = true;
                 }
                 // A bill's customer sent ahead of its settle is a courtesy to
@@ -1375,9 +1377,14 @@ impl MadarCore {
                     self.store
                         .emit_changes(changes::tables_for_op(&item.op_type));
                     self.push_diag("error", format!("{} rejected: {err}", item.op_type));
-                    // Its kitchen ticket will never exist: every board that
-                    // heard it over the LAN lets it go (sweep CORE-W2-6).
-                    self.retract_kitchen_projection(&item);
+                    // The server refused it outright: its kitchen ticket will
+                    // never exist, and every board that heard it over the LAN
+                    // lets it go (sweep CORE-W2-6). Only a definitive refusal
+                    // (a 4xx the server answered for this op), never a dead op
+                    // the server never judged (review B1).
+                    if refusal.as_ref().is_some_and(|(status, _)| refused_for_good(*status)) {
+                        self.retract_kitchen_projection(&item);
+                    }
                     // A dead open_till is transport/auth (the server never refuses
                     // one): it holds only its own till's ops until retried with
                     // `requeue_dead_for_till`, and the teller keeps selling.
@@ -1448,8 +1455,10 @@ impl MadarCore {
                     // drops. It keeps its place in the person's queue, backing
                     // off up to the cap, until the server takes it.
                     if attempts >= K_MAX_RETRIES && !item.op_type.starts_with(dawam::OP_PREFIX) {
+                        // Retries ran out on 5xx / timeouts: that says nothing
+                        // about whether the ticket will exist, so its LAN copy
+                        // stays on the boards (review B1).
                         self.store.mark_dead(item.seq, &err)?;
-                        self.retract_kitchen_projection(&item);
                     } else {
                         let backoff = compute_backoff_ms(attempts, item.seq);
                         self.store.mark_retry(item.seq, &err, now_ms() + backoff)?;
@@ -1539,7 +1548,7 @@ impl MadarCore {
         self.lan_publish("kitchen", ev, data, Some(envelope)).await;
         // The LAN copy of the round says so too: once the op is gone, a copy
         // the feed has not replaced would show the line unbumped again.
-        lan_kds_apply_bump(&self.store, &item_id, bumped);
+        lan_kds_apply_bump(&self.store, &item_id, bumped, self.corrected_now_ms());
         if bumped {
             self.announce_ready_on_lan(&item_id).await;
         }
@@ -3135,6 +3144,13 @@ pub(crate) fn queued_ticket_view(
 /// The most a screen that shows the server's answer waits for its send.
 const K_SEND_SOON_WAIT: std::time::Duration = std::time::Duration::from_millis(2_500);
 const K_MAX_RETRIES: i64 = 8;
+
+/// A server answer that refuses an op for good (review B1): a 4xx the server
+/// judged, not one of the "try again" ones (timeout, throttling) and not an
+/// auth answer (those park or wait for a manager).
+fn refused_for_good(status: u16) -> bool {
+    (400..500).contains(&status) && !matches!(status, 401 | 403 | 407 | 408 | 425 | 429)
+}
 const K_BASE_BACKOFF_MS: i64 = 2_000; // 2s
 const K_MAX_BACKOFF_MS: i64 = 300_000; // 5min
 const K_NETWORK_RETRY_MS: i64 = 15_000; // fixed reschedule for connectivity blips
@@ -3553,6 +3569,7 @@ impl MadarCore {
             branch_id: branch_id.clone(),
             store: self.store.clone(),
             device_id: self.lan_device_id(),
+            skew: self.clock_skew_secs.clone(),
         });
         let handle = realtime::spawn_supervisor(client, branch_id, topics, listener, Some(relay));
         let mut slot = self.realtime.lock().unwrap_or_else(|e| e.into_inner());
@@ -3673,6 +3690,8 @@ struct LanCloudRelay {
     branch_id: String,
     store: Arc<store::Store>,
     device_id: String,
+    /// The server skew the core corrects its clock by (review S13).
+    skew: Arc<std::sync::atomic::AtomicI64>,
 }
 
 /// The LAN topic of a cloud event type.
@@ -3705,7 +3724,9 @@ impl realtime::CloudRelay for LanCloudRelay {
         // Keyed by the event's content, never the SSE id: that id restarts at
         // 1 with every backend process (sweep CORE-W2-5).
         let msg_id = lan_sync::cloud_key(&self.branch_id, &event.event_type, &event.data);
-        let at = madar_time::OffsetDateTime::now_utc().unix_millis();
+        // The server-corrected clock, as every stamp a peer judges (review S13).
+        let at = madar_time::OffsetDateTime::now_utc().unix_millis()
+            + self.skew.load(std::sync::atomic::Ordering::Relaxed).saturating_mul(1000);
         log_cloud_relay(&self.store, &self.branch_id, &self.device_id, &msg_id, event, at);
         let relay = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let Some(relay) = relay else { return };
@@ -3751,7 +3772,7 @@ impl LanBridge {
                     live
                 }) {
                     let lines: Vec<String> = t.items.iter().map(|l| l.id.clone()).collect();
-                    lan_kds_merge_ticket(&self.store, t);
+                    lan_kds_merge_ticket(&self.store, t, now);
                     // A tap on one of its lines that arrived before the fire.
                     for line in lines {
                         let tap: Option<String> = self
@@ -3768,7 +3789,7 @@ impl LanBridge {
                             .ok()
                             .flatten();
                         if let Some(ev) = tap {
-                            lan_kds_apply_bump(&self.store, &line, ev == "kitchen.item_bumped");
+                            lan_kds_apply_bump(&self.store, &line, ev == "kitchen.item_bumped", now);
                         }
                     }
                 }
@@ -3779,7 +3800,7 @@ impl LanBridge {
                     .ok()
                     .and_then(|v| v.get("kitchen_ticket_id").and_then(|x| x.as_str()).map(String::from))
                 {
-                    lan_kds_drop(&self.store, &id);
+                    lan_kds_drop(&self.store, &id, lan::LanInbound::corrected_now_ms(self));
                 }
             }
             // A peer's staff drink: applied at once, so two tills at one
@@ -3790,7 +3811,12 @@ impl LanBridge {
                     .ok()
                     .and_then(|v| v.get("item_id").and_then(|x| x.as_str()).map(String::from))
                 {
-                    lan_kds_apply_bump(&self.store, &id, e.event_type == "kitchen.item_bumped");
+                    lan_kds_apply_bump(
+                        &self.store,
+                        &id,
+                        e.event_type == "kitchen.item_bumped",
+                        lan::LanInbound::corrected_now_ms(self),
+                    );
                 }
             }
             _ => {}
@@ -3908,14 +3934,18 @@ fn lan_kds_read(store: &store::Store) -> Vec<kds::KdsTicketView> {
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
 }
-fn lan_kds_write(store: &store::Store, v: &[kds::KdsTicketView]) {
+/// `now_ms`: the caller's corrected clock, the time a copy going done is
+/// stamped with (review N3: never the raw device clock).
+fn lan_kds_write(store: &store::Store, v: &[kds::KdsTicketView], now_ms: i64) {
     if let Ok(j) = serde_json::to_string(v) {
         let _ = store.kv_put(LAN_KDS_CACHE, &j);
     }
     // When each copy went done (every line bumped): the kitchen screen's
     // Ready lane and Recall show it for a while (sweep APPS-W2-1).
     let mut done = lan_kds_done_at(store);
-    let now = madar_time::OffsetDateTime::now_utc().rfc3339();
+    let now = madar_time::wire::from_unix_millis(now_ms)
+        .map(|t| t.rfc3339())
+        .unwrap_or_else(|| madar_time::OffsetDateTime::now_utc().rfc3339());
     done.retain(|id, _| v.iter().any(|t| &t.id == id && lan_copy_done(t)));
     for t in v.iter().filter(|t| lan_copy_done(t)) {
         done.entry(t.id.clone()).or_insert_with(|| now.clone());
@@ -3944,6 +3974,23 @@ fn lan_copy_done(t: &kds::KdsTicketView) -> bool {
 
 /// The LAN key of a withdrawal (`kitchen.retracted`) of one kitchen ticket.
 const RETRACT_KEY: &str = "kretract:";
+/// kv: a kitchen ticket this device projected on the LAN, its op not yet acked.
+const K_KDS_PROJECTED: &str = "kds:projected:";
+/// kv: a projected kitchen ticket whose op was acked at this feed seq.
+const K_KDS_WATCH: &str = "kds:watch:";
+
+/// The kitchen ticket a fire, round or counter sale's projection was keyed by.
+fn projected_ticket_of(item: &store::OutboxItem) -> Option<String> {
+    let payload: serde_json::Value = serde_json::from_str(&item.payload).ok()?;
+    let key = match item.op_type.as_str() {
+        // The round's own key names its kitchen ticket.
+        "open_ticket" => payload.pointer("/request/round_idempotency_key"),
+        "ticket_add_round" => payload.get("round_id"),
+        "create_order" => payload.pointer("/request/idempotency_key"),
+        _ => None,
+    }?;
+    kds::derive_kitchen_ticket_id(key.as_str()?)
+}
 
 /// How long a LAN copy the feed never confirmed may stand: the server keeps a
 /// closed ticket in the feed this long (`sync_live_kitchen_ticket`), so a copy
@@ -3982,7 +4029,8 @@ fn lan_copy_live(
             )? || held("SELECT 1 FROM lan_log WHERE key=?1", &[&format!("{RETRACT_KEY}{}", t.id)])?
                 || (synced.is_none()
                     && held(
-                        "SELECT 1 FROM sync_rows WHERE branch_id=?1 AND type='kitchen_ticket' AND id=?2",
+                        "SELECT 1 FROM sync_rows WHERE branch_id=?1 AND type='kitchen_ticket' AND id=?2
+                           AND NOT (json_extract(data,'$.source_type')='order' AND json_extract(data,'$.close_reason')='settled')",
                         &[&branch, &t.id],
                     )?);
             Ok(!gone)
@@ -3990,20 +4038,28 @@ fn lan_copy_live(
         .unwrap_or(true)
 }
 
+/// Does a synced kitchen ticket replace a LAN copy of the same id? Every one
+/// does, except a counter sale the server recorded closed `settled` at birth
+/// (replayed late): that copy stays until bumped or aged out (review S2).
+fn server_row_supersedes(row: &serde_json::Value) -> bool {
+    let s = |k: &str| row.get(k).and_then(|v| v.as_str());
+    !(s("source_type") == Some("order") && s("close_reason") == Some("settled"))
+}
+
 /// Drop one LAN copy (a withdrawal).
-fn lan_kds_drop(store: &store::Store, id: &str) {
+fn lan_kds_drop(store: &store::Store, id: &str, now_ms: i64) {
     let mut v = lan_kds_read(store);
     let before = v.len();
     v.retain(|t| t.id != id);
     if v.len() != before {
-        lan_kds_write(store, &v);
+        lan_kds_write(store, &v, now_ms);
     }
 }
 
 /// Upsert a LAN-projected kitchen ticket (by derived id) into the overlay. The
 /// same ticket heard again keeps the lines the cook already finished (from
 /// madar #21).
-fn lan_kds_merge_ticket(store: &store::Store, mut t: kds::KdsTicketView) {
+fn lan_kds_merge_ticket(store: &store::Store, mut t: kds::KdsTicketView, now_ms: i64) {
     let mut v = lan_kds_read(store);
     match v.iter_mut().find(|x| x.id == t.id) {
         Some(slot) => {
@@ -4017,13 +4073,13 @@ fn lan_kds_merge_ticket(store: &store::Store, mut t: kds::KdsTicketView) {
         }
         None => v.push(t),
     }
-    lan_kds_write(store, &v);
+    lan_kds_write(store, &v, now_ms);
 }
 /// Apply a LAN-relayed bump to the overlay (greys the line on a peer's board too).
-fn lan_kds_apply_bump(store: &store::Store, item_id: &str, bumped: bool) {
+fn lan_kds_apply_bump(store: &store::Store, item_id: &str, bumped: bool, now_ms: i64) {
     let mut v = lan_kds_read(store);
     kds::apply_lan_bump(&mut v, item_id, bumped);
-    lan_kds_write(store, &v);
+    lan_kds_write(store, &v, now_ms);
 }
 
 /// Enqueue a received LAN write-op into the local outbox (robustness #4). The
@@ -4387,7 +4443,8 @@ impl MadarCore {
         let Ok(items) = self.store.pending() else { return };
         let names: std::collections::HashMap<String, String> =
             self.list_menu_items().unwrap_or_default().into_iter().map(|m| (m.id, m.name)).collect();
-        let routing = self.projection_routing();
+        // Read the menu for routing only if a fire or round needs projecting (review N8).
+        let mut routing: Option<kds::ProjectionRouting> = None;
         let now = self.corrected_now_ms();
         let origin = self.lan_device_id();
         for item in items {
@@ -4420,7 +4477,12 @@ impl MadarCore {
                 continue;
             }
             let data = match item.op_type.as_str() {
-                "open_ticket" | "ticket_add_round" => kds::projection_from_envelope(&envelope, &names, &item.event_at, &routing)
+                "open_ticket" | "ticket_add_round" => kds::projection_from_envelope(
+                    &envelope,
+                    &names,
+                    &item.event_at,
+                    routing.get_or_insert_with(|| self.projection_routing()),
+                )
                     .and_then(|p| serde_json::to_string(&p).ok())
                     .unwrap_or_else(|| "{}".into()),
                 "bump_kitchen" | "unbump_kitchen" => {
@@ -4718,6 +4780,13 @@ impl MadarCore {
     ) -> Vec<u8> {
         let _ = width; // kept for API stability; the raster width is the device's own.
         let slip = receipt::slip_for_kitchen_chit(&chit);
+        self.raster_kitchen_slip(&slip, brand)
+    }
+
+    /// A kitchen slip (one of `kitchen_round_chits`' dishes) rendered again in
+    /// another printer's brand: a station chit sent to this till's printer when
+    /// the station's is off (review S12).
+    pub fn render_kitchen_slip(&self, slip: receipt::KitchenSlip, brand: receipt::PrinterBrand) -> Vec<u8> {
         self.raster_kitchen_slip(&slip, brand)
     }
 
@@ -7494,6 +7563,13 @@ impl MadarCore {
         lines: &[cart::CartLineView],
         prepared: &checkout::Prepared,
     ) {
+        // Only where a kitchen screen is registered (review S3): the server's
+        // own rule for a counter sale; `kds` mode from printer stations alone
+        // is a `till` branch for this.
+        let Ok(branch) = self.session_branch_id() else { return };
+        if !self.branch_has_kitchen_screen(&branch) {
+            return;
+        }
         let routing = self.projection_routing();
         if !matches!(routing.mode.as_deref(), Some("kds") | Some("both")) {
             return;
@@ -7501,6 +7577,7 @@ impl MadarCore {
         let Some(mut t) = kds::build_fire_projection(okey, lines, None, 1, prepared.event_at.clone(), &routing) else {
             return;
         };
+        self.watch_projection(&t.id);
         t.source_type = "order".into();
         t.kitchen_ref = prepared.command.request.order_ref.clone().flatten().filter(|r| !r.is_empty());
         if let Ok(data) = serde_json::to_string(&t) {
@@ -7515,17 +7592,91 @@ impl MadarCore {
     /// `kretract:<ticket>` so catch-up carries it to a board that joins later).
     /// Old peers do not know the event: they refresh and keep their copy.
     pub(crate) fn retract_kitchen_projection(&self, item: &store::OutboxItem) {
-        let payload: serde_json::Value = serde_json::from_str(&item.payload).unwrap_or_default();
-        let key = match item.op_type.as_str() {
-            // The round's own key names its kitchen ticket.
-            "open_ticket" => payload.pointer("/request/round_idempotency_key"),
-            "ticket_add_round" => payload.get("round_id"),
-            "create_order" => payload.pointer("/request/idempotency_key"),
-            _ => None,
-        };
-        let Some(kt) = key.and_then(|k| k.as_str()).and_then(kds::derive_kitchen_ticket_id) else { return };
+        let Some(kt) = projected_ticket_of(item) else { return };
+        let _ = self.store.kv_delete(&format!("{K_KDS_PROJECTED}{kt}"));
+        self.withdraw_kitchen_ticket(&kt);
+    }
+
+    /// A projection this device published: watched until the server's answer
+    /// says whether its ticket exists (review N10).
+    fn watch_projection(&self, kt: &str) {
+        let _ = self.store.kv_put(&format!("{K_KDS_PROJECTED}{kt}"), "1");
+    }
+
+    /// The op behind a projection was acked at feed position `seq`: once the
+    /// pull has passed it, the feed says whether the server made the ticket.
+    fn watch_ack(&self, item: &store::OutboxItem, seq: Option<i64>) {
+        let Some(kt) = projected_ticket_of(item) else { return };
+        let key = format!("{K_KDS_PROJECTED}{kt}");
+        if self.store.kv_get(&key).ok().flatten().is_none() {
+            return;
+        }
+        let _ = self.store.kv_delete(&key);
+        if let Some(seq) = seq {
+            let _ = self.store.kv_put(&format!("{K_KDS_WATCH}{kt}"), &seq.to_string());
+        }
+    }
+
+    /// After a pull: a LAN copy whose op the server accepted, and whose ticket
+    /// the feed (past that op's ack) does not hold, will never get one: the
+    /// mode or the routes changed on the server meanwhile (review N10). It is
+    /// withdrawn like a refused fire.
+    pub(crate) fn settle_kitchen_watches(&self) {
         let Ok(branch) = self.session_branch_id() else { return };
-        lan_kds_drop(&self.store, &kt);
+        let cursor = self.store.with_conn(|c| ledger::cursor_of(c, &branch)).unwrap_or(0);
+        for (key, seq) in self.store.kv_list_prefix(K_KDS_WATCH).unwrap_or_default() {
+            let Some(seq) = seq.parse::<i64>().ok() else {
+                let _ = self.store.kv_delete(&key);
+                continue;
+            };
+            if cursor < seq {
+                continue;
+            }
+            let kt = key.trim_start_matches(K_KDS_WATCH).to_string();
+            let known = self
+                .store
+                .with_conn(|c| {
+                    use rusqlite::OptionalExtension;
+                    let row = c
+                        .query_row(
+                            "SELECT 1 FROM sync_rows WHERE branch_id=?1 AND type='kitchen_ticket' AND id=?2",
+                            rusqlite::params![branch, kt],
+                            |_| Ok(()),
+                        )
+                        .optional()?
+                        .is_some();
+                    let gone = c
+                        .query_row(
+                            "SELECT 1 FROM sync_tombstones WHERE branch_id=?1 AND type='kitchen_ticket' AND id=?2",
+                            rusqlite::params![branch, kt],
+                            |_| Ok(()),
+                        )
+                        .optional()?
+                        .is_some();
+                    Ok(row || gone)
+                })
+                .unwrap_or(true);
+            if !known {
+                self.withdraw_kitchen_ticket(&kt);
+            }
+            let _ = self.store.kv_delete(&key);
+        }
+    }
+
+    /// Is a kitchen screen registered at this branch (a synced `device` row of
+    /// kind `kds` that is not over the plan)? The server's gate for a counter
+    /// sale on the kitchen (review S3).
+    fn branch_has_kitchen_screen(&self, branch: &str) -> bool {
+        sync_pull::rows_of_type(&self.store, branch, "device").iter().any(|d| {
+            d.get("kind").and_then(|k| k.as_str()) == Some("kds")
+                && !d.get("plan_inactive").and_then(|p| p.as_bool()).unwrap_or(false)
+        })
+    }
+
+    /// Drop this device's LAN copy of a kitchen ticket and tell the LAN.
+    fn withdraw_kitchen_ticket(&self, kt: &str) {
+        let Ok(branch) = self.session_branch_id() else { return };
+        lan_kds_drop(&self.store, kt, self.corrected_now_ms());
         let msg_id = format!("{RETRACT_KEY}{kt}");
         let data = serde_json::json!({ "kitchen_ticket_id": kt }).to_string();
         let at = self.corrected_now_ms();
@@ -10530,6 +10681,9 @@ impl MadarCore {
             self.corrected_now().rfc3339(),
             &self.projection_routing(),
         );
+        if let Some(p) = &projection {
+            self.watch_projection(&p.id);
+        }
         let data = projection
             .as_ref()
             .and_then(|p| serde_json::to_string(p).ok())
@@ -10604,6 +10758,9 @@ impl MadarCore {
             self.corrected_now().rfc3339(),
             &self.projection_routing(),
         );
+        if let Some(p) = &projection {
+            self.watch_projection(&p.id);
+        }
         let data = projection
             .as_ref()
             .and_then(|p| serde_json::to_string(p).ok())
@@ -11382,14 +11539,7 @@ impl MadarCore {
     /// unknown (no station; the mode inferred as the server would).
     pub(crate) fn projection_routing(&self) -> kds::ProjectionRouting {
         let mode = self.branch_field::<String>(branch_reads::F_ROUTING).ok().and_then(|s| s.value());
-        let stations = self
-            .branch_field::<Vec<madar_api::models::KitchenStation>>(branch_reads::F_STATIONS)
-            .ok()
-            .and_then(|s| s.value())
-            .unwrap_or_default()
-            .iter()
-            .map(kds::station_view)
-            .collect();
+        let stations = self.routing_stations();
         let routes = self.branch_field::<madar_api::models::StationRoutes>(kds::F_ROUTES).ok().and_then(|s| s.value());
         let categories = menu::menu_items(&self.store, &self.current_locale())
             .unwrap_or_default()
@@ -11397,6 +11547,17 @@ impl MadarCore {
             .filter_map(|i| i.category_id.map(|c| (i.id, c)))
             .collect();
         kds::ProjectionRouting { mode, stations, routes, categories }
+    }
+
+    /// The branch's stations as synced (no menu read).
+    pub(crate) fn routing_stations(&self) -> Vec<kds::KdsStationView> {
+        self.branch_field::<Vec<madar_api::models::KitchenStation>>(branch_reads::F_STATIONS)
+            .ok()
+            .and_then(|s| s.value())
+            .unwrap_or_default()
+            .iter()
+            .map(kds::station_view)
+            .collect()
     }
 
     pub async fn kitchen_routing_mode(&self) -> Result<Option<String>, CoreError> {
@@ -13389,7 +13550,7 @@ mod lifecycle_tests {
             "items": [{ "id": line, "name": "Tea", "qty": 1, "modifiers": [], "bumped": false }],
         }))
         .unwrap();
-        lan_kds_write(&core.store, &[lan]);
+        lan_kds_write(&core.store, &[lan], core.corrected_now_ms());
         let seq = core
             .store
             .enqueue(&store::NewOutboxOp {
@@ -13493,7 +13654,7 @@ mod lifecycle_tests {
         assert!(core.bump_waits_for_its_round(&item()).is_none());
         // And a line on a synced ticket names its kitchen ticket and its bill
         // (what a LAN unbump / ready announcement carries) once no LAN copy is left.
-        lan_kds_write(&core.store, &[]);
+        lan_kds_write(&core.store, &[], core.corrected_now_ms());
         assert_eq!(
             core.kitchen_ticket_of_line(&line),
             Some((kt.clone(), Some("ot-1".into())))

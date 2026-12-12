@@ -1411,6 +1411,9 @@ impl MadarCore {
                 Ok(k)
             })?;
             applied += purged;
+            // A LAN copy the server accepted the op for and made no ticket
+            // (the feed is past its ack): withdrawn (review N10).
+            self.settle_kitchen_watches();
             self.project_pull_mirrors(&branch);
             // A grant change re-emits the person's teller row: keep the live
             // session's capabilities equal to the feed's (no-op when unchanged

@@ -443,7 +443,18 @@ pub(crate) struct Beacon {
     pub(crate) open_tills: Vec<BeaconTill>,
     pub(crate) tcp_port: u16,
     pub(crate) sent_at_ms: i64,
+    /// This relay's beacon counter (review S7). With `sent_at_ms` (signed, on
+    /// the corrected clock) it orders a device's beacons, so a captured one
+    /// replayed from another address cannot move the peer. An old device
+    /// sends none: its beacons move the peer as before (the residual until it
+    /// updates).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) seq: Option<u64>,
 }
+
+/// How far from our corrected clock a counted beacon may be stamped and still
+/// move a peer (review S7).
+const BEACON_FRESH_MS: i64 = 2 * 60 * 1000;
 
 /// State shared with the spawned relay tasks.
 struct RelayShared {
@@ -470,6 +481,11 @@ struct RelayShared {
     /// When each peer last sent a SIGNED beacon. An unsigned discovery record
     /// never moves a peer one of these vouches for (sweep CORE-U2).
     signed_seen: Mutex<std::collections::HashMap<String, i64>>,
+    /// The last counted beacon taken from each peer, `(sent_at_ms, seq)`
+    /// (review S7).
+    beacon_last: Mutex<std::collections::HashMap<String, (i64, u64)>>,
+    /// This relay's own beacon counter.
+    beacon_seq: std::sync::atomic::AtomicU64,
 }
 
 /// Which discovery layers are live on this relay.
@@ -597,6 +613,8 @@ impl LanRelay {
                 stats: Mutex::new(RelayStats::default()),
                 discovery: Mutex::new(DiscoveryState::default()),
                 signed_seen: Mutex::new(std::collections::HashMap::new()),
+                beacon_last: Mutex::new(std::collections::HashMap::new()),
+                beacon_seq: std::sync::atomic::AtomicU64::new(0),
             }),
             handles: Mutex::new(Vec::new()),
             mdns: Mutex::new(None),
@@ -1274,10 +1292,12 @@ async fn handle_msg(shared: &Arc<RelayShared>, payload: &str) {
     // Older than the window every device keeps: a captured frame replayed after
     // the receiver's log let its key go (sweep CORE-U1). Dropped, and not
     // relayed on. `sent_at_ms` is inside the signed bytes.
+    // Counted, quietly: a frame older than the window is a replay, not the
+    // sender's clock (review N2: reporting it as skew let one captured frame,
+    // looped, refresh the sync screen and blame a real peer).
     let now = shared.inbound.corrected_now_ms();
     if !crate::lan_sync::fresh_enough(msg.sent_at_ms, now) {
         shared.stats.lock().unwrap().stale += 1;
-        shared.inbound.note_peer_skew(&msg.sender_id, now - msg.sent_at_ms);
         return;
     }
     // A relayed cloud event is known by its content: its id came from an SSE
@@ -1375,7 +1395,9 @@ async fn beacon_send_loop(shared: Arc<RelayShared>, sock: Arc<UdpSocket>) {
             device_code: shared.device_code.lock().unwrap().clone(),
             open_tills,
             tcp_port: *shared.bound_tcp_port.lock().unwrap(),
-            sent_at_ms: now_ms(),
+            // The corrected clock, as every stamp a peer judges (review S13).
+            sent_at_ms: shared.inbound.corrected_now_ms(),
+            seq: Some(shared.beacon_seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1),
         };
         if let Ok(body) = serde_json::to_string(&beacon) {
             let frame = sign_str(&shared.cfg.key, body);
@@ -1430,6 +1452,21 @@ fn ingest_beacon(shared: &Arc<RelayShared>, text: &str, src: std::net::IpAddr, n
     let beacon = serde_json::from_str::<Beacon>(body).ok()?;
     if beacon.branch_id != shared.cfg.branch_id || beacon.device_id == shared.cfg.device_id {
         return None;
+    }
+    // A counted beacon moves the peer only when it is fresh on our corrected
+    // clock and newer than the last one taken from that device (review S7):
+    // the same bytes replayed from another address are not.
+    if let Some(seq) = beacon.seq {
+        let corrected = shared.inbound.corrected_now_ms();
+        if (corrected - beacon.sent_at_ms).abs() > BEACON_FRESH_MS {
+            return None;
+        }
+        let mut last = shared.beacon_last.lock().unwrap();
+        let mark = (beacon.sent_at_ms, seq);
+        if last.get(&beacon.device_id).is_some_and(|prev| *prev >= mark) {
+            return None;
+        }
+        last.insert(beacon.device_id.clone(), mark);
     }
     shared.signed_seen.lock().unwrap().insert(beacon.device_id.clone(), now);
     let newly = upsert_peer(shared, Peer {
@@ -1587,6 +1624,7 @@ mod tests {
             ],
             tcp_port: 7431,
             sent_at_ms: 5,
+            seq: Some(3),
         };
         let json = serde_json::to_string(&new).unwrap();
         let old: OldBeacon = serde_json::from_str(&json).expect("old peer parses a new beacon");
@@ -2167,6 +2205,7 @@ mod tests {
             open_tills: Vec::new(),
             tcp_port: 47600,
             sent_at_ms: now,
+            seq: Some(1),
         };
         let text = serde_json::to_string(&sign_str(&key, serde_json::to_string(&beacon).unwrap())).unwrap();
         assert_eq!(
@@ -2216,5 +2255,79 @@ mod tests {
         relay.deliver_line(&frame_line(&key, &a)).await;
         let got: Vec<String> = r.0.lock().unwrap().iter().map(|m| m.event_type.clone()).collect();
         assert_eq!(got, vec!["booking.created", "delivery.created"], "each once");
+    }
+
+    // ── Review round 1 ───────────────────────────────────────────────────────
+
+    fn signed_beacon(key: &[u8], seq: Option<u64>, sent_at_ms: i64) -> String {
+        let mut b = serde_json::json!({
+            "device_id": "kds-1", "branch_id": "b1", "role": "kitchen", "station_id": null,
+            "open_shift_id": null, "tcp_port": 47600, "sent_at_ms": sent_at_ms,
+        });
+        if let Some(n) = seq {
+            b["seq"] = n.into();
+        }
+        serde_json::to_string(&sign_str(key, b.to_string())).unwrap()
+    }
+
+    fn host_of(relay: &LanRelay, now: i64) -> String {
+        let reg = relay.shared.registry.lock().unwrap();
+        reg.live_for_branch("b1", now).into_iter().find(|p| p.device_id == "kds-1").unwrap().host.clone()
+    }
+
+    /// S7: a captured signed beacon replayed from another address moved the
+    /// peer (its frames went to the attacker). A peer moves only on a FRESH,
+    /// NEWER signed beacon (new beacons carry a counter). An old device's
+    /// beacon (no counter) keeps today's behaviour until it updates.
+    #[test]
+    fn a_replayed_beacon_from_another_address_does_not_move_the_peer() {
+        let key = branch_key("aabbccdd", "b1");
+        let relay = LanRelay::new(lan_cfg("me", key.clone()), rec());
+        let now = now_ms();
+        let first = signed_beacon(&key, Some(7), now);
+        ingest_beacon(&relay.shared, &first, "10.0.0.5".parse().unwrap(), now);
+        // The same bytes, replayed from the attacker's address.
+        ingest_beacon(&relay.shared, &first, "10.0.0.66".parse().unwrap(), now + 100);
+        assert_eq!(host_of(&relay, now + 200), "10.0.0.5");
+        // An earlier one, captured before and replayed now, neither.
+        ingest_beacon(&relay.shared, &signed_beacon(&key, Some(6), now - 3_000), "10.0.0.66".parse().unwrap(), now + 300);
+        assert_eq!(host_of(&relay, now + 400), "10.0.0.5");
+        // One far out of date on the clock neither, whatever its counter.
+        ingest_beacon(&relay.shared, &signed_beacon(&key, Some(99), now - 3_600_000), "10.0.0.66".parse().unwrap(), now + 500);
+        assert_eq!(host_of(&relay, now + 600), "10.0.0.5");
+        // The device itself, moved, with its next beacon: followed.
+        ingest_beacon(&relay.shared, &signed_beacon(&key, Some(8), now + 3_000), "10.0.0.9".parse().unwrap(), now + 3_000);
+        assert_eq!(host_of(&relay, now + 3_100), "10.0.0.9");
+        // An old device's beacon (no counter) still moves its peer, as today:
+        // the residual until that device updates.
+        let old_device = |sent: i64| {
+            let b = serde_json::json!({
+                "device_id": "pos-old", "branch_id": "b1", "role": "teller", "station_id": null,
+                "open_shift_id": null, "tcp_port": 47600, "sent_at_ms": sent,
+            });
+            serde_json::to_string(&sign_str(&key, b.to_string())).unwrap()
+        };
+        ingest_beacon(&relay.shared, &old_device(now), "10.0.0.20".parse().unwrap(), now);
+        ingest_beacon(&relay.shared, &old_device(now), "10.0.0.66".parse().unwrap(), now + 100);
+        let reg = relay.shared.registry.lock().unwrap();
+        let p = reg.live_for_branch("b1", now + 200).into_iter().find(|p| p.device_id == "pos-old").unwrap().host.clone();
+        assert_eq!(p, "10.0.0.66", "old format: today's behaviour");
+    }
+
+    /// N2: a replayed old frame used to be counted as clock skew of the
+    /// device named in it (and refresh the sync screen) once per copy. It is
+    /// dropped as stale, quietly.
+    #[tokio::test]
+    async fn a_stale_frame_is_not_reported_as_the_senders_clock_skew() {
+        let inbound = Arc::new(SkewRecorder { digests: Mutex::new(0), skews: Mutex::new(Vec::new()) });
+        let key = branch_key("aabbccdd", "b1");
+        let relay = LanRelay::new(lan_cfg("me", key.clone()), inbound.clone());
+        let mut old = msg("old-2", "b1");
+        old.sent_at_ms = now_ms() - crate::lan_sync::LOG_WINDOW_MS - 60_000;
+        for _ in 0..3 {
+            relay.deliver_line(&frame_line(&key, &old)).await;
+        }
+        assert_eq!(relay.stats().stale, 3);
+        assert!(inbound.skews.lock().unwrap().is_empty());
     }
 }
