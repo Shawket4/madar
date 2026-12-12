@@ -36,6 +36,14 @@ pub struct ReplayApproval {
         skip_serializing_if = "Option::is_none"
     )]
     pub percent_bps: Option<Option<i64>>,
+    /// The server's signed proof that it checked the approver's PIN for this act (`POST /auth/approver`, sweep 2026-12-11, AUTH-8). Absent from an old till and from an approval made offline: such an approval is booked on replay and flagged for the owner, and refused on a live call (`authz::approval`). Additive.
+    #[serde(
+        rename = "token",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub token: Option<Option<String>>,
     /// The value an approval covered (`max_value` limits, e.g. a waste).
     #[serde(
         rename = "value_minor",
@@ -55,6 +63,7 @@ impl ReplayApproval {
             capability,
             id,
             percent_bps: None,
+            token: None,
             value_minor: None,
         }
     }

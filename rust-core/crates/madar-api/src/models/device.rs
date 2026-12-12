@@ -32,6 +32,21 @@ pub struct Device {
     /// Another live device at the same branch uses the same code.
     #[serde(rename = "code_conflict")]
     pub code_conflict: bool,
+    #[serde(
+        rename = "credential_keyed_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_keyed_at: Option<Option<String>>,
+    /// Who keyed this till by signing in on it (a tablet bound the old way; review round 1, S1), and when. Null for a key an activation code gave.
+    #[serde(
+        rename = "credential_keyed_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_keyed_by_name: Option<Option<String>>,
     #[serde(rename = "first_seen_at")]
     pub first_seen_at: String,
     #[serde(rename = "id")]
@@ -83,6 +98,8 @@ impl Device {
             branch_id: None,
             code,
             code_conflict,
+            credential_keyed_at: None,
+            credential_keyed_by_name: None,
             first_seen_at,
             id,
             kind,

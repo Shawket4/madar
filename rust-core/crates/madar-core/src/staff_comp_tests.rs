@@ -511,7 +511,10 @@ async fn charging_offline_writes_the_pool_entry_with_the_sale_and_tells_the_lan(
     // Giving up on the sale gives the drinks back.
     let sale = receipt.local_order_id.clone();
     core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE id=?1", [&sale])?)).unwrap();
-    assert!(core.discard_outbox_item(sale).unwrap());
+    // Throwing away a refused sale is a manager's act (CORE-W2-3).
+    assert!(core
+        .discard_outbox_item(sale, Some(crate::trust_tests::approval("approvals.review")))
+        .unwrap());
     assert_eq!(core.staff_pool_today().unwrap().pool.used, 0);
 }
 
@@ -749,6 +752,7 @@ async fn a_teller_without_the_act_marks_with_a_managers_approval_and_it_rides_th
         amount_minor: None,
         value_minor: None,
         percent_bps: None,
+        token: None,
     };
     assert!(core.mark_staff_drink(None, key.clone(), "for Sara".into(), Some(wrong.clone())).is_err(), "an approval for another act unlocks nothing");
     assert!(marked(&core).is_empty());

@@ -1503,13 +1503,23 @@ class OrderNotifier extends Notifier<OrderState> {
     }
   }
 
-  Future<void> voidTicket(String ticketId, String? reason) async {
+  /// Void a whole bill. [approval] is the manager's, when the person does
+  /// not hold `tickets.void` themselves (`gateTicketVoid`).
+  Future<void> voidTicket(
+    String ticketId,
+    String? reason, {
+    ApprovalView? approval,
+  }) async {
     try {
       final table = state.openTickets
           .where((t) => t.id == ticketId)
           .firstOrNull
           ?.tableId;
-      await _bridge.voidTicket(ticketId: ticketId, reason: reason);
+      await _bridge.voidTicket(
+        ticketId: ticketId,
+        reason: reason,
+        approval: approval,
+      );
       if (table != null) await _freeTableLocally(table);
       await loadOpenTickets();
       await loadFloor();
@@ -1527,13 +1537,15 @@ class OrderNotifier extends Notifier<OrderState> {
   Future<void> voidTicketLine(
     String ticketId,
     String itemId,
-    String? reason,
-  ) async {
+    String? reason, {
+    ApprovalView? approval,
+  }) async {
     try {
       await _bridge.voidTicketLine(
         ticketId: ticketId,
         itemId: itemId,
         reason: reason,
+        approval: approval,
       );
       // The core overlays the queued void on its own, so this re-read shows
       // the line struck and the bill re-priced whether or not it reached the

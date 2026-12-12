@@ -107,6 +107,10 @@ class _HomeTabState extends ConsumerState<HomeTab> with WidgetsBindingObserver {
             'battery': store.battery,
           }),
         ),
+      // A punch the server keeps failing (an hour or more): named, with its
+      // time, until it lands. Tapping tries again now.
+      for (final words in store.unsent)
+        NoticeBanner(text: words, tone: ChipTone.danger, onTap: store.sync),
       if (store.offline)
         NoticeBanner(
           text: tr('staff.offline_clock_ins_are_saved_on'),

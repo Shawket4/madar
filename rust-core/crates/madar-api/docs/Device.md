@@ -8,6 +8,8 @@ Name | Type | Description | Notes
 **branch_id** | Option<**uuid::Uuid**> |  | [optional]
 **code** | **String** |  | 
 **code_conflict** | **bool** | Another live device at the same branch uses the same code. | 
+**credential_keyed_at** | Option<**String**> |  | [optional]
+**credential_keyed_by_name** | Option<**String**> | Who keyed this till by signing in on it (a tablet bound the old way; review round 1, S1), and when. Null for a key an activation code gave. | [optional]
 **first_seen_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **kind** | [**models::DeviceKind**](DeviceKind.md) |  | 

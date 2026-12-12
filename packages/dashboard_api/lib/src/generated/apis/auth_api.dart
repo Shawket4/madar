@@ -33,13 +33,17 @@ class AuthApi {
   /// in on a till, or changed their PIN since the list was fetched) the till,
   /// if it is online, asks here instead of refusing.
   ///
-  /// It IDENTIFIES and nothing more: no session is made and no token returned.
-  /// Whether that person may approve the act is still the till's decision from
-  /// their grants, and the server's again when the act arrives. Only a signed-in
-  /// till of the branch may ask, and a wrong PIN counts against the same delay
-  /// as a wrong PIN sign-in, so this is no easier to grind than the sign-in
-  /// screen. A correct PIN also writes the person's offline verifier, so the
-  /// till's own list knows them from its next refresh.
+  /// Without `capability` it IDENTIFIES and nothing more (an old till): no
+  /// session is made, and whether that person may approve is the till's
+  /// decision, and the server's again when the act arrives (flagged as an
+  /// approval the server did not check). With `capability` it is the approval
+  /// (sweep 2026-12-11, AUTH-8): the server decides whether this person may
+  /// approve this act at this branch and answers with a signed token bound to
+  /// it (`authz::approval`), which is what a live route and a clean replay now
+  /// require. Only a signed-in till of the branch may ask, and a wrong PIN counts
+  /// against the same delay as a wrong PIN sign-in, so this is no easier to
+  /// grind than the sign-in screen. A correct PIN also writes the person's
+  /// offline verifier, so the till's own list knows them from its next refresh.
   ///
   /// `POST /auth/approver` (auth_approver)
   Future<ApproverResponse> authApprover({required ApproverRequest body}) async {

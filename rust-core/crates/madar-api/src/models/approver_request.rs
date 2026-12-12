@@ -11,20 +11,91 @@
 use crate::models;
 use serde::{Deserialize, Serialize};
 
-/// ApproverRequest : Who a PIN belongs to, asked by a till for a manager's approval.
+/// ApproverRequest : Who a PIN belongs to, asked by a till for a manager's approval.  With `capability` it is the approval itself (sweep 2026-12-11, AUTH-8): the server checks the PIN AND that its holder may approve this act at this branch, and answers with a token bound to the act. Without it the answer is exactly the old one (identify only). Every field after `branch_id` is additive.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ApproverRequest {
+    /// What it is for: `order:<id>`, `ticket:<id>`, `line:<item_id>`, `till:<id>` or `flags:<branch>`; absent when the till does not know yet (a sale not rung, a waste).
+    #[serde(
+        rename = "act",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub act: Option<Option<String>>,
+    #[serde(
+        rename = "age_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub age_minutes: Option<Option<i64>>,
+    /// The act's figures as the till framed them; the server judges the act it is spent on by its own, never more than these.
+    #[serde(
+        rename = "amount_minor",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub amount_minor: Option<Option<i64>>,
     /// The till's branch. The organization is derived from it.
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// The act to approve, e.g. `orders.void`. Absent: identify only.
+    #[serde(
+        rename = "capability",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub capability: Option<Option<String>>,
+    #[serde(
+        rename = "own",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub own: Option<Option<bool>>,
+    #[serde(
+        rename = "percent_bps",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub percent_bps: Option<Option<i64>>,
     /// The PIN the approver typed.
     #[serde(rename = "pin")]
     pub pin: String,
+    /// Who the approval is FOR (the person doing the act). Default: the caller.
+    #[serde(
+        rename = "subject_user_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub subject_user_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "value_minor",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub value_minor: Option<Option<i64>>,
 }
 
 impl ApproverRequest {
-    /// Who a PIN belongs to, asked by a till for a manager's approval.
+    /// Who a PIN belongs to, asked by a till for a manager's approval.  With `capability` it is the approval itself (sweep 2026-12-11, AUTH-8): the server checks the PIN AND that its holder may approve this act at this branch, and answers with a token bound to the act. Without it the answer is exactly the old one (identify only). Every field after `branch_id` is additive.
     pub fn new(branch_id: uuid::Uuid, pin: String) -> ApproverRequest {
-        ApproverRequest { branch_id, pin }
+        ApproverRequest {
+            act: None,
+            age_minutes: None,
+            amount_minor: None,
+            branch_id,
+            capability: None,
+            own: None,
+            percent_bps: None,
+            pin,
+            subject_user_id: None,
+            value_minor: None,
+        }
     }
 }

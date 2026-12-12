@@ -14,6 +14,7 @@ import 'package:dashboard_api/dashboard_api.dart'
         ShiftSummary,
         TillPersonLine,
         TillReconciliationLine,
+        TillDrawerOpen,
         TillReportResponse,
         TillSpotView;
 import 'package:dashboard_core/dashboard_core.dart';
@@ -157,6 +158,8 @@ class TillReportView extends ConsumerWidget {
             ReconciliationTable(lines: data.reconciliation),
           _CashCard(report: data),
           TillSpotViews(tillId: tillId),
+          if (data.drawerOpens case final opens? when opens.isNotEmpty)
+            TillDrawerOpens(opens: opens),
           TillDeductions(tillId: tillId),
           if (data.cashMovements.isNotEmpty) _MovementsSection(report: data),
         ],
@@ -1135,6 +1138,61 @@ class _SpotViewRow extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// Every press of the till's own "Open drawer" button with no sale behind it
+/// (sweep 2026-12-11): who, when, on which device. From the report itself.
+class TillDrawerOpens extends ConsumerWidget {
+  const TillDrawerOpens({required this.opens, super.key});
+
+  final List<TillDrawerOpen> opens;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(tProvider);
+    final fmt = ref.watch(formatProvider);
+    final c = context.madarColors;
+    return Column(
+      key: const ValueKey('till-drawer-opens'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.md,
+      children: [
+        DashSectionHeader(
+          title: t('tills.drawerOpens.title'),
+          icon: 'wallet',
+          count: opens.length,
+        ),
+        DashListCard(
+          children: [
+            for (final o in opens)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Space.lg,
+                  vertical: Space.md,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      o.openedByName ?? t('tills.drawerOpens.unknown'),
+                      style: DashType.bodyMedium.copyWith(color: c.textPrimary),
+                    ),
+                    Text(
+                      [
+                        dashFigure(fmt.fmtDateTime(o.openedAt)),
+                        ?o.deviceCode,
+                      ].join(' · '),
+                      style: DashType.small.copyWith(color: c.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -4,8 +4,10 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**branch_id** | Option<**uuid::Uuid**> | The device's branch. | [optional]
 **generated_at** | **String** |  | 
-**lan_secret** | **String** | The org's stable LAN-relay secret, hex-encoded. Devices derive a per-branch HMAC-SHA256 subkey from it to sign every LAN message (Phase E), so only branch-provisioned devices are trusted on the shared Wi-Fi. | 
+**lan_branch_key** | Option<**String**> | The branch's LAN key, hex: `HMAC-SHA256(org secret, branch_id)`, exactly the key a till used to derive from the org secret, so old and new tills of one branch still talk. | [optional]
+**lan_secret** | **String** | Empty: the org-wide LAN secret no longer leaves the server (sweep 2026-12-11). Kept on the wire for old readers; see `lan_branch_key`. | 
 **org_id** | **uuid::Uuid** |  | 
 **tellers** | [**Vec<models::OfflineTellerCredential>**](OfflineTellerCredential.md) | All PIN-login credentials for the org (tellers, waiters, and kitchen devices). Field name kept as `tellers` for wire compatibility; it carries every offline-capable role, distinguished by `role`. | 
 

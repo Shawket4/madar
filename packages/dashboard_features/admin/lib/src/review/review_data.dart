@@ -29,8 +29,91 @@ DashTone reasonTone(String reason) => switch (reason) {
   'stale_snapshot' => DashTone.info,
   'unauthorized_offline' => DashTone.danger,
   'pin_wrong_branch' => DashTone.warning,
+  // A bill, not a permission (the settlement track).
+  'bill_mismatch' => DashTone.warning,
+  'settled_twice' => DashTone.danger,
+  // Till trust (sweep 2026-12-11).
+  'approved_offline' => DashTone.warning,
+  'author_not_on_device' => DashTone.danger,
+  'discarded' => DashTone.danger,
+  // A waste the server could not value, approved for the till's figure.
+  'value_unknown' => DashTone.warning,
   _ => DashTone.neutral,
 };
+
+/// The one line under a flag's reason that names what the owner needs: who
+/// approved it, whose name it carried, the two bill figures, what was thrown
+/// away (`flag-detail.ts` `flagDetailLines`). Keys and their interpolation
+/// args; a missing field gives no line.
+List<({String key, Map<String, Object?> args})> flagDetailLines(
+  ReplayFlag f,
+  String Function(num minor) money,
+) {
+  final d = f.details;
+  String? str(String k) {
+    final v = d[k];
+    return v is String && v.trim().isNotEmpty ? v : null;
+  }
+
+  num? minor(String k) {
+    final v = d[k];
+    return v is num ? v : null;
+  }
+
+  final approver = f.approverName ?? str('approver_name');
+  return switch (f.reason) {
+    'approved_offline' when approver != null => [
+      (key: 'access.review.detail.approvedBy', args: {'name': approver}),
+    ],
+    'author_not_on_device' when str('claimed_author_name') != null => [
+      (
+        key: 'access.review.detail.claimedAuthor',
+        args: {'name': str('claimed_author_name')},
+      ),
+    ],
+    'bill_mismatch'
+        when minor('server_total') != null && minor('till_total') != null =>
+      [
+        (
+          key: 'access.review.detail.billTotals',
+          args: {
+            'server': money(minor('server_total')!),
+            'till': money(minor('till_total')!),
+          },
+        ),
+      ],
+    'settled_twice'
+        when minor('booked_total') != null && minor('other_total') != null =>
+      [
+        (
+          key: 'access.review.detail.settledTwice',
+          args: {
+            'booked': money(minor('booked_total')!),
+            'other': money(minor('other_total')!),
+          },
+        ),
+      ],
+    'value_unknown' => [
+      if (minor('stated_value_minor') != null)
+        (
+          key: 'access.review.detail.statedValue',
+          args: {'amount': money(minor('stated_value_minor')!)},
+        ),
+      if (approver != null)
+        (key: 'access.review.detail.approvedBy', args: {'name': approver}),
+    ],
+    'discarded' => [
+      if (minor('amount_minor') != null)
+        (
+          key: 'access.review.detail.discardedAmount',
+          args: {'amount': money(minor('amount_minor')!)},
+        ),
+      if (approver != null)
+        (key: 'access.review.detail.approvedBy', args: {'name': approver}),
+    ],
+    _ => const [],
+  };
+}
 
 /// Every detail a replay path writes that we have words for, with its tone:
 /// the staff drink's, a dose rung offline outside what its size is allowed

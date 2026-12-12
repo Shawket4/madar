@@ -103,7 +103,19 @@ impl MadarCore {
 
     /// Someone holding the grant unlocks ONE look with their PIN on this device.
     pub fn approve_cash_spot(&self, approver_pin: String) -> Result<ApprovalView, CoreError> {
-        let a = self.approve_act(approver_pin, CAP_CASH_SPOT.to_string(), None, None, None)?;
+        // Online, the server binds it to this till: the one token covers the
+        // view and the figures read for it (sweep 2026-12-11).
+        let act = crate::till::current(&self.store)
+            .ok()
+            .flatten()
+            .filter(|t| t.is_open)
+            .map(|t| format!("till:{}", t.id));
+        let a = self.approve_request_on(
+            approver_pin,
+            &madar_authz::Request::of(madar_authz::Cap::TillCashSpotCheck),
+            None,
+            act,
+        )?;
         self.store.kv_put(&format!("{K_UNUSED}{}", a.id), &serde_json::to_string(&a)?)?;
         Ok(a)
     }

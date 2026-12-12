@@ -1088,6 +1088,7 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(85000);
+    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
     if (name == #listPaymentMethods) {
       return Future<List<PaymentMethodView>>.value(const []);
     }

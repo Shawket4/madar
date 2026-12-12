@@ -298,14 +298,32 @@ class _ReviewPageState extends ConsumerState<ReviewPage>
             text: (f) => _what(f, t).label,
             cell: (context, f) {
               final w = _what(f, t);
-              return Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: DashStatusPill(
-                  label: w.label,
-                  tone: w.tone,
-                  small: true,
-                  wrap: true,
-                ),
+              final lines = flagDetailLines(f, (m) => fmt.fmtMoney(m));
+              final pill = DashStatusPill(
+                label: w.label,
+                tone: w.tone,
+                small: true,
+                wrap: true,
+              );
+              if (lines.isEmpty) {
+                return Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: pill,
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                spacing: Space.xs,
+                children: [
+                  pill,
+                  // One muted line, its parts joined like the web's.
+                  Text(
+                    [for (final l in lines) t(l.key, args: l.args)].join(' · '),
+                    key: ValueKey('review-detail-${f.id}'),
+                    style: DashType.small.copyWith(color: c.textSecondary),
+                  ),
+                ],
               );
             },
           ),

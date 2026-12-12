@@ -15,6 +15,7 @@ class TillReportFigures {
     required this.cashMovementsNet,
     required this.cashMovementsOut,
     required this.cashTips,
+    this.drawerOpens,
     required this.expectedCash,
     required this.netPayments,
     required this.nonCashTips,
@@ -84,6 +85,15 @@ class TillReportFigures {
       'TillReportFigures.cash_movements_out',
     ),
     cashTips: decInt(json['cash_tips'], 'TillReportFigures.cash_tips'),
+    drawerOpens: decListN<TillDrawerOpen>(
+      json['drawer_opens'],
+      'TillReportFigures.drawer_opens',
+      (e) => decObject(
+        e,
+        'TillReportFigures.drawer_opens[]',
+        TillDrawerOpen.fromJson,
+      ),
+    ),
     expectedCash: decInt(
       json['expected_cash'],
       'TillReportFigures.expected_cash',
@@ -193,6 +203,10 @@ class TillReportFigures {
 
   final int cashTips;
 
+  /// Every press of the till's own "Open drawer" button (no sale behind it):
+  /// who, when, which device. Oldest first. Additive (sweep 2026-12-11).
+  final List<TillDrawerOpen>? drawerOpens;
+
   final int expectedCash;
 
   final int netPayments;
@@ -271,6 +285,8 @@ class TillReportFigures {
     'cash_movements_net': cashMovementsNet,
     'cash_movements_out': cashMovementsOut,
     'cash_tips': cashTips,
+    if (drawerOpens != null || explicitNulls.contains('drawer_opens'))
+      'drawer_opens': drawerOpens?.map((e) => e.toJson()).toList(),
     'expected_cash': expectedCash,
     'net_payments': netPayments,
     'non_cash_tips': nonCashTips,

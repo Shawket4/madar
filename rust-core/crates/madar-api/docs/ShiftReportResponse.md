@@ -12,6 +12,7 @@ Name | Type | Description | Notes
 **cash_movements_net** | **i64** |  | 
 **cash_movements_out** | **i64** |  | 
 **cash_tips** | **i64** |  | 
+**drawer_opens** | Option<[**Vec<models::TillDrawerOpen>**](TillDrawerOpen.md)> | Every press of the till's own \"Open drawer\" button (no sale behind it): who, when, which device. Oldest first. Additive (sweep 2026-12-11). | [optional]
 **expected_cash** | **i64** |  | 
 **net_payments** | **i64** |  | 
 **non_cash_tips** | **i64** |  | 

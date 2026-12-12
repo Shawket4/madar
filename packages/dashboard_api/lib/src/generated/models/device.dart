@@ -9,6 +9,8 @@ class Device {
     this.branchId,
     required this.code,
     required this.codeConflict,
+    this.credentialKeyedAt,
+    this.credentialKeyedByName,
     required this.firstSeenAt,
     required this.id,
     required this.kind,
@@ -26,6 +28,14 @@ class Device {
     branchId: decStringN(json['branch_id'], 'Device.branch_id'),
     code: decString(json['code'], 'Device.code'),
     codeConflict: decBool(json['code_conflict'], 'Device.code_conflict'),
+    credentialKeyedAt: decDateTimeN(
+      json['credential_keyed_at'],
+      'Device.credential_keyed_at',
+    ),
+    credentialKeyedByName: decStringN(
+      json['credential_keyed_by_name'],
+      'Device.credential_keyed_by_name',
+    ),
     firstSeenAt: decDateTime(json['first_seen_at'], 'Device.first_seen_at'),
     id: decString(json['id'], 'Device.id'),
     kind: decEnum(json['kind'], 'Device.kind', DeviceKind.fromJson),
@@ -45,6 +55,12 @@ class Device {
 
   /// Another live device at the same branch uses the same code.
   final bool codeConflict;
+
+  final DateTime? credentialKeyedAt;
+
+  /// Who keyed this till by signing in on it (a tablet bound the old way;
+  /// review round 1, S1), and when. Null for a key an activation code gave.
+  final String? credentialKeyedByName;
 
   final DateTime firstSeenAt;
 
@@ -78,6 +94,12 @@ class Device {
       'branch_id': branchId,
     'code': code,
     'code_conflict': codeConflict,
+    if (credentialKeyedAt != null ||
+        explicitNulls.contains('credential_keyed_at'))
+      'credential_keyed_at': encDateTimeN(credentialKeyedAt),
+    if (credentialKeyedByName != null ||
+        explicitNulls.contains('credential_keyed_by_name'))
+      'credential_keyed_by_name': credentialKeyedByName,
     'first_seen_at': encDateTime(firstSeenAt),
     'id': id,
     'kind': kind.toJson(),

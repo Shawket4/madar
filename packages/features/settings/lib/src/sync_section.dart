@@ -14,6 +14,7 @@ import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show askManagerWith;
 import 'package:feature_settings/src/sync_provider.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,6 +46,8 @@ String outboxOpLabel(MadarBridge bridge, String op) {
     'attach_customer' => 'sync.op_attach_customer',
     'set_ticket_customer' => 'sync.op_set_ticket_customer',
     'lan_mirror' => 'sync.op_lan_mirror',
+    'drawer_opened' => 'sync.op_drawer_opened',
+    'record_discard' => 'sync.op_record_discard',
     _ => null,
   };
   if (key == null) return op.replaceAll('_', ' ');
@@ -332,6 +335,22 @@ class _HealthCard extends ConsumerWidget {
                 onTap: () => ref.read(reauthRequestProvider.notifier).request(),
               ),
             ),
+          // The server serves the offline sign-in list only to a tablet
+          // holding its own key (sweep 2026-12-11): an old-way tablet gets
+          // one when a manager signs in on it once.
+          if (bridge.offlineSignInNeedsManager())
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                Space.lg,
+                0,
+                Space.lg,
+                Space.md,
+              ),
+              child: NoticeBanner(
+                text: bridge.tr(key: 'offline.needs_manager_setup'),
+                icon: 'lock',
+              ),
+            ),
           // A repair is not a failure, but it is not nothing: a device that
           // keeps having to be rebuilt from the server is a device with a
           // problem, and healing in silence is what hid that.
@@ -493,8 +512,20 @@ class _StuckItem extends ConsumerWidget {
       confirmLabel: bridge.tr(key: 'sync.discard'),
       cancelLabel: bridge.tr(key: 'common.cancel'),
     );
-    if (!ok) return;
-    await ref.read(syncProvider.notifier).discard(item.id);
+    if (!ok || !context.mounted) return;
+    // A refused sale, refund or cash record is money the server never
+    // booked: throwing it away is a manager's act (CORE-W2-3).
+    final decision = bridge.decideDiscard(id: item.id);
+    ApprovalView? approval;
+    if (decision.outcome != 'allow') {
+      approval = await askManagerWith(
+        context,
+        reason: decision.reason,
+        approve: (pin) => bridge.approveDiscard(approverPin: pin),
+      );
+      if (approval == null) return;
+    }
+    await ref.read(syncProvider.notifier).discard(item.id, approval: approval);
   }
 
   @override

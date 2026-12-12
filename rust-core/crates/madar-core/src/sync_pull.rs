@@ -1599,6 +1599,23 @@ impl MadarCore {
     /// included). A row without `permissions` (an older server) changes nothing.
     pub(crate) fn adopt_feed_permissions(&self, branch: &str) {
         let Some(user) = self.current_session().map(|s| s.user_id) else { return };
+        // A person deactivated since they unlocked this till OFFLINE (no
+        // token the server could revoke) is no longer listed: their session
+        // stops as a revoked one does, asking for a sign-in they cannot make
+        // (CORE-U4). An online session is ended by the server itself.
+        let offline_only = self
+            .session
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|s| s.token.is_none());
+        if offline_only && !crate::session::feed_lists_live(&self.store, branch, &user) {
+            if !self.auth_paused.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                self.push_diag("warn", "the signed-in person is no longer active: sign in again");
+                self.store.emit_changes([crate::changes::SYNC]);
+            }
+            return;
+        }
         let row = rows_of_type(&self.store, branch, "teller")
             .into_iter()
             .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(user.as_str()));

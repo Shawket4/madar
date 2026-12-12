@@ -13,6 +13,30 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ApproverResponse {
+    /// The approval's id, when `capability` was asked (= the token's).
+    #[serde(
+        rename = "approval_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approval_id: Option<Option<uuid::Uuid>>,
+    /// The signed approval to carry on the act (`ReplayApproval.token`). Opaque to the till.
+    #[serde(
+        rename = "approval_token",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub approval_token: Option<Option<String>>,
+    /// When the approval stops covering an act done after it.
+    #[serde(
+        rename = "expires_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub expires_at: Option<Option<String>>,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(rename = "user_id")]
@@ -21,6 +45,12 @@ pub struct ApproverResponse {
 
 impl ApproverResponse {
     pub fn new(name: String, user_id: uuid::Uuid) -> ApproverResponse {
-        ApproverResponse { name, user_id }
+        ApproverResponse {
+            approval_id: None,
+            approval_token: None,
+            expires_at: None,
+            name,
+            user_id,
+        }
     }
 }

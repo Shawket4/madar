@@ -87,7 +87,7 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "order_flow_event" => &[ORDER_FLOW][..],
         "refund_order" => &[REFUNDS, ORDERS, TILLS][..],
         "cash_movement" => &[CASH_MOVEMENTS, TILLS][..],
-        "spot_report_view" => &[TILLS][..],
+        "spot_report_view" | "drawer_opened" => &[TILLS][..],
         // The pool count lives on the order screen, beside the cart it is spent from.
         "record_staff_drink" => &[ORDERS][..],
         // The history row and the sale's detail show who it is for.

@@ -125,6 +125,10 @@ pub struct ListOrgsParams {
 pub struct OfflineAuthBundleParams {
     /// Organization ID
     pub id: String,
+    /// The device id
+    pub x_madar_device: String,
+    /// The device credential (activation, or `POST /devices/me/credential`)
+    pub x_madar_device_token: String,
 }
 
 /// struct for passing parameters to the method [`provision_org`]
@@ -1244,6 +1248,11 @@ pub async fn offline_auth_bundle(
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
     }
+    req_builder = req_builder.header("X-Madar-Device", params.x_madar_device.to_string());
+    req_builder = req_builder.header(
+        "X-Madar-Device-Token",
+        params.x_madar_device_token.to_string(),
+    );
     if let Some(ref token) = configuration.bearer_access_token {
         req_builder = req_builder.bearer_auth(token.to_owned());
     };

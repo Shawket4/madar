@@ -140,6 +140,7 @@ Class | Method | HTTP request | Description
 *DevicesApi* | [**list_client_versions**](docs/DevicesApi.md#list_client_versions) | **GET** /devices/client-versions | 
 *DevicesApi* | [**list_codes**](docs/DevicesApi.md#list_codes) | **GET** /devices/activation-codes | 
 *DevicesApi* | [**list_devices**](docs/DevicesApi.md#list_devices) | **GET** /devices | 
+*DevicesApi* | [**mint_credential**](docs/DevicesApi.md#mint_credential) | **POST** /devices/me/credential | A credential for a tablet bound the old way (`/devices/register`, which never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11, AUTH-3: the offline bundle and a till's word on who signed in on it now need the device's credential, never a bare id or a teller's token).
 *DevicesApi* | [**register_device**](docs/DevicesApi.md#register_device) | **POST** /devices/register | 
 *DevicesApi* | [**revoke_code**](docs/DevicesApi.md#revoke_code) | **POST** /devices/activation-codes/{id}/revoke | 
 *DevicesApi* | [**update_device**](docs/DevicesApi.md#update_device) | **PATCH** /devices/{id} | 
@@ -1061,6 +1062,7 @@ Class | Method | HTTP request | Description
  - [Department](docs/Department.md)
  - [Device](docs/Device.md)
  - [DeviceAllowList](docs/DeviceAllowList.md)
+ - [DeviceCredential](docs/DeviceCredential.md)
  - [DeviceKind](docs/DeviceKind.md)
  - [DiagBranch](docs/DiagBranch.md)
  - [DiagClaims](docs/DiagClaims.md)
@@ -1264,6 +1266,7 @@ Class | Method | HTTP request | Description
  - [NewAdjustment](docs/NewAdjustment.md)
  - [NewExpenseAdvance](docs/NewExpenseAdvance.md)
  - [OfflineAuthBundle](docs/OfflineAuthBundle.md)
+ - [OfflinePinV2](docs/OfflinePinV2.md)
  - [OfflineStamp](docs/OfflineStamp.md)
  - [OfflineTellerCredential](docs/OfflineTellerCredential.md)
  - [OnboardingStatus](docs/OnboardingStatus.md)
@@ -1688,6 +1691,7 @@ Class | Method | HTTP request | Description
  - [TicketBill](docs/TicketBill.md)
  - [Till](docs/Till.md)
  - [TillBrief](docs/TillBrief.md)
+ - [TillDrawerOpen](docs/TillDrawerOpen.md)
  - [TillPersonLine](docs/TillPersonLine.md)
  - [TillPreFill](docs/TillPreFill.md)
  - [TillPunch](docs/TillPunch.md)

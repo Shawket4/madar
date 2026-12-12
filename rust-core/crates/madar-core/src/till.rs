@@ -603,6 +603,42 @@ pub(crate) fn cache_suggested_opening_cash(store: &Store, minor: i64) -> CoreRes
     store.kv_put(SUGGESTED_OPEN_CASH_KEY, &minor.max(0).to_string())
 }
 
+/// The drawer's last DECLARED close, when there is one — what the server
+/// compares an opening with (including 0), and the only figure a different
+/// opening needs a reason against. `None` when the suggestion is only the
+/// standard float, or nothing is known (sweep 2026-12-11: the till asked for a
+/// reason whenever the suggestion was above zero, the server whenever a close
+/// existed, so a float-only suggestion asked and a closed-at-0 drawer did not).
+const OPEN_CARRYOVER_KEY: &str = "shift:open_carryover";
+
+pub(crate) fn cache_opening_carryover(store: &Store, declared: Option<i64>) -> CoreResult<()> {
+    match declared {
+        Some(minor) => store.kv_put(OPEN_CARRYOVER_KEY, &minor.max(0).to_string()),
+        None => store.kv_put(OPEN_CARRYOVER_KEY, "none"),
+    }
+}
+
+/// `Ok(None)`: known, no declared close. An error: NOT KNOWN on this device
+/// yet (before its first look at the branch's tills, or after an upgrade), so
+/// the till asks for a reason rather than skip it (review round 1, N3).
+pub(crate) fn opening_carryover(store: &Store) -> CoreResult<Option<i64>> {
+    match store.kv_get(OPEN_CARRYOVER_KEY)? {
+        Some(s) if s.trim() == "none" => Ok(None),
+        Some(s) => match s.trim().parse::<i64>() {
+            Ok(minor) => Ok(Some(minor)),
+            Err(_) => Err(carryover_unknown()),
+        },
+        None => Err(carryover_unknown()),
+    }
+}
+
+fn carryover_unknown() -> crate::error::CoreError {
+    crate::error::CoreError::Validation {
+        field: "opening_carryover".into(),
+        detail: "the drawer's last close is not known on this device yet".into(),
+    }
+}
+
 /// The suggested opening cash for the next till (0 when none is known).
 pub(crate) fn suggested_opening_cash(store: &Store) -> CoreResult<i64> {
     Ok(store
@@ -993,6 +1029,14 @@ pub(crate) fn branch_records(store: &Store, branch: &str) -> Vec<TillRecord> {
             Ok(rows.iter().filter_map(|raw| serde_json::from_str::<TillRecord>(raw).ok()).collect())
         })
         .unwrap_or_default()
+}
+
+/// This device's most recent till (open or closed), by opening time. PURE.
+pub(crate) fn last_till_here(rows: &[TillRecord], this_device_id: &str) -> Option<String> {
+    rows.iter()
+        .filter(|t| t.device_id.as_deref().is_some_and(|d| !d.is_empty()) && row_is_here(t, this_device_id))
+        .max_by_key(|t| opened_instant(t))
+        .map(|t| t.id.clone())
 }
 
 /// A row's opening instant, for ordering (unparseable sorts first).

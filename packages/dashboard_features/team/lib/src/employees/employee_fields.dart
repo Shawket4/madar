@@ -11,6 +11,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/team_format.dart';
 import 'employees_data.dart';
 
 /// An icon-only row action (`RowAction`): ghost, tooltip and label;
@@ -254,11 +255,12 @@ class _SalaryCalculatorState extends ConsumerState<SalaryCalculator> {
     final first = m != null && isIsoDate(hire)
         ? firstPay(m, hire!, startDay)
         : null;
-    final todayUtc = ref.read(clockProvider)().toUtc().toIso8601String();
+    // "While that period is open" on the shop's day, not UTC's: from
+    // midnight to 02:00/03:00 Cairo the two differ (FDASH-U6).
+    final today = teamTodayIsoOf(ref);
     final showFirst =
         first != null &&
-        (!widget.onlyOpenPeriod ||
-            first.to.compareTo(todayUtc.substring(0, 10)) >= 0);
+        (!widget.onlyOpenPeriod || first.to.compareTo(today) >= 0);
 
     Widget box(
       String label,

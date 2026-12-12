@@ -290,6 +290,7 @@ class KdsNotifier extends Notifier<KdsState> {
   Future<void> discardRefused() async {
     try {
       for (final row in state.deadBumps) {
+        // Kitchen taps are not money: no manager needed (CORE-W2-3).
         await _bridge.discardOutboxItem(id: row.id);
       }
     } on MadarError catch (e) {

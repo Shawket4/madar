@@ -14,6 +14,7 @@ class ReplayApproval {
     required this.capability,
     required this.id,
     this.percentBps,
+    this.token,
     this.valueMinor,
     this.explicitNulls = const {},
   });
@@ -24,6 +25,7 @@ class ReplayApproval {
     capability: decString(json['capability'], 'ReplayApproval.capability'),
     id: decString(json['id'], 'ReplayApproval.id'),
     percentBps: decIntN(json['percent_bps'], 'ReplayApproval.percent_bps'),
+    token: decStringN(json['token'], 'ReplayApproval.token'),
     valueMinor: decIntN(json['value_minor'], 'ReplayApproval.value_minor'),
   );
 
@@ -38,6 +40,13 @@ class ReplayApproval {
 
   /// Basis points, for an act capped by `max_percent` (a discount). Additive.
   final int? percentBps;
+
+  /// The server's signed proof that it checked the approver's PIN for this
+  /// act (`POST /auth/approver`, sweep 2026-12-11, AUTH-8). Absent from an
+  /// old till and from an approval made offline: such an approval is booked
+  /// on replay and flagged for the owner, and refused on a live call
+  /// (`authz::approval`). Additive.
+  final String? token;
 
   /// The value an approval covered (`max_value` limits, e.g. a waste).
   final int? valueMinor;
@@ -54,6 +63,7 @@ class ReplayApproval {
     'id': id,
     if (percentBps != null || explicitNulls.contains('percent_bps'))
       'percent_bps': percentBps,
+    if (token != null || explicitNulls.contains('token')) 'token': token,
     if (valueMinor != null || explicitNulls.contains('value_minor'))
       'value_minor': valueMinor,
   };
