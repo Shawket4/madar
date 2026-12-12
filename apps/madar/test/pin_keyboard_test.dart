@@ -16,6 +16,8 @@
 // Return). So a field that has the focus types here exactly as it does on
 // the till, and one that lost it does not.
 
+import 'dart:async';
+
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
@@ -108,7 +110,7 @@ final _entries = <_Entry>[
     'the re-sign-in sheet',
     open: (context, bridge) {
       bridge.signedIn = true;
-      showReauthSheet(context);
+      unawaited(showReauthSheet(context));
     },
     text: 'chrome.reauth_title',
   ),
