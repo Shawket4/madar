@@ -2098,7 +2098,9 @@ impl MadarCore {
                 (
                     // `origin_device_id`: the echo names this device, so it skips its
                     // own ping — however late the op drains.
-                    serde_json::json!({ "op": "fire_open_ticket", "teller_id": teller_id, "request": cmd.request, "origin_device_id": self.lan_device_id() }),
+                    // `occurred_at` (additive): the kitchen ticket of a fire that
+                    // lands late is aged from when it was fired (review round 2, S4).
+                    serde_json::json!({ "op": "fire_open_ticket", "teller_id": teller_id, "request": cmd.request, "origin_device_id": self.lan_device_id(), "occurred_at": occurred_at(&item.event_at, delta) }),
                     // A 409 is a refusal (a booking no longer active, the
                     // table race…) unless the server says this fire landed.
                     Idem::Yes(conflict_acks("fire_open_ticket")),
@@ -2110,13 +2112,15 @@ impl MadarCore {
                     Err(e) => return Err(SendOutcome::Dead(format!("payload: {e}"))),
                 };
                 (
-                    serde_json::json!({ "op": "add_ticket_round", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "request": cmd.request, "origin_device_id": self.lan_device_id() }),
+                    serde_json::json!({ "op": "add_ticket_round", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "request": cmd.request, "origin_device_id": self.lan_device_id(), "occurred_at": occurred_at(&item.event_at, delta) }),
                     // A genuine round-retry dedups to 200 server-side (on the round
                     // idempotency key, checked before the conflict gate). So a 409
-                    // ("round to a settled/voided ticket") or 404 (ticket never
+                    // ("round to a settled/voided ticket") or 404 (ticket not
                     // landed) is a REAL conflict — dead-letter it (surface in the
-                    // stuck list) instead of silently acking the lost round.
-                    Idem::No,
+                    // stuck list) instead of silently acking the lost round —
+                    // unless the server says this round IS there: the copy that
+                    // raced a peer's backup of it on the key (review round 2).
+                    Idem::Yes(conflict_acks("add_ticket_round")),
                 )
             }
             "settle_open_ticket" => {
@@ -2384,8 +2388,21 @@ impl MadarCore {
         Ok((envelope, idem))
     }
 
+    /// The queued op a bill waits behind here: its own fire, or, for a bill a
+    /// peer opened while the internet was down that this device knows only
+    /// from the peer's LAN copy, this device's backup of that fire (review
+    /// round 2, B1). Without it a round, settle or void on such a bill went
+    /// out before the bill existed on the server: a 404, and the sale lost.
+    fn bill_seq(&self, ticket_id: &str) -> crate::error::CoreResult<Option<i64>> {
+        Ok(match self.store.live_seq_of(ticket_id)? {
+            Some(seq) => Some(seq),
+            None => self.store.live_seq_of(&format!("lanmirror:fire_open_ticket:{ticket_id}"))?,
+        })
+    }
+
     /// The server's id for a bill this device fired (`open_ticket` ack), else the
-    /// id as given (a bill fired elsewhere already carries the server's id).
+    /// id as given: a bill fired elsewhere carries the server's id, or (a peer's
+    /// LAN-only bill) the peer's client key, which the server resolves.
     pub(crate) fn server_ticket_id(&self, ticket_id: &str) -> String {
         self.store
             .id_map_get("open_ticket", ticket_id)
@@ -2867,6 +2884,9 @@ pub(crate) mod conflict_code {
 /// * `fire_open_ticket`, `create_table_transfer`: a duplicate is a 200; only a
 ///   copy that raced the first on its key is a 409, coded as landed. Every
 ///   other 409 is a refusal (a booking no longer active, a table race, …).
+/// * `add_ticket_round`: the same (review round 2): a round replayed again is
+///   a 200; the copy that raced its first on the round key is a 409 coded as
+///   landed; a round on a settled or voided bill is a refusal.
 /// * `void_ticket_line`: a line already off an OPEN bill is a 200; on a paid
 ///   bill the code says whether this void took it off first, and on a voided
 ///   bill the line is owed for anyway.
@@ -2878,7 +2898,7 @@ pub(crate) mod conflict_code {
 pub(crate) fn conflict_acks(replay_op: &str) -> &'static [&'static str] {
     use conflict_code::*;
     match replay_op {
-        "fire_open_ticket" | "create_table_transfer" => &[REPLAY_ALREADY_APPLIED],
+        "fire_open_ticket" | "create_table_transfer" | "add_ticket_round" => &[REPLAY_ALREADY_APPLIED],
         "void_ticket_line" => &[LINE_ALREADY_VOIDED, TICKET_VOIDED],
         _ => &[],
     }
@@ -2891,7 +2911,7 @@ fn mirror_idem(envelope: &serde_json::Value) -> Idem {
     match envelope.get("op").and_then(|v| v.as_str()).unwrap_or_default() {
         "void_order" => Idem::Void,
         // Ops whose own row is `Idem::No`: every 409 is a refusal.
-        "open_till" | "open_shift" | "create_order" | "add_ticket_round" | "settle_open_ticket"
+        "open_till" | "open_shift" | "create_order" | "settle_open_ticket"
         | "swap_tables" | "record_waste" | "award_loyalty_points" => Idem::No,
         op => Idem::Yes(conflict_acks(op)),
     }
@@ -3147,9 +3167,11 @@ const K_MAX_RETRIES: i64 = 8;
 
 /// A server answer that refuses an op for good (review B1): a 4xx the server
 /// judged, not one of the "try again" ones (timeout, throttling) and not an
-/// auth answer (those park or wait for a manager).
+/// auth answer (those park or wait for a manager). Nor a 404 (review round 2,
+/// B1): it says the server lacks what the op needs YET (a peer's bill not
+/// landed), never that the ticket will not exist.
 fn refused_for_good(status: u16) -> bool {
-    (400..500).contains(&status) && !matches!(status, 401 | 403 | 407 | 408 | 425 | 429)
+    (400..500).contains(&status) && !matches!(status, 401 | 403 | 404 | 407 | 408 | 425 | 429)
 }
 const K_BASE_BACKOFF_MS: i64 = 2_000; // 2s
 const K_MAX_BACKOFF_MS: i64 = 300_000; // 5min
@@ -3186,6 +3208,15 @@ fn compute_backoff_ms(attempts: i64, seq: i64) -> i64 {
     let capped = exp.min(K_MAX_BACKOFF_MS);
     let jitter = (seq.wrapping_mul(2_654_435_761)).rem_euclid(1000);
     (capped + jitter).min(K_MAX_BACKOFF_MS)
+}
+
+/// When a queued op was done, re-based to the fresh server skew like every
+/// other queued stamp (the text as stored when there is nothing to move).
+fn occurred_at(event_at: &str, delta_ms: i64) -> String {
+    match delta_ms {
+        0 => event_at.to_string(),
+        d => time_compat::rebase_text(event_at, d).unwrap_or_else(|| event_at.to_string()),
+    }
 }
 
 /// Re-base a double-`Option` timestamp (the generated `Option<Option<String>>`,
@@ -10690,7 +10721,7 @@ impl MadarCore {
             .unwrap_or_else(|| "{}".into());
         let envelope = serde_json::json!({
             "op": "fire_open_ticket", "teller_id": teller, "request": cmd.request,
-            "origin_device_id": self.lan_device_id()
+            "origin_device_id": self.lan_device_id(), "occurred_at": self.corrected_now().rfc3339()
         })
         .to_string();
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
@@ -10738,8 +10769,9 @@ impl MadarCore {
             idempotency_key: round_id.to_string(),
             payload: serde_json::to_string(&cmd)?,
             event_at: self.corrected_now().rfc3339(),
-            // The round can't land before the ticket exists — gate on the queued fire.
-            depends_on_seq: self.store.live_seq_of(&ticket_id)?,
+            // The round can't land before the ticket exists — gate on the queued
+            // fire, this device's or its backup of a peer's.
+            depends_on_seq: self.bill_seq(&ticket_id)?,
             user_id,
             clock_offset_ms,
             till_id: None,
@@ -10767,7 +10799,7 @@ impl MadarCore {
             .unwrap_or_else(|| "{}".into());
         let envelope = serde_json::json!({
             "op": "add_ticket_round", "teller_id": teller, "ticket_id": ticket_id, "request": cmd.request,
-            "origin_device_id": self.lan_device_id()
+            "origin_device_id": self.lan_device_id(), "occurred_at": self.corrected_now().rfc3339()
         })
         .to_string();
         self.lan_publish("kitchen", "kitchen.fired", data, Some(envelope))
@@ -10839,7 +10871,7 @@ impl MadarCore {
             idempotency_key: op_id.clone(),
             payload: serde_json::to_string(&cmd)?,
             event_at: self.corrected_now().rfc3339(),
-            depends_on_seq: self.store.live_seq_of(&ticket_id)?,
+            depends_on_seq: self.bill_seq(&ticket_id)?,
             user_id,
             clock_offset_ms,
             till_id: None,
@@ -10896,7 +10928,7 @@ impl MadarCore {
             payload: serde_json::to_string(&cmd)?,
             // After the fire that created the line: voiding a line the server
             // has not been told about yet would 404 and dead-letter.
-            depends_on_seq: self.store.live_seq_of(&ticket_id)?,
+            depends_on_seq: self.bill_seq(&ticket_id)?,
             event_at: self.corrected_now().rfc3339(),
             user_id,
             clock_offset_ms,
@@ -11421,12 +11453,13 @@ impl MadarCore {
             // the paid sale), AND it attaches to the cashier's shift's open. Gate on
             // whichever is enqueued later (its ack implies the earlier one drained
             // first under FIFO). When the fire was rung on another device it isn't in
-            // this outbox (live_seq_of → None) and is already server-side, so the
-            // shift gate alone applies. The bill's own queued rounds and line voids
+            // this outbox and is server-side, so the shift gate alone applies, unless
+            // this device holds its LAN backup (a peer's bill not landed yet): then
+            // the settle waits for that (`bill_seq`, review round 2). The bill's own queued rounds and line voids
             // are waited for by `Store::must_wait` (SYNC-5), and only while they can
             // still land.
             depends_on_seq: [
-                self.store.live_seq_of(&ticket_id)?,
+                self.bill_seq(&ticket_id)?,
                 self.store.live_seq_of(&till_id)?,
                 // … and a customer added on this till must reach the server
                 // before the settle that names them.
@@ -16554,6 +16587,9 @@ mod lifecycle_tests {
         // device on the approval-carrying envelopes (MadarRust review round 3,
         // R3-S3). Every other difference still fails.
         const NOT_YET_SHARED: &[(&str, &str)] = &[
+            // When a fire or round was done (kitchen review round 2, S4).
+            ("fire_open_ticket", "occurred_at"),
+            ("add_ticket_round", "occurred_at"),
             ("void_order", "device_id"),
             ("settle_open_ticket", "device_id"),
             ("void_open_ticket", "device_id"),

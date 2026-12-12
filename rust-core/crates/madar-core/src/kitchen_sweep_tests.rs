@@ -1094,3 +1094,222 @@ async fn relay_stamps_and_done_times_use_the_corrected_clock() {
     let board = core.kds_board(None).await.unwrap();
     assert_eq!(board.len(), 1, "on the Ready lane, not already 3 h old");
 }
+
+// ── Review round 2 ──────────────────────────────────────────────────────────
+
+/// The round op this device queued last.
+fn round_op(core: &MadarCore) -> store::OutboxItem {
+    core.store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .rfind(|o| o.op_type == "ticket_add_round")
+        .expect("a queued round")
+}
+
+/// Blocker 1: a 404 on a round means the server lacks the bill YET (a peer's
+/// bill not synced, or keyed as only the peer knew it), never "this ticket
+/// will never exist". The round stays on every kitchen board.
+#[tokio::test]
+async fn a_round_the_server_answers_404_keeps_its_lan_copy() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            if req.body.contains("add_ticket_round") {
+                StubResponse::json(404, serde_json::json!({ "error": "Open ticket not found" }))
+            } else {
+                StubResponse::json(
+                    201,
+                    serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+                )
+            }
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &bill.ticket_id, false).await;
+    waiter
+        .cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    waiter
+        .add_ticket_round(None, bill.ticket_id.clone())
+        .await
+        .unwrap();
+    let round = round_op(&waiter);
+    drain_to_the_end(&waiter, &round.id, false).await;
+    assert_eq!(
+        waiter
+            .store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.id == round.id)
+            .map(|o| o.status)
+            .as_deref(),
+        Some("dead"),
+        "kept in the stuck list"
+    );
+    assert!(withdrawn(&waiter).is_empty(), "and on the boards");
+}
+
+/// Blocker 1 (the race): the round and a peer's backup of it pass the key
+/// check together and the loser hits the key. The server says the round IS
+/// there; the till acks it and withdraws nothing.
+#[tokio::test]
+async fn a_round_the_server_already_holds_is_acked() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            if req.body.contains("add_ticket_round") {
+                StubResponse::json(
+                    409,
+                    serde_json::json!({ "error": "Database error: duplicate key", "code": "REPLAY_ALREADY_APPLIED" }),
+                )
+            } else {
+                StubResponse::json(201, serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }))
+            }
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &bill.ticket_id, false).await;
+    waiter
+        .cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    waiter
+        .add_ticket_round(None, bill.ticket_id.clone())
+        .await
+        .unwrap();
+    let round = round_op(&waiter);
+    drain_to_the_end(&waiter, &round.id, false).await;
+    assert!(
+        !waiter
+            .store
+            .list_active()
+            .unwrap()
+            .iter()
+            .any(|o| o.id == round.id),
+        "acked"
+    );
+    assert!(withdrawn(&waiter).is_empty());
+}
+
+/// Blocker 1 (the root bug): till B fires round 2 onto a bill till A opened
+/// while the internet was down. B knows the bill only from A's LAN copy, so
+/// the round names A's key, and it went out before the bill had landed: a
+/// 404 for ever, and the sale lost. The round now waits for B's backup of
+/// A's bill, and goes out under A's key (which the server resolves).
+#[tokio::test]
+async fn a_round_on_a_peers_lan_only_bill_waits_for_that_bill() {
+    let a = testkit::offline_core("http://127.0.0.1:1", "").await;
+    a.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = a
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let fire_env = logged(&a, "kitchen.fired")[0]
+        .replay_op
+        .clone()
+        .expect("the fire's envelope");
+
+    // The first copy of the bill meets a busy server; everything else lands.
+    let seen: Arc<Mutex<Vec<(String, u16)>>> = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let stub = Stub::start(move |req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            let mut log = log.lock().unwrap();
+            let first_fire = req.body.contains("fire_open_ticket")
+                && !log.iter().any(|(b, _)| b.contains("fire_open_ticket"));
+            let status = if first_fire { 503 } else { 201 };
+            log.push((req.body.clone(), status));
+            if status == 503 {
+                StubResponse::text(503, "busy")
+            } else {
+                StubResponse::json(
+                    201,
+                    serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+                )
+            }
+        })
+    })
+    .await;
+    let b = testkit::online_core(&stub.base, "").await;
+    crate::mirror_replay_op(&b.store, &fire_env);
+    b.cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    b.add_ticket_round(None, bill.ticket_id.clone())
+        .await
+        .unwrap();
+    for _ in 0..100 {
+        let _ = b.drain_outbox().await;
+        if b.store.list_active().unwrap().is_empty() {
+            break;
+        }
+        b.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET next_attempt_at = 0", [])?))
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let log = seen.lock().unwrap().clone();
+    let landed = log
+        .iter()
+        .position(|(b, st)| b.contains("fire_open_ticket") && *st == 201)
+        .expect("the bill landed");
+    let round = log
+        .iter()
+        .position(|(b, _)| b.contains("add_ticket_round"))
+        .expect("the round was sent");
+    assert!(
+        landed < round,
+        "the round went only after the bill: {log:?}"
+    );
+    assert!(
+        log[round].0.contains(&bill.ticket_id),
+        "under the bill's key: {}",
+        log[round].0
+    );
+}
+
+/// S4 (nit): a fire or round that reaches the server late is aged from when
+/// it was fired, so the queued op says when that was (additive).
+#[tokio::test]
+async fn a_queued_fire_and_round_say_when_they_were_fired() {
+    let waiter = testkit::offline_core("http://127.0.0.1:1", "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    waiter
+        .cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    waiter.add_ticket_round(None, bill.ticket_id).await.unwrap();
+    let ops = waiter.store.list_active().unwrap();
+    assert_eq!(ops.len(), 2);
+    for item in ops {
+        let Ok((env, _)) = waiter.replay_envelope(&item) else {
+            panic!("{}: no envelope", item.op_type)
+        };
+        assert_eq!(
+            env["occurred_at"].as_str(),
+            Some(item.event_at.as_str()),
+            "{}",
+            item.op_type
+        );
+    }
+}
