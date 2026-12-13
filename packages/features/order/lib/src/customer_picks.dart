@@ -73,6 +73,29 @@ Future<void> startOrderFor(
   final theirs = inHand.meta.customerId;
   if (inHand.lines.isNotEmpty && theirs != null && theirs != customer.id) {
     await ref.read(cartProvider(null).notifier).hold();
+    // The park may not have happened: refused, or another park or resume
+    // was already running (the hold joins it and parks nothing). The order
+    // in hand is then still the other customer's — its lines must never
+    // become this customer's.
+    final after = ref.read(cartProvider(null));
+    if (after.lines.isNotEmpty && after.meta.customerId == theirs) {
+      final bridge = ref.read(bridgeProvider);
+      final name = inHand.meta.name.trim();
+      ref
+          .read(appToastProvider.notifier)
+          .show(
+            bridge
+                .tr(key: 'customers.park_first')
+                .replaceAll(
+                  '{name}',
+                  name.isEmpty ? bridge.tr(key: 'drafts.this_order') : name,
+                ),
+            tone: ChipTone.warning,
+            icon: 'exclamationmark.circle',
+            seconds: 6,
+          );
+      return;
+    }
   }
   await switchTappedCustomer(ref, null, customer);
   if (lines.isNotEmpty) await addProfileLines(ref, null, lines);

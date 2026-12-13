@@ -59,7 +59,11 @@ fn sign_in(core: &MadarCore, id: &str, name: &str) {
         }],
         token: None,
         authz: Some(AuthzGrants {
-            capabilities: vec!["orders.create".into(), "orders.void".into()],
+            capabilities: vec![
+                "orders.create".into(),
+                "orders.void".into(),
+                crate::deals::CAP_APPLY.into(),
+            ],
             ..Default::default()
         }),
     });
@@ -394,4 +398,126 @@ fn a_sign_out_keeps_what_was_added_to_an_order_resumed_onto_a_table() {
         "the bread added after the resume is kept"
     );
     assert_eq!(d[0].table_id.as_deref(), Some(table), "still on its table");
+}
+
+// ── deals on a re-priced order (review S1) ──────────────────────────────────
+
+const TWO_TEAS: &str = "00000000-0000-0000-0000-0000000000e7";
+const TEA_FREE: &str = "00000000-0000-0000-0000-0000000000e8";
+
+fn deals_of(core: &MadarCore, rows: serde_json::Value) {
+    core.store.kv_put(menu::K_DEALS, &rows.to_string()).unwrap();
+    core.invalidate_catalog_cache();
+}
+
+fn two_teas_for_50() -> serde_json::Value {
+    json!({ "id": TWO_TEAS, "name": "2 teas for 50", "name_translations": {},
+            "kind": "n_for_price", "qty": 2, "price": 5000, "sort": 0, "is_active": true,
+            "pool": [{ "menu_item_id": TEA }] })
+}
+
+/// Two teas at 30 with `deal` applied, parked as "Window"; the order's id
+/// and its total as the teller saw it.
+fn park_two_teas(core: &MadarCore, deal: &str) -> (String, i64) {
+    core.cart_add_configured(None, TEA.into(), None, vec![], vec![], 2, None)
+        .unwrap();
+    core.cart_apply_deal(None, deal.into()).unwrap();
+    assert_eq!(core.cart_applied_deals(None).len(), 1, "the deal is on");
+    let total = core.cart_totals(None).unwrap().total_minor;
+    core.hold_cart(None, "Window".into(), None, None).unwrap();
+    (core.list_drafts().unwrap()[0].id.clone(), total)
+}
+
+fn cut(core: &MadarCore) -> i64 {
+    core.cart_lines(None)
+        .unwrap()
+        .iter()
+        .map(|l| l.deal_cut_minor)
+        .sum()
+}
+
+#[test]
+fn a_deal_on_a_repriced_order_is_kept_at_todays_prices() {
+    let core = device();
+    menu_of(&core, &[item(TEA, "Tea", 3000)]);
+    deals_of(&core, json!([two_teas_for_50()]));
+    let (id, before) = park_two_teas(&core, TWO_TEAS);
+
+    // Tea went up while it waited: 2 x 35 is still "2 for 50".
+    menu_of(&core, &[item(TEA, "Tea", 3500)]);
+    let view = core.switch_to_draft(None, id, None, None).unwrap();
+
+    let applied = core.cart_applied_deals(None);
+    assert_eq!(applied.len(), 1, "the deal stays: {:?}", view.notices);
+    assert_eq!(applied[0].discount_minor, 2000, "70 - 50 at today's prices");
+    assert_eq!(cut(&core), 2000, "the lines carry the same cut");
+    assert_eq!(
+        core.cart_totals(None).unwrap().total_minor,
+        before,
+        "still 2 for 50: what the teller sees is what is charged"
+    );
+    assert_eq!(view.notices.len(), 1, "{:?}", view.notices);
+    assert!(
+        !view.notices[0].contains("no longer applies"),
+        "{:?}",
+        view.notices
+    );
+    // Nothing waits to replace the resume's toast.
+    assert!(core.take_deal_notices(None).is_empty());
+}
+
+#[test]
+fn a_deal_a_repriced_order_no_longer_earns_is_said_with_the_prices() {
+    let core = device();
+    menu_of(&core, &[item(TEA, "Tea", 3000)]);
+    deals_of(&core, json!([two_teas_for_50()]));
+    let (id, _) = park_two_teas(&core, TWO_TEAS);
+
+    // Tea went down: 2 x 24 is under 50, so the deal gives nothing.
+    menu_of(&core, &[item(TEA, "Tea", 2400)]);
+    let view = core.switch_to_draft(None, id, None, None).unwrap();
+
+    assert!(core.cart_applied_deals(None).is_empty());
+    assert_eq!(cut(&core), 0);
+    assert_eq!(core.cart_totals(None).unwrap().subtotal_minor, 4800);
+    assert_eq!(view.notices.len(), 1, "ONE notice: {:?}", view.notices);
+    let said = &view.notices[0];
+    assert!(
+        said.starts_with("Prices changed since this order was parked: Tea"),
+        "{said}"
+    );
+    assert!(
+        said.contains("· Deal “2 teas for 50” no longer applies"),
+        "{said}"
+    );
+    assert!(core.take_deal_notices(None).is_empty(), "not said twice");
+}
+
+#[test]
+fn a_free_item_deal_follows_the_new_price() {
+    let core = device();
+    menu_of(&core, &[item(TEA, "Tea", 3000)]);
+    deals_of(
+        &core,
+        json!([{ "id": TEA_FREE, "name": "Second tea free", "name_translations": {},
+                 "kind": "buy_get", "qty": 1, "get_qty": 1, "get_percent": 100, "sort": 0,
+                 "is_active": true, "pool": [{ "menu_item_id": TEA }] }]),
+    );
+    let (id, _) = park_two_teas(&core, TEA_FREE);
+
+    menu_of(&core, &[item(TEA, "Tea", 3500)]);
+    core.switch_to_draft(None, id, None, None).unwrap();
+
+    let applied = core.cart_applied_deals(None);
+    assert_eq!(applied.len(), 1);
+    assert_eq!(
+        applied[0].discount_minor, 3500,
+        "the free tea is free at its new price"
+    );
+    assert_eq!(cut(&core), 3500);
+    assert_eq!(
+        core.cart_totals(None).unwrap().subtotal_minor,
+        3500,
+        "70 less the free one"
+    );
 }
