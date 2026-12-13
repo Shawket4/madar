@@ -22,7 +22,17 @@ class HeldOrderTab {
     this.onRename,
     this.author,
     this.authorLabel,
+    this.caption,
+    this.totalMinor,
+    this.parkedAt,
   });
+
+  /// What tells this order apart in a list, under its name: a leading word
+  /// ([caption], "Current" for the order in hand), its total, and when it
+  /// was parked (RFC 3339). The parked list shows them; the chips do not.
+  final String? caption;
+  final int? totalMinor;
+  final String? parkedAt;
 
   /// Who started this order, when it is not the person signed in: shown on
   /// the chip so the next teller sees whose work it is.

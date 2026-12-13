@@ -373,6 +373,11 @@ class CartNotifier extends Notifier<CartState> {
             customerId: null,
           ),
         );
+        // The last line of a resumed order went: the core handed the order
+        // back to the strip — re-read it, or it stays hidden (looks lost).
+        if (meta.draftId != null && ref.mounted) {
+          await Future.wait([_order.loadDrafts(), _order.loadFloor()]);
+        }
       } else if (lines.isNotEmpty && meta.startedAt == null) {
         // Only if the core has no start either: a stale copy saying "none"
         // must not restart an order that has been running for an hour.
@@ -442,8 +447,36 @@ class CartNotifier extends Notifier<CartState> {
     return ok;
   }
 
-  Future<void> setQty(String lineKey, int qty) =>
-      _apply(() => _bridge.cartSetQty(tableId: arg, itemId: lineKey, qty: qty));
+  Future<void> setQty(String lineKey, int qty) async {
+    final resumed = _resumedName();
+    await _apply(
+      () => _bridge.cartSetQty(tableId: arg, itemId: lineKey, qty: qty),
+    );
+    if (resumed != null && ref.mounted && state.lines.isEmpty) {
+      _order.showToast(
+        _backToParked(resumed),
+        tone: ChipTone.warning,
+        icon: 'pause-circle',
+        seconds: 4,
+      );
+    }
+  }
+
+  /// The name the strip gives the parked order this cart was resumed from,
+  /// or null when it came from none.
+  String? _resumedName() {
+    if (state.meta.draftId == null) return null;
+    final name = state.meta.name.trim();
+    return name.isEmpty || OrderNotifier.looksLikeTimeLabel(name)
+        ? _tr('drafts.this_order')
+        : name;
+  }
+
+  /// Taking the last line off a resumed order hands it back as it was
+  /// parked (the core's queue rule 9): it is on the strip again, and the
+  /// teller is told so — an Undo here would restore nothing.
+  String _backToParked(String name) =>
+      _tr('drafts.back_to_parked').replaceAll('{name}', name);
 
   /// One line's own dine in (true) / pickup (false); null lets it go the
   /// cart's way again. The core re-keys the line.
@@ -532,30 +565,53 @@ class CartNotifier extends Notifier<CartState> {
     // The removal's own toast carries why a deal came off with it: toasted
     // separately, the second toast replaced the first in the same frame and
     // the deal left the cart without a word.
+    final resumed = _resumedName();
     final dropped = await _apply(
       () => _bridge.cartRemove(tableId: arg, itemId: line.key),
       sayDeals: false,
     );
+    // The last line of a resumed order: the order went back to the strip as
+    // it was parked, so there is nothing to undo into this cart (the core
+    // forgets the stash — restoring it would ring the order twice).
+    final handedBack = resumed != null && ref.mounted && state.lines.isEmpty;
     _order.showToast(
-      ['${_tr('order.removed')} ${line.name}', ...dropped].join(' · '),
-      tone: dropped.isEmpty ? ChipTone.neutral : ChipTone.warning,
-      actionLabel: _tr('order.undo'),
-      action: () => unawaited(undoRemove()),
-      seconds: dropped.isEmpty ? 4 : 6,
-      icon: 'trash',
+      [
+        '${_tr('order.removed')} ${line.name}',
+        ...dropped,
+        if (handedBack) _backToParked(resumed),
+      ].join(' · '),
+      tone: dropped.isEmpty && !handedBack
+          ? ChipTone.neutral
+          : ChipTone.warning,
+      actionLabel: handedBack ? null : _tr('order.undo'),
+      action: handedBack ? null : () => unawaited(undoRemove()),
+      seconds: dropped.isEmpty && !handedBack ? 4 : 6,
+      icon: handedBack ? 'pause-circle' : 'trash',
     );
   }
 
   Future<void> undoRemove() =>
       _apply(() => _bridge.cartRestoreRemoved(tableId: arg));
 
-  /// Empty this cart (its meta goes with it, in the core).
+  /// Empty this cart (its meta goes with it, in the core). A cart resumed
+  /// from a parked order hands that order back as it was parked: it is on
+  /// the strip again, and the strip is re-read so it shows (it stayed hidden
+  /// until the next sync, and looked lost).
   Future<void> clear() async {
+    final resumed = _resumedName();
     await _order._quiet(() async {
       await _bridge.cartClear(tableId: arg);
       return true;
     });
     await load();
+    if (resumed == null || !ref.mounted) return;
+    await Future.wait([_order.loadDrafts(), _order.loadFloor()]);
+    _order.showToast(
+      _backToParked(resumed),
+      tone: ChipTone.warning,
+      icon: 'pause-circle',
+      seconds: 4,
+    );
   }
 
   /// Rename the live order (empty clears back to the time label).

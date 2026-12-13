@@ -942,11 +942,7 @@ void _ownedControllersMain() {
   );
 
   Future<void> rename(WidgetTester tester, String chip) async {
-    tester
-        .widget<HeldOrdersStrip>(find.byType(HeldOrdersStrip))
-        .tabs
-        .firstWhere((t) => t.key == chip)
-        .onRename!();
+    _parkedTabs(tester).firstWhere((t) => t.key == chip).onRename!();
     await _settle(tester);
   }
 

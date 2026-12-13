@@ -894,7 +894,8 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
         MadarButton(
           label: '$drafts',
           tooltip: orderWord(bridge, 'sell.parked'),
-          glyph: MadarGlyph.bag,
+          // Parking's own glyph, as on Park and the strip (the bag is Pickup).
+          glyph: MadarGlyph.pause,
           variant: MadarButtonVariant.secondary,
           size: MadarButtonSize.compact,
           onTap: () => unawaited(_openCartSheet()),

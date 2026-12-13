@@ -458,6 +458,10 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
     // Post-frame: notifier writes during initState land mid-build (crash).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // "Never preselected": a sheet closed without charging left its pick
+      // standing, and the next sheet — often another order, resumed from
+      // the parked strip — opened with that person already credited.
+      ref.read(whoServingProvider.notifier).clear();
       unawaited(ref.read(checkoutProvider.notifier).start(widget.target));
     });
   }

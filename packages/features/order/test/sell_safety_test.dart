@@ -101,6 +101,8 @@ class _Fake implements MadarBridge {
   int fires = 0;
   int removes = 0;
   int adds = 0;
+  int draftReads = 0;
+  int clears = 0;
 
   /// The edit the core refuses (an item gone from the menu).
   bool refuseReplace = false;
@@ -132,8 +134,16 @@ class _Fake implements MadarBridge {
       return Future<void>.value();
     }
     if (name == #listDrafts) {
+      draftReads += 1;
       return Future<List<DraftView>>.value(const [_draft]);
     }
+    if (name == #cartClear) {
+      clears += 1;
+      lines = [];
+      meta = const CartMeta(name: '');
+      return Future<void>.value();
+    }
+    if (name == #trChecked) return coreWord(a[#key] as String);
     if (name == #floorLayout || name == #listTransferQueue) {
       return Future<Never>.error(
         const MadarError.offline(detail: 'no floor here'),
@@ -277,6 +287,7 @@ void main() {
         name: 'Omar',
         createdAt: '2026-09-13T09:00:00Z',
         tableTaken: false,
+        notices: [],
       ),
     );
     await Future.wait([first, second]);
@@ -285,6 +296,68 @@ void main() {
     expect(bridge.holds, 0, reason: 'the park rides inside the one call');
     expect(c.read(cartProvider(null)).draftId, 'd-1');
     expect(c.read(cartProvider(null)).name, 'Omar');
+  });
+
+  // A1 (2026-12-13): the order a resumed cart came from goes back to the
+  // strip when the cart empties — and the strip must SHOW it then: it was
+  // re-read only at start-up or a manual sync, so the order looked lost.
+  test('the last line off a resumed order re-reads the strip and says the '
+      'order went back, with no Undo that would restore nothing', () async {
+    final bridge = _Fake()..meta = const CartMeta(name: 'Omar', draftId: 'd-1');
+    final c = _container(bridge);
+    final cart = c.read(cartProvider(null).notifier);
+    await cart.load();
+    final before = bridge.draftReads;
+
+    await cart.swipeRemove(_latte);
+
+    expect(bridge.draftReads, greaterThan(before), reason: 'strip re-read');
+    final toast = c.read(appToastProvider);
+    expect(
+      toast?.text,
+      contains(coreWord('drafts.back_to_parked').replaceAll('{name}', 'Omar')),
+    );
+    expect(toast?.actionLabel, isNull, reason: 'no Undo into a second copy');
+  });
+
+  test('clearing a resumed cart re-reads the strip and says so', () async {
+    final bridge = _Fake()..meta = const CartMeta(name: 'Omar', draftId: 'd-1');
+    final c = _container(bridge);
+    final cart = c.read(cartProvider(null).notifier);
+    await cart.load();
+    final before = bridge.draftReads;
+
+    await cart.clear();
+
+    expect(bridge.clears, 1);
+    expect(bridge.draftReads, greaterThan(before));
+    expect(
+      c.read(appToastProvider)?.text,
+      coreWord('drafts.back_to_parked').replaceAll('{name}', 'Omar'),
+    );
+  });
+
+  test('a resume tells the teller what moved on the menu', () async {
+    final bridge = _Fake();
+    final c = _container(bridge);
+    final order = c.read(orderProvider.notifier);
+    await c.read(cartProvider(null).notifier).load();
+    await order.loadDrafts();
+    final resumed = order.resumeDraft('d-1', parkInHand: true);
+    bridge.switchGate.complete(
+      const DraftSwitchView(
+        lines: [_latte],
+        name: 'Omar',
+        createdAt: '2026-09-13T09:00:00Z',
+        tableTaken: false,
+        notices: ['Prices changed since this order was parked: Latte'],
+      ),
+    );
+    await resumed;
+    expect(
+      c.read(appToastProvider)?.text,
+      'Prices changed since this order was parked: Latte',
+    );
   });
 
   group("someone else's parked order", () {
@@ -300,6 +373,7 @@ void main() {
       name: 'Omar',
       createdAt: '2026-09-13T09:00:00Z',
       tableTaken: false,
+      notices: [],
     );
 
     test('resuming it asks nobody and carries no approval', () async {

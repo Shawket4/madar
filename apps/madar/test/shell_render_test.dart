@@ -38,6 +38,7 @@ part 'shell_tap_question.dart';
 part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
 part 'shell_customers.dart';
+part 'shell_parked.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
@@ -1371,6 +1372,7 @@ void main() {
   group('the sell tile after a meal', mealTileMain);
   group('a customer tapped the stand', tapQuestionMain);
   group('the Customers tab', customersMain);
+  group('parked orders', parkedMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,
