@@ -21,7 +21,7 @@ import 'dart:async';
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/feature_checkout.dart'
-    show tapMemberId, tapQueueProvider;
+    show sameCartOrder, tapMemberId, tapQueueProvider;
 import 'package:feature_order/src/order_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,14 +54,18 @@ Future<void> switchTappedCustomer(
     icon: 'exclamationmark.circle',
     actionLabel: bridge.tr(key: 'tap.queue_undo'),
     seconds: 6,
+    // Back to whoever it was for, on THAT order only and while the switched
+    // customer is still on it: never onto the next order in this cart.
     action: () => unawaited(
       notifier.updateMeta(
-        (m) => cartMetaWith(
-          m,
-          name: before.name,
-          customerId: before.customerId,
-          customerName: before.customerName,
-        ),
+        (m) => sameCartOrder(m, before) && m.customerId == customer.id
+            ? cartMetaWith(
+                m,
+                name: before.name,
+                customerId: before.customerId,
+                customerName: before.customerName,
+              )
+            : m,
       ),
     ),
   );
@@ -101,16 +105,14 @@ Future<void> removeCartCustomer(WidgetRef ref, String? tableId) async {
   final toast = ref.read(appToastProvider.notifier);
   final notifier = ref.read(cartProvider(tableId).notifier);
   final queue = ref.read(tapQueueProvider.notifier);
-  final before = ref.read(cartProvider(tableId)).meta;
-  final id = before.customerId;
-  if (id == null) return;
+  if (ref.read(cartProvider(tableId)).meta.customerId == null) return;
   final name = cartCustomerName(ref, tableId);
-  final queued = ref.read(tapQueueProvider);
-  final at = queued.indexWhere((c) => c.id == id || tapMemberId(c) == id);
-  final fromQueue = at < 0 ? null : queued[at];
-  if (fromQueue != null) queue.remove(tapMemberId(fromQueue));
-  await notifier.setCustomer(null);
+  final removal = await notifier.removeCustomer();
+  // Refused: the core said why, and nothing is said to have happened.
+  if (removal == null || !removal.removed) return;
   MadarHaptics.impact();
+  final before = removal.before;
+  final tapped = removal.tapped;
   toast.show(
     name == null
         ? bridge.tr(key: 'customers.removed_nameless')
@@ -120,16 +122,22 @@ Future<void> removeCartCustomer(WidgetRef ref, String? tableId) async {
     icon: 'person',
     actionLabel: bridge.tr(key: 'order.undo'),
     seconds: 6,
+    // Back on THAT order only, and only while nobody else was put on it: a
+    // sale charged, parked or emptied since is another order, and Undo then
+    // does nothing (review A.1, S2).
     action: () => unawaited(() async {
-      await notifier.updateMeta(
-        (m) => cartMetaWith(
+      var back = false;
+      await notifier.updateMeta((m) {
+        if (!sameCartOrder(m, removal.after) || m.customerId != null) return m;
+        back = true;
+        return cartMetaWith(
           m,
-          name: before.name,
+          name: m.name.isEmpty ? before.name : m.name,
           customerId: before.customerId,
           customerName: before.customerName,
-        ),
-      );
-      if (fromQueue != null) queue.restore(at, fromQueue);
+        );
+      });
+      if (back && tapped != null) queue.restore(tapped.at, tapped.customer);
     }()),
   );
 }

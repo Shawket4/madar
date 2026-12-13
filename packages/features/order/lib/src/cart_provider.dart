@@ -21,6 +21,7 @@ CartMeta cartMetaWith(
   Object? customerId = _unset,
   Object? customerName = _unset,
 }) => CartMeta(
+  orderEpoch: m.orderEpoch,
   name: name ?? m.name,
   draftId: identical(draftId, _unset) ? m.draftId : draftId as String?,
   bookingId: identical(bookingId, _unset) ? m.bookingId : bookingId as String?,
@@ -574,21 +575,44 @@ class CartNotifier extends Notifier<CartState> {
   /// The customer this order is for (null takes them off). Picking one fills
   /// the order's name — the snapshot the bill and the receipt carry — while a
   /// typed name stays free text and never makes a customer. Taking them off
-  /// leaves nothing of them: the core drops the id and the name their pick
-  /// gave the order (`cartSetCustomer`), in line with the other meta edits.
+  /// ([removeCustomer]) leaves nothing of them. Both run in line with the
+  /// other meta edits.
   Future<void> setCustomer(CustomerView? customer) {
+    if (customer == null) return removeCustomer();
     final run = _metaEdits.then((_) async {
       _writes += 1;
       final next = await _order._quiet(
         () => _bridge.cartSetCustomer(
           tableId: arg,
-          customerId: customer?.id,
-          customerName: customer?.name,
+          customerId: customer.id,
+          customerName: customer.name,
         ),
       );
       if (next != null && ref.mounted) state = state.copyWith(meta: next);
     });
     _metaEdits = run.catchError((Object _) {});
+    return run;
+  }
+
+  /// Take the customer off this cart: the one removal every path uses
+  /// (`takeCustomerOffCart`). The core drops them and the order name their
+  /// pick gave it; a tapped customer leaves the tap queue too. Null when the
+  /// core refused (the refusal is said; nothing changed).
+  Future<CartCustomerRemoval?> removeCustomer() {
+    final queue = ref.read(tapQueueProvider.notifier);
+    final run = _metaEdits.then((_) async {
+      _writes += 1;
+      final CartCustomerRemoval removal;
+      try {
+        removal = await takeCustomerOffCart(_bridge, queue, arg);
+      } on MadarError catch (e) {
+        if (ref.mounted) _order._fail(e);
+        return null;
+      }
+      if (ref.mounted) state = state.copyWith(meta: removal.after);
+      return removal;
+    });
+    _metaEdits = run.then<void>((_) {}, onError: (Object _) {});
     return run;
   }
 
