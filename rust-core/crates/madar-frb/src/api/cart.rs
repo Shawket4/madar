@@ -319,6 +319,10 @@ pub struct _DraftSwitchView {
     pub name: String,
     pub created_at: String,
     pub table_taken: bool,
+    /// What to tell the teller about the resumed order, in the till's
+    /// language: prices that moved since it was parked, lines the menu can no
+    /// longer make as parked. Empty when nothing changed.
+    pub notices: Vec<String>,
 }
 
 #[frb(mirror(DraftView))]

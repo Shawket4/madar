@@ -2655,7 +2655,52 @@ pub(crate) fn cart_payload(store: &Store, ctx: Ctx<'_>) -> CoreResult<serde_json
         "note": note(store, ctx)?,
         // Additive: the deals applied on it park with it (`deals.rs`).
         "deals": crate::deals::apps_json(store, ctx),
+        // Additive: the guest, covers and booking, and the cook's notes,
+        // park with it. They lived only in the context's meta and
+        // kitchen-note rows, so a resumed order came back without them and
+        // the notes stayed behind on the next order rung there. (The
+        // customer is fix/a1-customer's: `customer_id` / `customer_name`.)
+        "meta": {
+            "guest_name": m.guest_name,
+            "covers": m.covers,
+            "booking_id": m.booking_id,
+        },
+        "kitchen_notes": kitchen_notes_map(store, ctx)?,
+        "kitchen_note": kitchen_note(store, ctx)?,
     }))
+}
+
+/// The order's guest, covers and booking a held-order payload carries, onto
+/// the cart's meta it is resumed into. They belong to the table as much as
+/// the order: the payload's value when it has one, else the table's stays.
+pub(crate) fn apply_payload_meta(payload: &serde_json::Value, meta: &mut CartMeta) {
+    let m = payload.get("meta");
+    let text = |k: &str| {
+        m.and_then(|m| m.get(k))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    if let Some(g) = text("guest_name") {
+        meta.guest_name = Some(g);
+    }
+    if let Some(b) = text("booking_id") {
+        meta.booking_id = Some(b);
+    }
+    if let Some(c) = m
+        .and_then(|m| m.get("covers"))
+        .and_then(|v| v.as_i64())
+        .and_then(|c| i32::try_from(c).ok())
+        .filter(|c| *c > 0)
+    {
+        meta.covers = Some(c);
+    }
+}
+
+/// Forget the context's kitchen-only notes (the order they belong to was
+/// parked and took them with it).
+pub(crate) fn forget_kitchen_notes(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    clear_all_kitchen_notes(store, ctx)
 }
 
 /// Replace the cart with a held-order payload (lines + discount). Malformed
@@ -2699,6 +2744,18 @@ pub(crate) fn set_cart_payload(
         m.customer_name = s("customer_name").filter(|_| m.customer_id.is_some());
         set_meta(store, ctx, &m)?;
     }
+    // The cook's notes come back with the order (none, from a payload parked
+    // before it carried them — never the last order's left in this cart).
+    let kitchen: HashMap<String, String> = payload
+        .get("kitchen_notes")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    save_kitchen_notes_map(store, ctx, &kitchen)?;
+    set_kitchen_note(
+        store,
+        ctx,
+        payload.get("kitchen_note").and_then(|v| v.as_str()),
+    )?;
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not leak across orders
     save(store, ctx, &lines)?;
     Ok(view(&lines))
@@ -2716,6 +2773,126 @@ pub(crate) fn payload_counts(payload: &serde_json::Value) -> (i64, i64) {
         lines.iter().map(|l| l.qty).sum(),
         lines.iter().map(line_total).sum(),
     )
+}
+
+/// What bringing a resumed order to today's menu found on one line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Repriced {
+    /// The line's price per unit moved since it was parked; it now rings at
+    /// today's.
+    Moved { name: String, was: i64, now: i64 },
+    /// The item, its size or one of its choices is no longer sold: the line
+    /// is kept exactly as parked (never dropped), for the teller to check.
+    Gone { name: String },
+}
+
+/// Bring a resumed cart's lines to today's catalogue.
+///
+/// A parked order can sit for hours, or across a till close into the next
+/// day, and its lines carried the prices of the moment they were added: a
+/// menu change in between was charged at the old price with nobody the
+/// wiser. Each plain line is resolved again from the catalogue with its own
+/// selection — size, add-ons, dialled doses, optional fields, quantity —
+/// exactly as adding it fresh would, and takes the new prices when its price
+/// per unit moved. A line the menu can no longer make as parked keeps its
+/// prices and is reported. Combo lines keep the figures they were quoted at
+/// (their quote is the combo's own contract).
+pub(crate) fn reprice_lines(
+    store: &Store,
+    ctx: Ctx<'_>,
+    items: &[menu::MenuItemView],
+    addon_catalog: &[menu::AddonItemView],
+    pricing: &PricingMirror,
+) -> CoreResult<Vec<Repriced>> {
+    let mut lines = load(store, ctx)?;
+    let mut found = Vec::new();
+    let mut rekeyed: Vec<(String, String)> = Vec::new();
+    for l in lines.iter_mut().filter(|l| l.combo.is_none()) {
+        let gone = || Repriced::Gone {
+            name: l.name.clone(),
+        };
+        let Some(item) = items.iter().find(|i| i.id == l.item_id) else {
+            found.push(gone());
+            continue;
+        };
+        let view = pricing.view_for(item, addon_catalog);
+        if madar_catalog::unit_price(&view.item, l.size_label.as_deref()).is_err() {
+            found.push(gone());
+            continue;
+        }
+        let picks: Vec<AddonSelection> = l
+            .addons
+            .iter()
+            .filter(|a| a.dose.is_none())
+            .map(|a| AddonSelection {
+                addon_item_id: a.addon_item_id.clone(),
+                qty: a.qty,
+            })
+            .collect();
+        let doses: Vec<DoseSelection> = l
+            .addons
+            .iter()
+            .filter_map(|a| {
+                a.dose.filter(|d| d.dialled).map(|d| DoseSelection {
+                    option_id: a.addon_item_id.clone(),
+                    ticks: d.ticks,
+                })
+            })
+            .collect();
+        let optional_ids: Vec<String> = l
+            .optionals
+            .iter()
+            .map(|o| o.optional_field_id.clone())
+            .collect();
+        let fresh = resolve_line_dosed(
+            item,
+            addon_catalog,
+            pricing,
+            l.size_label.clone(),
+            &picks,
+            &doses,
+            &optional_ids,
+            l.qty,
+            l.notes.clone(),
+        );
+        // A choice the menu no longer sells would vanish from the line: the
+        // order would change, not just its price. Kept as parked, and said.
+        let keys = |x: &StoredLine| {
+            let mut a: Vec<String> = x.addons.iter().map(|a| a.addon_item_id.clone()).collect();
+            a.extend(x.optionals.iter().map(|o| o.optional_field_id.clone()));
+            a.sort();
+            a
+        };
+        if keys(&fresh) != keys(l) {
+            found.push(gone());
+            continue;
+        }
+        let per_unit = |x: &StoredLine| x.unit_price_minor + line_extras(x);
+        let (was, now) = (per_unit(l), per_unit(&fresh));
+        if was == now {
+            continue;
+        }
+        let old_key = signature(l);
+        l.unit_price_minor = fresh.unit_price_minor;
+        l.addons = fresh.addons;
+        l.optionals = fresh.optionals;
+        let new_key = signature(l);
+        if new_key != old_key {
+            rekeyed.push((old_key, new_key));
+        }
+        found.push(Repriced::Moved {
+            name: l.name.clone(),
+            was,
+            now,
+        });
+    }
+    if found.iter().any(|f| matches!(f, Repriced::Moved { .. })) {
+        save(store, ctx, &lines)?;
+        for (old, new) in rekeyed {
+            rekey_kitchen_note(store, ctx, &old, &new)?;
+        }
+    }
+    Ok(found)
 }
 
 // ── drafts (parked / held carts) ─────────────────────────────────────────────
@@ -2782,6 +2959,11 @@ pub struct DraftSwitchView {
     /// A cart parked on the way asked for a table that was already taken; it
     /// parked without it.
     pub table_taken: bool,
+    /// What the till must tell the teller about the resumed order, already in
+    /// the till's language: prices that moved since it was parked (it now
+    /// rings at today's), lines the menu can no longer make as parked. Empty
+    /// when nothing changed.
+    pub notices: Vec<String>,
 }
 
 fn load_drafts(store: &Store) -> CoreResult<Vec<StoredDraft>> {

@@ -38,7 +38,8 @@
 //!    offline. Anyone holding the normal floor and order capabilities adds to
 //!    it or settles it. A switch leaves nothing person-scoped on a table: an
 //!    unsent table cart is emptied exactly as it was before this feature (the
-//!    shared ticket holds what was sent).
+//!    shared ticket holds what was sent). A parked order resumed onto a table
+//!    is parked back on it, with whatever was added since the resume.
 //! 8. **A till close warns first.** When held orders (or a counter cart) are
 //!    still on the device, the close shows them (`close_preflight`: count,
 //!    names, totals) before any count; the teller goes back to resolve them or
@@ -316,8 +317,32 @@ impl MadarCore {
     pub(crate) fn park_queue_for_switch(&self) {
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         // Tables first (rule 4a): nothing person-scoped survives on a table.
+        let device = self.lan_device_id();
         for t in cart::table_contexts_with_lines(&self.store).unwrap_or_default() {
-            // A held order resumed onto the table goes back on the strip.
+            // A held order resumed onto the table is parked back on it WITH
+            // what was added since: handing the claim back restored the copy
+            // parked before, and the lines added after the resume were lost.
+            let resumed = cart::draft_in_hand(&self.store, Some(&t))
+                .and_then(|d| held::get(&self.store, &d).ok().flatten())
+                .filter(|h| {
+                    h.status == "resumed" && h.claimed_by_device.as_deref() == Some(device.as_str())
+                });
+            if let Some(h) = resumed {
+                let meta = cart::meta(&self.store, Some(&t)).unwrap_or_default();
+                let parked = self.store.kv_atomic(|| {
+                    self.hold_cart_on_table_locked(
+                        Some(&t),
+                        meta.name.clone(),
+                        meta.draft_id.clone(),
+                        meta.started_at.clone(),
+                        h.table_id.clone().filter(|x| !x.is_empty()),
+                    )
+                });
+                if parked.is_ok() {
+                    continue;
+                }
+            }
+            // A table cart from no held order is emptied, as it always was.
             self.release_draft_in(Some(&t));
             let _ = cart::clear(&self.store, Some(&t));
         }
@@ -325,13 +350,16 @@ impl MadarCore {
             return;
         }
         let meta = cart::meta(&self.store, None).unwrap_or_default();
-        let parked = self.hold_cart_on_table_locked(
-            None,
-            meta.name.clone(),
-            meta.draft_id.clone(),
-            meta.started_at.clone(),
-            None,
-        );
+        // One commit, as at any park (see `hold_cart_on_table`).
+        let parked = self.store.kv_atomic(|| {
+            self.hold_cart_on_table_locked(
+                None,
+                meta.name.clone(),
+                meta.draft_id.clone(),
+                meta.started_at.clone(),
+                None,
+            )
+        });
         if parked.is_err() && cart::owner(&self.store, None).ok().flatten().is_none() {
             let (user_id, name) = self.me();
             let _ = cart::set_owner(&self.store, None, Some(&cart::CartOwner { user_id, name, approval: None }));

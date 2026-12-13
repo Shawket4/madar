@@ -62,13 +62,20 @@ Future<void> addProfileLines(
 }
 
 /// Start (or carry on) the counter's order for [customer] from the Customers
-/// tab, with [lines] on it. Lines already in the cart stay; switching who an
-/// order with lines is for is said with Undo (`switchTappedCustomer`).
+/// tab, with [lines] on it. An order in hand for nobody yet is carried on
+/// (the customer is put on it); an order in hand that is SOMEONE ELSE'S is
+/// parked first, with its customer, so it waits on the strip instead of
+/// becoming this customer's.
 Future<void> startOrderFor(
   WidgetRef ref,
   CustomerView customer, {
   List<ProfileLineView> lines = const [],
 }) async {
+  final inHand = ref.read(cartProvider(null));
+  final theirs = inHand.meta.customerId;
+  if (inHand.lines.isNotEmpty && theirs != null && theirs != customer.id) {
+    await ref.read(cartProvider(null).notifier).hold();
+  }
   await switchTappedCustomer(ref, null, customer);
   if (lines.isNotEmpty) await addProfileLines(ref, null, lines);
 }

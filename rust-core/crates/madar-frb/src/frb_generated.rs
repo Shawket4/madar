@@ -22559,6 +22559,7 @@ const _: fn() = || {
         let _: String = DraftSwitchView.name;
         let _: String = DraftSwitchView.created_at;
         let _: bool = DraftSwitchView.table_taken;
+        let _: Vec<String> = DraftSwitchView.notices;
     }
     {
         let DraftView = None::<crate::api::cart::DraftView>.unwrap();
@@ -25665,6 +25666,7 @@ impl SseDecode for crate::api::cart::DraftSwitchView {
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_createdAt = <String>::sse_decode(deserializer);
         let mut var_tableTaken = <bool>::sse_decode(deserializer);
+        let mut var_notices = <Vec<String>>::sse_decode(deserializer);
         return crate::api::cart::DraftSwitchView {
             lines: var_lines,
             table_id: var_tableId,
@@ -25672,6 +25674,7 @@ impl SseDecode for crate::api::cart::DraftSwitchView {
             name: var_name,
             created_at: var_createdAt,
             table_taken: var_tableTaken,
+            notices: var_notices,
         };
     }
 }
@@ -35144,6 +35147,7 @@ impl flutter_rust_bridge::IntoDart for FrbWrapper<crate::api::cart::DraftSwitchV
             self.0.name.into_into_dart().into_dart(),
             self.0.created_at.into_into_dart().into_dart(),
             self.0.table_taken.into_into_dart().into_dart(),
+            self.0.notices.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -40361,6 +40365,7 @@ impl SseEncode for crate::api::cart::DraftSwitchView {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.created_at, serializer);
         <bool>::sse_encode(self.table_taken, serializer);
+        <Vec<String>>::sse_encode(self.notices, serializer);
     }
 }
 

@@ -19724,8 +19724,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   DraftSwitchView dco_decode_draft_switch_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return DraftSwitchView(
       lines: dco_decode_list_cart_line_view(arr[0]),
       tableId: dco_decode_opt_String(arr[1]),
@@ -19733,6 +19733,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       name: dco_decode_String(arr[3]),
       createdAt: dco_decode_String(arr[4]),
       tableTaken: dco_decode_bool(arr[5]),
+      notices: dco_decode_list_String(arr[6]),
     );
   }
 
@@ -25451,6 +25452,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_name = sse_decode_String(deserializer);
     var var_createdAt = sse_decode_String(deserializer);
     var var_tableTaken = sse_decode_bool(deserializer);
+    var var_notices = sse_decode_list_String(deserializer);
     return DraftSwitchView(
       lines: var_lines,
       tableId: var_tableId,
@@ -25458,6 +25460,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       name: var_name,
       createdAt: var_createdAt,
       tableTaken: var_tableTaken,
+      notices: var_notices,
     );
   }
 
@@ -32514,6 +32517,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.createdAt, serializer);
     sse_encode_bool(self.tableTaken, serializer);
+    sse_encode_list_String(self.notices, serializer);
   }
 
   @protected

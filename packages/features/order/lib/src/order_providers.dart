@@ -745,15 +745,25 @@ class OrderNotifier extends Notifier<OrderState> {
       await loadDrafts();
       return null;
     }
-    if (view.tableTaken) {
-      showToast(_tr('tables.taken'), tone: ChipTone.warning, icon: 'table');
-    }
     await Future.wait([
       cartOf(fromTableId).load(),
       if (view.tableId != fromTableId) cartOf(view.tableId).load(),
       loadDrafts(),
       loadFloor(),
     ]);
+    // Said after the carts reloaded (a reload toasts its own news, and the
+    // app shows one toast: this one must be the one left standing). The
+    // core's words: what moved on the menu since the order was parked — it
+    // now rings at today's prices — and a table taken on the way.
+    final said = [...view.notices, if (view.tableTaken) _tr('tables.taken')];
+    if (said.isNotEmpty) {
+      showToast(
+        said.join(' · '),
+        tone: ChipTone.warning,
+        icon: view.notices.isEmpty ? 'table' : 'exclamationmark.circle',
+        seconds: view.notices.isEmpty ? 4 : 10,
+      );
+    }
     _refreshShell();
     return (tableId: view.tableId);
   }
