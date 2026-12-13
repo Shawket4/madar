@@ -356,6 +356,7 @@ CartMeta fakeCartWithCustomer(CartMeta m, String? id, String? name) {
     final n = name?.trim();
     final named = n != null && n.isNotEmpty;
     return CartMeta(
+      orderEpoch: m.orderEpoch,
       name: named ? n : m.name,
       draftId: m.draftId,
       bookingId: m.bookingId,
@@ -374,6 +375,7 @@ CartMeta fakeCartWithCustomer(CartMeta m, String? id, String? name) {
       theirs.isNotEmpty &&
       theirs == m.name.trim();
   return CartMeta(
+    orderEpoch: m.orderEpoch,
     name: drop ? '' : m.name,
     draftId: m.draftId,
     bookingId: m.bookingId,

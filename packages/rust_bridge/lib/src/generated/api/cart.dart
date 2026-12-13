@@ -249,6 +249,10 @@ class CartMeta {
   /// The name the order took from that customer when they were put on it.
   final String? customerName;
 
+  /// Which order this cart holds (bumped when it is spent or a held order is
+  /// put in it); an Undo checks it. Read only.
+  final PlatformInt64? orderEpoch;
+
   const CartMeta({
     required this.name,
     this.draftId,
@@ -259,6 +263,7 @@ class CartMeta {
     this.covers,
     this.customerId,
     this.customerName,
+    this.orderEpoch,
   });
 
   @override
@@ -271,7 +276,8 @@ class CartMeta {
       startedAt.hashCode ^
       covers.hashCode ^
       customerId.hashCode ^
-      customerName.hashCode;
+      customerName.hashCode ^
+      orderEpoch.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -286,7 +292,8 @@ class CartMeta {
           startedAt == other.startedAt &&
           covers == other.covers &&
           customerId == other.customerId &&
-          customerName == other.customerName;
+          customerName == other.customerName &&
+          orderEpoch == other.orderEpoch;
 }
 
 class CartOptionalView {

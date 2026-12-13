@@ -18847,8 +18847,8 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
   CartMeta dco_decode_cart_meta(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return CartMeta(
       name: dco_decode_String(arr[0]),
       draftId: dco_decode_opt_String(arr[1]),
@@ -18859,6 +18859,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       covers: dco_decode_opt_box_autoadd_i_32(arr[6]),
       customerId: dco_decode_opt_String(arr[7]),
       customerName: dco_decode_opt_String(arr[8]),
+      orderEpoch: dco_decode_opt_box_autoadd_i_64(arr[9]),
     );
   }
 
@@ -24364,6 +24365,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     var var_covers = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_customerId = sse_decode_opt_String(deserializer);
     var var_customerName = sse_decode_opt_String(deserializer);
+    var var_orderEpoch = sse_decode_opt_box_autoadd_i_64(deserializer);
     return CartMeta(
       name: var_name,
       draftId: var_draftId,
@@ -24374,6 +24376,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
       covers: var_covers,
       customerId: var_customerId,
       customerName: var_customerName,
+      orderEpoch: var_orderEpoch,
     );
   }
 
@@ -31798,6 +31801,7 @@ class RustBridgeApiImpl extends RustBridgeApiImplPlatform
     sse_encode_opt_box_autoadd_i_32(self.covers, serializer);
     sse_encode_opt_String(self.customerId, serializer);
     sse_encode_opt_String(self.customerName, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.orderEpoch, serializer);
   }
 
   @protected

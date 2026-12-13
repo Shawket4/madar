@@ -180,6 +180,9 @@ class _Fake implements MadarBridge {
 
   /// The cart of the counter, as the core holds it.
   CartMeta meta = const CartMeta(name: '');
+
+  /// Thrown by the next customer change instead of an answer.
+  MadarError? setCustomerError;
   final lines = <CartLineView>[];
   final accepted = <String>[];
   final ignored = <String>[];
@@ -268,6 +271,9 @@ class _Fake implements MadarBridge {
       return Future<void>.value();
     }
     if (name == #cartSetCustomer) {
+      if (setCustomerError case final e?) {
+        return Future<CartMeta>.error(e);
+      }
       meta = fakeCartWithCustomer(
         meta,
         a[#customerId] as String?,
@@ -1122,6 +1128,118 @@ void main() {
     await _settle(tester);
     expect(bridge.meta.customerId, 'c-mona');
     expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona', 'c-omar']);
+  });
+
+  testWidgets('Undo of a removal never reaches the next order: the sale was '
+      'charged within the toast, and Undo does nothing', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+        orderEpoch: 1,
+      )
+      ..lines.add(_line);
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier).add(_mona);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(c.read(tapQueueProvider), isEmpty);
+    // Charged: the core holds the next (empty) order in this cart.
+    bridge.meta = const CartMeta(name: '', orderEpoch: 2);
+    bridge.lines.clear();
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull, reason: 'never on the next order');
+    expect(c.read(tapQueueProvider), isEmpty, reason: 'nor back in the queue');
+  });
+
+  testWidgets('Undo of a switch never reaches the next order either', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+        orderEpoch: 1,
+      )
+      ..lines.add(_line);
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('tap-queue-next')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-omar');
+    // Parked: the cart holds the next order.
+    bridge.meta = const CartMeta(name: '', orderEpoch: 2);
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+  });
+
+  testWidgets('every removal takes a tapped customer out of the queue: the '
+      'rename sheet goes through the same one (setCustomer(null))', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(tester, bridge);
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await c.read(cartProvider(null).notifier).setCustomer(null);
+    expect(bridge.meta.customerId, isNull);
+    expect(bridge.meta.name, '');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-omar']);
+  });
+
+  testWidgets('a removal the core refuses says why, never "taken off", and '
+      'keeps them in the queue', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      )
+      ..setCustomerError = const MadarError.validation(
+        field: 'cart',
+        detail: 'the cart is busy',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier).add(_mona);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona']);
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, isNot(contains('taken off')));
+    expect(toast?.actionLabel, isNull);
   });
 
   testWidgets('the queue list: × on the one being served takes them off the '

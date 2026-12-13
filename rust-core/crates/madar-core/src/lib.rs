@@ -13319,7 +13319,7 @@ mod lifecycle_tests {
         let meta = core.cart_meta(Some(t1.clone())).unwrap();
         assert_eq!(meta.draft_id.as_deref(), Some(id.as_str()));
         assert_eq!(meta.name, "Sara");
-        assert_eq!(core.cart_meta(None).unwrap(), cart::CartMeta::default());
+        assert_eq!(core.cart_meta(None).unwrap().without_epoch(), cart::CartMeta::default());
 
         // Sign-out empties both.
         core.cart_clear_all().unwrap();

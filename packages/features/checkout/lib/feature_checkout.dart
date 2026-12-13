@@ -117,7 +117,15 @@ export 'src/serve_pick.dart'
         showServePickCloseAllSheet;
 export 'src/serve_split_panel.dart' show ServeSplitPanel;
 export 'src/tap_award.dart'
-    show LastSale, lastSaleProvider, tapMemberId, tapQueueProvider;
+    show
+        CartCustomerRemoval,
+        LastSale,
+        TapQueueNotifier,
+        lastSaleProvider,
+        sameCartOrder,
+        takeCustomerOffCart,
+        tapMemberId,
+        tapQueueProvider;
 export 'src/who_serving.dart' show WhoServing;
 export 'src/who_serving_provider.dart'
     show

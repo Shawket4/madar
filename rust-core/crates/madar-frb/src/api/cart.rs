@@ -309,6 +309,9 @@ pub struct _CartMeta {
     pub customer_id: Option<String>,
     /// The name the order took from that customer when they were put on it.
     pub customer_name: Option<String>,
+    /// Which order this cart holds (bumped when it is spent or a held order is
+    /// put in it); an Undo checks it. Read only.
+    pub order_epoch: Option<i64>,
 }
 
 #[frb(mirror(DraftSwitchView))]

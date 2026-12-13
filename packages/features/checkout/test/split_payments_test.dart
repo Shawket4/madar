@@ -169,6 +169,7 @@ class _Fake implements MadarBridge {
     final name = invocation.memberName;
     final a = invocation.namedArguments;
     if (name == #tr) return coreWord(a[#key] as String);
+    if (name == #cartMeta) return Future.value(counterMeta);
     if (name == #cartSetCustomer) {
       counterMeta = fakeCartWithCustomer(
         counterMeta,
@@ -493,14 +494,19 @@ void main() {
     expect(bridge.checkedOut!.customerId, 'c-1');
     expect(bridge.checkedOut!.customerName, 'Hana');
 
+    // She came from a tap: she waits in the queue while she is served.
+    c.read(tapQueueProvider.notifier).add(hana);
     session.clearCustomer();
     expect(c.read(checkoutProvider).customer, isNull);
     // The cart keeps what the sheet decided (2026-12-13): a removal made in
-    // Charge sticks, so opening Charge again does not bring them back.
+    // Charge sticks, so opening Charge again does not bring them back; and it
+    // is the cart's one removal, so she leaves the tap queue too (review S6).
+    await tester.pump();
     await tester.pump();
     expect(bridge.cartCustomers, ['c-1', null]);
     expect(bridge.counterMeta.customerId, isNull);
     expect(bridge.counterMeta.name, '');
+    expect(c.read(tapQueueProvider), isEmpty);
   });
 
   testWidgets('a scan attaches the member AS the customer: one person', (

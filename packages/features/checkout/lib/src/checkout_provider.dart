@@ -1133,8 +1133,14 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
   /// and the next Charge say the same person: a removal made here sticks, and
   /// takes the order's name with it when that name was theirs. An online
   /// order has nothing to keep.
-  void _rememberCustomer(CustomerView? customer) {
+  ///
+  /// Taking someone off ([removed] names them) is the cart's ONE removal
+  /// (`takeCustomerOffCart`): a customer who came from a tap leaves the tap
+  /// queue too, or its Next would put them on the next customer's order. A
+  /// bill does the same with the queue.
+  void _rememberCustomer(CustomerView? customer, {String? removed}) {
     _customerTouched = true;
+    final queue = ref.read(tapQueueProvider.notifier);
     switch (state.target) {
       case BillChargeTarget(:final ticket):
         _tryCore(
@@ -1143,6 +1149,9 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
             customerId: customer?.id,
           ),
         );
+        if (customer == null && removed != null) queue.dropServed(removed);
+      case CartChargeTarget(:final tableId) when customer == null:
+        unawaited(_quiet(() => takeCustomerOffCart(_bridge, queue, tableId)));
       case CartChargeTarget(:final tableId):
         unawaited(
           _quiet(
@@ -1164,7 +1173,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
 
   /// Drop the member and every reward with them, and the customer they are.
   void clearLoyalty() {
-    final had = state.customer != null;
+    final had = state.customer;
     _update(
       (s) => s.copyWith(
         loyaltyScan: null,
@@ -1174,7 +1183,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         customer: null,
       ),
     );
-    if (had) _rememberCustomer(null);
+    if (had != null) _rememberCustomer(null, removed: had.id);
   }
 
   // ── tender picks (the drawer's collection state) ─────────────────────────

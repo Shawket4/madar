@@ -439,6 +439,23 @@ pub(crate) const K_LEGACY_CONTEXT: &str = "cart:context";
 const K_CONTEXT_TABLES: &str = "cart:context_tables";
 /// kv key — the context's cart meta (JSON `CartMeta`).
 const K_META: &str = "cart:meta";
+/// kv: which order a context's cart holds (`CartMeta::order_epoch`).
+const K_EPOCH: &str = "cart:epoch";
+
+/// The order count of a context's cart (0 before its first order ended).
+fn epoch(store: &Store, ctx: Ctx<'_>) -> CoreResult<i64> {
+    Ok(store
+        .kv_get(&key_for(ctx, K_EPOCH))?
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .unwrap_or(0))
+}
+
+/// The cart now holds a different order (it was spent, or a held order was
+/// put in it).
+fn bump_epoch(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    let next = epoch(store, ctx)? + 1;
+    store.kv_put(&key_for(ctx, K_EPOCH), &next.to_string())
+}
 /// kv key — who started the context's cart, when it is not the signed-in
 /// person's own (JSON `CartOwner`; see `queue.rs`). Kept apart from
 /// [`CartMeta`] because the host replaces the meta wholesale.
@@ -501,6 +518,22 @@ pub struct CartMeta {
     /// it is still this one: a name typed since stays.
     #[serde(default)]
     pub customer_name: Option<String>,
+    /// Which order this context's cart holds: a count bumped whenever the cart
+    /// is spent (charged, parked, fired or emptied) or a held order is put in
+    /// it. Read, never stored with the meta (`cart:epoch`), and ignored on a
+    /// write. An Undo raised for one order checks it, so it never acts on the
+    /// next order in the same cart (review A.1, S2).
+    #[serde(default, skip_serializing)]
+    pub order_epoch: Option<i64>,
+}
+
+#[cfg(test)]
+impl CartMeta {
+    /// The meta as stored, without the order count read beside it.
+    pub(crate) fn without_epoch(mut self) -> Self {
+        self.order_epoch = None;
+        self
+    }
 }
 
 /// [`CartMeta`] with the customer set — or, with no `customer_id`, taken off.
@@ -581,10 +614,12 @@ fn track(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
 
 /// The context's cart meta (default when none was set).
 pub(crate) fn meta(store: &Store, ctx: Ctx<'_>) -> CoreResult<CartMeta> {
-    Ok(match store.kv_get(&key_for(ctx, K_META))? {
+    let mut m: CartMeta = match store.kv_get(&key_for(ctx, K_META))? {
         Some(j) => serde_json::from_str(&j).unwrap_or_default(),
         None => CartMeta::default(),
-    })
+    };
+    m.order_epoch = Some(epoch(store, ctx)?);
+    Ok(m)
 }
 
 /// Replace the context's cart meta.
@@ -639,6 +674,7 @@ pub(crate) fn forget_last_removed(store: &Store, ctx: Ctx<'_>) -> CoreResult<()>
 pub(crate) fn clear_all(store: &Store) -> CoreResult<()> {
     let tables = context_tables(store)?;
     for t in std::iter::once(None).chain(tables.iter().map(|t| Some(t.as_str()))) {
+        bump_epoch(store, t)?;
         store.kv_put(&key_for(t, K_CART), "[]")?;
         store.kv_put(&key_for(t, K_DISCOUNT), "")?;
         store.kv_put(&key_for(t, K_DISCOUNT_MANUAL), "")?;
@@ -678,7 +714,17 @@ fn load(store: &Store, ctx: Ctx<'_>) -> CoreResult<Vec<StoredLine>> {
 
 fn save(store: &Store, ctx: Ctx<'_>, lines: &[StoredLine]) -> CoreResult<()> {
     track(store, ctx)?;
-    store.kv_put(&ctx_key(ctx, K_CART)?, &serde_json::to_string(lines)?)
+    let key = ctx_key(ctx, K_CART)?;
+    // A cart with lines emptied (charged, fired, parked, voided down to
+    // nothing): the next lines are another order.
+    if lines.is_empty()
+        && store
+            .kv_get(&key)?
+            .is_some_and(|v| !matches!(v.trim(), "" | "[]"))
+    {
+        bump_epoch(store, ctx)?;
+    }
+    store.kv_put(&key, &serde_json::to_string(lines)?)
 }
 
 // ── pricing helpers (the line-money rules, mirrored from cart.dart) ───────────
@@ -2736,12 +2782,16 @@ pub(crate) fn set_cart_payload(
     crate::deals::restore_apps(store, ctx, payload.get("deals"))?;
     // The customer the order was parked with — and only theirs: a resumed
     // order never picks up whoever this context's empty cart was holding for
-    // the next sale. A payload that predates the key leaves the meta alone.
-    if payload.get("customer_id").is_some() {
-        let s = |k: &str| payload.get(k).and_then(|v| v.as_str()).map(str::to_string);
-        let mut m = meta(store, ctx)?;
-        m.customer_id = s("customer_id").filter(|c| !c.trim().is_empty());
-        m.customer_name = s("customer_name").filter(|_| m.customer_id.is_some());
+    // the next sale. A payload that predates the key was parked by a build
+    // that never kept the customer (the spent cart dropped them), so it names
+    // nobody (review A.1, S3).
+    let s = |k: &str| payload.get(k).and_then(|v| v.as_str()).map(str::to_string);
+    let mut m = meta(store, ctx)?;
+    let customer_id = s("customer_id").filter(|c| !c.trim().is_empty());
+    let customer_name = s("customer_name").filter(|_| customer_id.is_some());
+    if (m.customer_id.as_ref(), m.customer_name.as_ref()) != (customer_id.as_ref(), customer_name.as_ref()) {
+        m.customer_id = customer_id;
+        m.customer_name = customer_name;
         set_meta(store, ctx, &m)?;
     }
     // The cook's notes come back with the order (none, from a payload parked
@@ -2756,6 +2806,8 @@ pub(crate) fn set_cart_payload(
         ctx,
         payload.get("kitchen_note").and_then(|v| v.as_str()),
     )?;
+    // A held order is in the cart now: another order than whatever it held.
+    bump_epoch(store, ctx)?;
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not leak across orders
     save(store, ctx, &lines)?;
     Ok(view(&lines))
@@ -3374,10 +3426,41 @@ mod tests {
         set_meta(&s, None, &with_customer(CartMeta::default(), Some("c9".into()), None, None)).unwrap();
         set_cart_payload(&s, None, &nobody).unwrap();
         assert_eq!(meta(&s, None).unwrap().customer_id, None);
-        // A payload that predates the key leaves the meta alone.
+        // A payload that predates the key was parked by a build that never
+        // kept the customer: it names nobody, never the one the cart held.
         set_meta(&s, None, &with_customer(CartMeta::default(), Some("c9".into()), None, None)).unwrap();
         set_cart_payload(&s, None, &serde_json::json!({"lines": []})).unwrap();
-        assert_eq!(meta(&s, None).unwrap().customer_id.as_deref(), Some("c9"));
+        assert_eq!(meta(&s, None).unwrap().customer_id, None);
+    }
+
+    /// Which order a cart holds moves when the cart is spent or a held order
+    /// is put in it, and never with a pick or an edit: an Undo raised for one
+    /// order can tell it is still looking at that order (review A.1, S2).
+    #[test]
+    fn the_order_count_moves_only_when_the_order_does() {
+        let s = store();
+        let e = |s: &Store| meta(s, None).unwrap().order_epoch.unwrap();
+        let start = e(&s);
+        set_meta(&s, None, &with_customer(CartMeta::default(), Some("c1".into()), Some("Mona".into()), None)).unwrap();
+        assert_eq!(e(&s), start, "a customer on an empty cart is the same (next) order");
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        assert_eq!(e(&s), start, "ringing is the same order");
+        set_meta(&s, None, &CartMeta { order_epoch: Some(99), ..meta(&s, None).unwrap() }).unwrap();
+        assert_eq!(e(&s), start, "a host's copy never writes it");
+        clear(&s, None).unwrap();
+        let spent = e(&s);
+        assert!(spent > start, "a spent cart holds the next order");
+        clear(&s, None).unwrap();
+        assert_eq!(e(&s), spent, "emptying an empty cart is no new order");
+        let parked = serde_json::json!({"lines": [], "customer_id": null});
+        set_cart_payload(&s, None, &parked).unwrap();
+        assert!(e(&s) > spent, "a held order put in the cart is another order");
+        // Every context counts its own.
+        let t = e(&s);
+        add(&s, Some("t1"), "tea", "Tea", 300).unwrap();
+        clear(&s, Some("t1")).unwrap();
+        assert_eq!(e(&s), t);
     }
 
     // ── A line may never come to less than nothing (owner, 2026-09-18) ──
@@ -3651,6 +3734,7 @@ mod tests {
                 covers: Some(4),
                 customer_id: Some("c1".into()),
                 customer_name: None,
+                order_epoch: None,
             };
             set_meta(&s, Some("t1"), &m).unwrap();
             set_meta(
@@ -3674,13 +3758,13 @@ mod tests {
             Some("d9")
         );
         assert_eq!(meta(&s, None).unwrap().name, "Walk-in");
-        assert_eq!(meta(&s, Some("t2")).unwrap(), CartMeta::default());
+        assert_eq!(meta(&s, Some("t2")).unwrap().without_epoch(), CartMeta::default());
         assert_eq!(
             table_contexts_with_lines(&s).unwrap(),
             vec!["t1".to_string()]
         );
         clear(&s, Some("t1")).unwrap();
-        assert_eq!(meta(&s, Some("t1")).unwrap(), CartMeta::default());
+        assert_eq!(meta(&s, Some("t1")).unwrap().without_epoch(), CartMeta::default());
         assert_eq!(meta(&s, None).unwrap().name, "Walk-in");
         let _ = std::fs::remove_file(&path);
     }
@@ -3703,7 +3787,7 @@ mod tests {
         clear_all(&s).unwrap();
         assert!(lines(&s, None).unwrap().is_empty());
         assert!(lines(&s, Some("t1")).unwrap().is_empty());
-        assert_eq!(meta(&s, Some("t1")).unwrap(), CartMeta::default());
+        assert_eq!(meta(&s, Some("t1")).unwrap().without_epoch(), CartMeta::default());
     }
     #[test]
     fn add_merges_and_appends() {
