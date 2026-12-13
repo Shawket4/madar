@@ -44,6 +44,15 @@ class TapQueueNotifier extends Notifier<List<CustomerView>> {
       if (tapMemberId(c) != memberId) c,
   ];
 
+  /// Put [customer] back where they stood (an Undo of a removal). Already
+  /// queued again meanwhile: left where they are.
+  void restore(int at, CustomerView customer) {
+    final id = tapMemberId(customer);
+    if (state.any((c) => tapMemberId(c) == id)) return;
+    final i = at.clamp(0, state.length);
+    state = [...state.take(i), customer, ...state.skip(i)];
+  }
+
   /// True once for a queued member: a sale that names them is being paid.
   bool take(String memberId) {
     if (!state.any((c) => tapMemberId(c) == memberId)) return false;

@@ -139,6 +139,11 @@ class _Fake implements MadarBridge {
   /// The customers this till's list holds, as `customerById` answers.
   final customers = <String, CustomerView>{};
 
+  /// The counter cart's meta as the core keeps it; every
+  /// `cartSetCustomer(customerId)` the session made, in order.
+  CartMeta counterMeta = const CartMeta(name: '');
+  final cartCustomers = <String?>[];
+
   /// Every `setTicketCustomer(ticketId, customerId)`, in order: what the core
   /// keeps for an open bill.
   final billCustomers = <(String, String?)>[];
@@ -164,6 +169,15 @@ class _Fake implements MadarBridge {
     final name = invocation.memberName;
     final a = invocation.namedArguments;
     if (name == #tr) return coreWord(a[#key] as String);
+    if (name == #cartSetCustomer) {
+      counterMeta = fakeCartWithCustomer(
+        counterMeta,
+        a[#customerId] as String?,
+        a[#customerName] as String?,
+      );
+      cartCustomers.add(counterMeta.customerId);
+      return Future.value(counterMeta);
+    }
     if (name == #canWaiveServiceCharge) return true;
     if (name == #cartRewardLines || name == #ticketRewardLines) {
       return const <RewardLineInput>[];
@@ -481,6 +495,12 @@ void main() {
 
     session.clearCustomer();
     expect(c.read(checkoutProvider).customer, isNull);
+    // The cart keeps what the sheet decided (2026-12-13): a removal made in
+    // Charge sticks, so opening Charge again does not bring them back.
+    await tester.pump();
+    expect(bridge.cartCustomers, ['c-1', null]);
+    expect(bridge.counterMeta.customerId, isNull);
+    expect(bridge.counterMeta.name, '');
   });
 
   testWidgets('a scan attaches the member AS the customer: one person', (

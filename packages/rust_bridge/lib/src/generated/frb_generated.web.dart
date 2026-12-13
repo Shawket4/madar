@@ -124,6 +124,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   AssetSyncView dco_decode_asset_sync_view(dynamic raw);
 
   @protected
+  BalanceCardView dco_decode_balance_card_view(dynamic raw);
+
+  @protected
   BatchAuthorizeView dco_decode_batch_authorize_view(dynamic raw);
 
   @protected
@@ -170,6 +173,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ComboDraft dco_decode_box_autoadd_combo_draft(dynamic raw);
+
+  @protected
+  CustomerBalanceView dco_decode_box_autoadd_customer_balance_view(dynamic raw);
 
   @protected
   CustomerProfileView dco_decode_box_autoadd_customer_profile_view(dynamic raw);
@@ -413,6 +419,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CustomerAddressView dco_decode_customer_address_view(dynamic raw);
 
   @protected
+  CustomerBalanceView dco_decode_customer_balance_view(dynamic raw);
+
+  @protected
   CustomerPageView dco_decode_customer_page_view(dynamic raw);
 
   @protected
@@ -585,6 +594,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<AppliedDealView> dco_decode_list_applied_deal_view(dynamic raw);
+
+  @protected
+  List<BalanceCardView> dco_decode_list_balance_card_view(dynamic raw);
 
   @protected
   List<BookingView> dco_decode_list_booking_view(dynamic raw);
@@ -1079,6 +1091,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComboDraft? dco_decode_opt_box_autoadd_combo_draft(dynamic raw);
 
   @protected
+  CustomerBalanceView? dco_decode_opt_box_autoadd_customer_balance_view(
+    dynamic raw,
+  );
+
+  @protected
   CustomerProfileView? dco_decode_opt_box_autoadd_customer_profile_view(
     dynamic raw,
   );
@@ -1558,6 +1575,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   AssetSyncView sse_decode_asset_sync_view(SseDeserializer deserializer);
 
   @protected
+  BalanceCardView sse_decode_balance_card_view(SseDeserializer deserializer);
+
+  @protected
   BatchAuthorizeView sse_decode_batch_authorize_view(
     SseDeserializer deserializer,
   );
@@ -1622,6 +1642,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ComboDraft sse_decode_box_autoadd_combo_draft(SseDeserializer deserializer);
+
+  @protected
+  CustomerBalanceView sse_decode_box_autoadd_customer_balance_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CustomerProfileView sse_decode_box_autoadd_customer_profile_view(
@@ -1933,6 +1958,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CustomerBalanceView sse_decode_customer_balance_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CustomerPageView sse_decode_customer_page_view(SseDeserializer deserializer);
 
   @protected
@@ -2133,6 +2163,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<AppliedDealView> sse_decode_list_applied_deal_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BalanceCardView> sse_decode_list_balance_card_view(
     SseDeserializer deserializer,
   );
 
@@ -2863,6 +2898,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CustomerBalanceView? sse_decode_opt_box_autoadd_customer_balance_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CustomerProfileView? sse_decode_opt_box_autoadd_customer_profile_view(
     SseDeserializer deserializer,
   );
@@ -3437,6 +3477,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_asset_sync_view(AssetSyncView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_balance_card_view(
+    BalanceCardView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_batch_authorize_view(
     BatchAuthorizeView self,
     SseSerializer serializer,
@@ -3520,6 +3566,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_combo_draft(
     ComboDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_customer_balance_view(
+    CustomerBalanceView self,
     SseSerializer serializer,
   );
 
@@ -3932,6 +3984,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_customer_balance_view(
+    CustomerBalanceView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_customer_page_view(
     CustomerPageView self,
     SseSerializer serializer,
@@ -4192,6 +4250,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_applied_deal_view(
     List<AppliedDealView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_balance_card_view(
+    List<BalanceCardView> self,
     SseSerializer serializer,
   );
 
@@ -5107,6 +5171,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_opt_box_autoadd_combo_draft(
     ComboDraft? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_customer_balance_view(
+    CustomerBalanceView? self,
     SseSerializer serializer,
   );
 

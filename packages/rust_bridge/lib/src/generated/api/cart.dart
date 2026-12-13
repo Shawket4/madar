@@ -246,6 +246,9 @@ class CartMeta {
   final int? covers;
   final String? customerId;
 
+  /// The name the order took from that customer when they were put on it.
+  final String? customerName;
+
   const CartMeta({
     required this.name,
     this.draftId,
@@ -255,6 +258,7 @@ class CartMeta {
     this.startedAt,
     this.covers,
     this.customerId,
+    this.customerName,
   });
 
   @override
@@ -266,7 +270,8 @@ class CartMeta {
       guestName.hashCode ^
       startedAt.hashCode ^
       covers.hashCode ^
-      customerId.hashCode;
+      customerId.hashCode ^
+      customerName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -280,7 +285,8 @@ class CartMeta {
           guestName == other.guestName &&
           startedAt == other.startedAt &&
           covers == other.covers &&
-          customerId == other.customerId;
+          customerId == other.customerId &&
+          customerName == other.customerName;
 }
 
 class CartOptionalView {

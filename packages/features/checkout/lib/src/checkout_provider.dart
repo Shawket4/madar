@@ -834,10 +834,17 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     final redeemable =
         _tryCore(() => bridge.cartRewardLines(tableId: tableId)) ??
         const <RewardLineInput>[];
-    // The customer picked on the cart, from the till's own list.
+    // The customer picked on the cart, from the till's own list, else as a
+    // tap described them (someone who joined at the stand a minute ago, as
+    // `_startFixed` does): without that the cart named them and Charge did
+    // not, so the sale went out with nobody.
     final picked = pickedId == null
         ? null
-        : _tryCore(() => bridge.customerById(id: pickedId));
+        : _tryCore(() => bridge.customerById(id: pickedId)) ??
+              ref
+                  .read(tapQueueProvider)
+                  .where((c) => c.id == pickedId || tapMemberId(c) == pickedId)
+                  .firstOrNull;
     _updateFor(
       session,
       (s) => _withSession(s, bridge).copyWith(
@@ -1003,6 +1010,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       final person = _tryCore(
         () => bridge.customerForMember(memberId: scan.member.id),
       );
+      final before = state.customer;
       _update(
         (s) => s.copyWith(
           loyaltyScan: scan,
@@ -1012,6 +1020,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
           customer: person,
         ),
       );
+      // A cart's customer is the cart's: the scan names them there too.
+      if (state.target is CartChargeTarget && person?.id != before?.id) {
+        _rememberCustomer(person);
+      }
       MadarHaptics.success();
       return true;
     } on MadarError catch (e) {
@@ -1111,21 +1123,38 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
               loyaltyError: null,
             );
     });
-    _rememberBillCustomer(customer.id);
+    _rememberCustomer(customer);
   }
 
-  /// A table's bill keeps its customer in the core from the moment they are
-  /// picked: closing the drawer, or the app, does not lose them, and the
-  /// settle carries them. A cart and an online order have nothing to keep.
-  void _rememberBillCustomer(String? customerId) {
+  /// The sale's customer is kept where the sale lives from the moment they
+  /// are picked or taken off. A table's bill keeps them in the core: closing
+  /// the drawer, or the app, does not lose them, and the settle carries them.
+  /// A cart keeps them in its own meta (`cartSetCustomer`), so the cart's bar
+  /// and the next Charge say the same person: a removal made here sticks, and
+  /// takes the order's name with it when that name was theirs. An online
+  /// order has nothing to keep.
+  void _rememberCustomer(CustomerView? customer) {
     _customerTouched = true;
-    if (state.target case BillChargeTarget(:final ticket)) {
-      _tryCore(
-        () => _bridge.setTicketCustomer(
-          ticketId: ticket.id,
-          customerId: customerId,
-        ),
-      );
+    switch (state.target) {
+      case BillChargeTarget(:final ticket):
+        _tryCore(
+          () => _bridge.setTicketCustomer(
+            ticketId: ticket.id,
+            customerId: customer?.id,
+          ),
+        );
+      case CartChargeTarget(:final tableId):
+        unawaited(
+          _quiet(
+            () => _bridge.cartSetCustomer(
+              tableId: tableId,
+              customerId: customer?.id,
+              customerName: customer?.name,
+            ),
+          ),
+        );
+      case OnlineChargeTarget() || null:
+        break;
     }
   }
 
@@ -1145,7 +1174,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         customer: null,
       ),
     );
-    if (had) _rememberBillCustomer(null);
+    if (had) _rememberCustomer(null);
   }
 
   // ── tender picks (the drawer's collection state) ─────────────────────────

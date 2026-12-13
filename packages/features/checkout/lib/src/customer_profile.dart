@@ -22,7 +22,8 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show FutureProviderFamily;
+import 'package:flutter_riverpod/misc.dart'
+    show FutureProviderFamily, ProviderFamily;
 import 'package:rust_bridge/rust_bridge.dart';
 
 /// Puts lines on the sale in hand; resolves when they are on it.
@@ -47,6 +48,30 @@ customerProfileProvider = FutureProvider.autoDispose
       // breaks the cart, the card or the tap question it sits in.
       try {
         return await ref.read(bridgeProvider).customerProfile(customerId: id);
+      } on Object {
+        return null;
+      }
+    });
+
+/// A member's loyalty balance for their profile, in the programme's own
+/// terms (`MadarCore::customer_balance`): the till's own rows, so it shows
+/// offline (marked "as of" when the till has not heard the server for a
+/// while). Null for anyone who is not a member, and where the server sends
+/// no balance yet (the header's chip then says "Member" alone).
+final ProviderFamily<CustomerBalanceView?, String> customerBalanceProvider =
+    Provider.autoDispose.family<CustomerBalanceView?, String>((ref, id) {
+      ref
+        ..watch(customersTickProvider)
+        // Offline or back online: "as of" comes and goes with it.
+        ..watch(connectivityProvider.select((c) => c.reachable));
+      try {
+        ref.watch(localeProvider);
+      } on Object {
+        // Worded in whatever language the core has.
+      }
+      // A balance that cannot be read is none: never what breaks a profile.
+      try {
+        return ref.read(bridgeProvider).customerBalance(customerId: id);
       } on Object {
         return null;
       }
@@ -207,6 +232,10 @@ class CustomerProfileBody extends ConsumerWidget {
         ),
         if (actions.isNotEmpty)
           Wrap(spacing: Space.sm, runSpacing: Space.sm, children: actions),
+        // A member's balance, in the programme's own terms, up top: what the
+        // teller is asked first ("how many points do I have?").
+        if (ref.watch(customerBalanceProvider(customerId)) case final balance?)
+          CustomerBalanceCard(balance: balance),
         // The server's history is not in yet: what follows is this till's
         // own sales, and says so; never a month shown as a lifetime.
         if (p.historyPending)
@@ -366,17 +395,13 @@ class _Header extends StatelessWidget {
         ? _hue(colors.brand, brandWash(colors))
         : tierHue(colors, profile.row.tier);
     final name = c.name.trim();
-    // The phone on its own line; a member's balance, in the programme's own
-    // unit, belongs to the membership (beside the visits it would read as a
-    // second, different count).
+    // The phone on its own line. The chip says "Member"; the balance, in
+    // the programme's own terms, is the balance card right under the header
+    // (2026-12-13), never a second count squeezed into a chip.
     final sub = phone == null
         ? bridge.tr(key: 'customers.no_phone')
         : MadarFormat.ltr(phone);
-    final memberLabel = switch (c.balanceLabel) {
-      final b? =>
-        bridge.tr(key: 'customers.member_balance').replaceAll('{balance}', b),
-      null => bridge.tr(key: 'customers.member'),
-    };
+    final memberLabel = bridge.tr(key: 'customers.member');
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.md,
@@ -698,6 +723,126 @@ class _UsualCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// A member's loyalty balance: each card's figure in the programme's own
+/// terms, a bar toward the next reward where the card has one, and what is
+/// left ("2 more to a reward", "A reward is ready"). "As of" when the till
+/// has not heard the server for a while.
+class CustomerBalanceCard extends ConsumerWidget {
+  const CustomerBalanceCard({required this.balance, super.key});
+
+  final CustomerBalanceView balance;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.madarColors;
+    final bridge = ref.bridge;
+    final ink = colors.success;
+    return Container(
+      key: const ValueKey('profile.balance'),
+      padding: const EdgeInsetsDirectional.all(Space.lg),
+      decoration: BoxDecoration(
+        color: ink.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(Radii.card),
+        border: Border.all(color: ink.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: Space.md,
+        children: [
+          Row(
+            spacing: Space.xs,
+            children: [
+              MadarGlyphIcon(
+                MadarGlyph.bookmark,
+                size: IconSize.xs,
+                color: ink,
+                filled: true,
+              ),
+              Expanded(
+                child: Text(
+                  bridge.tr(key: 'customers.balance_title').toUpperCase(),
+                  style: MadarType.label.copyWith(
+                    color: ink,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+              if (balance.asOfLabel case final asOf?)
+                Flexible(
+                  child: MadarClippedText(
+                    asOf,
+                    key: const ValueKey('profile.balance-as-of'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: MadarType.bodySm.copyWith(color: colors.textMuted),
+                  ),
+                ),
+            ],
+          ),
+          for (final card in balance.cards) _BalanceLine(card: card, ink: ink),
+        ],
+      ),
+    );
+  }
+}
+
+class _BalanceLine extends StatelessWidget {
+  const _BalanceLine({required this.card, required this.ink});
+
+  final BalanceCardView card;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.madarColors;
+    final goal = card.goal;
+    final ready = goal > 0 && card.balance >= goal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.xs,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          spacing: Space.sm,
+          children: [
+            Expanded(
+              child: MadarClippedText(
+                card.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: MadarType.body.copyWith(color: colors.textSecondary),
+              ),
+            ),
+            Text(
+              MadarFormat.isolate(card.valueLabel),
+              style: MadarType.h3.copyWith(color: colors.textPrimary),
+            ),
+          ],
+        ),
+        if (goal > 0)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(Radii.pill),
+            child: LinearProgressIndicator(
+              value: ready ? 1 : (card.progress / goal).clamp(0, 1).toDouble(),
+              minHeight: Space.xs,
+              color: ink,
+              backgroundColor: ink.withValues(alpha: Opacities.border),
+            ),
+          ),
+        if (card.progressLabel.isNotEmpty)
+          Text(
+            MadarFormat.isolate(card.progressLabel),
+            style: MadarType.bodySm.copyWith(
+              color: ready ? ink : colors.textSecondary,
+              fontWeight: ready ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
+      ],
     );
   }
 }

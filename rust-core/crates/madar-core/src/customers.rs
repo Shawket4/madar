@@ -133,6 +133,112 @@ pub struct CustomerView {
     pub source: Option<String>,
 }
 
+/// A member's loyalty balance as the till's profile shows it, in the
+/// programme's own terms. Read from the `customer` feed row (the server keeps
+/// it fresh within a minute of a movement) and the branch's programme
+/// (`branch_settings.loyalty`): local, so it shows offline.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CustomerBalanceView {
+    /// `points` | `visits`: what the programme collects.
+    pub mode: String,
+    /// The programme's own card first, then the stamp tracks 2-4 the feed
+    /// carries (by position).
+    pub cards: Vec<BalanceCardView>,
+    /// "As of Dec 12 · 02:05 PM" when this till has not heard the server for
+    /// a while (offline, or a feed that stopped); `None` while it is fresh.
+    pub as_of_label: Option<String>,
+}
+
+/// One card of a member's balance.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BalanceCardView {
+    /// "Points", "Stamps", or a stamp track's own name.
+    pub title: String,
+    pub balance: i64,
+    /// What a reward takes on this card; 0 when the till does not know.
+    pub goal: i64,
+    /// The balance in words: "120 points", "6 stamps".
+    pub value_label: String,
+    /// Toward the next reward, `0..=goal` (the rewards earned set aside).
+    pub progress: i64,
+    /// "2 more to a reward", "A reward is ready", "2 rewards ready"; empty
+    /// without a goal.
+    pub progress_label: String,
+}
+
+/// A feed that has not answered for this long makes the balance "as of".
+const BALANCE_STALE_SECS: i64 = 5 * 60;
+
+/// A card's figures in words, from its balance and what a reward takes.
+fn balance_card(title: String, value_label: String, balance: i64, goal: i64, locale: &str) -> BalanceCardView {
+    let as_i32 = |n: i64| i32::try_from(n.clamp(0, i64::from(i32::MAX))).unwrap_or(i32::MAX);
+    let (progress, progress_label) = if goal > 0 {
+        let card = madar_loyalty::card::card(as_i32(balance), as_i32(goal));
+        let label = if card.rewards_ready > 0 {
+            crate::i18n::tr_count(locale, "customers.rewards_ready", i64::from(card.rewards_ready))
+                .replace("{n}", &card.rewards_ready.to_string())
+        } else {
+            crate::i18n::tr(locale, "customers.to_reward").replace("{n}", &card.points_to_next_reward.to_string())
+        };
+        (i64::from(card.progress_to_next), label)
+    } else {
+        (0, String::new())
+    };
+    BalanceCardView { title, balance: balance.max(0), goal: goal.max(0), value_label, progress, progress_label }
+}
+
+/// [`CustomerBalanceView`] from a member's feed row and the branch's
+/// programme, `None` for anyone who is not a member and for a row from a
+/// server that does not send balances.
+pub(crate) fn balance_view(
+    row: &serde_json::Value,
+    loyalty: Option<&serde_json::Value>,
+    as_of_label: Option<String>,
+    locale: &str,
+) -> Option<CustomerBalanceView> {
+    member_id(row)?;
+    let mode = loyalty
+        .map(|v| crate::loyalty::settings_from_value(Some(v)).mode)
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| "points".into());
+    let visits = mode == "visits";
+    let balance = row.get(if visits { "visits_balance" } else { "points_balance" })?.as_i64()?;
+    let tracks = loyalty.and_then(|v| v.get("tracks")).and_then(|t| t.as_array()).cloned().unwrap_or_default();
+    let size_of = |pos: i64| {
+        tracks
+            .iter()
+            .find(|t| t.get("position").and_then(|p| p.as_i64()) == Some(pos))
+            .and_then(|t| t.get("size").and_then(|s| s.as_i64()))
+    };
+    // Track 1 is the programme's own card: its size is the programme's.
+    let goal = loyalty.and_then(|v| v.get("card_size")).and_then(|s| s.as_i64()).or_else(|| size_of(1)).unwrap_or(0);
+    let stamps = |n: i64| crate::i18n::tr_count(locale, "customers.n_stamps", n).replace("{n}", &n.to_string());
+    let (title, words) = if visits {
+        (crate::i18n::tr(locale, "customers.balance_stamps"), stamps(balance))
+    } else {
+        (
+            crate::i18n::tr(locale, "customers.balance_points"),
+            format!("{balance} {}", crate::loyalty::balance_label(&mode, locale)),
+        )
+    };
+    let mut cards = vec![balance_card(title, words, balance, goal, locale)];
+    // The stamp tracks 2-4, only from a server that sends their balances.
+    if visits && row.get("track_balances").is_some() {
+        let held = row.get("track_balances").and_then(|t| t.as_object());
+        for t in tracks.iter().filter(|t| t.get("position").and_then(|p| p.as_i64()).is_some_and(|p| p > 1)) {
+            let pos = t.get("position").and_then(|p| p.as_i64()).unwrap_or_default();
+            let name = |k: &str| t.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty());
+            let title = crate::menu::pick_lang(name("name_en").unwrap_or_default(), name("name_ar").unwrap_or_default(), locale);
+            let title = if title.trim().is_empty() { crate::i18n::tr(locale, "customers.balance_stamps") } else { title };
+            let n = held.and_then(|h| h.get(&pos.to_string())).and_then(|v| v.as_i64()).unwrap_or(0);
+            cards.push(balance_card(title, stamps(n), n, size_of(pos).unwrap_or(0), locale));
+        }
+    }
+    Some(CustomerBalanceView { mode, cards, as_of_label })
+}
+
 /// The canonical key a phone is matched by (see [`crate::phone`]).
 pub(crate) fn phone_key(phone: &str) -> Option<String> {
     crate::phone::canonical(phone)
@@ -208,6 +314,11 @@ fn view(row: &serde_json::Value, may_see_phone: bool, pending: bool, mode: &str,
 /// different count of visits (owner, 2026-12-12).
 fn balance_words(balance: i64, mode: &str, goal: Option<i64>, locale: &str) -> String {
     match (mode, goal.filter(|g| *g > 0)) {
+        // A full card says what it is worth now, never "18 / 8".
+        ("visits", Some(goal)) if balance >= goal => {
+            let ready = balance / goal;
+            crate::i18n::tr_count(locale, "customers.rewards_ready", ready).replace("{n}", &ready.to_string())
+        }
         ("visits", Some(goal)) => crate::i18n::tr(locale, "customers.stamps_progress")
             .replace("{n}", &balance.to_string())
             .replace("{goal}", &goal.to_string()),
@@ -384,13 +495,16 @@ impl MadarCore {
             .as_ref()
             .map(|v| crate::loyalty::settings_from_value(Some(v)).mode)
             .unwrap_or_default();
-        // The stamp card's goal: track 1's size, when the feed says it.
-        let goal = loyalty
-            .as_ref()
-            .and_then(|v| v.get("tracks"))
-            .and_then(|t| t.as_array())
-            .and_then(|t| t.iter().find(|x| x.get("position").and_then(|p| p.as_i64()) == Some(1)))
-            .and_then(|x| x.get("size").and_then(|s| s.as_i64()));
+        // The stamp card's goal: the programme's own card size (the feed's
+        // `card_size`), else track 1's size, when the feed says either.
+        let goal = loyalty.as_ref().and_then(|v| v.get("card_size")).and_then(|s| s.as_i64()).or_else(|| {
+            loyalty
+                .as_ref()
+                .and_then(|v| v.get("tracks"))
+                .and_then(|t| t.as_array())
+                .and_then(|t| t.iter().find(|x| x.get("position").and_then(|p| p.as_i64()) == Some(1)))
+                .and_then(|x| x.get("size").and_then(|s| s.as_i64()))
+        });
         move |r| {
             let id = r.get("id").and_then(|v| v.as_str()).unwrap_or_default();
             view_with_goal(r, see, pending.contains(id), &mode, goal, &locale)
@@ -406,6 +520,38 @@ impl MadarCore {
         let branch = self.session_branch_id()?;
         let view = self.view_of();
         Ok(search_rows(&self.customer_rows(&branch), &query).iter().filter_map(view).collect())
+    }
+
+    /// A member's loyalty balance for their profile, in the programme's own
+    /// terms (points; or stamps with what is left to a reward), from the
+    /// till's own rows: it shows offline, marked "as of" when the till has
+    /// not heard the server for a while. `None` for anyone who is not a
+    /// member, and wherever the server has not sent a balance (an older
+    /// server: the profile then says "Member" alone). Spending still re-reads
+    /// the card live (`loyalty_refresh`). Local; no network.
+    pub fn customer_balance(&self, customer_id: String) -> Result<Option<CustomerBalanceView>, CoreError> {
+        let branch = self.session_branch_id()?;
+        let row = self
+            .customer_row_slim(&branch, &customer_id)
+            .or_else(|| member_row(&self.customer_rows(&branch), &customer_id).cloned());
+        let Some(row) = row else { return Ok(None) };
+        let loyalty = self
+            .branch_field::<serde_json::Value>(crate::branch_reads::F_LOYALTY)
+            .ok()
+            .and_then(|f| f.value());
+        let as_of = self
+            .store
+            .kv_get(&format!("{}{branch}", crate::sync_pull::K_LAST_OK))
+            .ok()
+            .flatten()
+            .filter(|at| {
+                madar_time::wire::parse_rfc3339(at)
+                    .is_some_and(|t| (self.corrected_now() - t).whole_seconds() > BALANCE_STALE_SECS)
+            })
+            .map(|at| {
+                crate::i18n::tr(&self.current_locale(), "customers.balance_as_of").replace("{time}", &self.format_stamp(at))
+            });
+        Ok(balance_view(&row, loyalty.as_ref(), as_of, &self.current_locale()))
     }
 
     /// One customer from the local list (an attached sale shows its name).
@@ -850,13 +996,26 @@ impl MadarCore {
             )?;
         }
         tx.execute("DELETE FROM kv WHERE k=?1", [format!("{TICKET_CUSTOMER_KV}{ticket_id}")])?;
-        // The settle speaks for the bill now: a choice still waiting to be
-        // sent ahead of it would only say the same thing twice.
-        if *who != BillCustomer::Unsaid {
-            tx.execute(
-                "DELETE FROM outbox WHERE (id=?1 OR id LIKE ?1 || ':%') AND status IN ('pending','dead')",
-                [format!("{TICKET_CUSTOMER_OP}{ticket_id}")],
-            )?;
+        // A pick: the settle speaks for the bill now, and a choice still
+        // waiting to be sent ahead of it would only say the same thing twice.
+        // A removal cannot ride the settle (no customer there means "the
+        // bill's own"), so a removal still waiting STAYS ahead of it: the
+        // server's bill names nobody by the time the settle lands, and the
+        // sale is never theirs, not even until the attach that follows it.
+        match who {
+            BillCustomer::Chosen(_) => {
+                tx.execute(
+                    "DELETE FROM outbox WHERE (id=?1 OR id LIKE ?1 || ':%') AND status IN ('pending','dead')",
+                    [format!("{TICKET_CUSTOMER_OP}{ticket_id}")],
+                )?;
+            }
+            BillCustomer::Removed => {
+                tx.execute(
+                    "DELETE FROM outbox WHERE (id=?1 OR id LIKE ?1 || ':%') AND status='dead'",
+                    [format!("{TICKET_CUSTOMER_OP}{ticket_id}")],
+                )?;
+            }
+            BillCustomer::Unsaid => {}
         }
         Ok(())
     }
@@ -1229,5 +1388,61 @@ mod tests {
         assert_eq!(member_row(&rows, "m1").unwrap()["id"], "m1");
         assert_eq!(member_row(&rows[..1], "m1").unwrap()["id"], "c1");
         assert!(member_row(&rows, "m2").is_none());
+    }
+
+    /// A member's balance on the profile, in the programme's own terms: points
+    /// as points with what is left to a reward; stamps as stamps; the stamp
+    /// tracks by their own names; nothing for a non-member or from a server
+    /// that sends no balance (the profile then says "Member" alone).
+    #[test]
+    fn a_members_balance_reads_in_the_programmes_terms() {
+        let omar = json!({"id": "c2", "name": "Omar", "is_member": true, "points_balance": 120, "visits_balance": 6});
+        let points = json!({"enabled": true, "mode": "points", "card_size": 150});
+        let b = balance_view(&omar, Some(&points), None, "en").unwrap();
+        assert_eq!(b.mode, "points");
+        let c = &b.cards[0];
+        assert_eq!((c.title.as_str(), c.value_label.as_str()), ("Points", "120 points"));
+        assert_eq!((c.balance, c.goal, c.progress), (120, 150, 120));
+        assert_eq!(c.progress_label, "30 more to a reward");
+        assert_eq!(b.cards.len(), 1);
+
+        // Stamps, two rewards earned and two toward the third; the tracks by name.
+        let rich = json!({"id": "c2", "name": "Omar", "is_member": true, "visits_balance": 18,
+                          "track_balances": {"2": 3}});
+        let visits = json!({"enabled": true, "mode": "visits", "card_size": 8,
+                            "tracks": [{"position": 1, "name_en": "", "size": null},
+                                       {"position": 2, "name_en": "Cakes", "name_ar": "كيك", "size": 4},
+                                       {"position": 3, "name_en": "Sandwiches", "size": 6}]});
+        let b = balance_view(&rich, Some(&visits), None, "en").unwrap();
+        assert_eq!(b.cards.len(), 3);
+        assert_eq!((b.cards[0].title.as_str(), b.cards[0].value_label.as_str()), ("Stamps", "18 stamps"));
+        assert_eq!((b.cards[0].progress, b.cards[0].progress_label.as_str()), (2, "2 rewards ready"));
+        assert_eq!((b.cards[1].title.as_str(), b.cards[1].balance, b.cards[1].goal), ("Cakes", 3, 4));
+        assert_eq!(b.cards[1].progress_label, "1 more to a reward");
+        assert_eq!((b.cards[2].title.as_str(), b.cards[2].balance), ("Sandwiches", 0));
+        let ar = balance_view(&rich, Some(&visits), None, "ar").unwrap();
+        assert_eq!(ar.cards[0].title, "الأختام");
+        assert_eq!(ar.cards[1].title, "كيك");
+        assert_eq!(ar.cards[1].progress_label, "باقي 1 للمكافأة");
+        // The screenshots' Mona: 6 stamps on an 8-stamp card.
+        let mona = json!({"id": "c-mona", "name": "Mona Adel", "is_member": true, "visits_balance": 6});
+        let card = json!({"mode": "visits", "card_size": 8});
+        let b = balance_view(&mona, Some(&card), None, "en").unwrap();
+        assert_eq!((b.cards[0].value_label.as_str(), b.cards[0].progress, b.cards[0].progress_label.as_str()), ("6 stamps", 6, "2 more to a reward"));
+        let b = balance_view(&mona, Some(&card), None, "ar").unwrap();
+        assert_eq!((b.cards[0].value_label.as_str(), b.cards[0].progress_label.as_str()), ("6 أختام", "باقي 2 للمكافأة"));
+        assert_eq!(view_with_goal(&mona, true, false, "visits", Some(8), "en").unwrap().balance_label.as_deref(), Some("6 / 8 to a reward"));
+        // A card with no known size: the balance alone, no bar.
+        let b = balance_view(&omar, Some(&json!({"mode": "visits"})), None, "en").unwrap();
+        assert_eq!((b.cards[0].goal, b.cards[0].progress_label.as_str()), (0, ""));
+        // Tracks only from a server that sends their balances.
+        assert_eq!(balance_view(&omar, Some(&visits), None, "en").unwrap().cards.len(), 1);
+
+        let plain = json!({"id": "c4", "name": "Ali", "is_member": false, "points_balance": 0});
+        assert!(balance_view(&plain, Some(&points), None, "en").is_none());
+        let old_server = json!({"id": "c5", "name": "Sara", "is_member": true});
+        assert!(balance_view(&old_server, Some(&points), None, "en").is_none());
+        // The chip's words take the programme's card size too.
+        assert_eq!(view_with_goal(&rich, true, false, "visits", Some(8), "en").unwrap().balance_label.as_deref(), Some("2 rewards ready"));
     }
 }

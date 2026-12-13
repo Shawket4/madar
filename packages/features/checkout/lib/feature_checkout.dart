@@ -44,9 +44,11 @@ export 'src/customer_card.dart'
 export 'src/customer_profile.dart'
     show
         AddProfileLines,
+        CustomerBalanceCard,
         CustomerProfileBody,
         CustomerTierTag,
         ProfileHue,
+        customerBalanceProvider,
         customerProfileProvider,
         insightHue,
         showCustomerProfile,

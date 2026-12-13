@@ -496,6 +496,45 @@ pub struct CartMeta {
     /// name stays the free-text snapshot: typing one never makes a customer.
     #[serde(default)]
     pub customer_id: Option<String>,
+    /// The name the order took from that customer when they were put on it
+    /// (`set_customer`). Taking them off clears the order's name only while
+    /// it is still this one: a name typed since stays.
+    #[serde(default)]
+    pub customer_name: Option<String>,
+}
+
+/// [`CartMeta`] with the customer set — or, with no `customer_id`, taken off.
+///
+/// Putting someone on the order names it after them (the snapshot the bill
+/// and the kitchen carry). Taking them off leaves NOTHING of them behind: the
+/// id goes, and so does the order's name when it is still the one their pick
+/// gave it (`fallback_name` is the till's own row for them, for an order
+/// named before `customer_name` was kept). A name typed since is the
+/// teller's and stays.
+pub(crate) fn with_customer(
+    mut meta: CartMeta,
+    customer_id: Option<String>,
+    customer_name: Option<String>,
+    fallback_name: Option<String>,
+) -> CartMeta {
+    let id = customer_id.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+    match id {
+        Some(id) => {
+            let name = customer_name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+            if let Some(n) = &name {
+                meta.name = n.clone();
+            }
+            meta.customer_id = Some(id);
+            meta.customer_name = name;
+        }
+        None => {
+            let theirs = meta.customer_name.take().or(fallback_name).map(|n| n.trim().to_string());
+            if meta.customer_id.take().is_some() && theirs.is_some_and(|n| !n.is_empty() && n == meta.name.trim()) {
+                meta.name = String::new();
+            }
+        }
+    }
+    meta
 }
 
 /// Drop the retired global-context key (idempotent; called on core open).
@@ -2601,7 +2640,13 @@ pub(crate) fn set_deal_cuts(
 /// Snapshot the current cart (lines + discount) as the held-order payload.
 pub(crate) fn cart_payload(store: &Store, ctx: Ctx<'_>) -> CoreResult<serde_json::Value> {
     let lines = load(store, ctx)?;
+    let m = meta(store, ctx)?;
     Ok(serde_json::json!({
+        // Additive: who the order is for parks with it, so the resumed order
+        // still names them (and earns them their points). Always written, so
+        // a resume knows "nobody" from a payload that predates the key.
+        "customer_id": m.customer_id,
+        "customer_name": m.customer_name,
         "lines": serde_json::to_value(&lines)?,
         "discount_id": discount_id(store, ctx)?,
         // Additive: a hand-typed discount and its approval park with the cart.
@@ -2644,6 +2689,16 @@ pub(crate) fn set_cart_payload(
     }
     set_note(store, ctx, payload.get("note").and_then(|v| v.as_str()))?;
     crate::deals::restore_apps(store, ctx, payload.get("deals"))?;
+    // The customer the order was parked with — and only theirs: a resumed
+    // order never picks up whoever this context's empty cart was holding for
+    // the next sale. A payload that predates the key leaves the meta alone.
+    if payload.get("customer_id").is_some() {
+        let s = |k: &str| payload.get(k).and_then(|v| v.as_str()).map(str::to_string);
+        let mut m = meta(store, ctx)?;
+        m.customer_id = s("customer_id").filter(|c| !c.trim().is_empty());
+        m.customer_name = s("customer_name").filter(|_| m.customer_id.is_some());
+        set_meta(store, ctx, &m)?;
+    }
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not leak across orders
     save(store, ctx, &lines)?;
     Ok(view(&lines))
@@ -3089,6 +3144,60 @@ mod tests {
         Store::open("").unwrap()
     }
 
+    // ── Who the order is for (2026-12-13: a detach leaves nothing behind) ──
+
+    #[test]
+    fn taking_the_customer_off_leaves_nothing_of_them() {
+        let on = with_customer(CartMeta::default(), Some(" c1 ".into()), Some(" Mona ".into()), None);
+        assert_eq!((on.customer_id.as_deref(), on.customer_name.as_deref(), on.name.as_str()), (Some("c1"), Some("Mona"), "Mona"));
+        // Off: the id, the snapshot and the name their pick gave the order.
+        let off = with_customer(on.clone(), None, None, None);
+        assert_eq!((off.customer_id, off.customer_name, off.name.as_str()), (None, None, ""));
+        // A name typed since is the teller's, and stays.
+        let typed = CartMeta { name: "Table by the door".into(), ..on.clone() };
+        assert_eq!(with_customer(typed, None, None, None).name, "Table by the door");
+        // An order named before the snapshot was kept: the till's row says whose the name is.
+        let legacy = CartMeta { name: "Omar".into(), customer_id: Some("c2".into()), ..CartMeta::default() };
+        assert_eq!(with_customer(legacy.clone(), None, None, Some("Omar".into())).name, "");
+        assert_eq!(with_customer(legacy, None, None, None).name, "Omar", "unknown whose: the name stays");
+        // Nobody on the order: taking nobody off touches nothing.
+        let named = CartMeta { name: "Omar".into(), ..CartMeta::default() };
+        assert_eq!(with_customer(named, None, None, Some("Omar".into())).name, "Omar");
+        // Someone new replaces the old one, name and all; a nameless pick keeps the name.
+        let other = with_customer(on.clone(), Some("c3".into()), Some("Sara".into()), None);
+        assert_eq!((other.customer_id.as_deref(), other.name.as_str()), (Some("c3"), "Sara"));
+        let nameless = with_customer(on, Some("c4".into()), None, None);
+        assert_eq!((nameless.customer_id.as_deref(), nameless.customer_name, nameless.name.as_str()), (Some("c4"), None, "Mona"));
+    }
+
+    /// A parked order keeps who it is for; resumed, it names them again and
+    /// never inherits whoever the empty cart held for the next sale.
+    #[test]
+    fn a_parked_order_keeps_its_customer() {
+        let s = store();
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        set_meta(&s, None, &with_customer(CartMeta::default(), Some("c1".into()), Some("Mona".into()), None)).unwrap();
+        let parked = cart_payload(&s, None).unwrap();
+        assert_eq!((parked["customer_id"].as_str(), parked["customer_name"].as_str()), (Some("c1"), Some("Mona")));
+        clear(&s, None).unwrap();
+        // The empty cart now holds someone else for the next sale (a tap).
+        set_meta(&s, None, &with_customer(CartMeta::default(), Some("c9".into()), Some("Tapped".into()), None)).unwrap();
+        set_cart_payload(&s, None, &parked).unwrap();
+        let m = meta(&s, None).unwrap();
+        assert_eq!((m.customer_id.as_deref(), m.customer_name.as_deref()), (Some("c1"), Some("Mona")));
+        // Parked with nobody: resumed with nobody.
+        clear(&s, None).unwrap();
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        let nobody = cart_payload(&s, None).unwrap();
+        set_meta(&s, None, &with_customer(CartMeta::default(), Some("c9".into()), None, None)).unwrap();
+        set_cart_payload(&s, None, &nobody).unwrap();
+        assert_eq!(meta(&s, None).unwrap().customer_id, None);
+        // A payload that predates the key leaves the meta alone.
+        set_meta(&s, None, &with_customer(CartMeta::default(), Some("c9".into()), None, None)).unwrap();
+        set_cart_payload(&s, None, &serde_json::json!({"lines": []})).unwrap();
+        assert_eq!(meta(&s, None).unwrap().customer_id.as_deref(), Some("c9"));
+    }
+
     // ── A line may never come to less than nothing (owner, 2026-09-18) ──
 
     fn neg_line(unit: i64, addon_delta: i64, optional: i64, qty: i64) -> StoredLine {
@@ -3359,6 +3468,7 @@ mod tests {
                 started_at: Some("2026-09-13T10:00:00Z".into()),
                 covers: Some(4),
                 customer_id: Some("c1".into()),
+                customer_name: None,
             };
             set_meta(&s, Some("t1"), &m).unwrap();
             set_meta(

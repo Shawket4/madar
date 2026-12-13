@@ -106,6 +106,19 @@ void main() {
     expect(changes, [null]);
   });
 
+  testWidgets('someone this till cannot name is still shown, and removable: '
+      'never read as nobody while the sale carries them', (tester) async {
+    final changes = <CustomerView?>[];
+    await _pump(
+      tester,
+      _Fake(),
+      OrderCustomerRow(customerId: 'c-unknown', onChanged: changes.add),
+    );
+    expect(find.text('This customer is not on this till'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('order.customer-remove')));
+    expect(changes, [null]);
+  });
+
   testWidgets('nobody yet: the row opens the picker and hands back the pick', (
     tester,
   ) async {

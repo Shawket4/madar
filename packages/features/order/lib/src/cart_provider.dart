@@ -19,6 +19,7 @@ CartMeta cartMetaWith(
   Object? startedAt = _unset,
   Object? covers = _unset,
   Object? customerId = _unset,
+  Object? customerName = _unset,
 }) => CartMeta(
   name: name ?? m.name,
   draftId: identical(draftId, _unset) ? m.draftId : draftId as String?,
@@ -32,6 +33,13 @@ CartMeta cartMetaWith(
   customerId: identical(customerId, _unset)
       ? m.customerId
       : customerId as String?,
+  // The name the order took from its customer goes with them: a customer
+  // taken off here takes their snapshot too, unless one is given.
+  customerName: identical(customerName, _unset)
+      ? (identical(customerId, _unset) || customerId == m.customerId
+            ? m.customerName
+            : null)
+      : customerName as String?,
 );
 
 /// One context's cart: its lines, totals, identity (the core's persisted
@@ -371,6 +379,7 @@ class CartNotifier extends Notifier<CartState> {
             draftId: null,
             startedAt: null,
             customerId: null,
+            customerName: null,
           ),
         );
       } else if (lines.isNotEmpty && meta.startedAt == null) {
@@ -564,11 +573,24 @@ class CartNotifier extends Notifier<CartState> {
 
   /// The customer this order is for (null takes them off). Picking one fills
   /// the order's name — the snapshot the bill and the receipt carry — while a
-  /// typed name stays free text and never makes a customer.
-  Future<void> setCustomer(CustomerView? customer) => updateMeta(
-    (m) =>
-        cartMetaWith(m, name: customer?.name.trim(), customerId: customer?.id),
-  );
+  /// typed name stays free text and never makes a customer. Taking them off
+  /// leaves nothing of them: the core drops the id and the name their pick
+  /// gave the order (`cartSetCustomer`), in line with the other meta edits.
+  Future<void> setCustomer(CustomerView? customer) {
+    final run = _metaEdits.then((_) async {
+      _writes += 1;
+      final next = await _order._quiet(
+        () => _bridge.cartSetCustomer(
+          tableId: arg,
+          customerId: customer?.id,
+          customerName: customer?.name,
+        ),
+      );
+      if (next != null && ref.mounted) state = state.copyWith(meta: next);
+    });
+    _metaEdits = run.catchError((Object _) {});
+    return run;
+  }
 
   /// Pick (or clear) the bill this cart's next round goes on.
   void selectTicket(String? id) => state = state.copyWith(activeTicketId: id);

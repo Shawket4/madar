@@ -2399,7 +2399,54 @@ async fn a_customer_taken_off_a_bill_is_removed_after_its_settle() {
     assert_eq!((payload(attaches[0])["order_id"].as_str(), payload(attaches[0])["customer_id"].is_null()), (Some(hers.as_str()), true));
     let settle = ops.iter().find(|o| o.id == format!("{hers}:settle")).unwrap();
     assert_eq!(attaches[0].depends_on_seq, Some(settle.seq));
+    // The removal itself stays queued AHEAD of the settle (2026-12-13): the
+    // server's bill names nobody when the settle lands, so the sale is never
+    // hers, not even until the attach that follows it.
+    let removal: Vec<_> = ops.iter().filter(|o| o.op_type == "set_ticket_customer").collect();
+    assert_eq!(removal.len(), 1, "{removal:?}");
+    assert_eq!(payload(removal[0])["ticket_id"].as_str(), Some(hers.as_str()));
+    assert!(payload(removal[0])["customer_id"].is_null());
+    assert!(removal[0].seq < settle.seq, "the removal goes first");
     assert!(core.order_customer(hers).unwrap().is_none());
+}
+
+/// The cart's customer, through the one core call every pick and the cart's
+/// Remove go through: on, parked and resumed with the order, then off with
+/// nothing of them left: no id, no name, nothing on the sale that follows.
+#[tokio::test]
+async fn a_customer_taken_off_the_cart_leaves_nothing_on_the_sale() {
+    const MONA: &str = "00000000-0000-0000-0000-0000000000a1";
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_methods(&core);
+    core.open_till(1_000, None).await.unwrap();
+    grant_customers(&core, &["customers.attach"]);
+    seed_customer(&core, serde_json::json!({"id": MONA, "name": "Mona"}));
+    core.cart_add(None, uuid::Uuid::new_v4().to_string(), "Latte".into(), 500).unwrap();
+    let m = core.cart_set_customer(None, Some(MONA.into()), Some("Mona".into())).unwrap();
+    assert_eq!((m.customer_id.as_deref(), m.name.as_str()), (Some(MONA), "Mona"));
+
+    // Parked and resumed: still hers.
+    core.hold_cart(None, "Mona".into(), None, None).unwrap();
+    assert_eq!(core.cart_meta(None).unwrap().customer_id, None, "the spent cart forgets her");
+    let draft = core.list_drafts().unwrap().into_iter().next().unwrap();
+    core.switch_to_draft(None, draft.id, None, None).unwrap();
+    let m = core.cart_meta(None).unwrap();
+    assert_eq!((m.customer_id.as_deref(), m.customer_name.as_deref()), (Some(MONA), Some("Mona")));
+
+    // Off: nothing of her is left on the order, and the sale names nobody.
+    let m = core.cart_set_customer(None, None, None).unwrap();
+    assert_eq!((m.customer_id, m.customer_name, m.name.as_str()), (None, None, ""));
+    assert_eq!(core.cart_meta(None).unwrap().customer_id, None);
+    let mut input = sale_input(None, None);
+    input.customer_id = core.cart_meta(None).unwrap().customer_id;
+    let receipt = core.checkout(None, input).await.unwrap();
+    assert_eq!(receipt.customer_name, None, "nothing of her on the receipt");
+    let ops = core.store.list_active().unwrap();
+    let sale = ops.iter().find(|o| o.op_type == "create_order").unwrap();
+    let body: serde_json::Value = serde_json::from_str(&sale.payload).unwrap();
+    assert!(body["request"].get("customer_id").is_none_or(|c| c.is_null()), "{body}");
+    assert!(body["request"].get("loyalty_customer_id").is_none_or(|c| c.is_null()), "{body}");
+    assert!(ops.iter().all(|o| o.op_type != "attach_customer" && o.op_type != "award_loyalty_points"));
 }
 
 #[cfg(test)]

@@ -267,6 +267,15 @@ class _Fake implements MadarBridge {
       cartCustomers.add((a[#tableId] as String?, meta.customerId));
       return Future<void>.value();
     }
+    if (name == #cartSetCustomer) {
+      meta = fakeCartWithCustomer(
+        meta,
+        a[#customerId] as String?,
+        a[#customerName] as String?,
+      );
+      cartCustomers.add((a[#tableId] as String?, meta.customerId));
+      return Future.value(meta);
+    }
     if (name == #cartLines) return Future.value(List.of(lines));
     // The core's gate: nothing is added while a tap waits (`tap::tap_gate`).
     if (name == #cartAdd) {
@@ -343,6 +352,11 @@ Future<void> _tick(WidgetTester tester, ProviderContainer c) async {
 }
 
 final Finder _question = find.byType(TapQuestion);
+
+/// The glyph tile a screen reader reads as [label].
+Finder _tileSaying(String label) => find.byWidgetPredicate(
+  (w) => w is MadarGlyphTile && w.semanticLabel == label,
+);
 
 void main() {
   testWidgets('with no taps nothing is mounted and no timer runs', (
@@ -989,15 +1003,157 @@ void main() {
     expect(c.read(appToastProvider)?.text, 'Added to the order');
   });
 
-  testWidgets('a cart for nobody, or for someone the till has no profile '
-      'of, shows no customer bar', (tester) async {
-    final bridge = _Fake()
-      ..meta = const CartMeta(name: 'Mona Adel', customerId: 'c-mona');
+  testWidgets('a cart for nobody shows no customer bar', (tester) async {
+    final bridge = _Fake()..meta = const CartMeta(name: 'Mona Adel');
     await _mount(
       tester,
       bridge,
       screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
     );
     expect(find.byKey(const ValueKey('cart.customer-picks')), findsNothing);
+  });
+
+  // ── Taking the customer off (2026-12-13) ──────────────────────────────────
+
+  testWidgets('a cart for someone the till has no profile of still names '
+      'them, and one tap on × takes them off with nothing left; Undo puts '
+      'them back', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      )
+      ..lines.add(_line);
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsOneWidget);
+    expect(find.text('Mona Adel'), findsOneWidget);
+    final remove = find.byKey(const ValueKey('cart.customer-remove'));
+    expect(remove, findsOneWidget);
+    expect(
+      tester.widget<MadarGlyphTile>(remove).semanticLabel,
+      'Remove the customer from this order',
+    );
+
+    await tester.tap(remove);
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull, reason: 'off the sale');
+    expect(bridge.meta.customerName, isNull);
+    expect(bridge.meta.name, '', reason: 'their name is not left behind');
+    expect(bridge.lines, hasLength(1), reason: 'the order itself stays');
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsNothing);
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, 'Mona Adel taken off the order');
+    expect(toast?.actionLabel, 'Undo');
+
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona');
+    expect(bridge.meta.name, 'Mona Adel');
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsOneWidget);
+  });
+
+  testWidgets('a name typed after the pick stays when they come off', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Window table',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(bridge.meta.name, 'Window table');
+  });
+
+  testWidgets('a tapped customer comes off the order AND the queue in one '
+      'tap on the queue bar; Undo puts both back where they were', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(
+        body: Column(
+          children: [
+            TapQueueBar(tableId: null),
+            CustomerPicksBar(tableId: null),
+          ],
+        ),
+      ),
+    );
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    // One × only: the queue bar names her, the picks bar steps aside.
+    expect(find.byKey(const ValueKey('cart.customer-remove')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(bridge.meta.name, '');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-omar']);
+    expect(find.text('No customer on this order'), findsOneWidget);
+
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona', 'c-omar']);
+  });
+
+  testWidgets('the queue list: × on the one being served takes them off the '
+      'order too; × on someone waiting only takes them out of the queue', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('tap-queue-bar')));
+    await _settle(tester);
+    await tester.tap(_tileSaying('Remove from the queue'));
+    await _settle(tester);
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona']);
+    expect(bridge.meta.customerId, 'c-mona', reason: 'Omar only waited');
+    // The list's own ×, over the bar's.
+    await tester.tap(_tileSaying('Remove the customer from this order').last);
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(c.read(tapQueueProvider), isEmpty);
   });
 }

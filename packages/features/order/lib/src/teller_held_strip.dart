@@ -10,6 +10,7 @@ import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_screen.dart' show TableOrderScreen;
 import 'package:feature_order/src/tables_screen.dart' show showTablePickerSheet;
+import 'package:feature_order/src/tap_queue.dart' show cartCustomerName;
 import 'package:feature_order/src/words.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -582,7 +583,17 @@ Future<void> editLiveOrderName(
                   cartProvider(tableId).select((c) => c.meta.customerId),
                 ),
                 onChanged: (c) {
-                  if (c != null) controller.text = c.name;
+                  // Taken off: the name their pick gave the order goes too,
+                  // or Done would write it straight back.
+                  final theirs = c == null
+                      ? cartCustomerName(sheetRef, tableId)
+                      : null;
+                  if (c != null) {
+                    controller.text = c.name;
+                  } else if (theirs != null &&
+                      controller.text.trim() == theirs) {
+                    controller.clear();
+                  }
                   unawaited(notifier.setCustomer(c));
                 },
                 onAddLines: (lines) =>

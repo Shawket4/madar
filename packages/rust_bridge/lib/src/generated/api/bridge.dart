@@ -421,6 +421,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A cart's lines a reward could name.
   List<RewardLineInput> cartRewardLines({String? tableId});
 
+  /// Put a customer on one context's cart (or, with no `customer_id`, take
+  /// them off, leaving nothing of them behind) and answer with the meta.
+  Future<CartMeta> cartSetCustomer({
+    String? tableId,
+    String? customerId,
+    String? customerName,
+  });
+
   /// Apply a discount (by id) to the cart — reflected in `cart_totals`.
   Future<void> cartSetDiscount({String? tableId, required String discountId});
 
@@ -633,6 +641,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<List<CustomerAddressView>> customerAddresses({
     required String customerId,
   });
+
+  /// A member's loyalty balance for their profile, from the till's own rows
+  /// (offline too, marked "as of" when stale). `None` for a non-member or
+  /// where the server sends no balance.
+  CustomerBalanceView? customerBalance({required String customerId});
 
   /// One customer from the till's list.
   CustomerView? customerById({required String id});
