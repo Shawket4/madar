@@ -128,6 +128,15 @@ class _Fake implements MadarBridge {
       meta = a[#meta]! as CartMeta;
       return Future<void>.value();
     }
+    // A cart's customer changes through the core's one call (a1-customer).
+    if (name == #cartSetCustomer) {
+      meta = fakeCartWithCustomer(
+        meta,
+        a[#customerId] as String?,
+        a[#customerName] as String?,
+      );
+      return Future<CartMeta>.value(meta);
+    }
     if (name == #decideDraftAct) return decision;
     if (name == #discardDraft) {
       discards += 1;
