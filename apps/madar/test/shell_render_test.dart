@@ -987,6 +987,15 @@ class _FakeBridge implements MadarBridge {
       metas[cartTable] = invocation.namedArguments[#meta]! as CartMeta;
       return Future<void>.value();
     }
+    if (name == #cartSetCustomer) {
+      final next = fakeCartWithCustomer(
+        metas[cartTable] ?? const CartMeta(name: ''),
+        invocation.namedArguments[#customerId] as String?,
+        invocation.namedArguments[#customerName] as String?,
+      );
+      metas[cartTable] = next;
+      return Future<CartMeta>.value(next);
+    }
     if (name == #cartTotals) {
       return Future<CartTotals>.value(
         _waiter || (cartTable != null && tableCarts[cartTable] == null)

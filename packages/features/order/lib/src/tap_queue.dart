@@ -10,6 +10,10 @@
 /// Switching NEVER empties the cart: it changes who the order is for and
 /// nothing else. When the cart holds lines the switch is said on a toast
 /// with Undo, because lines rung for one customer are now another's.
+///
+/// Taking the customer OFF the order ([removeCartCustomer], the bars' ×) is
+/// one tap too, with Undo: they leave the order and the queue together, and
+/// nothing of them stays on the sale (2026-12-13).
 library;
 
 import 'dart:async';
@@ -52,10 +56,97 @@ Future<void> switchTappedCustomer(
     seconds: 6,
     action: () => unawaited(
       notifier.updateMeta(
-        (m) =>
-            cartMetaWith(m, name: before.name, customerId: before.customerId),
+        (m) => cartMetaWith(
+          m,
+          name: before.name,
+          customerId: before.customerId,
+          customerName: before.customerName,
+        ),
       ),
     ),
+  );
+}
+
+/// The name the cart of [tableId] shows its customer under: the till's own
+/// row, else the tap that put them there, else the name the order took from
+/// them. Null when the order names nobody (or nobody can say who).
+String? cartCustomerName(WidgetRef ref, String? tableId) {
+  final meta = ref.read(cartProvider(tableId)).meta;
+  final id = meta.customerId;
+  if (id == null) return null;
+  String? held;
+  try {
+    held = ref.read(bridgeProvider).customerById(id: id)?.name;
+  } on Object {
+    held = null;
+  }
+  final tapped = ref
+      .read(tapQueueProvider)
+      .where((c) => c.id == id || tapMemberId(c) == id)
+      .firstOrNull
+      ?.name;
+  final name = (held ?? tapped ?? meta.customerName)?.trim();
+  return (name?.isEmpty ?? true) ? null : name;
+}
+
+/// Take the customer off the cart of [tableId], in one tap, with Undo.
+///
+/// Nothing of them stays: the core drops the id and the order name their
+/// pick gave it, so the sale rung next names nobody (no points, no rewards,
+/// no name on the receipt). A customer who came from a tap leaves the queue
+/// too: otherwise its bar names them again and Next puts them straight back.
+/// Undo puts both back as they were.
+Future<void> removeCartCustomer(WidgetRef ref, String? tableId) async {
+  final bridge = ref.read(bridgeProvider);
+  final toast = ref.read(appToastProvider.notifier);
+  final notifier = ref.read(cartProvider(tableId).notifier);
+  final queue = ref.read(tapQueueProvider.notifier);
+  final before = ref.read(cartProvider(tableId)).meta;
+  final id = before.customerId;
+  if (id == null) return;
+  final name = cartCustomerName(ref, tableId);
+  final queued = ref.read(tapQueueProvider);
+  final at = queued.indexWhere((c) => c.id == id || tapMemberId(c) == id);
+  final fromQueue = at < 0 ? null : queued[at];
+  if (fromQueue != null) queue.remove(tapMemberId(fromQueue));
+  await notifier.setCustomer(null);
+  MadarHaptics.impact();
+  toast.show(
+    name == null
+        ? bridge.tr(key: 'customers.removed_nameless')
+        : bridge
+              .tr(key: 'customers.removed_from_order')
+              .replaceAll('{name}', name),
+    icon: 'person',
+    actionLabel: bridge.tr(key: 'order.undo'),
+    seconds: 6,
+    action: () => unawaited(() async {
+      await notifier.updateMeta(
+        (m) => cartMetaWith(
+          m,
+          name: before.name,
+          customerId: before.customerId,
+          customerName: before.customerName,
+        ),
+      );
+      if (fromQueue != null) queue.restore(at, fromQueue);
+    }()),
+  );
+}
+
+/// The × that takes the customer off the order: a real 44/48 target, worded
+/// for a screen reader and on a long press.
+class RemoveCustomerButton extends ConsumerWidget {
+  const RemoveCustomerButton({required this.tableId, super.key});
+
+  final String? tableId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MadarGlyphTile(
+    key: const ValueKey('cart.customer-remove'),
+    glyph: MadarGlyph.close,
+    semanticLabel: ref.bridge.tr(key: 'customers.remove_from_order'),
+    onTap: () => unawaited(removeCartCustomer(ref, tableId)),
   );
 }
 
@@ -127,6 +218,8 @@ class TapQueueBar extends ConsumerWidget {
                   onTap: () =>
                       unawaited(switchTappedCustomer(ref, tableId, next)),
                 ),
+              // The customer on the order comes off in one tap.
+              if (current != null) RemoveCustomerButton(tableId: tableId),
             ],
           ),
         ),
@@ -187,12 +280,24 @@ class _TapQueueSheet extends ConsumerWidget {
                       unawaited(switchTappedCustomer(ref, tableId, c));
                       MadarSheet.close<void>(context);
                     },
+                    // Out of the queue; the one on the order comes off the
+                    // order too (and says so, with Undo): leaving them on it
+                    // kept a customer nobody could see was still there.
                     trailing: MadarGlyphTile(
                       glyph: MadarGlyph.close,
-                      semanticLabel: bridge.tr(key: 'tap.queue_remove'),
-                      onTap: () => ref
-                          .read(tapQueueProvider.notifier)
-                          .remove(tapMemberId(c)),
+                      semanticLabel: bridge.tr(
+                        key: c.id == onOrder
+                            ? 'customers.remove_from_order'
+                            : 'tap.queue_remove',
+                      ),
+                      onTap: c.id == onOrder
+                          ? () {
+                              unawaited(removeCartCustomer(ref, tableId));
+                              MadarSheet.close<void>(context);
+                            }
+                          : () => ref
+                                .read(tapQueueProvider.notifier)
+                                .remove(tapMemberId(c)),
                     ),
                   ),
               ],

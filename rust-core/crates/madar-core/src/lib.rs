@@ -6260,6 +6260,38 @@ impl MadarCore {
         }
         cart::set_meta(&self.store, ctx, &meta)
     }
+    /// Put a customer on one context's cart — or, with no `customer_id`, take
+    /// them off — and answer with the meta as it now stands.
+    ///
+    /// The one way a cart's customer changes (a search pick, the Customers
+    /// tab, a tap, the charge sheet, the cart's own Remove), so taking someone
+    /// off always leaves nothing of them behind: no id, and not the order
+    /// name their pick gave it (`cart::with_customer`). A typed name stays.
+    /// `customer_name` is the name to show them under (the till's row, or the
+    /// tap's); nothing else of the meta moves.
+    pub fn cart_set_customer(
+        &self,
+        table_id: Option<String>,
+        customer_id: Option<String>,
+        customer_name: Option<String>,
+    ) -> Result<cart::CartMeta, CoreError> {
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
+        let ctx = table_id.as_deref();
+        let before = cart::meta(&self.store, ctx)?;
+        // An order named before `customer_name` was kept: the till's own row
+        // says what their pick called it.
+        let fallback = match (&before.customer_id, &before.customer_name) {
+            (Some(id), None) => self
+                .session_branch_id()
+                .ok()
+                .and_then(|b| self.customer_row_slim(&b, id))
+                .and_then(|r| r.get("name").and_then(|v| v.as_str()).map(str::to_string)),
+            _ => None,
+        };
+        let meta = cart::with_customer(before, customer_id, customer_name, fallback);
+        cart::set_meta(&self.store, ctx, &meta)?;
+        Ok(meta)
+    }
     /// Every table context that currently holds unsent lines.
     pub fn cart_table_contexts(&self) -> Result<Vec<String>, CoreError> {
         cart::table_contexts_with_lines(&self.store)

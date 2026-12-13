@@ -26,6 +26,10 @@ class _Fake implements MadarBridge {
   /// Who the addresses were asked for.
   final asked = <String>[];
 
+  /// The core's profile and balance of whoever is asked about.
+  CustomerProfileView? profile;
+  CustomerBalanceView? balance;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName;
@@ -35,6 +39,17 @@ class _Fake implements MadarBridge {
     }
     if (name == #tr) return coreWord(a[#key] as String, arabic: arabic);
     if (name == #customerById) return customers[a[#id]];
+    if (name == #customerProfile) {
+      return Future<CustomerProfileView?>.value(profile);
+    }
+    if (name == #customerBalance) return balance;
+    if (name == #trCount) {
+      return coreWordCount(a[#key] as String, a[#n] as int, arabic: arabic);
+    }
+    if (name == #formatMoney) return 'EGP ${a[#minor]}';
+    if (name == #appRoute) return AppRoute.order;
+    if (name == #isRtl) return arabic;
+    if (name == #locale) return arabic ? 'ar' : 'en';
     if (name == #customerAddresses) {
       asked.add(a[#customerId] as String);
       final rows = addresses;
@@ -72,7 +87,103 @@ Future<void> _pump(WidgetTester tester, _Fake bridge, Widget child) async {
   await tester.pump(const Duration(milliseconds: 50));
 }
 
+/// A stamp card six of eight to a reward, and a second track with a reward
+/// ready: what the core answers for a member.
+const _stamps = CustomerBalanceView(
+  mode: 'visits',
+  cards: [
+    BalanceCardView(
+      title: 'Stamps',
+      balance: 6,
+      goal: 8,
+      valueLabel: '6 stamps',
+      progress: 6,
+      progressLabel: '2 more to a reward',
+    ),
+    BalanceCardView(
+      title: 'Cakes',
+      balance: 4,
+      goal: 4,
+      valueLabel: '4 stamps',
+      progress: 0,
+      progressLabel: 'A reward is ready',
+    ),
+  ],
+);
+
 void main() {
+  // ── A member's balance on the profile (2026-12-13) ────────────────────────
+
+  testWidgets("a member's profile shows their balance in the programme's "
+      'terms: stamps with what is left to a reward, each track', (
+    tester,
+  ) async {
+    final mona = CustomerViewsFixture.instance.profile('c-mona')!;
+    final bridge = _Fake()
+      ..profile = mona
+      ..balance = _stamps;
+    await _pump(
+      tester,
+      bridge,
+      SingleChildScrollView(
+        child: CustomerProfileBody(customerId: mona.row.customer.id),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const ValueKey('profile.balance')), findsOneWidget);
+    expect(find.text('LOYALTY BALANCE'), findsOneWidget);
+    expect(find.textContaining('6 stamps'), findsOneWidget);
+    expect(find.textContaining('2 more to a reward'), findsOneWidget);
+    expect(find.text('Cakes'), findsOneWidget);
+    expect(find.textContaining('A reward is ready'), findsOneWidget);
+    // Fresh: no "as of".
+    expect(find.byKey(const ValueKey('profile.balance-as-of')), findsNothing);
+  });
+
+  testWidgets('a balance the till has not refreshed for a while says as of '
+      'when; no balance at all (an older server) shows no card', (
+    tester,
+  ) async {
+    final mona = CustomerViewsFixture.instance.profile('c-mona')!;
+    final stale = _Fake()
+      ..profile = mona
+      ..balance = const CustomerBalanceView(
+        mode: 'points',
+        cards: [
+          BalanceCardView(
+            title: 'Points',
+            balance: 120,
+            goal: 150,
+            valueLabel: '120 points',
+            progress: 120,
+            progressLabel: '30 more to a reward',
+          ),
+        ],
+        asOfLabel: 'As of Dec 12 · 02:05 PM',
+      );
+    await _pump(
+      tester,
+      stale,
+      SingleChildScrollView(
+        child: CustomerProfileBody(customerId: mona.row.customer.id),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.textContaining('120 points'), findsOneWidget);
+    expect(find.text('As of Dec 12 · 02:05 PM'), findsOneWidget);
+
+    final none = _Fake()..profile = mona;
+    await _pump(
+      tester,
+      none,
+      SingleChildScrollView(
+        child: CustomerProfileBody(customerId: mona.row.customer.id),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(find.byKey(const ValueKey('profile.balance')), findsNothing);
+  });
+
   testWidgets('name, the phone hint, the member badge and balance, addresses', (
     tester,
   ) async {
@@ -95,7 +206,7 @@ void main() {
     // what it was given and never anything more.
     expect(find.textContaining('•••• 4567'), findsOneWidget);
     expect(find.text('MEMBER'), findsOneWidget);
-    expect(find.text('120 points'), findsOneWidget);
+    expect(find.textContaining('120 points'), findsOneWidget);
     expect(find.text('Home · 7 orders'), findsOneWidget);
     expect(find.text('Tower B · 12 · 3 · 12 Brazil St'), findsOneWidget);
     expect(find.text('Ring twice'), findsOneWidget);
@@ -107,7 +218,7 @@ void main() {
   ) async {
     await _pump(tester, _Fake(), const CustomerCardSheet(customer: _mona));
     expect(find.text('Mona Adel'), findsOneWidget);
-    expect(find.text('120 points'), findsOneWidget);
+    expect(find.textContaining('120 points'), findsOneWidget);
     expect(
       find.text('Saved addresses are not available offline'),
       findsOneWidget,
