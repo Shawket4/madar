@@ -264,6 +264,27 @@ impl MadarCore {
         out
     }
 
+    /// Orders on this device nobody has rung yet: every live parked order,
+    /// plus any cart holding lines that is not one of them.
+    fn parked_here(&self) -> u32 {
+        let live: Vec<String> = crate::held::load_held(&self.store)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|h| h.is_live())
+            .map(|h| h.id)
+            .collect();
+        let carts = crate::cart::contexts(&self.store)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| crate::cart::lines(&self.store, c.as_deref()).is_ok_and(|l| !l.is_empty()))
+            .filter(|c| {
+                !crate::cart::draft_in_hand(&self.store, c.as_deref())
+                    .is_some_and(|d| live.contains(&d))
+            })
+            .count();
+        u32::try_from(live.len() + carts).unwrap_or(u32::MAX)
+    }
+
     pub(crate) fn set_reconfigure_check(&self, check: Option<PushCheck>) {
         *self.reconfigure_check.lock().unwrap_or_else(|e| e.into_inner()) = check;
     }
@@ -271,13 +292,42 @@ impl MadarCore {
     fn readiness_now(&self) -> CoreResult<ReconfigureReadinessView> {
         let check = *self.reconfigure_check.lock().unwrap_or_else(|e| e.into_inner());
         let locale = self.locale.read().unwrap_or_else(|e| e.into_inner()).clone();
-        Ok(readiness(
+        let mut ready = readiness(
             &locale,
             &self.unsent_rows()?,
             &self.open_tills_here(),
             check,
             madar_time::OffsetDateTime::now_utc().unix_millis(),
-        ))
+        );
+        // Parked orders live only on this device (`held.rs`): the wipe took
+        // them with it, without a word. They are work nobody has rung yet, so
+        // they hold the move like an unsent sale does.
+        let parked = self.parked_here();
+        if parked > 0 {
+            let number = if parked == 1 { "one" } else { "many" };
+            let at = ready
+                .blockers
+                .iter()
+                .position(|b| b.kind == "offline" || b.kind == "unconfirmed")
+                .unwrap_or(ready.blockers.len());
+            ready.blockers.insert(
+                at,
+                ReconfigureBlockerView {
+                    kind: "parked".into(),
+                    count: parked,
+                    label: fill(
+                        &locale,
+                        &format!("reconfigure.block.parked.{number}"),
+                        parked,
+                        "",
+                    ),
+                    till_id: None,
+                    owner_name: None,
+                },
+            );
+            ready.allowed = false;
+        }
+        Ok(ready)
     }
 }
 
@@ -492,6 +542,40 @@ mod tests {
         let v = core.reconfigure_readiness();
         assert_eq!(kinds(&v), vec!["till_open"]);
         assert_eq!(v.blockers[0].label, "Close Sara's till first");
+    }
+
+    #[test]
+    fn parked_orders_hold_a_reconfigure_until_they_are_rung_or_discarded() {
+        let core = core_at("");
+        core.set_reconfigure_check(confirmed());
+        let line = serde_json::json!({ "lines": [{ "item_id": "i", "name": "Latte",
+            "unit_price_minor": 5000, "qty": 1, "addons": [], "optionals": [] }] });
+        crate::cart::set_cart_payload(&core.store, None, &line).unwrap();
+        let v = core.reconfigure_readiness();
+        assert_eq!(kinds(&v), vec!["parked"], "a cart with lines is work too");
+        let entry = crate::held::park_local(
+            &core.store,
+            "h1",
+            "b",
+            "Window",
+            line.clone(),
+            None,
+            "dev",
+            "2026-01-01T00:00:00Z",
+        )
+        .unwrap();
+        assert_eq!(entry.0.status, "held");
+        let v = core.reconfigure_readiness();
+        assert!(!v.allowed);
+        assert_eq!(v.blockers[0].count, 2);
+        assert_eq!(
+            v.blockers[0].label,
+            "2 parked orders on this till: sell or discard them first"
+        );
+        assert!(core.start_reconfigure().is_err(), "nothing parked is wiped");
+        crate::cart::clear(&core.store, None).unwrap();
+        crate::held::terminate_local(&core.store, "h1", "discarded", Some("dev"), "t").unwrap();
+        assert!(core.reconfigure_readiness().allowed);
     }
 
     #[tokio::test]

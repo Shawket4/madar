@@ -636,6 +636,11 @@ class DraftSwitchView {
   final String createdAt;
   final bool tableTaken;
 
+  /// What to tell the teller about the resumed order, in the till's
+  /// language: prices that moved since it was parked, lines the menu can no
+  /// longer make as parked. Empty when nothing changed.
+  final List<String> notices;
+
   const DraftSwitchView({
     required this.lines,
     this.tableId,
@@ -643,6 +648,7 @@ class DraftSwitchView {
     required this.name,
     required this.createdAt,
     required this.tableTaken,
+    required this.notices,
   });
 
   @override
@@ -652,7 +658,8 @@ class DraftSwitchView {
       tableLabel.hashCode ^
       name.hashCode ^
       createdAt.hashCode ^
-      tableTaken.hashCode;
+      tableTaken.hashCode ^
+      notices.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -664,7 +671,8 @@ class DraftSwitchView {
           tableLabel == other.tableLabel &&
           name == other.name &&
           createdAt == other.createdAt &&
-          tableTaken == other.tableTaken;
+          tableTaken == other.tableTaken &&
+          notices == other.notices;
 }
 
 class DraftView {

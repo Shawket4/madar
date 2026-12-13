@@ -157,6 +157,8 @@ mod dose_tests;
 mod recipe_choice_tests;
 #[cfg(test)]
 mod combos_tests;
+#[cfg(test)]
+mod parked_tests;
 pub(crate) mod schema;
 pub(crate) mod integrity;
 pub mod synced;
@@ -6169,13 +6171,19 @@ impl MadarCore {
             }
         }
         for h in held::stranded(&self.store, &device, &in_hand).unwrap_or_default() {
-            if held::terminate_local(&self.store, &h.id, "discarded", Some(&device), &now).is_err()
-            {
+            let cleared = self.store.kv_atomic(|| {
+                held::terminate_local(&self.store, &h.id, "discarded", Some(&device), &now)?;
+                self.sync_hold_occupancy(
+                    h.table_id.clone().filter(|t| !t.is_empty()),
+                    None,
+                    false,
+                )?;
+                self.log_held_cleanup(&h, &now);
+                Ok(())
+            });
+            if cleared.is_err() {
                 continue;
             }
-            let _ =
-                self.sync_hold_occupancy(h.table_id.clone().filter(|t| !t.is_empty()), None, false);
-            self.log_held_cleanup(&h, &now);
         }
         let _ = held::repair_mirror(&self.store, &device, &in_hand, &now);
     }
@@ -6336,13 +6344,18 @@ impl MadarCore {
         onto_table_id: Option<String>,
     ) -> Result<bool, CoreError> {
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
-        self.hold_cart_on_table_locked(
-            table_id.as_deref(),
-            name,
-            draft_id,
-            started_at,
-            onto_table_id,
-        )
+        // One commit: the order lands on the strip AND leaves the cart, or
+        // neither (a cut between the two left it both parked and in the cart,
+        // and both could be rung).
+        self.store.kv_atomic(|| {
+            self.hold_cart_on_table_locked(
+                table_id.as_deref(),
+                name,
+                draft_id,
+                started_at,
+                onto_table_id,
+            )
+        })
     }
 
     /// Resume a parked order in ONE call, parking whatever is in the way first.
@@ -6410,6 +6423,35 @@ impl MadarCore {
         }
         let approved = self.gate_draft_act(queue::DraftAct::Resume, &id, approval.as_ref())?;
         let approval = approval.filter(|_| approved);
+        // ONE commit for the whole resume (CORE-U6): the parks on the way,
+        // the claim, the cart, its meta and its owner. They were separate kv
+        // writes, and a kill after the claim but before the cart was filled
+        // left the order "resumed here, in no cart" — which the next boot
+        // discarded. Now the order is either still parked or in the cart.
+        self.store.kv_atomic(|| {
+            self.switch_to_draft_in(
+                from_table_id,
+                &id,
+                &draft,
+                park_in_hand,
+                park_at_target,
+                approval,
+            )
+        })
+    }
+
+    /// The body of [`Self::switch_to_draft_approved`], inside its commit.
+    fn switch_to_draft_in(
+        &self,
+        from_table_id: Option<String>,
+        id: &str,
+        draft: &held::HeldWire,
+        park_in_hand: Option<cart::HeldParkInput>,
+        park_at_target: Option<cart::HeldParkInput>,
+        approval: Option<approvals::ApprovalView>,
+    ) -> Result<cart::DraftSwitchView, CoreError> {
+        let device = self.lan_device_id();
+        let id = id.to_string();
         let mut table_taken = false;
         let from = from_table_id.filter(|s| !s.is_empty());
         if let Some(park) = park_in_hand {
@@ -6441,9 +6483,20 @@ impl MadarCore {
                 )?;
             }
         }
+        // A cart in the way that is EMPTY but still names another order it
+        // was resumed from (its lines swiped away) hands that one back first:
+        // overwriting its meta would leave a claim with no cart.
+        if cart::draft_in_hand(&self.store, target).is_some_and(|d| d != id)
+            && cart::lines(&self.store, target)?.is_empty()
+        {
+            self.release_draft_in(target);
+        }
         let now = self.corrected_now().rfc3339();
         let payload = held::claim_local(&self.store, &id, &device, &now)?;
-        let lines = cart::set_cart_payload(&self.store, target, &payload)?;
+        cart::set_cart_payload(&self.store, target, &payload)?;
+        // Today's menu, said out loud when it moved since the order was parked.
+        let notices = self.reprice_resumed(target)?;
+        let lines = cart::lines(&self.store, target)?;
         // A parked counter cart resumed at a TABLE loses its staff drinks; at
         // the counter they are re-priced from today's catalogue.
         let lines = self.lines_with_staff_marks_settled(target, lines)?;
@@ -6452,16 +6505,82 @@ impl MadarCore {
         meta.draft_id = Some(id.clone());
         meta.table_label = draft.table_label.clone();
         meta.started_at = Some(draft.created_at.clone());
+        // Its guest, covers and booking come back with it.
+        cart::apply_payload_meta(&payload, &mut meta);
         cart::set_meta(&self.store, target, &meta)?;
-        self.adopt_draft_owner(target, &draft, approval)?;
+        self.adopt_draft_owner(target, draft, approval)?;
         Ok(cart::DraftSwitchView {
             lines,
             table_id: target_table,
-            table_label: draft.table_label,
-            name: draft.name,
-            created_at: draft.created_at,
+            table_label: draft.table_label.clone(),
+            name: draft.name.clone(),
+            created_at: draft.created_at.clone(),
             table_taken,
+            notices,
         })
+    }
+
+    /// Bring the cart of `ctx` (an order just resumed) to today's menu
+    /// (`cart::reprice_lines`) and say what that changed, in the till's
+    /// language: the lines whose price moved, old → new, and the lines the
+    /// menu can no longer make as parked (kept as they were, to be checked).
+    /// Nothing to say: empty. With no catalogue on the device the lines stay.
+    fn reprice_resumed(&self, ctx: cart::Ctx<'_>) -> Result<Vec<String>, CoreError> {
+        let Ok(catalog) = self.catalog() else {
+            return Ok(Vec::new());
+        };
+        if catalog.items.is_empty() {
+            return Ok(Vec::new());
+        }
+        let found = cart::reprice_lines(
+            &self.store,
+            ctx,
+            &catalog.items,
+            &catalog.addons,
+            &catalog.pricing,
+        )?;
+        let locale = self.current_locale();
+        let currency = self
+            .current_session()
+            .map(|s| s.currency_code)
+            .unwrap_or_default();
+        let money = |m: i64| display::format_money(m, &currency, &locale, false);
+        // Old to new in reading order: right to left in Arabic, so the
+        // arrow points that way.
+        let arrow = if i18n::is_arabic(&locale) {
+            '\u{2190}'
+        } else {
+            '\u{2192}'
+        };
+        let moved: Vec<String> = found
+            .iter()
+            .filter_map(|f| match f {
+                cart::Repriced::Moved { name, was, now } => {
+                    Some(format!("{name} {} {arrow} {}", money(*was), money(*now)))
+                }
+                cart::Repriced::Gone { .. } => None,
+            })
+            .collect();
+        let gone: Vec<String> = found
+            .iter()
+            .filter_map(|f| match f {
+                cart::Repriced::Gone { name } => Some(name.clone()),
+                cart::Repriced::Moved { .. } => None,
+            })
+            .collect();
+        let sep = if i18n::is_arabic(&locale) {
+            "، "
+        } else {
+            ", "
+        };
+        let mut out = Vec::new();
+        if !moved.is_empty() {
+            out.push(i18n::tr(&locale, "drafts.reprice_moved").replace("{list}", &moved.join(sep)));
+        }
+        if !gone.is_empty() {
+            out.push(i18n::tr(&locale, "drafts.reprice_gone").replace("{list}", &gone.join(sep)));
+        }
+        Ok(out)
     }
 
     fn hold_cart_on_table_locked(
@@ -6532,6 +6651,9 @@ impl MadarCore {
         held::set_author_if_missing(&self.store, &entry.id, &author, &author_name)?;
         self.sync_hold_occupancy(was_on, entry.table_id.clone(), false)?;
         cart::clear(&self.store, ctx)?;
+        // The cook's notes went with the order (its payload): left here, they
+        // landed on the next order rung into this cart.
+        cart::forget_kitchen_notes(&self.store, ctx)?;
         Ok(conflict)
     }
 
@@ -6547,23 +6669,20 @@ impl MadarCore {
 
     /// Restore a held order into the cart (claims it for this till so no other
     /// till edits it concurrently). Errors when another till holds the claim.
+    ///
+    /// The older call for [`Self::switch_to_draft`], kept for hosts that still
+    /// make it. It claimed the order and filled the cart but never named the
+    /// order in the cart's meta, so nothing held it: the next strip refresh
+    /// counted it stranded and DISCARDED it (and a re-park made a second
+    /// copy). It is now the same one-commit resume, into the order's own
+    /// context (`table_id` is where the host is, as for `switch_to_draft`).
     pub fn restore_draft(
         &self,
         table_id: Option<String>,
         id: String,
     ) -> Result<Vec<cart::CartLineView>, CoreError> {
-        self.gate_draft_act(queue::DraftAct::Resume, &id, None)?;
-        let device = self.lan_device_id();
-        let now = self.corrected_now().rfc3339();
-        let draft = held::get(&self.store, &id)?;
-        let payload = held::claim_local(&self.store, &id, &device, &now)?;
-        let lines = cart::set_cart_payload(&self.store, table_id.as_deref(), &payload)?;
-        let lines = self.lines_with_staff_marks_settled(table_id.as_deref(), lines)?;
-        if let Some(d) = draft {
-            self.adopt_draft_owner(table_id.as_deref(), &d, None)?;
-        }
-        // Device-local: nothing to queue (see `hold_cart_on_table`).
-        Ok(lines)
+        self.switch_to_draft_approved(table_id, id, None, None, None)
+            .map(|v| v.lines)
     }
 
     /// Rename a parked order in place, without disturbing anything else.
@@ -6609,8 +6728,11 @@ impl MadarCore {
         let was_on = self.draft_table(&id);
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not. Nobody ever sat, so the table goes straight back to the room.
-        held::terminate_local(&self.store, &id, "discarded", Some(&device), &now)?;
-        self.sync_hold_occupancy(was_on, None, false)
+        // One commit: the order, its table and the table's op together.
+        self.store.kv_atomic(|| {
+            held::terminate_local(&self.store, &id, "discarded", Some(&device), &now)?;
+            self.sync_hold_occupancy(was_on, None, false)
+        })
     }
 
     /// Mark a restored draft COMPLETED after its cart checked out (the host
@@ -6635,8 +6757,10 @@ impl MadarCore {
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not. The party ATE, so the table needs a cloth before anyone else
         // sits — `dirty`, not `free`, on the server exactly as locally.
-        held::terminate_local(&self.store, &id, "completed", None, &now)?;
-        self.sync_hold_occupancy(was_on, None, true)
+        self.store.kv_atomic(|| {
+            held::terminate_local(&self.store, &id, "completed", None, &now)?;
+            self.sync_hold_occupancy(was_on, None, true)
+        })
     }
 
     /// Assign / move / unassign a parked draft's table (interactive — loud
@@ -6651,8 +6775,10 @@ impl MadarCore {
         // The order is device-local (see `hold_cart_on_table`); its table is
         // not — a move releases the old one and takes the new one, in that
         // order.
-        let out = held::assign_table_local(&self.store, &id, table_id, &now)?;
-        self.sync_hold_occupancy(was_on, out.table_id, false)
+        self.store.kv_atomic(|| {
+            let out = held::assign_table_local(&self.store, &id, table_id, &now)?;
+            self.sync_hold_occupancy(was_on, out.table_id, false)
+        })
     }
 
     /// Move or swap whatever party sits on two tables — a bill, a party with
