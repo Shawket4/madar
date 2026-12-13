@@ -246,6 +246,13 @@ class CartMeta {
   final int? covers;
   final String? customerId;
 
+  /// The name the order took from that customer when they were put on it.
+  final String? customerName;
+
+  /// Which order this cart holds (bumped when it is spent or a held order is
+  /// put in it); an Undo checks it. Read only.
+  final PlatformInt64? orderEpoch;
+
   const CartMeta({
     required this.name,
     this.draftId,
@@ -255,6 +262,8 @@ class CartMeta {
     this.startedAt,
     this.covers,
     this.customerId,
+    this.customerName,
+    this.orderEpoch,
   });
 
   @override
@@ -266,7 +275,9 @@ class CartMeta {
       guestName.hashCode ^
       startedAt.hashCode ^
       covers.hashCode ^
-      customerId.hashCode;
+      customerId.hashCode ^
+      customerName.hashCode ^
+      orderEpoch.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -280,7 +291,9 @@ class CartMeta {
           guestName == other.guestName &&
           startedAt == other.startedAt &&
           covers == other.covers &&
-          customerId == other.customerId;
+          customerId == other.customerId &&
+          customerName == other.customerName &&
+          orderEpoch == other.orderEpoch;
 }
 
 class CartOptionalView {
@@ -636,6 +649,11 @@ class DraftSwitchView {
   final String createdAt;
   final bool tableTaken;
 
+  /// What to tell the teller about the resumed order, in the till's
+  /// language: prices that moved since it was parked, lines the menu can no
+  /// longer make as parked. Empty when nothing changed.
+  final List<String> notices;
+
   const DraftSwitchView({
     required this.lines,
     this.tableId,
@@ -643,6 +661,7 @@ class DraftSwitchView {
     required this.name,
     required this.createdAt,
     required this.tableTaken,
+    required this.notices,
   });
 
   @override
@@ -652,7 +671,8 @@ class DraftSwitchView {
       tableLabel.hashCode ^
       name.hashCode ^
       createdAt.hashCode ^
-      tableTaken.hashCode;
+      tableTaken.hashCode ^
+      notices.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -664,7 +684,8 @@ class DraftSwitchView {
           tableLabel == other.tableLabel &&
           name == other.name &&
           createdAt == other.createdAt &&
-          tableTaken == other.tableTaken;
+          tableTaken == other.tableTaken &&
+          notices == other.notices;
 }
 
 class DraftView {

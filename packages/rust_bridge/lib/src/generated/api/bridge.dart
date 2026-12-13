@@ -421,6 +421,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A cart's lines a reward could name.
   List<RewardLineInput> cartRewardLines({String? tableId});
 
+  /// Put a customer on one context's cart (or, with no `customer_id`, take
+  /// them off, leaving nothing of them behind) and answer with the meta.
+  Future<CartMeta> cartSetCustomer({
+    String? tableId,
+    String? customerId,
+    String? customerName,
+  });
+
   /// Apply a discount (by id) to the cart — reflected in `cart_totals`.
   Future<void> cartSetDiscount({String? tableId, required String discountId});
 
@@ -633,6 +641,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<List<CustomerAddressView>> customerAddresses({
     required String customerId,
   });
+
+  /// A member's loyalty balance for their profile, from the till's own rows
+  /// (offline too, marked "as of" when stale). `None` for a non-member or
+  /// where the server sends no balance.
+  CustomerBalanceView? customerBalance({required String customerId});
 
   /// One customer from the till's list.
   CustomerView? customerById({required String id});
@@ -1361,6 +1374,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Recent diagnostic warnings (newest first) — the Settings → Diagnostics
   /// feed. Captures sync dead-letters, cascade failures, and auth parks.
   Future<List<DiagLogView>> recentLogs();
+
+  /// Discard everything the `parked` blocker counts, approved by a manager's
+  /// PIN (`orders.void` at this device's branch) — so a device nobody can
+  /// sign in to any more is never stuck. Returns how many went.
+  Future<int> reconfigureDiscardParked({required String approverPin});
+
+  /// What the reconfigure gate's `parked` blocker counts, each named: every
+  /// order parked on this device and any cart holding lines. Local; works
+  /// with nobody signed in.
+  List<HeldLeftOpenView> reconfigureParked();
 
   /// "Push now": confirm online, drain the outbox, final `/sync/pull`, and
   /// record the outcome the reconfigure gate reads.

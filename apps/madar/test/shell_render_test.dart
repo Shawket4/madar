@@ -38,6 +38,7 @@ part 'shell_tap_question.dart';
 part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
 part 'shell_customers.dart';
+part 'shell_parked.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
@@ -987,6 +988,15 @@ class _FakeBridge implements MadarBridge {
       metas[cartTable] = invocation.namedArguments[#meta]! as CartMeta;
       return Future<void>.value();
     }
+    if (name == #cartSetCustomer) {
+      final next = fakeCartWithCustomer(
+        metas[cartTable] ?? const CartMeta(name: ''),
+        invocation.namedArguments[#customerId] as String?,
+        invocation.namedArguments[#customerName] as String?,
+      );
+      metas[cartTable] = next;
+      return Future<CartMeta>.value(next);
+    }
     if (name == #cartTotals) {
       return Future<CartTotals>.value(
         _waiter || (cartTable != null && tableCarts[cartTable] == null)
@@ -1371,6 +1381,7 @@ void main() {
   group('the sell tile after a meal', mealTileMain);
   group('a customer tapped the stand', tapQuestionMain);
   group('the Customers tab', customersMain);
+  group('parked orders', parkedMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,

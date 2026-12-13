@@ -346,6 +346,46 @@ DatePickerChromeView fakeDatePickerChrome({
 /// the till's own analytics; regenerate both, never edit). A render or a
 /// screenshot shows only numbers the analytics can produce. Customer ids are
 /// the fixture's keys (`c-mona`).
+/// A fake core's answer to `cartSetCustomer`: [m] with the customer set, or
+/// taken off leaving nothing of them (the order's name goes with them while it
+/// is still theirs). The same rule as the core's `cart::with_customer`, so a
+/// fake bridge answers what the real one would.
+CartMeta fakeCartWithCustomer(CartMeta m, String? id, String? name) {
+  final pick = id?.trim();
+  if (pick != null && pick.isNotEmpty) {
+    final n = name?.trim();
+    final named = n != null && n.isNotEmpty;
+    return CartMeta(
+      orderEpoch: m.orderEpoch,
+      name: named ? n : m.name,
+      draftId: m.draftId,
+      bookingId: m.bookingId,
+      tableLabel: m.tableLabel,
+      guestName: m.guestName,
+      startedAt: m.startedAt,
+      covers: m.covers,
+      customerId: pick,
+      customerName: named ? n : null,
+    );
+  }
+  final theirs = m.customerName?.trim();
+  final drop =
+      m.customerId != null &&
+      theirs != null &&
+      theirs.isNotEmpty &&
+      theirs == m.name.trim();
+  return CartMeta(
+    orderEpoch: m.orderEpoch,
+    name: drop ? '' : m.name,
+    draftId: m.draftId,
+    bookingId: m.bookingId,
+    tableLabel: m.tableLabel,
+    guestName: m.guestName,
+    startedAt: m.startedAt,
+    covers: m.covers,
+  );
+}
+
 class CustomerViewsFixture {
   CustomerViewsFixture._(this._views);
 

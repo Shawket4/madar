@@ -116,7 +116,14 @@ class _CustomersShellBridge extends _FakeBridge {
     }
     if (name == #customerById) {
       final f = _fx(a[#id] as String);
-      return f == null ? null : _customerOf(f, ar: rtl);
+      if (f == null) return null;
+      final c = _customerOf(f, ar: rtl);
+      return f.id == 'c-mona' ? _withBalanceLabel(c, rtl) : c;
+    }
+    if (name == #customerBalance) {
+      return a[#customerId] == 'c-mona'
+          ? _monaBalance(rtl, stale: !online)
+          : null;
     }
     if (name == #searchCustomers) {
       return [for (final f in _shop.take(5)) _customerOf(f, ar: rtl)];
@@ -134,6 +141,125 @@ class _CustomersShellBridge extends _FakeBridge {
     }
     if (name == #humanMessage) return 'Something went wrong';
     return super.noSuchMethod(invocation);
+  }
+}
+
+/// The screenshot set of the patch (2026-12-13): taking the customer off the
+/// cart, and a member's balance on their profile. Written into
+/// `--dart-define=MADAR_SHOTS_A1=<dir>`.
+const _a1Dir = String.fromEnvironment('MADAR_SHOTS_A1');
+
+/// Mona's loyalty balance as the core words it from the feed: 6 stamps on the
+/// programme's 8-stamp card (`customers::balance_view`; its unit test pins
+/// the same numbers and words). [stale]: the till has not heard the server
+/// for a while (offline), so it says as of when.
+CustomerBalanceView _monaBalance(bool ar, {bool stale = false}) =>
+    CustomerBalanceView(
+      mode: 'visits',
+      cards: [
+        BalanceCardView(
+          title: _w('customers.balance_stamps', ar),
+          balance: 6,
+          goal: 8,
+          valueLabel: coreWordCount(
+            'customers.n_stamps',
+            6,
+            arabic: ar,
+          ).replaceAll('{n}', '6'),
+          progress: 6,
+          progressLabel: _w('customers.to_reward', ar).replaceAll('{n}', '2'),
+        ),
+      ],
+      asOfLabel: stale
+          ? _w('customers.balance_as_of', ar).replaceAll(
+              '{time}',
+              ar ? '13 ديسمبر · 02:05 م' : 'Dec 13 · 02:05 PM',
+            )
+          : null,
+    );
+
+/// [c] as the till lists a member whose balance the feed now carries: the
+/// chip's words ("6 / 8 to a reward"), the core's `balance_words`.
+CustomerView _withBalanceLabel(CustomerView c, bool ar) => CustomerView(
+  id: c.id,
+  name: c.name,
+  phone: c.phone,
+  phoneHint: c.phoneHint,
+  loyaltyCustomerId: c.loyaltyCustomerId,
+  pending: c.pending,
+  isMember: c.isMember,
+  balanceLabel: _w(
+    'customers.stamps_progress',
+    ar,
+  ).replaceAll('{n}', '6').replaceAll('{goal}', '8'),
+  source: c.source,
+);
+
+/// Writes a frame of the patch's set (and insists it laid out cleanly).
+Future<void> _a1Shot(WidgetTester tester, String name) async {
+  expect(tester.takeException(), isNull, reason: '$name laid out cleanly');
+  _expectNoRawKeys(tester, name);
+  if (_a1Dir.isEmpty) return;
+  final boundary =
+      tester.renderObject(find.byKey(const ValueKey('shot')))
+          as RenderRepaintBoundary;
+  await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio: 1.5);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    File('$_a1Dir/$name.png')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+}
+
+/// The patch's scenes for one size and language: the cart names Mona with
+/// her balance and the ×; one tap takes her off (Undo on the toast); her
+/// profile shows the balance, and says "as of" offline.
+Future<void> _a1Set(
+  WidgetTester tester, {
+  required Size size,
+  required String device,
+  required bool ar,
+}) async {
+  final lang = ar ? 'ar' : 'en';
+  String n(String scene) => '$device-$lang-$scene';
+  if (device == 'win') {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+  }
+  try {
+    var bridge = _CustomersShellBridge(rtl: ar);
+    bridge.metas[null] = const CartMeta(
+      name: 'Mona Adel',
+      customerId: 'c-mona',
+      customerName: 'Mona Adel',
+    );
+    await _remount(tester, bridge, size);
+    final remove = find.byKey(const ValueKey('cart.customer-remove'));
+    expect(remove, findsOneWidget);
+    await _a1Shot(tester, n('01-cart-customer-bar'));
+
+    await tester.tap(remove);
+    await _settle(tester);
+    expect(bridge.metas[null]?.customerId, isNull);
+    expect(bridge.metas[null]?.name, '');
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsNothing);
+    await _a1Shot(tester, n('02-after-remove-undo'));
+
+    bridge = _CustomersShellBridge(rtl: ar);
+    await _remount(tester, bridge, size);
+    await _tab(tester, 'customers');
+    await _tapText(tester, 'Mona Adel');
+    expect(find.byKey(const ValueKey('profile.balance')), findsOneWidget);
+    await _a1Shot(tester, n('03-profile-balance'));
+
+    bridge = _CustomersShellBridge(rtl: ar, online: false);
+    await _remount(tester, bridge, size);
+    await _tab(tester, 'customers');
+    await _tapText(tester, 'Mona Adel');
+    expect(find.byKey(const ValueKey('profile.balance-as-of')), findsOneWidget);
+    await _a1Shot(tester, n('04-profile-balance-offline'));
+  } finally {
+    debugDefaultTargetPlatformOverride = null;
   }
 }
 
@@ -339,6 +465,19 @@ void customersMain() {
       expect(bridge.metas[null]?.customerId, 'c-mona');
       await _customersShot(tester, 'smoke-${ar ? 'ar' : 'en'}');
     });
+  }
+
+  // The patch (2026-12-13): the cart's × and the profile's balance, laid
+  // out at both sizes and languages on every run; written out when asked.
+  for (final (device, size) in [('win', _winTill), ('ipad', _ipad)]) {
+    for (final ar in [false, true]) {
+      testWidgets('the cart takes its customer off in one tap, and a '
+          'member profile shows the balance: $device ${ar ? 'ar' : 'en'}', (
+        tester,
+      ) async {
+        await _a1Set(tester, size: size, device: device, ar: ar);
+      });
+    }
   }
 
   if (_shotsDir.isEmpty) return;

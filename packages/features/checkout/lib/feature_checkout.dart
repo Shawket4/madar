@@ -44,9 +44,11 @@ export 'src/customer_card.dart'
 export 'src/customer_profile.dart'
     show
         AddProfileLines,
+        CustomerBalanceCard,
         CustomerProfileBody,
         CustomerTierTag,
         ProfileHue,
+        customerBalanceProvider,
         customerProfileProvider,
         insightHue,
         showCustomerProfile,
@@ -115,7 +117,15 @@ export 'src/serve_pick.dart'
         showServePickCloseAllSheet;
 export 'src/serve_split_panel.dart' show ServeSplitPanel;
 export 'src/tap_award.dart'
-    show LastSale, lastSaleProvider, tapMemberId, tapQueueProvider;
+    show
+        CartCustomerRemoval,
+        LastSale,
+        TapQueueNotifier,
+        lastSaleProvider,
+        sameCartOrder,
+        takeCustomerOffCart,
+        tapMemberId,
+        tapQueueProvider;
 export 'src/who_serving.dart' show WhoServing;
 export 'src/who_serving_provider.dart'
     show

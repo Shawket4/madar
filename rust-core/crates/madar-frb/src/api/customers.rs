@@ -8,7 +8,7 @@ use crate::api::error::MadarError;
 pub use madar_core::customer_profile::{
     CustomerPageView, CustomerProfileView, CustomerRowView, ProfileInsightView, ProfileLineView, ProfilePickView,
 };
-pub use madar_core::customers::{CustomerAddressView, CustomerView};
+pub use madar_core::customers::{BalanceCardView, CustomerAddressView, CustomerBalanceView, CustomerView};
 
 use crate::api::cart::AddonSelection;
 
@@ -33,6 +33,34 @@ pub struct _CustomerView {
     pub balance_label: Option<String>,
     /// Where the customer first came from (`pos`, `online`, `loyalty`, …).
     pub source: Option<String>,
+}
+
+/// A member's loyalty balance as the profile shows it, in the programme's
+/// own terms, from the till's own rows.
+#[frb(mirror(CustomerBalanceView))]
+pub struct _CustomerBalanceView {
+    /// `points` | `visits`.
+    pub mode: String,
+    /// The programme's own card first, then the stamp tracks 2-4.
+    pub cards: Vec<BalanceCardView>,
+    /// "As of …" when the till has not heard the server for a while.
+    pub as_of_label: Option<String>,
+}
+
+/// One card of a member's balance.
+#[frb(mirror(BalanceCardView))]
+pub struct _BalanceCardView {
+    /// "Points", "Stamps", or a stamp track's own name.
+    pub title: String,
+    pub balance: i64,
+    /// What a reward takes on this card; 0 when unknown.
+    pub goal: i64,
+    /// "120 points", "6 stamps".
+    pub value_label: String,
+    /// Toward the next reward, `0..=goal`.
+    pub progress: i64,
+    /// "2 more to a reward", "A reward is ready"; empty without a goal.
+    pub progress_label: String,
 }
 
 /// A saved address on the customer card.
@@ -186,6 +214,14 @@ impl MadarBridge {
     #[frb(sync)]
     pub fn customer_by_id(&self, id: String) -> Result<Option<CustomerView>, MadarError> {
         self.inner.customer_by_id(id).map_err(MadarError::from)
+    }
+
+    /// A member's loyalty balance for their profile, from the till's own rows
+    /// (offline too, marked "as of" when stale). `None` for a non-member or
+    /// where the server sends no balance.
+    #[frb(sync)]
+    pub fn customer_balance(&self, customer_id: String) -> Result<Option<CustomerBalanceView>, MadarError> {
+        self.inner.customer_balance(customer_id).map_err(MadarError::from)
     }
 
     /// Add a customer; usable at once, synced through the queue.

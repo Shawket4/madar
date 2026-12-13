@@ -7,6 +7,55 @@ import '../frb_generated.dart';
 import 'cart.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// One card of a member's balance.
+class BalanceCardView {
+  /// "Points", "Stamps", or a stamp track's own name.
+  final String title;
+  final PlatformInt64 balance;
+
+  /// What a reward takes on this card; 0 when unknown.
+  final PlatformInt64 goal;
+
+  /// "120 points", "6 stamps".
+  final String valueLabel;
+
+  /// Toward the next reward, `0..=goal`.
+  final PlatformInt64 progress;
+
+  /// "2 more to a reward", "A reward is ready"; empty without a goal.
+  final String progressLabel;
+
+  const BalanceCardView({
+    required this.title,
+    required this.balance,
+    required this.goal,
+    required this.valueLabel,
+    required this.progress,
+    required this.progressLabel,
+  });
+
+  @override
+  int get hashCode =>
+      title.hashCode ^
+      balance.hashCode ^
+      goal.hashCode ^
+      valueLabel.hashCode ^
+      progress.hashCode ^
+      progressLabel.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BalanceCardView &&
+          runtimeType == other.runtimeType &&
+          title == other.title &&
+          balance == other.balance &&
+          goal == other.goal &&
+          valueLabel == other.valueLabel &&
+          progress == other.progress &&
+          progressLabel == other.progressLabel;
+}
+
 /// A saved address on the customer card.
 class CustomerAddressView {
   final String id;
@@ -49,6 +98,37 @@ class CustomerAddressView {
           line == other.line &&
           notes == other.notes &&
           useCount == other.useCount;
+}
+
+/// A member's loyalty balance as the profile shows it, in the programme's
+/// own terms, from the till's own rows.
+class CustomerBalanceView {
+  /// `points` | `visits`.
+  final String mode;
+
+  /// The programme's own card first, then the stamp tracks 2-4.
+  final List<BalanceCardView> cards;
+
+  /// "As of …" when the till has not heard the server for a while.
+  final String? asOfLabel;
+
+  const CustomerBalanceView({
+    required this.mode,
+    required this.cards,
+    this.asOfLabel,
+  });
+
+  @override
+  int get hashCode => mode.hashCode ^ cards.hashCode ^ asOfLabel.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CustomerBalanceView &&
+          runtimeType == other.runtimeType &&
+          mode == other.mode &&
+          cards == other.cards &&
+          asOfLabel == other.asOfLabel;
 }
 
 /// A page of the Customers table.

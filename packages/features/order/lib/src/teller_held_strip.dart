@@ -10,6 +10,7 @@ import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_screen.dart' show TableOrderScreen;
 import 'package:feature_order/src/tables_screen.dart' show showTablePickerSheet;
+import 'package:feature_order/src/tap_queue.dart' show cartCustomerName;
 import 'package:feature_order/src/words.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +50,7 @@ class TellerHeldStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bridge = ref.bridge;
     final drafts = ref.watch(orderProvider.select((s) => s.drafts));
+    final currency = ref.watch(orderProvider.select((s) => s.currency));
     final cart = ref.watch(cartProvider(tableId));
     final cartStartedAtIso = cart.startedAt;
     final cartName = cart.name;
@@ -73,6 +75,10 @@ class TellerHeldStrip extends ConsumerWidget {
                     .replaceAll('{name}', draft.createdByName ?? '')
               : null,
           count: draft.itemCount,
+          // Its total and when it was parked: what tells two orders for
+          // nobody in particular apart in the list.
+          totalMinor: draft.totalMinor,
+          parkedAt: draft.createdAt.isEmpty ? null : draft.createdAt,
           selected: false,
           onTap: () => unawaited(_openDraft(context, ref, draft)),
           // The pencil is on EVERY chip now, not only the live one. A
@@ -98,13 +104,23 @@ class TellerHeldStrip extends ConsumerWidget {
             cartTableLabel(ref.watch(orderProvider), cart),
           ),
           count: itemCount,
+          // In the parked list: this is the one in hand now.
+          caption: bridge.tr(key: 'drafts.current'),
+          totalMinor: cart.totals.subtotalMinor,
           selected: true,
           onTap: () {},
           onRename: () => unawaited(editLiveOrderName(context, ref, tableId)),
         ),
     ];
-    if (fold && drafts.isNotEmpty) {
-      return _FoldedParked(
+    // The parked orders fold into ONE "N parked ▾" button that opens them as
+    // a list — names, totals, when each was parked — wherever the strip
+    // cannot give every chip its name. Bare "#1 ✕ #2 ✕" chips said nothing
+    // about which order was which, put a discard ✕ inside each resume
+    // target, and pushed the order in hand off the end of the strip.
+    // The order in hand is in that list too, marked as the current one,
+    // with the pencil that renames it.
+    if ((fold || style == HeldChipStyle.number) && drafts.isNotEmpty) {
+      return ParkedFoldButton(
         count: drafts.length,
         label: orderWord(
           bridge,
@@ -113,6 +129,9 @@ class TellerHeldStrip extends ConsumerWidget {
         title: orderWord(bridge, 'sell.parked'),
         renameLabel: bridge.tr(key: 'drafts.rename'),
         discardLabel: bridge.tr(key: 'drafts.discard'),
+        currency: currency,
+        // The shop's clock, the core's words (only when the list is open).
+        clock: (at) => bridge.formatTime(rfc3339: at, style: TimeStyle.time),
         tabs: tabs,
       );
     }
@@ -185,9 +204,15 @@ class TellerHeldStrip extends ConsumerWidget {
     DraftView draft,
   ) async {
     final bridge = ref.read(bridgeProvider);
+    // An order with no name is told apart by when it was parked.
     final name =
         _chipTitle(_customName(draft.name), draft.tableLabel) ??
-        bridge.tr(key: 'drafts.this_order');
+        (draft.createdAt.isEmpty
+            ? bridge.tr(key: 'drafts.this_order')
+            : bridge.formatTime(
+                rfc3339: draft.createdAt,
+                style: TimeStyle.time,
+              ));
     final ok = await showMadarConfirm(
       context,
       title: bridge.tr(key: 'drafts.discard_title').replaceAll('{name}', name),
@@ -301,18 +326,28 @@ class TellerHeldStrip extends ConsumerWidget {
   }
 }
 
-/// The parked orders folded into one button ("2 parked ▾") on a narrow cart
-/// column; it opens them as a list. Every row does what its chip does: a tap
+/// The parked orders folded into one button ("2 parked ▾") wherever the
+/// cart cannot name every chip; it opens them as a list. Every row does what its chip does: a tap
 /// resumes it, the pencil renames it, the ✕ discards it (and still asks).
-class _FoldedParked extends StatelessWidget {
-  const _FoldedParked({
+class ParkedFoldButton extends StatelessWidget {
+  /// The folded strip; [tabs] are what its list shows (tests read them).
+  const ParkedFoldButton({
     required this.count,
     required this.label,
     required this.title,
     required this.renameLabel,
     required this.discardLabel,
+    required this.currency,
+    required this.clock,
     required this.tabs,
+    super.key,
   });
+
+  /// The till's currency, for each order's total.
+  final String currency;
+
+  /// A parked-at stamp on the shop's clock.
+  final String Function(String rfc3339) clock;
 
   /// "2 parked".
   final String label;
@@ -338,6 +373,8 @@ class _FoldedParked extends StatelessWidget {
         title: title,
         renameLabel: renameLabel,
         discardLabel: discardLabel,
+        currency: currency,
+        clock: clock,
         tabs: tabs,
         // Every act leaves the list first: the resume may open a page,
         // the rename and the discard raise their own sheet or confirm.
@@ -441,9 +478,29 @@ class _ParkedList extends StatelessWidget {
     required this.title,
     required this.renameLabel,
     required this.discardLabel,
+    required this.currency,
+    required this.clock,
     required this.tabs,
     required this.then,
   });
+
+  final String currency;
+  final String Function(String rfc3339) clock;
+
+  /// "Current · EGP 135.00 · 09:05": what tells [tab] apart, under its name.
+  String? _detail(BuildContext context, HeldOrderTab tab) {
+    final parts = [
+      ?tab.caption,
+      if (tab.totalMinor case final t?)
+        Money.format(
+          t,
+          currency: currency,
+          locale: MadarFormat.localeOf(context),
+        ),
+      if (tab.parkedAt case final at?) clock(at),
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
 
   final String title;
   final String renameLabel;
@@ -466,69 +523,91 @@ class _ParkedList extends StatelessWidget {
         children: [
           MadarSectionHeader(text: title),
           for (final tab in ordered)
-            Row(
+            // As tall as its words: the pencil and the ✕ stretch to the
+            // row, so a tap anywhere on it lands on something.
+            IntrinsicHeight(
               key: ValueKey('parked-row-${tab.key}'),
-              spacing: Space.sm,
-              children: [
-                Expanded(
-                  child: TactileScale(
-                    onTap: () => then(tab.onTap),
-                    child: Container(
-                      constraints: const BoxConstraints(
-                        minHeight: Metrics.buttonSmallHeight,
-                      ),
-                      padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: Space.md,
-                        vertical: Space.sm,
-                      ),
-                      decoration: BoxDecoration(
-                        color: tab.selected ? colors.accentBg : colors.surface,
-                        borderRadius: BorderRadius.circular(Radii.md),
-                        border: Border.all(
-                          color: tab.selected ? colors.accent : colors.border,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.sm,
+                children: [
+                  Expanded(
+                    child: TactileScale(
+                      onTap: () => then(tab.onTap),
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: Metrics.buttonSmallHeight,
                         ),
-                      ),
-                      child: Row(
-                        spacing: Space.sm,
-                        children: [
-                          StatusChip(
-                            label: '${tab.count}',
-                            tone: ChipTone.accent,
+                        padding: const EdgeInsetsDirectional.symmetric(
+                          horizontal: Space.md,
+                          vertical: Space.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tab.selected
+                              ? colors.accentBg
+                              : colors.surface,
+                          borderRadius: BorderRadius.circular(Radii.md),
+                          border: Border.all(
+                            color: tab.selected ? colors.accent : colors.border,
                           ),
-                          Expanded(
-                            child: MadarClippedText(
-                              [
-                                '#${numbers[tab.key] ?? 0}',
-                                if (tab.title?.trim() case final t?
-                                    when t.isNotEmpty)
-                                  t,
-                                ?tab.author,
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: MadarType.title.copyWith(
-                                color: colors.textPrimary,
+                        ),
+                        child: Row(
+                          spacing: Space.sm,
+                          children: [
+                            StatusChip(
+                              label: '${tab.count}',
+                              tone: ChipTone.accent,
+                            ),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  MadarClippedText(
+                                    [
+                                      '#${numbers[tab.key] ?? 0}',
+                                      if (tab.title?.trim() case final t?
+                                          when t.isNotEmpty)
+                                        t,
+                                      ?tab.author,
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: MadarType.title.copyWith(
+                                      color: colors.textPrimary,
+                                    ),
+                                  ),
+                                  if (_detail(context, tab) case final d?)
+                                    MadarClippedText(
+                                      d,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: MadarType.bodySm.copyWith(
+                                        color: colors.textSecondary,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (tab.onRename case final rename?)
-                  MadarGlyphTile(
-                    glyph: MadarGlyph.edit,
-                    semanticLabel: renameLabel,
-                    onTap: () => then(rename),
-                  ),
-                if (tab.onClose case final close?)
-                  MadarGlyphTile(
-                    glyph: MadarGlyph.close,
-                    semanticLabel: discardLabel,
-                    onTap: () => then(close),
-                  ),
-              ],
+                  if (tab.onRename case final rename?)
+                    MadarGlyphTile(
+                      glyph: MadarGlyph.edit,
+                      semanticLabel: renameLabel,
+                      onTap: () => then(rename),
+                    ),
+                  if (tab.onClose case final close?)
+                    MadarGlyphTile(
+                      glyph: MadarGlyph.close,
+                      semanticLabel: discardLabel,
+                      onTap: () => then(close),
+                    ),
+                ],
+              ),
             ),
         ],
       ),
@@ -582,7 +661,17 @@ Future<void> editLiveOrderName(
                   cartProvider(tableId).select((c) => c.meta.customerId),
                 ),
                 onChanged: (c) {
-                  if (c != null) controller.text = c.name;
+                  // Taken off: the name their pick gave the order goes too,
+                  // or Done would write it straight back.
+                  final theirs = c == null
+                      ? cartCustomerName(sheetRef, tableId)
+                      : null;
+                  if (c != null) {
+                    controller.text = c.name;
+                  } else if (theirs != null &&
+                      controller.text.trim() == theirs) {
+                    controller.clear();
+                  }
                   unawaited(notifier.setCustomer(c));
                 },
                 onAddLines: (lines) =>
