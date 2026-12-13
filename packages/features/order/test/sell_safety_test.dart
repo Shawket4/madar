@@ -11,6 +11,7 @@ import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_order/src/item_detail_sheet.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -358,6 +359,73 @@ void main() {
       c.read(appToastProvider)?.text,
       'Prices changed since this order was parked: Latte',
     );
+  });
+
+  // A1 review N2: "Start an order" for Mona parks Omar's order in hand
+  // first — and when that park does not happen, Mona never gets his lines.
+  group("Start an order with another customer's order in hand", () {
+    const mona = CustomerView(
+      id: 'c-mona',
+      name: 'Mona',
+      pending: false,
+      isMember: false,
+    );
+
+    Future<WidgetRef> refFor(WidgetTester tester, ProviderContainer c) async {
+      late WidgetRef ref;
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: Consumer(
+            builder: (context, r, _) {
+              ref = r;
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+      return ref;
+    }
+
+    testWidgets("a park that is refused leaves the order Omar's, and says "
+        'why', (tester) async {
+      final bridge = _Fake()
+        ..meta = const CartMeta(name: 'Omar', customerId: 'c-omar');
+      final c = _container(bridge);
+      await c.read(cartProvider(null).notifier).load();
+      final ref = await refFor(tester, c);
+
+      final started = startOrderFor(ref, mona);
+      bridge.holdGate.completeError(
+        const MadarError.validation(field: 'cart', detail: 'refused'),
+      );
+      await started;
+
+      expect(bridge.holds, 1, reason: 'the park was tried');
+      expect(bridge.meta.customerId, 'c-omar', reason: 'still his order');
+      expect(
+        c.read(appToastProvider)?.text,
+        coreWord('customers.park_first').replaceAll('{name}', 'Omar'),
+      );
+    });
+
+    testWidgets("a park that lands starts Mona's order on an empty cart", (
+      tester,
+    ) async {
+      final bridge = _Fake()
+        ..meta = const CartMeta(name: 'Omar', customerId: 'c-omar');
+      final c = _container(bridge);
+      await c.read(cartProvider(null).notifier).load();
+      final ref = await refFor(tester, c);
+
+      final started = startOrderFor(ref, mona);
+      bridge.meta = const CartMeta(name: '');
+      bridge.holdGate.complete(false);
+      await started;
+
+      expect(bridge.holds, 1);
+      expect(bridge.meta.customerId, 'c-mona');
+    });
   });
 
   group("someone else's parked order", () {

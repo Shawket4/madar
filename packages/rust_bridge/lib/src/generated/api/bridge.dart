@@ -1375,6 +1375,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// feed. Captures sync dead-letters, cascade failures, and auth parks.
   Future<List<DiagLogView>> recentLogs();
 
+  /// Discard everything the `parked` blocker counts, approved by a manager's
+  /// PIN (`orders.void` at this device's branch) — so a device nobody can
+  /// sign in to any more is never stuck. Returns how many went.
+  Future<int> reconfigureDiscardParked({required String approverPin});
+
+  /// What the reconfigure gate's `parked` blocker counts, each named: every
+  /// order parked on this device and any cart holding lines. Local; works
+  /// with nobody signed in.
+  List<HeldLeftOpenView> reconfigureParked();
+
   /// "Push now": confirm online, drain the outbox, final `/sync/pull`, and
   /// record the outcome the reconfigure gate reads.
   Future<ReconfigureReadinessView> reconfigurePushNow();

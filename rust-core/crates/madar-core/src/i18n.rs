@@ -1803,6 +1803,7 @@ fn en(key: &str) -> Option<&'static str> {
         // A resumed parked order brought to today's menu (`reprice_resumed`).
         "drafts.reprice_moved" => "Prices changed since this order was parked: {list}",
         "drafts.reprice_gone" => "Changed on the menu since it was parked — check before charging: {list}",
+        "drafts.reprice_deal_off" => "Deal “{deal}” no longer applies",
         // The last line of a resumed order was taken off: it went back.
         "drafts.back_to_parked" => "{name} is back in Parked",
         // side-rail labels + section captions
@@ -2667,6 +2668,9 @@ fn en(key: &str) -> Option<&'static str> {
         "customers.saved" => "Customer saved",
         "customers.edit_note" => "Every till sees the change at once on this network, and on the next sync.",
         "customers.start_order" => "Start an order",
+        // "Start an order" found another customer's order in hand and could
+        // not park it (refused, or a park/resume already running).
+        "customers.park_first" => "{name}'s order is still in hand and was not parked — park or charge it first",
         "customers.add_usual" => "Add their usual",
         "customers.add" => "Add",
         "customers.usual_title" => "Their usual",
@@ -2812,6 +2816,8 @@ fn en(key: &str) -> Option<&'static str> {
         "reconfigure.block.till_open" => "Close {name}'s till first",
         "reconfigure.block.parked.one" => "1 parked order on this till: sell or discard it first",
         "reconfigure.block.parked.many" => "{n} parked orders on this till: sell or discard them first",
+        "reconfigure.discard_parked" => "Discard parked orders",
+        "reconfigure.discard_parked_body" => "Nobody has rung these up. A manager's PIN discards them all so this device can move. Nothing was sent, so nothing is refunded or voided.",
         "reconfigure.block.till_open_unnamed" => "Close the open till first",
         "reconfigure.block.offline" => "This device is offline — connect to push everything first",
         "reconfigure.block.unconfirmed" => "Tap Push now to confirm everything reached the server",
@@ -4613,6 +4619,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "drafts.rename" => "اسم هذا الطلب",
         "drafts.reprice_moved" => "تغيّرت الأسعار منذ ركن هذا الطلب: {list}",
         "drafts.reprice_gone" => "تغيّر في القائمة منذ ركن الطلب — راجِعه قبل الدفع: {list}",
+        "drafts.reprice_deal_off" => "العرض «{deal}» لم يعد ينطبق",
         "drafts.back_to_parked" => "عاد {name} إلى المركونة",
         "nav.incoming" => "الوارد",
         "nav.section.orders" => "الطلبات",
@@ -5454,6 +5461,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "customers.saved" => "تم حفظ العميل",
         "customers.edit_note" => "تظهر التعديلات على كل الأجهزة فورًا على هذه الشبكة، ومع المزامنة التالية.",
         "customers.start_order" => "ابدأ طلبًا",
+        "customers.park_first" => "طلب {name} ما زال في السلة ولم يُركن — اركنه أو حصّله أولًا",
         "customers.add_usual" => "أضف طلبه المعتاد",
         "customers.add" => "إضافة",
         "customers.usual_title" => "طلبه المعتاد",
@@ -5603,6 +5611,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "reconfigure.block.till_open" => "أغلق وردية {name} أولًا",
         "reconfigure.block.parked.one" => "طلب مركون على هذا الجهاز: بِعه أو ألغِه أولًا",
         "reconfigure.block.parked.many" => "{n} طلبات مركونة على هذا الجهاز: بِعها أو ألغِها أولًا",
+        "reconfigure.discard_parked" => "حذف الطلبات المركونة",
+        "reconfigure.discard_parked_body" => "لم يحصّل أحد هذه الطلبات. الرقم السري للمدير يحذفها كلها لينتقل الجهاز. لم يُرسل شيء، فلا استرداد ولا إبطال.",
         "reconfigure.block.till_open_unnamed" => "أغلق الوردية المفتوحة أولًا",
         "reconfigure.block.offline" => "الجهاز غير متصل — اتصل بالشبكة لرفع كل شيء أولًا",
         "reconfigure.block.unconfirmed" => "اضغط «ارفع الآن» للتأكد من وصول كل شيء إلى الخادم",

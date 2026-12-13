@@ -6571,6 +6571,14 @@ impl MadarCore {
             &catalog.addons,
             &catalog.pricing,
         )?;
+        // The deals follow the prices: each one still taking its units is
+        // kept at what today's prices make it (the total the teller sees is
+        // what is charged), and one that no longer applies is said HERE,
+        // beside the prices — its own toast was replaced by this one.
+        let repriced = found
+            .iter()
+            .any(|f| matches!(f, cart::Repriced::Moved { .. }));
+        let deals_off = self.settle_resumed_deals(ctx, repriced);
         let locale = self.current_locale();
         let currency = self
             .current_session()
@@ -6607,7 +6615,19 @@ impl MadarCore {
         };
         let mut out = Vec::new();
         if !moved.is_empty() {
-            out.push(i18n::tr(&locale, "drafts.reprice_moved").replace("{list}", &moved.join(sep)));
+            let mut said =
+                i18n::tr(&locale, "drafts.reprice_moved").replace("{list}", &moved.join(sep));
+            for d in &deals_off {
+                said.push_str(" · ");
+                said.push_str(&i18n::tr(&locale, "drafts.reprice_deal_off").replace("{deal}", d));
+            }
+            out.push(said);
+        } else {
+            out.extend(
+                deals_off
+                    .iter()
+                    .map(|d| i18n::tr(&locale, "deal.dropped").replace("{deal}", d)),
+            );
         }
         if !gone.is_empty() {
             out.push(i18n::tr(&locale, "drafts.reprice_gone").replace("{list}", &gone.join(sep)));

@@ -267,22 +267,7 @@ impl MadarCore {
     /// Orders on this device nobody has rung yet: every live parked order,
     /// plus any cart holding lines that is not one of them.
     fn parked_here(&self) -> u32 {
-        let live: Vec<String> = crate::held::load_held(&self.store)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|h| h.is_live())
-            .map(|h| h.id)
-            .collect();
-        let carts = crate::cart::contexts(&self.store)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| crate::cart::lines(&self.store, c.as_deref()).is_ok_and(|l| !l.is_empty()))
-            .filter(|c| {
-                !crate::cart::draft_in_hand(&self.store, c.as_deref())
-                    .is_some_and(|d| live.contains(&d))
-            })
-            .count();
-        u32::try_from(live.len() + carts).unwrap_or(u32::MAX)
+        u32::try_from(self.reconfigure_parked().len()).unwrap_or(u32::MAX)
     }
 
     pub(crate) fn set_reconfigure_check(&self, check: Option<PushCheck>) {
@@ -360,6 +345,128 @@ impl MadarCore {
             return Err(CoreError::Validation { field: "reconfigure".into(), detail });
         }
         self.wipe_device()
+    }
+}
+
+impl MadarCore {
+    /// What the `parked` blocker counts, each with its name, who started it,
+    /// its items and its total: every live parked order, plus any cart
+    /// holding lines that is not one of them (`in_hand`). Local; works with
+    /// nobody signed in (the reconfigure sheet opens from the sign-in screen).
+    pub fn reconfigure_parked(&self) -> Vec<crate::queue::HeldLeftOpenView> {
+        let locale = self
+            .locale
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let this_order = crate::i18n::tr(&locale, "drafts.this_order");
+        let live: Vec<crate::held::HeldWire> = crate::held::load_held(&self.store)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|h| h.is_live())
+            .collect();
+        let mut out: Vec<crate::queue::HeldLeftOpenView> = live
+            .iter()
+            .map(|h| {
+                let (item_count, total_minor) = crate::cart::payload_counts(&h.cart);
+                crate::queue::HeldLeftOpenView {
+                    id: h.id.clone(),
+                    label: [Some(h.name.clone()), h.table_label.clone()]
+                        .into_iter()
+                        .flatten()
+                        .find(|n| !n.trim().is_empty())
+                        .unwrap_or_else(|| this_order.clone()),
+                    started_by_name: h.created_by_name.clone(),
+                    item_count,
+                    total_minor,
+                    in_hand: false,
+                }
+            })
+            .collect();
+        for ctx in crate::cart::contexts(&self.store).unwrap_or_default() {
+            let ctx = ctx.as_deref();
+            let lines = crate::cart::lines(&self.store, ctx).unwrap_or_default();
+            if lines.is_empty()
+                || crate::cart::draft_in_hand(&self.store, ctx)
+                    .is_some_and(|d| live.iter().any(|h| h.id == d))
+            {
+                continue;
+            }
+            let meta = crate::cart::meta(&self.store, ctx).unwrap_or_default();
+            out.push(crate::queue::HeldLeftOpenView {
+                id: String::new(),
+                label: [Some(meta.name), meta.table_label]
+                    .into_iter()
+                    .flatten()
+                    .find(|n| !n.trim().is_empty())
+                    .unwrap_or_else(|| this_order.clone()),
+                started_by_name: crate::cart::owner(&self.store, ctx)
+                    .ok()
+                    .flatten()
+                    .map(|o| o.name)
+                    .filter(|n| !n.trim().is_empty()),
+                item_count: lines.iter().map(|l| l.qty).sum(),
+                total_minor: lines.iter().map(|l| l.line_total_minor).sum(),
+                in_hand: true,
+            });
+        }
+        out
+    }
+
+    /// Discard everything the `parked` blocker counts, with a manager's PIN,
+    /// so a device whose staff can no longer sign in is never stuck. The PIN
+    /// must belong to someone who may void orders at this device's branch
+    /// (`orders.void`, someone else's work); with nobody signed in it is
+    /// checked against the device's own list, as an offline sign-in is.
+    /// Everything goes in ONE commit, each order's table handed back, each
+    /// order logged for support (`held_cleanup_log`). Returns how many went.
+    pub fn reconfigure_discard_parked(&self, approver_pin: String) -> Result<u32, CoreError> {
+        let req = crate::approvals::request(madar_authz::Cap::OrdersVoid, None, None, Some(false));
+        let approver = if self.current_session().is_some() {
+            self.approve_request(approver_pin, &req)?.approver_name
+        } else {
+            let branch = device::load(&self.store).branch_id.unwrap_or_default();
+            self.approve_signed_out(approver_pin.trim(), &req, &branch)?
+                .1
+        };
+        let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
+        let gone = u32::try_from(self.reconfigure_parked().len()).unwrap_or(u32::MAX);
+        let now = self.corrected_now().rfc3339();
+        self.store.kv_atomic(|| {
+            // The carts first: one resumed from a parked order hands its
+            // claim back, and the order goes with the rest below.
+            for ctx in crate::cart::contexts(&self.store)? {
+                self.release_draft_in(ctx.as_deref());
+            }
+            crate::cart::clear_all(&self.store)?;
+            for h in crate::held::load_held(&self.store)?
+                .into_iter()
+                .filter(|h| h.is_live())
+            {
+                // Whoever holds its claim (a copy an older build pulled in
+                // from another till), it goes: the claim's own device.
+                let claim = h.claimed_by_device.clone();
+                crate::held::terminate_local(
+                    &self.store,
+                    &h.id,
+                    "discarded",
+                    claim.as_deref(),
+                    &now,
+                )?;
+                self.sync_hold_occupancy(
+                    h.table_id.clone().filter(|t| !t.is_empty()),
+                    None,
+                    false,
+                )?;
+                self.log_held_cleanup(&h, &now);
+            }
+            Ok(())
+        })?;
+        self.push_diag(
+            "warn",
+            format!("{gone} parked orders discarded for a reconfigure, approved by {approver}"),
+        );
+        Ok(gone)
     }
 }
 
@@ -576,6 +683,140 @@ mod tests {
         crate::cart::clear(&core.store, None).unwrap();
         crate::held::terminate_local(&core.store, "h1", "discarded", Some("dev"), "t").unwrap();
         assert!(core.reconfigure_readiness().allowed);
+    }
+
+    /// A device bound to a branch, nobody signed in, its bundle knowing a
+    /// manager Mona (PIN 9999, may void) and a teller Badr (PIN 2222, may not).
+    fn signed_out_device() -> Arc<MadarCore> {
+        use argon2::password_hash::SaltString;
+        use argon2::{Argon2, PasswordHasher};
+        const BRANCH: &str = "00000000-0000-0000-0000-000000000001";
+        const MONA: &str = "00000000-0000-0000-0000-0000000000c3";
+        const BADR: &str = "00000000-0000-0000-0000-0000000000b2";
+        let core = core_at("");
+        let hash = |pin: &str| {
+            let salt = SaltString::encode_b64(b"madar-test-salt").unwrap();
+            Argon2::default()
+                .hash_password(pin.as_bytes(), &salt)
+                .unwrap()
+                .to_string()
+        };
+        let person = |id: &str, name: &str, pin: &str| {
+            serde_json::json!({ "user_id": id, "name": name, "role": "teller",
+                "is_active": true, "offline_pin_hash": hash(pin) })
+        };
+        core.store
+            .kv_put(
+                crate::session::BUNDLE_KEY,
+                &serde_json::json!({
+                    "org_id": "00000000-0000-0000-0000-0000000000aa",
+                    "generated_at": "2026-06-19T10:00:00Z",
+                    "lan_secret": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+                    "tellers": [person(MONA, "Mona", "9999"), person(BADR, "Badr", "2222")]
+                })
+                .to_string(),
+            )
+            .unwrap();
+        for (id, name, caps) in [
+            (MONA, "Mona", vec!["orders.create", "orders.void"]),
+            (BADR, "Badr", vec!["orders.create"]),
+        ] {
+            let row = serde_json::json!({ "id": id, "user_id": id, "name": name, "role": "teller",
+                "is_active": true, "capabilities": caps, "is_owner": false });
+            core.store
+                .with_conn(|c| {
+                    c.execute(
+                        "INSERT INTO sync_rows (branch_id, type, id, seq, data) VALUES (?1, 'teller', ?2, 1, ?3)",
+                        rusqlite::params![BRANCH, id, row.to_string()],
+                    )?;
+                    Ok(())
+                })
+                .unwrap();
+        }
+        device::save(
+            &core.store,
+            &DeviceConfig {
+                branch_id: Some(BRANCH.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        core.set_reconfigure_check(confirmed());
+        core
+    }
+
+    fn park(core: &MadarCore, id: &str, name: &str, by: &str) {
+        let line = serde_json::json!({ "lines": [{ "item_id": "i", "name": "Latte",
+            "unit_price_minor": 5000, "qty": 2, "addons": [], "optionals": [] }] });
+        crate::held::park_local(
+            &core.store,
+            id,
+            "b",
+            name,
+            line,
+            None,
+            "dev",
+            "2026-01-01T00:00:00Z",
+        )
+        .unwrap();
+        crate::held::set_author_if_missing(&core.store, id, "u", by).unwrap();
+    }
+
+    #[test]
+    fn a_manager_clears_the_parked_blocker_from_the_sign_in_screen() {
+        let core = signed_out_device();
+        assert!(core.current_session().is_none(), "nobody is signed in");
+        park(&core, "h1", "Window", "Ali");
+        park(&core, "h2", "", "Badr");
+        let line = serde_json::json!({ "lines": [{ "item_id": "i", "name": "Tea",
+            "unit_price_minor": 3000, "qty": 1, "addons": [], "optionals": [] }] });
+        crate::cart::set_cart_payload(&core.store, None, &line).unwrap();
+
+        // What would go, named, before anything goes.
+        let list = core.reconfigure_parked();
+        let shown: Vec<(&str, Option<&str>, i64, i64, bool)> = list
+            .iter()
+            .map(|h| {
+                (
+                    h.label.as_str(),
+                    h.started_by_name.as_deref(),
+                    h.item_count,
+                    h.total_minor,
+                    h.in_hand,
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            vec![
+                ("Window", Some("Ali"), 2, 10_000, false),
+                ("this order", Some("Badr"), 2, 10_000, false),
+                ("this order", None, 1, 3000, true),
+            ]
+        );
+        assert_eq!(kinds(&core.reconfigure_readiness()), vec!["parked"]);
+
+        // A teller cannot, a wrong PIN cannot: nothing goes.
+        assert!(matches!(
+            core.reconfigure_discard_parked("2222".into()),
+            Err(CoreError::Forbidden { .. })
+        ));
+        assert!(core.reconfigure_discard_parked("0000".into()).is_err());
+        assert_eq!(core.reconfigure_parked().len(), 3, "nothing discarded");
+
+        // A manager can: everything goes, logged, and the move is free.
+        assert_eq!(core.reconfigure_discard_parked("9999".into()).unwrap(), 3);
+        assert!(core.reconfigure_parked().is_empty());
+        assert!(core.reconfigure_readiness().allowed);
+        for id in ["h1", "h2"] {
+            assert_eq!(
+                crate::held::get(&core.store, id).unwrap().unwrap().status,
+                "discarded"
+            );
+        }
+        assert!(crate::cart::lines(&core.store, None).unwrap().is_empty());
+        let log: Vec<serde_json::Value> = serde_json::from_str(&core.held_cleanup_log()).unwrap();
+        assert_eq!(log.len(), 2, "each order is logged for support");
     }
 
     #[tokio::test]
