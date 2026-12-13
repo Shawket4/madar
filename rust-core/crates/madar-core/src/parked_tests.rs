@@ -10,6 +10,8 @@
 //! - A resumed order rings at today's prices and the teller is told what
 //!   moved; a line the menu can no longer make is kept and named.
 //! - A sign-out keeps what was added to an order resumed onto a table.
+//! - Patch A.1 as merged: an order parked with a customer, a guest, covers
+//!   and kitchen notes gets all of them back in the one resume commit.
 
 use std::sync::Arc;
 
@@ -394,4 +396,122 @@ fn a_sign_out_keeps_what_was_added_to_an_order_resumed_onto_a_table() {
         "the bread added after the resume is kept"
     );
     assert_eq!(d[0].table_id.as_deref(), Some(table), "still on its table");
+}
+
+// ── both A1 halves together (fix/a1-customer + fix/a1-parked) ────────────────
+
+const MONA: &str = "00000000-0000-0000-0000-0000000000c1";
+const TAPPED: &str = "00000000-0000-0000-0000-0000000000c9";
+
+/// Everything a resume puts back, read straight from the store: the parked
+/// orders, and the counter cart's lines, meta and kitchen notes.
+fn resume_state(core: &MadarCore) -> (Option<String>, serde_json::Value, cart::CartMeta) {
+    (
+        core.store.kv_get(held::K_HELD_MIRROR).unwrap(),
+        cart::cart_payload(&core.store, None).unwrap(),
+        cart::meta(&core.store, None).unwrap(),
+    )
+}
+
+#[test]
+fn a_parked_order_comes_back_whole_in_one_commit_customer_guest_covers_and_notes() {
+    let core = device();
+    menu_of(&core, &[item(TEA, "Tea", 3000)]);
+    core.cart_add_configured(None, TEA.into(), None, vec![], vec![], 2, None)
+        .unwrap();
+    // Mona's order: her on it (a1-customer), her guest name and covers, a
+    // note for the cook on the line and one for the whole order (a1-parked).
+    core.cart_set_customer(None, Some(MONA.into()), Some("Mona Adel".into()))
+        .unwrap();
+    let mut meta = core.cart_meta(None).unwrap();
+    meta.guest_name = Some("Mona A.".into());
+    meta.covers = Some(2);
+    core.cart_set_meta(None, meta).unwrap();
+    let key = core.cart_lines(None).unwrap()[0].key.clone();
+    core.cart_set_line_kitchen_note(None, key, Some("extra hot".into()))
+        .unwrap();
+    core.cart_set_kitchen_note(None, Some("table by the door".into()))
+        .unwrap();
+    core.hold_cart(None, "Mona Adel".into(), None, None)
+        .unwrap();
+    let id = core.list_drafts().unwrap()[0].id.clone();
+
+    // Parked: nothing of her order is left in the cart.
+    let spent = core.cart_meta(None).unwrap();
+    assert_eq!(
+        (spent.customer_id, spent.guest_name, spent.covers),
+        (None, None, None),
+        "the spent cart forgets her"
+    );
+    assert_eq!(core.cart_kitchen_note(None).unwrap(), None);
+    // The empty cart now holds someone else for the next sale (a tap), and
+    // the tea went up while her order waited.
+    core.cart_set_customer(None, Some(TAPPED.into()), Some("Tapped".into()))
+        .unwrap();
+    menu_of(&core, &[item(TEA, "Tea", 3500)]);
+
+    // Cut the resume short at every store access in turn: each cut lands
+    // NOTHING of it (one commit), so the order is still parked with all of
+    // her on it and the cart still holds the tapped customer, never half of
+    // each. The parks on the way, the claim, the cart, the customer, the
+    // guest and covers, the notes and the re-price all commit together.
+    let before = resume_state(&core);
+    let mut cut = 0;
+    let view = loop {
+        assert!(cut < 2000, "the resume never landed");
+        core.store.inject_fault(cut, FaultKind::WritesFail);
+        let res = core.switch_to_draft(None, id.clone(), None, None);
+        let fired = core.store.fault_armed();
+        core.store.clear_faults();
+        if !fired {
+            break res.expect("an uncut resume lands");
+        }
+        assert!(res.is_err(), "a cut resume says so (access {cut})");
+        assert_eq!(
+            resume_state(&core),
+            before,
+            "a resume cut at access {cut} changed something"
+        );
+        cut += 1;
+    };
+    assert!(cut > 3, "the sweep reached inside the resume ({cut} cuts)");
+
+    // Uncut: she, her guest and covers and both notes are back, at today's
+    // price, and the teller is told what moved.
+    let back = core.cart_meta(None).unwrap();
+    assert_eq!(
+        back.customer_id.as_deref(),
+        Some(MONA),
+        "hers, not the tap's"
+    );
+    assert_eq!(back.customer_name.as_deref(), Some("Mona Adel"));
+    assert_eq!(back.guest_name.as_deref(), Some("Mona A."));
+    assert_eq!(back.covers, Some(2));
+    assert_eq!(back.name, "Mona Adel");
+    assert_eq!(back.draft_id.as_deref(), Some(id.as_str()));
+    let tea = &core.cart_lines(None).unwrap()[0];
+    assert_eq!(tea.unit_price_minor, 3500, "today's price");
+    assert_eq!(
+        tea.kitchen_note.as_deref(),
+        Some("extra hot"),
+        "the line's note follows it through the re-price"
+    );
+    assert_eq!(
+        core.cart_kitchen_note(None).unwrap().as_deref(),
+        Some("table by the door")
+    );
+    assert_eq!(view.notices.len(), 1, "{:?}", view.notices);
+    assert!(
+        view.notices[0].starts_with("Prices changed since this order was parked: Tea"),
+        "{:?}",
+        view.notices
+    );
+    assert_eq!(
+        held::get(&core.store, &id).unwrap().unwrap().status,
+        "resumed"
+    );
+    assert!(
+        core.list_drafts().unwrap().is_empty(),
+        "in hand, not on the strip"
+    );
 }
