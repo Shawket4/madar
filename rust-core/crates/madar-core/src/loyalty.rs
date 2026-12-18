@@ -1101,7 +1101,10 @@ pub fn covered_minor(line_total_minor: i64, qty: i64, units: i64) -> i64 {
     if qty <= 0 {
         return 0;
     }
-    madar_money::loyalty::covered_minor(line_total_minor / qty, line_total_minor, units)
+    let total = crate::tax::Minor::new(line_total_minor);
+    // `qty > 0`: `div_trunc` is never `None` here.
+    let per_unit = total.div_trunc(qty).unwrap_or(crate::tax::Minor::ZERO);
+    madar_money::loyalty::covered_minor(per_unit, total, units).get()
 }
 
 /// Apply the rules to the asked picks and describe every line.

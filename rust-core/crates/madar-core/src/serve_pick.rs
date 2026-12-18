@@ -23,6 +23,7 @@
 use std::collections::BTreeMap;
 
 use madar_money::serve;
+use madar_money::Minor;
 use serde_json::{json, Value};
 
 use crate::error::CoreError;
@@ -84,7 +85,7 @@ fn basis_lines(basis: &Value) -> Vec<serve::BasisLine> {
                 key: b.get("key")?.as_str()?.to_string(),
                 unit: b.get("unit").and_then(Value::as_str).map(str::to_string),
                 quantity: b.get("quantity").and_then(Value::as_i64).unwrap_or(0),
-                value: b.get("value").and_then(Value::as_i64).unwrap_or(0),
+                value: Minor::new(b.get("value").and_then(Value::as_i64).unwrap_or(0)),
             })
         })
         .collect()
@@ -118,7 +119,7 @@ pub(crate) fn pick_wire(
         .iter()
         .map(|l| serve::Line {
             quantity: l.qty,
-            value: l.value_minor,
+            value: Minor::new(l.value_minor),
             served_by: draft
                 .lines
                 .iter()
@@ -372,7 +373,7 @@ impl MadarCore {
             if !any {
                 return Ok(());
             }
-            let n = |k: &str| raw.get(k).and_then(Value::as_i64).unwrap_or(0);
+            let n = |k: &str| Minor::new(raw.get(k).and_then(Value::as_i64).unwrap_or(0));
             let figures = serve::Figures {
                 subtotal: n("subtotal"),
                 discount: n("discount_amount"),
@@ -617,8 +618,8 @@ mod tests {
             {"key": "b", "unit": "r2", "quantity": 2, "value": 600}
         ]);
         let figures = serve::Figures {
-            subtotal: 1100,
-            total: 1100,
+            subtotal: Minor::new(1100),
+            total: Minor::new(1100),
             ..Default::default()
         };
         let any = |_: &str| true;

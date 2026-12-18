@@ -383,22 +383,27 @@ pub(crate) fn reprice_with(
     // settle refuses it), the discount rule resolved on it, then the engine.
     let channel = crate::tax::SaleChannel::DineIn;
     let out = madar_money::bill::price_open_bill(
-        subtotal,
+        crate::tax::Minor::new(subtotal),
         discount,
         &policy.for_sale(channel, waive_service),
     );
     let waived = if waive_service {
-        madar_money::bill::price_open_bill(subtotal, discount, &policy.for_sale(channel, false))
-            .service_charge
+        madar_money::bill::price_open_bill(
+            crate::tax::Minor::new(subtotal),
+            discount,
+            &policy.for_sale(channel, false),
+        )
+        .service_charge
+        .get()
     } else {
         0
     };
     TicketBillView {
-        subtotal_minor: out.subtotal,
-        discount_minor: out.discount,
-        service_charge_minor: out.service_charge,
-        tax_minor: out.tax,
-        total_minor: out.total,
+        subtotal_minor: out.subtotal.get(),
+        discount_minor: out.discount.get(),
+        service_charge_minor: out.service_charge.get(),
+        tax_minor: out.tax.get(),
+        total_minor: out.total.get(),
         tax_rate: b.tax_rate,
         service_charge_rate: b.service_charge_rate,
         tax_inclusive: b.tax_inclusive,

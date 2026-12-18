@@ -484,7 +484,14 @@ async fn a_table_bill_with_a_discount_settles_at_the_due_and_a_partial_refund_mo
     .await
     .expect("refund");
     settle(&core, 120).await;
-    let (tax_back, sc_back) = madar_core::tax::refund_split(b.total, b.tax, b.service, 0, amount);
+    let (tax_back, sc_back) = madar_core::tax::refund_split(
+        madar_core::tax::Minor::new(b.total),
+        madar_core::tax::Minor::new(b.tax),
+        madar_core::tax::Minor::new(b.service),
+        madar_core::tax::Minor::ZERO,
+        madar_core::tax::Minor::new(amount),
+    );
+    let (tax_back, sc_back) = (tax_back.get(), sc_back.get());
     assert!(tax_back > 0 && sc_back > 0);
     let srv_after = server_report(&fx, &teller, &till).await;
     assert_eq!(

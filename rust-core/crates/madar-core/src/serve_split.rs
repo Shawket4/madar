@@ -26,6 +26,7 @@
 //! `sold_by`, nothing more on the wire.
 
 use madar_money::serve;
+use madar_money::Minor;
 
 use crate::error::CoreError;
 
@@ -259,11 +260,11 @@ pub fn set_tip(
     let mut tips: Vec<ServeTip> = if tips_stand(&people, &draft.tips) {
         draft.tips.clone()
     } else {
-        serve::tip_prefill(tip_minor, &people)
+        serve::tip_prefill(Minor::new(tip_minor), &people)
             .into_iter()
             .map(|t| ServeTip {
                 user_id: t.person,
-                amount_minor: t.amount,
+                amount_minor: t.amount.get(),
             })
             .collect()
     };
@@ -291,7 +292,7 @@ fn split_lines(lines: &[ServeLine], draft: &ServeDraft) -> Vec<serve::Line> {
         .iter()
         .map(|l| serve::Line {
             quantity: l.qty.max(0),
-            value: l.value_minor,
+            value: Minor::new(l.value_minor),
             served_by: draft
                 .lines
                 .iter()
@@ -437,9 +438,9 @@ pub fn view(
             .map(|t| (t.user_id.clone(), t.amount_minor))
             .collect()
     } else {
-        serve::tip_prefill(tip_minor, &people)
+        serve::tip_prefill(Minor::new(tip_minor), &people)
             .into_iter()
-            .map(|t| (t.person, t.amount))
+            .map(|t| (t.person, t.amount.get()))
             .collect()
     };
     let by_size = serve::by_size(&people);
@@ -467,7 +468,7 @@ pub fn view(
                 user_id: p.person.clone(),
                 name: name_of(&p.person),
                 units: p.units,
-                value_minor: p.value,
+                value_minor: p.value.get(),
             })
             .collect(),
         unassigned_units: line_views.iter().map(|l| l.unassigned).sum(),
@@ -570,7 +571,7 @@ impl Split {
             .iter()
             .filter_map(|t| {
                 Some(ServeTipInput::new(
-                    i32::try_from(t.amount).ok()?,
+                    t.amount.to_i32().ok()?,
                     uuid::Uuid::parse_str(&t.person).ok()?,
                 ))
             })
@@ -638,16 +639,16 @@ pub(crate) fn resolve(
         .iter()
         .map(|t| serve::Tip {
             person: t.user_id.clone(),
-            amount: t.amount_minor,
+            amount: Minor::new(t.amount_minor),
         })
         .collect();
     let tips = if tips_stand(&people, &draft.tips) {
-        if !serve::tips_add_up(tip_minor, &people, &stated) {
+        if !serve::tips_add_up(Minor::new(tip_minor), &people, &stated) {
             return Err(refuse(SPLIT_TIPS));
         }
         stated
     } else {
-        serve::tip_prefill(tip_minor, &people)
+        serve::tip_prefill(Minor::new(tip_minor), &people)
     };
     Ok(Resolved::Split(Split {
         lines: lines
@@ -1150,11 +1151,11 @@ mod tests {
             vec![
                 serve::Tip {
                     person: "ahmed".into(),
-                    amount: 500
+                    amount: Minor::new(500)
                 },
                 serve::Tip {
                     person: "sara".into(),
-                    amount: 500
+                    amount: Minor::new(500)
                 },
             ]
         );
@@ -1227,19 +1228,19 @@ mod tests {
         );
         // The tip the sheet showed is the tip the sale states: 466 / 534.
         assert_eq!(
-            s.tips.iter().map(|t| t.amount).collect::<Vec<_>>(),
+            s.tips.iter().map(|t| t.amount.get()).collect::<Vec<_>>(),
             vec![466, 534]
         );
         let shares = s.shares(&serve::Figures {
-            subtotal: 16850,
-            tax: 2359,
-            total: 19209,
-            tip: 1000,
+            subtotal: Minor::new(16850),
+            tax: Minor::new(2359),
+            total: Minor::new(19209),
+            tip: Minor::new(1000),
             ..Default::default()
         });
-        assert_eq!(shares.iter().map(|x| x.total).sum::<i64>(), 19209);
+        assert_eq!(shares.iter().map(|x| x.total.get()).sum::<i64>(), 19209);
         assert_eq!(
-            shares.iter().map(|x| x.tip).collect::<Vec<_>>(),
+            shares.iter().map(|x| x.tip.get()).collect::<Vec<_>>(),
             vec![466, 534]
         );
     }

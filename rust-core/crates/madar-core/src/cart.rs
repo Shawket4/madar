@@ -23,6 +23,7 @@ use crate::error::{CoreError, CoreResult};
 use crate::menu;
 use crate::pricing::{self, DiscountKind, PriceCartInput};
 use crate::store::Store;
+use crate::tax::Minor;
 
 /// kv key — the whole cart is one JSON array.
 pub(crate) const K_CART: &str = "cart:lines";
@@ -207,7 +208,14 @@ impl StoredPick {
     /// The part's own money for `n` combo units: its share, its surcharges
     /// and its add-ons.
     fn total(&self, n: i64) -> i64 {
-        n * (self.share_minor + self.qty * (self.surcharge_minor + self.extras()))
+        Minor::new(self.share_minor)
+            .saturating_add(
+                Minor::new(self.surcharge_minor)
+                    .saturating_add(Minor::new(self.extras()))
+                    .saturating_times(self.qty),
+            )
+            .saturating_times(n)
+            .get()
     }
 
     /// The pick as the host re-submits it (an edit, a make-it-a-meal draft).
@@ -748,18 +756,26 @@ fn addons_of(addons: &[StoredAddon]) -> Vec<madar_money::line::Addon> {
     addons
         .iter()
         .map(|a| madar_money::line::Addon {
-            price_modifier: a.price_modifier_minor,
+            price_modifier: Minor::new(a.price_modifier_minor),
             quantity: a.qty,
         })
         .collect()
 }
 
-fn optionals_of(optionals: &[StoredOptional]) -> Vec<i64> {
-    optionals.iter().map(|o| o.price_minor).collect()
+fn optionals_of(optionals: &[StoredOptional]) -> Vec<Minor> {
+    optionals
+        .iter()
+        .map(|o| Minor::new(o.price_minor))
+        .collect()
+}
+
+/// A sum of whole-piastre figures, saturating (the cart's own totals).
+fn sum_minor(figures: impl Iterator<Item = i64>) -> i64 {
+    Minor::saturating_sum(figures.map(Minor::new)).get()
 }
 
 fn addon_optional_extras(addons: &[StoredAddon], optionals: &[StoredOptional]) -> i64 {
-    madar_money::line::extras_per_unit(&addons_of(addons), &optionals_of(optionals))
+    madar_money::line::extras_per_unit(&addons_of(addons), &optionals_of(optionals)).get()
 }
 
 fn line_extras(l: &StoredLine) -> i64 {
@@ -769,21 +785,26 @@ fn line_extras(l: &StoredLine) -> i64 {
 fn line_total(l: &StoredLine) -> i64 {
     // A combo: its parts' money (C6/C10), n × (P + surcharges + add-ons).
     if let Some(c) = &l.combo {
-        return c.picks.iter().map(|p| p.total(l.qty)).sum();
+        return sum_minor(c.picks.iter().map(|p| p.total(l.qty)));
     }
     madar_money::line::line_total(&madar_money::line::LineShape {
         quantity: l.qty,
-        unit_price: l.unit_price_minor,
+        unit_price: Minor::new(l.unit_price_minor),
         addons: addons_of(&l.addons),
         optionals: optionals_of(&l.optionals),
     })
+    .get()
 }
 
 /// What the staff pool takes off the WHOLE line: the per-unit comp times the
 /// quantity, never more than the line rings at.
 fn staff_comp(l: &StoredLine) -> i64 {
     match &l.staff_drink {
-        Some(m) => (m.free_per_unit_minor.max(0) * l.qty.max(0)).clamp(0, line_total(l).max(0)),
+        Some(m) => Minor::new(m.free_per_unit_minor)
+            .max(Minor::ZERO)
+            .saturating_times(l.qty.max(0))
+            .clamp(Minor::ZERO, Minor::new(line_total(l)).max(Minor::ZERO))
+            .get(),
         _ => 0,
     }
 }
@@ -893,7 +914,9 @@ fn view(lines: &[StoredLine]) -> Vec<CartLineView> {
                 id: m.id.clone(),
                 note: m.note.clone(),
                 comp_minor: staff_comp(l),
-                charged_minor: line_total(l) - staff_comp(l),
+                charged_minor: Minor::new(line_total(l))
+                    .saturating_sub(Minor::new(staff_comp(l)))
+                    .get(),
             }),
             kind: if l.combo.is_some() {
                 menu::KIND_COMBO.to_string()
@@ -2209,7 +2232,9 @@ pub(crate) fn preview_line(line: &StoredLine, base_minor: i64) -> LinePreviewVie
         .iter()
         .map(|a| LinePriceRowView {
             text: addon_word(&a.name, a.qty),
-            amount_minor: a.price_modifier_minor * a.qty,
+            amount_minor: Minor::new(a.price_modifier_minor)
+                .saturating_times(a.qty)
+                .get(),
         })
         .chain(shown.optionals.iter().map(|o| LinePriceRowView {
             text: o.name.clone(),
@@ -2218,7 +2243,9 @@ pub(crate) fn preview_line(line: &StoredLine, base_minor: i64) -> LinePreviewVie
         .filter(|r| r.amount_minor != 0)
         .collect();
     LinePreviewView {
-        unit_total_minor: line.unit_price_minor + extras,
+        unit_total_minor: Minor::new(line.unit_price_minor)
+            .saturating_add(Minor::new(extras))
+            .get(),
         extras_minor: extras,
         line_total_minor: line_total(line),
         qty: line.qty,
@@ -2432,11 +2459,12 @@ pub(crate) fn staff_summary(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<Ca
     let marked = staff_marked(store, ctx)?;
     Ok((!marked.is_empty()).then(|| CartStaffSummary {
         units: marked.iter().map(|m| m.qty).sum(),
-        comp_minor: marked.iter().map(|m| m.comp_minor).sum(),
-        charged_minor: marked
-            .iter()
-            .map(|m| m.line_total_minor - m.comp_minor)
-            .sum(),
+        comp_minor: sum_minor(marked.iter().map(|m| m.comp_minor)),
+        charged_minor: sum_minor(marked.iter().map(|m| {
+            Minor::new(m.line_total_minor)
+                .saturating_sub(Minor::new(m.comp_minor))
+                .get()
+        })),
     }))
 }
 
@@ -2955,7 +2983,7 @@ pub(crate) fn payload_counts(payload: &serde_json::Value) -> (i64, i64) {
         .unwrap_or_default();
     (
         lines.iter().map(|l| l.qty).sum(),
-        lines.iter().map(line_total).sum(),
+        sum_minor(lines.iter().map(line_total)),
     )
 }
 
@@ -3197,7 +3225,7 @@ pub(crate) fn drafts(store: &Store) -> CoreResult<Vec<DraftView>> {
             id: d.id.clone(),
             name: d.name.clone(),
             item_count: d.lines.iter().map(|l| l.qty).sum(),
-            total_minor: d.lines.iter().map(line_total).sum(),
+            total_minor: sum_minor(d.lines.iter().map(line_total)),
             created_at: d.created_at.clone(),
             table_id: None,
             table_label: None,
