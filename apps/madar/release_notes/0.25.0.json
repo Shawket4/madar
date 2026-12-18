@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "The kitchen ticket now prints by itself right after the customer's receipt. You can turn this off for the whole business, a branch, or just this till (Settings > Printer). Press any cut-off text to read it in full. Many smaller fixes.",
+    "ar": "تذكرة المطبخ بقت بتتطبع لوحدها بعد إيصال العميل على طول. تقدر تقفلها للشركة كلها أو لفرع أو للكاشير ده بس (الإعدادات > الطابعة). اضغط على أي كلام مقطوع عشان تقراه كامل. وتصليحات تانية كتير."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}
