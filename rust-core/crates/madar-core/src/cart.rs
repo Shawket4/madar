@@ -763,7 +763,10 @@ fn addons_of(addons: &[StoredAddon]) -> Vec<madar_money::line::Addon> {
 }
 
 fn optionals_of(optionals: &[StoredOptional]) -> Vec<Minor> {
-    optionals.iter().map(|o| Minor::new(o.price_minor)).collect()
+    optionals
+        .iter()
+        .map(|o| Minor::new(o.price_minor))
+        .collect()
 }
 
 /// A sum of whole-piastre figures, saturating (the cart's own totals).

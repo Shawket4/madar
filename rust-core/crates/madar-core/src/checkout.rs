@@ -324,7 +324,13 @@ impl ReceiptView {
     /// The lines at their normal prices: the subtotal plus what the deals
     /// took off (the row the deal rows print under).
     pub fn gross_subtotal_minor(&self) -> i64 {
-        self.subtotal_minor + self.deals.iter().map(|d| d.discount_minor).sum::<i64>()
+        crate::tax::Minor::new(self.subtotal_minor)
+            .saturating_add(crate::tax::Minor::saturating_sum(
+                self.deals
+                    .iter()
+                    .map(|d| crate::tax::Minor::new(d.discount_minor)),
+            ))
+            .get()
     }
 }
 
@@ -755,9 +761,14 @@ pub(crate) fn prepare(
     // the staff comp out): the weight of a line when the sale is split across
     // the people who served it (`serve_split`).
     let serve_lines = crate::serve_split::cart_serve_lines(&lines, |i, _| {
-        priced_lines
-            .get(i)
-            .map_or(0, |of_line| pricing::line_nets(of_line).into_iter().sum())
+        priced_lines.get(i).map_or(0, |of_line| {
+            crate::tax::Minor::saturating_sum(
+                pricing::line_nets(of_line)
+                    .into_iter()
+                    .map(crate::tax::Minor::new),
+            )
+            .get()
+        })
     });
     let priced = pricing::price_cart(PriceCartInput {
         lines: priced_lines.into_iter().flatten().collect(),
@@ -784,12 +795,13 @@ pub(crate) fn prepare(
     // by the shared engine, so it cannot be what drives the bill under. Only a
     // price can, and a price the till cannot fix is not a sale it may ring.
     if crate::tax::negative_part(&crate::tax::Breakdown {
-        subtotal: priced.subtotal_minor,
-        discount: priced.discount_minor,
-        service_charge: priced.service_charge_minor,
-        tax: priced.tax_minor,
-        total: priced.total_minor,
-        net: priced.total_minor - priced.tax_minor,
+        subtotal: crate::tax::Minor::new(priced.subtotal_minor),
+        discount: crate::tax::Minor::new(priced.discount_minor),
+        service_charge: crate::tax::Minor::new(priced.service_charge_minor),
+        tax: crate::tax::Minor::new(priced.tax_minor),
+        total: crate::tax::Minor::new(priced.total_minor),
+        net: crate::tax::Minor::new(priced.total_minor)
+            .saturating_sub(crate::tax::Minor::new(priced.tax_minor)),
     })
     .is_some()
     {
@@ -808,7 +820,7 @@ pub(crate) fn prepare(
         .splits
         .iter()
         .map(|l| madar_money::bill::Leg {
-            amount: l.amount_minor,
+            amount: crate::tax::Minor::new(l.amount_minor),
             is_cash: false,
         })
         .collect();
@@ -860,7 +872,9 @@ pub(crate) fn prepare(
     // Split legs must cover the bill exactly, or the server refuses the sale
     // after it has left the till (a queued one dead-letters).
     if is_split {
-        if let Err(legs) = madar_money::bill::legs_cover(&legs, priced.total_minor) {
+        if let Err(legs) =
+            madar_money::bill::legs_cover(&legs, crate::tax::Minor::new(priced.total_minor))
+        {
             return Err(CoreError::Validation {
                 field: "splits".into(),
                 detail: format!(
@@ -1652,16 +1666,25 @@ pub fn tender_summary(
     due_priced: bool,
     adds_on_top: bool,
 ) -> TenderSummaryView {
-    let tip = tip_minor.max(0);
-    let due_cash = due_minor + if tip_is_cash { tip } else { 0 };
-    let allocated: i64 = split_amounts.iter().copied().filter(|a| *a > 0).sum();
+    use crate::tax::Minor;
+    let due = Minor::new(due_minor);
+    let tendered = Minor::new(tendered_minor);
+    let tip = Minor::new(tip_minor).max(Minor::ZERO);
+    let due_cash = due.saturating_add(if tip_is_cash { tip } else { Minor::ZERO });
+    let allocated = Minor::saturating_sum(
+        split_amounts
+            .iter()
+            .copied()
+            .filter(|a| *a > 0)
+            .map(Minor::new),
+    );
     TenderSummaryView {
-        charge_total_minor: due_minor + tip,
-        due_cash_minor: due_cash,
-        change_minor: (tendered_minor - due_cash).max(0),
-        short_minor: (due_cash - tendered_minor).max(0),
-        split_allocated_minor: allocated,
-        split_remaining_minor: due_minor - allocated,
+        charge_total_minor: due.saturating_add(tip).get(),
+        due_cash_minor: due_cash.get(),
+        change_minor: tendered.saturating_sub(due_cash).max(Minor::ZERO).get(),
+        short_minor: due_cash.saturating_sub(tendered).max(Minor::ZERO).get(),
+        split_allocated_minor: allocated.get(),
+        split_remaining_minor: due.saturating_sub(allocated).get(),
         due_label_key: if due_priced {
             "order.total"
         } else {
@@ -1677,12 +1700,17 @@ pub fn tender_summary(
 /// its own amount plus whatever every leg together still leaves, never
 /// below zero.
 pub fn split_rest_here(due_minor: i64, legs: &[CheckoutSplit], target: &str) -> i64 {
-    let allocated: i64 = legs.iter().map(|l| l.amount_minor.max(0)).sum();
+    use crate::tax::Minor;
+    let allocated = Minor::saturating_sum(legs.iter().map(|l| Minor::new(l.amount_minor.max(0))));
     let own = legs
         .iter()
         .find(|l| l.payment_method_id == target)
         .map_or(0, |l| l.amount_minor.max(0));
-    (own + due_minor - allocated).max(0)
+    Minor::new(own)
+        .saturating_add(Minor::new(due_minor))
+        .saturating_sub(allocated)
+        .max(Minor::ZERO)
+        .get()
 }
 
 /// A typed leg auto-fills the split: when exactly one OTHER method is still
