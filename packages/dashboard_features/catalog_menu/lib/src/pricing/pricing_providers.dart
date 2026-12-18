@@ -41,6 +41,27 @@ final pricingAddonCatalogProvider = FutureProvider.autoDispose
           );
     });
 
+/// The server's cap on one add-on catalogue page: the By choice view reads
+/// the org's options in ONE request of this size.
+const int pricingByChoiceCatalogCap = 500;
+
+/// `GET /addon-items/catalog?per_page=500`: every option the By choice view
+/// can place (an org holds a few hundred at most; more than the cap shows a
+/// note and the flat list keeps them all).
+final pricingByChoiceCatalogProvider = FutureProvider.autoDispose
+    .family<PaginatedAddonItems, String>((ref, org) {
+      ref.webCache();
+      watchMenuPath(ref, MenuPaths.addonCatalog);
+      return ref
+          .watch(apiProvider)
+          .menu
+          .listAddonCatalog(
+            orgId: org,
+            page: 1,
+            perPage: pricingByChoiceCatalogCap,
+          );
+    });
+
 /// `{branch_id, channel}`.
 typedef ChannelKey = ({String branchId, String channel});
 
