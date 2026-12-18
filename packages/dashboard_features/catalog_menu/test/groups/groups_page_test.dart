@@ -15,6 +15,7 @@ import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../choices/support.dart' show previewSettles;
 import 'support.dart';
 
 /// The rows' top edges, in [ids] order.
@@ -197,8 +198,9 @@ void main() {
       expect(textIn(rowOf(beansId), 'Coffee beans'), findsOneWidget);
       expect(textIn(rowOf(beansId), 'البن'), findsOneWidget);
       await h.tap(textIn(rowOf(beansId), 'Coffee beans'));
-      expect(find.text('Edit choice'), findsOneWidget);
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(h.location.queryParameters['edit'], beansId);
+      await previewSettles(h);
     });
 
     testWidgets('MENU-GRP-007 pick rule badges', (tester) async {
@@ -333,6 +335,7 @@ void main() {
       await h.tap(labelIn(rowOf(toppingsId), 'Edit'));
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(h.location.queryParameters['edit'], toppingsId);
+      await previewSettles(h);
     });
   });
 
@@ -572,6 +575,7 @@ void main() {
       await h.tap(textIn(find.byType(DashPageScaffold), 'New group'));
       expect(h.location.queryParameters['edit'], 'new');
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      await previewSettles(h);
     });
   });
 

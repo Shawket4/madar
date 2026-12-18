@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dashboard_core/testing.dart';
 
+import '../choices/support.dart' show previewSettles;
 import 'support.dart';
 
 /// The editor's reads: catalog, categories, the active groups list and the
@@ -47,6 +48,7 @@ void main() {
 
     await h.tap(edit);
     expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+    await previewSettles(h);
   });
 
   testWidgets('MENU-GRP-011 the old editor\'s "Manage" warms the usage '
@@ -97,5 +99,6 @@ void main() {
 
     await h.tap(button);
     expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+    await previewSettles(h);
   });
 }
