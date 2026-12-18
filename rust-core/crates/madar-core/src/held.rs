@@ -24,6 +24,13 @@
 //! therefore never outlive its cart: emptying the cart hands it back (the
 //! order returns to the strip), firing the cart retires it ([`retire_local`]),
 //! checking it out completes it.
+//!
+//! A parked order carries the whole order, not only its lines: the payload
+//! (`cart::cart_payload`) also holds who it is for (customer, guest, covers)
+//! and the cook's notes. Parking and resuming are each ONE store commit
+//! (`Store::kv_atomic`): a cut anywhere leaves the order parked or in the
+//! cart, never both and never neither. A resume brings the lines to today's
+//! menu and tells the teller what moved (`cart::reprice_lines`).
 
 use serde::{Deserialize, Serialize};
 

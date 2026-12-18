@@ -114,6 +114,50 @@ const _bill = TicketView(
   lines: [],
 );
 
+const _usual = ProfileLineView(
+  itemId: 'latte',
+  name: 'Iced Latte',
+  sizeLabel: 'Large',
+  addons: [AddonSelection(addonItemId: 'oat', qty: 1)],
+  optionalFieldIds: [],
+  qty: 1,
+  words: 'Large · Oat milk',
+  available: true,
+);
+
+/// Mona's profile as the core reads it: a regular with a usual.
+CustomerProfileView _monaProfile() => const CustomerProfileView(
+  row: CustomerRowView(
+    customer: _mona,
+    visits: 9,
+    spentMinor: 180000,
+    lastVisitLabel: 'Yesterday',
+    tier: 'regular',
+    tierLabel: 'Regular',
+    visitsLabel: '9',
+    historyPending: false,
+  ),
+  hasHistory: true,
+  avgTicketMinor: 20000,
+  sinceLabel: 'Customer since Mar 3, 2025',
+  historyPending: false,
+  historyNote: '',
+  spendVisible: true,
+  lastVisitValue: 'Yesterday',
+  lastVisitCaption: 'Fri 11 Dec',
+  lastVisitDue: false,
+  usual: _usual,
+  usualDetail: '6 of 9 visits',
+  usualSharePct: 67,
+  lastOrder: [_usual],
+  lastOrderLabel: 'Ordered yesterday',
+  topItems: [],
+  topAddons: [],
+  insights: [],
+  mayEdit: false,
+  includesLocal: false,
+);
+
 class _Fake implements MadarBridge {
   /// The core's waiting list, oldest first.
   final taps = <TapView>[];
@@ -136,6 +180,9 @@ class _Fake implements MadarBridge {
 
   /// The cart of the counter, as the core holds it.
   CartMeta meta = const CartMeta(name: '');
+
+  /// Thrown by the next customer change instead of an answer.
+  MadarError? setCustomerError;
   final lines = <CartLineView>[];
   final accepted = <String>[];
   final ignored = <String>[];
@@ -147,6 +194,12 @@ class _Fake implements MadarBridge {
   final billCustomers = <(String, String?)>[];
 
   final tickets = <TicketView>[];
+
+  /// The core's profile of whoever is asked about (null: none held).
+  CustomerProfileView? profile;
+
+  /// `(itemId, size, add-on ids, qty)` for every configured line added.
+  final configured = <(String, String?, String, int)>[];
 
   int networkCalls() => calls.entries
       .where((e) => _networkCapable.contains(e.key))
@@ -161,6 +214,20 @@ class _Fake implements MadarBridge {
     if (name == #can) return a[#cap] != Cap.loyaltyUse || mayUseLoyalty;
     if (name == #currentSession) return null;
     if (name == #pendingTaps) return List<TapView>.of(taps);
+    if (name == #customerProfile) {
+      return Future<CustomerProfileView?>.value(profile);
+    }
+    if (name == #cartAddConfigured) {
+      configured.add((
+        a[#itemId] as String,
+        a[#sizeLabel] as String?,
+        [
+          for (final x in a[#addons] as List<AddonSelection>) x.addonItemId,
+        ].join(','),
+        a[#qty] as int,
+      ));
+      return Future.value(const <CartLineView>[]);
+    }
     if (name == #acceptTap) {
       final id = a[#tapId] as String;
       accepted.add(id);
@@ -203,6 +270,18 @@ class _Fake implements MadarBridge {
       cartCustomers.add((a[#tableId] as String?, meta.customerId));
       return Future<void>.value();
     }
+    if (name == #cartSetCustomer) {
+      if (setCustomerError case final e?) {
+        return Future<CartMeta>.error(e);
+      }
+      meta = fakeCartWithCustomer(
+        meta,
+        a[#customerId] as String?,
+        a[#customerName] as String?,
+      );
+      cartCustomers.add((a[#tableId] as String?, meta.customerId));
+      return Future.value(meta);
+    }
     if (name == #cartLines) return Future.value(List.of(lines));
     // The core's gate: nothing is added while a tap waits (`tap::tap_gate`).
     if (name == #cartAdd) {
@@ -221,6 +300,12 @@ class _Fake implements MadarBridge {
       return null;
     }
     if (name == #listOpenTickets) return Future.value(List.of(tickets));
+    // What the customer's profile reads to show itself.
+    if (name == #customerForMember) return null;
+    if (name == #formatMoney) return 'EGP ${a[#minor]}';
+    if (name == #locale) return 'en';
+    if (name == #isRtl) return false;
+    if (name == #appRoute) return AppRoute.order;
     // Anything else: a read this device cannot answer here.
     throw const MadarError.offline(detail: 'fake');
   }
@@ -274,6 +359,11 @@ Future<void> _tick(WidgetTester tester, ProviderContainer c) async {
 
 final Finder _question = find.byType(TapQuestion);
 
+/// The glyph tile a screen reader reads as [label].
+Finder _tileSaying(String label) => find.byWidgetPredicate(
+  (w) => w is MadarGlyphTile && w.semanticLabel == label,
+);
+
 void main() {
   testWidgets('with no taps nothing is mounted and no timer runs', (
     tester,
@@ -312,7 +402,6 @@ void main() {
       0,
       reason: 'a tap arriving asks the server nothing',
     );
-    expect(bridge.calls.keys, isNot(contains(#customerForMember)));
   });
 
   testWidgets('a reward already earned is said, and the others waiting '
@@ -848,5 +937,341 @@ void main() {
     await _settle(tester);
     expect(bridge.ignored, ['t-1']);
     expect(_question, findsNothing);
+  });
+
+  testWidgets('a regular who taps is named with their standing and usual, '
+      'from the till list itself', (tester) async {
+    final bridge = _Fake()..profile = _monaProfile();
+    final c = await _mount(tester, bridge);
+    bridge.taps.add(_tap('t-1'));
+    await _tick(tester, c);
+    expect(find.text('REGULAR'), findsOneWidget);
+    expect(find.text('Usually: Iced Latte · Large · Oat milk'), findsOneWidget);
+    expect(bridge.networkCalls(), 0, reason: 'the profile is a local read');
+  });
+
+  testWidgets('their whole profile is one tap away from the question', (
+    tester,
+  ) async {
+    final bridge = _Fake()..profile = _monaProfile();
+    final c = await _mount(tester, bridge);
+    bridge.taps.add(_tap('t-1'));
+    await _tick(tester, c);
+    await tester.tap(find.byKey(const ValueKey('tap.view-profile')));
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
+  });
+
+  testWidgets('an accepted tap opens their profile over the sale: the usual '
+      'and the favourites, one tap onto the cart', (tester) async {
+    final bridge = _Fake()
+      ..profile = _monaProfile()
+      ..taps.add(_tap('t-1'));
+    await _mount(tester, bridge);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.cartCustomers, [(null, 'c-mona')]);
+    expect(_question, findsNothing);
+    expect(find.byKey(const ValueKey('profile.usual')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('profile.add_usual')));
+    await _settle(tester);
+    expect(bridge.configured, [('latte', 'Large', 'oat', 1)]);
+  });
+
+  testWidgets('an accepted tap of someone with no history opens nothing', (
+    tester,
+  ) async {
+    final bridge = _Fake()..taps.add(_tap('t-1'));
+    await _mount(tester, bridge);
+    await tester.tap(find.text('Attach to this order'));
+    await _settle(tester);
+    expect(bridge.cartCustomers, [(null, 'c-mona')]);
+    expect(find.byKey(const ValueKey('profile.usual')), findsNothing);
+  });
+
+  testWidgets('the cart names its customer and adds their usual in one tap', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..profile = _monaProfile()
+      ..meta = const CartMeta(name: 'Mona Adel', customerId: 'c-mona');
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    expect(find.text('Mona Adel'), findsOneWidget);
+    expect(find.text('REGULAR'), findsOneWidget);
+    expect(find.text('Usually: Iced Latte · Large · Oat milk'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('cart.add-usual')));
+    await _settle(tester);
+    expect(bridge.configured, [('latte', 'Large', 'oat', 1)]);
+    expect(c.read(appToastProvider)?.text, 'Added to the order');
+  });
+
+  testWidgets('a cart for nobody shows no customer bar', (tester) async {
+    final bridge = _Fake()..meta = const CartMeta(name: 'Mona Adel');
+    await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsNothing);
+  });
+
+  // ── Taking the customer off (2026-12-13) ──────────────────────────────────
+
+  testWidgets('a cart for someone the till has no profile of still names '
+      'them, and one tap on × takes them off with nothing left; Undo puts '
+      'them back', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      )
+      ..lines.add(_line);
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsOneWidget);
+    expect(find.text('Mona Adel'), findsOneWidget);
+    final remove = find.byKey(const ValueKey('cart.customer-remove'));
+    expect(remove, findsOneWidget);
+    expect(
+      tester.widget<MadarGlyphTile>(remove).semanticLabel,
+      'Remove the customer from this order',
+    );
+
+    await tester.tap(remove);
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull, reason: 'off the sale');
+    expect(bridge.meta.customerName, isNull);
+    expect(bridge.meta.name, '', reason: 'their name is not left behind');
+    expect(bridge.lines, hasLength(1), reason: 'the order itself stays');
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsNothing);
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, 'Mona Adel taken off the order');
+    expect(toast?.actionLabel, 'Undo');
+
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona');
+    expect(bridge.meta.name, 'Mona Adel');
+    expect(find.byKey(const ValueKey('cart.customer-picks')), findsOneWidget);
+  });
+
+  testWidgets('a name typed after the pick stays when they come off', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Window table',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: CustomerPicksBar(tableId: null)),
+    );
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(bridge.meta.name, 'Window table');
+  });
+
+  testWidgets('a tapped customer comes off the order AND the queue in one '
+      'tap on the queue bar; Undo puts both back where they were', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(
+        body: Column(
+          children: [
+            TapQueueBar(tableId: null),
+            CustomerPicksBar(tableId: null),
+          ],
+        ),
+      ),
+    );
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    // One × only: the queue bar names her, the picks bar steps aside.
+    expect(find.byKey(const ValueKey('cart.customer-remove')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(bridge.meta.name, '');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-omar']);
+    expect(find.text('No customer on this order'), findsOneWidget);
+
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona', 'c-omar']);
+  });
+
+  testWidgets('Undo of a removal never reaches the next order: the sale was '
+      'charged within the toast, and Undo does nothing', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+        orderEpoch: 1,
+      )
+      ..lines.add(_line);
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier).add(_mona);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(c.read(tapQueueProvider), isEmpty);
+    // Charged: the core holds the next (empty) order in this cart.
+    bridge.meta = const CartMeta(name: '', orderEpoch: 2);
+    bridge.lines.clear();
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull, reason: 'never on the next order');
+    expect(c.read(tapQueueProvider), isEmpty, reason: 'nor back in the queue');
+  });
+
+  testWidgets('Undo of a switch never reaches the next order either', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+        orderEpoch: 1,
+      )
+      ..lines.add(_line);
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('tap-queue-next')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-omar');
+    // Parked: the cart holds the next order.
+    bridge.meta = const CartMeta(name: '', orderEpoch: 2);
+    c.read(appToastProvider.notifier).runAction();
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+  });
+
+  testWidgets('every removal takes a tapped customer out of the queue: the '
+      'rename sheet goes through the same one (setCustomer(null))', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(tester, bridge);
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await c.read(cartProvider(null).notifier).setCustomer(null);
+    expect(bridge.meta.customerId, isNull);
+    expect(bridge.meta.name, '');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-omar']);
+  });
+
+  testWidgets('a removal the core refuses says why, never "taken off", and '
+      'keeps them in the queue', (tester) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      )
+      ..setCustomerError = const MadarError.validation(
+        field: 'cart',
+        detail: 'the cart is busy',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier).add(_mona);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('cart.customer-remove')));
+    await _settle(tester);
+    expect(bridge.meta.customerId, 'c-mona');
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona']);
+    final toast = c.read(appToastProvider);
+    expect(toast?.text, isNot(contains('taken off')));
+    expect(toast?.actionLabel, isNull);
+  });
+
+  testWidgets('the queue list: × on the one being served takes them off the '
+      'order too; × on someone waiting only takes them out of the queue', (
+    tester,
+  ) async {
+    final bridge = _Fake()
+      ..meta = const CartMeta(
+        name: 'Mona Adel',
+        customerId: 'c-mona',
+        customerName: 'Mona Adel',
+      );
+    final c = await _mount(
+      tester,
+      bridge,
+      screen: const Scaffold(body: TapQueueBar(tableId: null)),
+    );
+    c.read(tapQueueProvider.notifier)
+      ..add(_mona)
+      ..add(_omar);
+    await c.read(cartProvider(null).notifier).load();
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('tap-queue-bar')));
+    await _settle(tester);
+    await tester.tap(_tileSaying('Remove from the queue'));
+    await _settle(tester);
+    expect(c.read(tapQueueProvider).map((x) => x.id), ['c-mona']);
+    expect(bridge.meta.customerId, 'c-mona', reason: 'Omar only waited');
+    // The list's own ×, over the bar's.
+    await tester.tap(_tileSaying('Remove the customer from this order').last);
+    await _settle(tester);
+    expect(bridge.meta.customerId, isNull);
+    expect(c.read(tapQueueProvider), isEmpty);
   });
 }

@@ -9,6 +9,8 @@
 // - once dialled it stays put through a change of size;
 // - the add carries the dose option and the dialled stop, zero included;
 // - a dose nobody touched is not sent (the core makes it at the size's own);
+// - an OPTIONAL dose (sugar) starts untouched and is not sent; its named stops
+//   are chips that jump the wheel; Clear takes it back to untouched;
 // - an item without a dose renders and adds exactly as before.
 
 import 'dart:io';
@@ -59,6 +61,34 @@ const _labels = [
 final List<DoseStopView> _stops = [
   for (final (i, label) in _labels.indexed)
     DoseStopView(ticks: i * 5, label: label),
+];
+
+/// Sugar, as the fake core lists it: 0 to 4 tsp in halves, optional, and the
+/// four Egyptian stops the server resolved (labels in the core's words).
+final List<DoseStopView> _sugarStops = [
+  for (var t = 0; t <= 40; t += 5)
+    DoseStopView(ticks: t, label: '${t ~/ 10}.${t % 10}'),
+];
+const _sugarNamed = [
+  DoseNamedStopView(ticks: 0, label: 'Sada', amountLabel: '0 tsp'),
+  DoseNamedStopView(ticks: 5, label: 'Ala el-riha', amountLabel: '0.5 tsp'),
+  DoseNamedStopView(ticks: 10, label: 'Mazboot', amountLabel: '1 tsp'),
+  DoseNamedStopView(ticks: 20, label: 'Ziyada', amountLabel: '2 tsp'),
+];
+
+/// The same stops as the core words them on an Arabic till: each stop's
+/// Arabic name and the unit's Arabic word.
+const _sugarNamedAr = [
+  DoseNamedStopView(ticks: 0, label: 'سادة', amountLabel: '0 معلقة'),
+  DoseNamedStopView(ticks: 5, label: 'ع الريحة', amountLabel: '0.5 معلقة'),
+  DoseNamedStopView(ticks: 10, label: 'مظبوط', amountLabel: '1 معلقة'),
+  DoseNamedStopView(ticks: 20, label: 'زيادة', amountLabel: '2 معلقة'),
+];
+
+/// A dial with more named stops than any sheet fits in one row.
+final List<DoseNamedStopView> _manyNamed = [
+  for (var t = 0; t <= 40; t += 5)
+    DoseNamedStopView(ticks: t, label: 'Level ${t ~/ 5}', amountLabel: '$t'),
 ];
 
 /// Where the fake core starts the wheel: Small 14 g, Large 18 g, else 16 g.
@@ -117,6 +147,31 @@ class _Fake implements MadarBridge {
             stops: _stops,
             startTicks: _starts[size] ?? 160,
             unitPriceMinor: 50,
+            optional: false,
+            namedStops: const [],
+          ),
+        if (a[#itemId] == 'turkish')
+          ItemDoseView(
+            groupId: 'g-sugar',
+            name: rtl ? 'سكر' : 'Sugar',
+            optionId: 'sugar',
+            unit: rtl ? 'معلقة' : 'tsp',
+            stops: _sugarStops,
+            startTicks: 0,
+            unitPriceMinor: 0,
+            optional: true,
+            namedStops: rtl ? _sugarNamedAr : _sugarNamed,
+          ),
+        if (a[#itemId] == 'many')
+          ItemDoseView(
+            groupId: 'g-many',
+            name: 'Syrup',
+            optionId: 'syrup',
+            stops: _sugarStops,
+            startTicks: 0,
+            unitPriceMinor: 0,
+            optional: true,
+            namedStops: _manyNamed,
           ),
       ]);
     }
@@ -213,7 +268,12 @@ Future<_Fake> _open(
                   context,
                   size: SheetSize.hug,
                   builder: (_) => ItemDetailSheet(
-                    item: _item(item, item == 'latte' ? 'Latte' : 'Tea'),
+                    item: _item(item, switch (item) {
+                      'latte' => 'Latte',
+                      'turkish' => 'Turkish Coffee',
+                      'many' => 'Syrup drink',
+                      _ => 'Tea',
+                    }),
                     addons: const [],
                     editLine: editLine,
                   ),
@@ -261,6 +321,31 @@ Future<void> _turn(WidgetTester tester, int rows) async {
   await _settle(tester);
 }
 
+/// The Windows till's window, maximised on a 1366 × 768 screen.
+const _windows = Size(1366, 728);
+
+/// A named stop's chip box: its decoration (fill and border).
+BoxDecoration _chipBox(WidgetTester tester, String group, int ticks) {
+  final box = tester.widget<Container>(
+    find
+        .descendant(
+          of: find.byKey(ValueKey('dose-stop:$group:$ticks')),
+          matching: find.byType(Container),
+        )
+        .first,
+  );
+  return box.decoration! as BoxDecoration;
+}
+
+/// The theme's colours where that stop's chip is.
+MadarColors _colors(WidgetTester tester, String group, int ticks) =>
+    tester.element(find.byKey(ValueKey('dose-stop:$group:$ticks'))).madarColors;
+
+/// Is that stop's chip the picked one (filled with the accent)?
+bool _picked(WidgetTester tester, String group, int ticks) =>
+    _chipBox(tester, group, ticks).color ==
+    _colors(tester, group, ticks).accent;
+
 CartLineView _line({required int ticks, required bool dialled}) => CartLineView(
   key: 'k',
   itemId: 'latte',
@@ -272,7 +357,12 @@ CartLineView _line({required int ticks, required bool dialled}) => CartLineView(
       name: 'Coffee',
       qty: 1,
       priceModifierMinor: 0,
-      dose: CartDoseView(ticks: ticks, decimals: 1, dialled: dialled),
+      dose: CartDoseView(
+        ticks: ticks,
+        decimals: 1,
+        dialled: dialled,
+        optional: false,
+      ),
     ),
   ],
   optionals: const [],
@@ -413,6 +503,235 @@ void main() {
     await _tap(tester, 'Update item');
     expect(fake.adds.single[#doses], isEmpty);
   });
+
+  for (final (tag, size, ar, dark) in [
+    ('ipad-en', const Size(1194, 834), false, false),
+    ('phone-ar-dark', const Size(390, 844), true, true),
+    ('windows-en', _windows, false, false),
+  ]) {
+    testWidgets('the sugar chips lay out · $tag', (tester) async {
+      await _open(tester, item: 'turkish', ar: ar, dark: dark, size: size);
+      await _capture(tester, 'sheet-sugar-untouched-$tag');
+      await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:10')));
+      await _settle(tester);
+      await _capture(tester, 'sheet-sugar-mazboot-$tag');
+    });
+  }
+
+  testWidgets('an optional dose starts untouched and is not sent', (
+    tester,
+  ) async {
+    final fake = await _open(tester, item: 'turkish');
+    expect(find.byKey(const ValueKey('dose-not-set:g-sugar')), findsOneWidget);
+    expect(find.text('Not set'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dose-clear:g-sugar')), findsNothing);
+    // Every named stop is a chip, none chosen.
+    for (final stop in _sugarNamed) {
+      final chip = find.byKey(ValueKey('dose-stop:g-sugar:${stop.ticks}'));
+      expect(
+        find.descendant(of: chip, matching: find.text(stop.label)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: chip, matching: find.text(stop.amountLabel)),
+        findsOneWidget,
+      );
+      expect(_picked(tester, 'g-sugar', stop.ticks), isFalse);
+    }
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    expect(fake.adds.single[#doses], isEmpty, reason: 'no sugar line at all');
+  });
+
+  testWidgets('a named stop jumps the wheel and is sent; Clear takes it back', (
+    tester,
+  ) async {
+    final fake = await _open(tester, item: 'turkish');
+    await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:10')));
+    await _settle(tester);
+    expect(_resting(tester), '1.0', reason: 'the wheel jumped to Mazboot');
+    expect(_picked(tester, 'g-sugar', 10), isTrue);
+    expect(fake.previewed.last.single.ticks, 10);
+    // Sada, the zero, is an answer and is sent as one.
+    await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:0')));
+    await _settle(tester);
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    final doses = fake.adds.single[#doses] as List<DoseSelection>;
+    expect((doses.single.optionId, doses.single.ticks), ('sugar', 0));
+
+    // Clear: untouched again, nothing sent.
+    await tester.pumpWidget(const SizedBox());
+    final again = await _open(tester, item: 'turkish');
+    await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:20')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const ValueKey('dose-clear:g-sugar')));
+    await _settle(tester);
+    expect(find.text('Not set'), findsOneWidget);
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    expect(again.adds.single[#doses], isEmpty);
+  });
+
+  testWidgets('untouched, a tap on the wheel dials where it rests', (
+    tester,
+  ) async {
+    final fake = await _open(tester, item: 'turkish');
+    expect(find.text('Not set'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('dose-wheel-tap:g-sugar')));
+    await _settle(tester);
+    expect(find.text('Not set'), findsNothing, reason: 'dialled at its start');
+    await _tap(tester, 'Small');
+    await _tap(tester, 'Add to cart');
+    final doses = fake.adds.single[#doses] as List<DoseSelection>;
+    expect((doses.single.optionId, doses.single.ticks), ('sugar', 0));
+  });
+
+  testWidgets('untouched, the wheel still turns under a drag', (tester) async {
+    final fake = await _open(tester, item: 'turkish');
+    await _turn(tester, 2);
+    expect(_resting(tester), '1.0');
+    expect(find.text('Not set'), findsNothing);
+    expect(fake.previewed.last.single.ticks, 10);
+  });
+
+  testWidgets("the untouched words are the core's, in Arabic too", (
+    tester,
+  ) async {
+    await _open(tester, item: 'turkish', ar: true);
+    expect(
+      find.text(coreWord('order.dose_not_set', arabic: true)),
+      findsOneWidget,
+    );
+    expect(
+      coreWord('order.dose_not_set', arabic: true),
+      isNot('order.dose_not_set'),
+    );
+  });
+
+  testWidgets('every stop looks like a chip, picked or not', (tester) async {
+    await _open(tester, item: 'turkish');
+    final colors = _colors(tester, 'g-sugar', 0);
+    for (final stop in _sugarNamed) {
+      final box = _chipBox(tester, 'g-sugar', stop.ticks);
+      expect(box.color, colors.surfaceAlt, reason: '${stop.label} unpicked');
+      expect(box.border, isNotNull, reason: 'outlined, not plain text');
+    }
+    await tester.tap(find.byKey(const ValueKey('dose-stop:g-sugar:10')));
+    await _settle(tester);
+    final picked = _chipBox(tester, 'g-sugar', 10);
+    expect(picked.color, colors.accent, reason: 'filled when picked');
+    expect(picked.border, isNull);
+    for (final t in [0, 5, 20]) {
+      expect(_chipBox(tester, 'g-sugar', t).border, isNotNull);
+    }
+  });
+
+  for (final (tag, size) in [
+    ('phone', const Size(390, 844)),
+    ('ipad', const Size(1194, 834)),
+    ('windows', _windows),
+  ]) {
+    for (final ar in [false, true]) {
+      testWidgets(
+        'the stops sit in one row, never wrapped · $tag${ar ? ' ar' : ''}',
+        (tester) async {
+          await _open(tester, item: 'turkish', size: size, ar: ar);
+          expect(tester.takeException(), isNull);
+          expect(
+            find.byKey(const ValueKey('dose-stops-row:g-sugar')),
+            findsOneWidget,
+            reason: 'four sugar levels fit the sheet: no scrolling',
+          );
+          final rects = [
+            for (final s in _sugarNamed)
+              tester.getRect(
+                find.byKey(ValueKey('dose-stop:g-sugar:${s.ticks}')),
+              ),
+          ];
+          expect(
+            rects.map((r) => r.top).toSet(),
+            hasLength(1),
+            reason: 'one line',
+          );
+          expect(
+            rects.map((r) => r.width.round()).toSet(),
+            hasLength(1),
+            reason: 'equal widths',
+          );
+          final row = tester.getRect(
+            find.byKey(const ValueKey('dose-stops-row:g-sugar')),
+          );
+          for (final r in rects) {
+            expect(
+              r.left >= row.left - 0.5 && r.right <= row.right + 0.5,
+              isTrue,
+            );
+          }
+        },
+      );
+    }
+  }
+
+  testWidgets('more stops than fit scroll sideways in one row', (tester) async {
+    await _open(tester, item: 'many', size: const Size(390, 844));
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(const ValueKey('dose-stops-scroll:g-many')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('dose-stops-row:g-many')), findsNothing);
+    final tops = {
+      for (final s in _manyNamed.take(3))
+        tester.getRect(find.byKey(ValueKey('dose-stop:g-many:${s.ticks}'))).top,
+    };
+    expect(tops, hasLength(1), reason: 'one line, not a wrap');
+  });
+
+  testWidgets(
+    'in Arabic the stops read the Arabic names and unit, right to left',
+    (tester) async {
+      await _open(
+        tester,
+        item: 'turkish',
+        ar: true,
+        size: const Size(390, 844),
+      );
+      for (final stop in _sugarNamedAr) {
+        final chip = find.byKey(ValueKey('dose-stop:g-sugar:${stop.ticks}'));
+        expect(
+          find.descendant(of: chip, matching: find.text(stop.label)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: chip, matching: find.text(stop.amountLabel)),
+          findsOneWidget,
+        );
+      }
+      for (final english in [
+        'Sada',
+        'Ala el-riha',
+        'Mazboot',
+        'Ziyada',
+        'tsp',
+      ]) {
+        expect(find.textContaining(english), findsNothing, reason: english);
+      }
+      final x = [
+        for (final s in _sugarNamedAr)
+          tester
+              .getCenter(find.byKey(ValueKey('dose-stop:g-sugar:${s.ticks}')))
+              .dx,
+      ];
+      for (var i = 1; i < x.length; i++) {
+        expect(
+          x[i] < x[i - 1],
+          isTrue,
+          reason: 'least on the right, in reading order',
+        );
+      }
+    },
+  );
 
   testWidgets('an item without a dose renders and adds as before', (
     tester,

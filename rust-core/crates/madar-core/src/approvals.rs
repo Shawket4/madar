@@ -425,6 +425,53 @@ impl MadarCore {
     }
 }
 
+impl MadarCore {
+    /// A manager's PIN for `req` with NOBODY signed in (the reconfigure
+    /// sheet on the sign-in screen): whose PIN it is from the device's own
+    /// list — with the same wrong-PIN wait as an offline sign-in — and their
+    /// grants at `branch` from the signed snapshot or the teller feed.
+    /// `(user_id, name)`.
+    pub(crate) fn approve_signed_out(
+        &self,
+        approver_pin: &str,
+        req: &Request,
+        branch: &str,
+    ) -> Result<(String, String), CoreError> {
+        crate::session::offline_pin_gate(&self.store)?;
+        let (approver_id, approver_name) =
+            match crate::session::bundle_person_by_pin(&self.store, approver_pin) {
+                Ok(found) => {
+                    crate::session::offline_pin_ok(&self.store);
+                    found
+                }
+                Err(e) => {
+                    crate::session::offline_pin_failed(&self.store, &e);
+                    return Err(e);
+                }
+            };
+        let grants = self
+            .verified_snapshot(branch)
+            .and_then(|b| crate::authz_snapshot::grants_for(&b, &approver_id))
+            .or_else(|| {
+                crate::sync_pull::rows_of_type(&self.store, branch, "teller")
+                    .into_iter()
+                    .find(|v| v.get("id").and_then(|x| x.as_str()) == Some(approver_id.as_str()))
+                    .and_then(|row| crate::sync_pull::grants_from_teller_row(&row))
+            })
+            .ok_or_else(|| CoreError::Forbidden {
+                resource: "approval".into(),
+                action: crate::i18n::tr(&self.current_locale(), "approval.why_not_held"),
+            })?;
+        can_approve(&effective_from(&grants), &approver_id, "", req).map_err(|w| {
+            CoreError::Forbidden {
+                resource: "approval".into(),
+                action: crate::i18n::tr(&self.current_locale(), why_key(&w)),
+            }
+        })?;
+        Ok((approver_id, approver_name))
+    }
+}
+
 /// How long an approval waits for the server before the till's own list decides.
 const ASK_SERVER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
 

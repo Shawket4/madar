@@ -208,6 +208,10 @@ pub(crate) fn fold(conn: &Connection, item: &OutboxItem, body: Option<&Value>, m
             }
             touched.push(c::TILLS);
         }
+        // A customer's add or edit is folded by the drain itself, with the
+        // answer's feed horizon (`customer_sync::acked`).
+        ("create_customer" | "update_customer", _) => {}
+        ("lan_mirror", _) if ty == crate::customer_sync::TYPE => {}
         (_, _) => {
             if let Some(key) = key.as_deref() {
                 if !ty.is_empty() && super::is_ledger_type(ty) {

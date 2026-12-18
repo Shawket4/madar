@@ -11,6 +11,15 @@ use crate::error::CoreError;
 use crate::till::{self, TillRecord, TillView};
 use crate::{cash_i32, checkout, device, net, store, till_views, MadarCore};
 
+/// A force-close refused while this device still holds the till's unsent work
+/// (worded by `till.force_close_wait_sync`).
+pub(crate) const TILL_STILL_SENDING: &str =
+    "This till still has sales waiting to send. Try again once they have gone.";
+/// A force-close refused because a record of the till is stuck (refused by
+/// the server, or held behind one): `Forbidden { resource: TILL_STUCK,
+/// action: <the words naming it> }`, so the host can offer Sync (review S5).
+pub(crate) const TILL_STUCK: &str = "TILL_STUCK";
+
 struct SessionParts {
     branch_id: String,
     user_id: String,
@@ -592,7 +601,8 @@ impl MadarCore {
         kind: Option<String>,
         corrects: Option<String>,
     ) -> Result<till::CashMovementView, CoreError> {
-        self.record_cash_movement_tagged(amount_minor, note, kind, corrects, None).await
+        self.record_cash_movement_tagged(amount_minor, note, kind, corrects, None, till::PayOutLabel::default())
+            .await
     }
 
     /// [`Self::record_cash_movement`], optionally tagging a pay-out as an
@@ -605,6 +615,7 @@ impl MadarCore {
         kind: Option<String>,
         corrects: Option<String>,
         expense_advance_to: Option<String>,
+        label: till::PayOutLabel,
     ) -> Result<till::CashMovementView, CoreError> {
         let t = self.open_till_or_err()?;
         let note = note.trim().to_string();
@@ -636,6 +647,21 @@ impl MadarCore {
             })?;
             request.expense_advance_to = Some(Some(parsed));
         }
+        // What a pay-out was for (a label, `crate::pay_out`): only a pay-out
+        // carries one, and an item only a stock purchase.
+        let is_pay_out = kind.as_deref().map_or(amount_minor < 0, |k| k == "pay_out");
+        let payout_type = label
+            .payout_type
+            .as_deref()
+            .filter(|_| is_pay_out)
+            .and_then(crate::map_payout_type);
+        let payout_item = label
+            .item
+            .clone()
+            .filter(|_| payout_type == Some(madar_api::models::PayoutType::StockPurchase))
+            .and_then(|(id, name)| uuid::Uuid::parse_str(&id).ok().map(|u| (u, name)));
+        request.payout_type = payout_type.map(Some);
+        request.payout_item_id = payout_item.as_ref().map(|(u, _)| Some(*u));
         if let Some(id) = corrects.as_deref().filter(|s| !s.trim().is_empty()) {
             let parsed = uuid::Uuid::parse_str(id).map_err(|_| CoreError::Validation {
                 field: "corrects".into(),
@@ -668,7 +694,11 @@ impl MadarCore {
             "moved_by_name": teller_name,
             "created_at": created_at.rfc3339_own(),
             "device_id": dev,
+            "payout_type": payout_type.map(|t| t.to_string()),
+            "payout_item_id": payout_item.as_ref().map(|(u, _)| u.to_string()),
+            "payout_item_name": payout_item.as_ref().and_then(|(_, n)| n.clone()),
         });
+        let (view_type, view_item) = till::payout_label_of(&row);
         let op = store::NewOutboxOp {
             id: client_ref.to_string(),
             op_type: "cash_movement".into(),
@@ -696,6 +726,8 @@ impl MadarCore {
             note,
             moved_by_name: self.current_session().map(|s| s.display_name).unwrap_or_default(),
             created_at: created_at.rfc3339_own(),
+            payout_type: view_type,
+            payout_item_name: view_item,
         })
     }
 
@@ -809,7 +841,8 @@ impl MadarCore {
         })
     }
 
-    /// A manager closes someone's till from this device (online only).
+    /// A manager closes someone's till from this device (online only): one
+    /// open elsewhere, or one left open here by someone no longer signed in.
     pub async fn force_close_till(&self, till_id: String, reason: String) -> Result<(), CoreError> {
         let sp = self.session_parts()?;
         if !sp.online {
@@ -822,6 +855,34 @@ impl MadarCore {
             return Err(CoreError::Validation {
                 field: "reason".into(),
                 detail: "say why the till was closed for someone else".into(),
+            });
+        }
+        // The server works out the close from the sales it holds. A till open
+        // on THIS device (a person signed out because a manager removed their
+        // account, P1) may still hold sales, cash and voids waiting to send:
+        // send them first, and refuse while any still waits, so the close
+        // figures count every one of them.
+        let _ = self.drain_outbox().await;
+        // Something nothing will move by itself (review S5): a record of this
+        // till the server refused, or one held behind a refused record. The
+        // manager is told exactly which, and to retry or discard it in Sync
+        // (discarding asks for a manager there); then the close goes ahead
+        // with figures that count everything.
+        if let Some(words) = self.stuck_on_till(&till_id)? {
+            return Err(CoreError::Forbidden {
+                resource: TILL_STUCK.into(),
+                action: words,
+            });
+        }
+        if self
+            .store
+            .list_active_for_till(&till_id)?
+            .iter()
+            .any(|op| op.status != "dead")
+        {
+            return Err(CoreError::Validation {
+                field: "till".into(),
+                detail: TILL_STILL_SENDING.into(),
             });
         }
         tills_api::force_close_till(
@@ -843,6 +904,76 @@ impl MadarCore {
         till::clear_till(&self.store, &till_id)?;
         self.lan_sync_open_tills();
         Ok(())
+    }
+
+    /// The words for the first record of `till_id` that nothing will send by
+    /// itself: one the server refused (dead), or one held behind a refused
+    /// record (its own dependency, or the till's refused open) — named by that
+    /// refused root, its time and the server's reason. `None` when there is
+    /// none (review S5).
+    pub(crate) fn stuck_on_till(&self, till_id: &str) -> Result<Option<String>, CoreError> {
+        let mine = self.store.list_active_for_till(till_id)?;
+        let all = self.store.list_active()?;
+        let by_seq: std::collections::HashMap<i64, &store::OutboxItem> =
+            all.iter().map(|o| (o.seq, o)).collect();
+        // The refused record an op waits behind: the till's refused open, or
+        // the first refused record down its chain of dependencies, across
+        // tills (review re-check N4: one level was not enough).
+        let dead_root_of = |op: &store::OutboxItem| -> Option<store::OutboxItem> {
+            if let Some(open) = all.iter().find(|d| {
+                d.status == "dead"
+                    && d.till_id == op.till_id
+                    && d.seq < op.seq
+                    && matches!(d.op_type.as_str(), "open_till" | "open_shift")
+            }) {
+                return Some(open.clone());
+            }
+            let mut cur = op;
+            for _ in 0..64 {
+                let next = by_seq.get(&cur.depends_on_seq?)?;
+                if next.status == "dead" {
+                    return Some((*next).clone());
+                }
+                cur = next;
+            }
+            None
+        };
+        let root = match mine.iter().find(|op| op.status == "dead") {
+            Some(dead) => Some(dead.clone()),
+            None => mine
+                .iter()
+                .filter(|op| op.status != "dead")
+                .find_map(dead_root_of),
+        };
+        let Some(root) = root else {
+            return Ok(None);
+        };
+        let locale = self.current_locale();
+        let label_key = format!("sync.op_{}", root.op_type);
+        let label = match crate::i18n::tr(&locale, &label_key) {
+            l if l == label_key => root.op_type.replace('_', " "),
+            l => l,
+        };
+        let when = crate::timefmt::format_stamp(
+            &self.store,
+            &root.event_at,
+            &locale,
+            self.corrected_now(),
+        );
+        let reason = root.last_error.clone().unwrap_or_default();
+        let reason = reason.trim();
+        // No reason on record: words without an empty "()" (review re-check).
+        let key = if reason.is_empty() {
+            "till.force_close_stuck_no_reason"
+        } else {
+            "till.force_close_stuck"
+        };
+        Ok(Some(
+            crate::i18n::tr(&locale, key)
+                .replace("{op}", &label)
+                .replace("{time}", &when)
+                .replace("{reason}", reason),
+        ))
     }
 
     /// Tills open at the branch: the synced rows ∪ LAN adverts ∪ this device.

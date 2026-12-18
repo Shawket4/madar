@@ -12,13 +12,13 @@ pub use madar_core::cart::{
     ItemAddonView, LinePreviewView, LinePriceRowView, LineSummaryPartView, ModifierGroupKind, ModifierGroupView, ModifierOptionView,
 };
 pub use madar_core::cart::CartDoseView;
-pub use madar_core::dose::{DoseSelection, DoseStopView, ItemDoseView};
+pub use madar_core::dose::{DoseNamedStopView, DoseSelection, DoseStopView, ItemDoseView};
 pub use madar_core::recipe::ComputedRecipeLineView;
 
 /// A dose someone dialled on the item sheet's wheel: the option the dose
 /// group sells and the stop the wheel rests on. Zero is an answer (made
 /// without). A dose nobody touched is NOT sent: the line is then made at the
-/// size's own amount.
+/// size's own amount (an optional dose: not at all).
 #[frb(mirror(DoseSelection))]
 pub struct _DoseSelection {
     pub option_id: String,
@@ -32,9 +32,20 @@ pub struct _DoseStopView {
     pub label: String,
 }
 
+/// A named stop of a dose wheel ("Mazboot", `1 tsp`): a chip that jumps the
+/// wheel to `ticks`.
+#[frb(mirror(DoseNamedStopView))]
+pub struct _DoseNamedStopView {
+    pub ticks: i64,
+    pub label: String,
+    pub amount_label: String,
+}
+
 /// A dose of an item, as the item sheet's wheel shows it: its name, the
 /// option it sells, the unit word, every stop the wheel can rest on, where it
-/// starts for the size asked about, and what one whole unit costs.
+/// starts for the size asked about, and what one whole unit costs. An
+/// `optional` dose starts untouched and is sent only once dialled; its
+/// `named_stops` are chips that jump the wheel.
 #[frb(mirror(ItemDoseView))]
 pub struct _ItemDoseView {
     pub group_id: String,
@@ -44,15 +55,19 @@ pub struct _ItemDoseView {
     pub stops: Vec<DoseStopView>,
     pub start_ticks: i64,
     pub unit_price_minor: i64,
+    pub optional: bool,
+    pub named_stops: Vec<DoseNamedStopView>,
 }
 
 /// The amount a dose add-on was sold in (ticks = the wheel's stop).
 /// `dialled` false = the size's own amount, which follows a change of size.
+/// `optional`: on the line only because someone asked (a zero is printed).
 #[frb(mirror(CartDoseView))]
 pub struct _CartDoseView {
     pub ticks: i64,
     pub decimals: u8,
     pub dialled: bool,
+    pub optional: bool,
 }
 
 /// A host-supplied addon choice (id + how many). The CORE resolves its price.
@@ -292,6 +307,11 @@ pub struct _CartMeta {
     pub started_at: Option<String>,
     pub covers: Option<i32>,
     pub customer_id: Option<String>,
+    /// The name the order took from that customer when they were put on it.
+    pub customer_name: Option<String>,
+    /// Which order this cart holds (bumped when it is spent or a held order is
+    /// put in it); an Undo checks it. Read only.
+    pub order_epoch: Option<i64>,
 }
 
 #[frb(mirror(DraftSwitchView))]
@@ -302,6 +322,10 @@ pub struct _DraftSwitchView {
     pub name: String,
     pub created_at: String,
     pub table_taken: bool,
+    /// What to tell the teller about the resumed order, in the till's
+    /// language: prices that moved since it was parked, lines the menu can no
+    /// longer make as parked. Empty when nothing changed.
+    pub notices: Vec<String>,
 }
 
 #[frb(mirror(DraftView))]
@@ -558,6 +582,17 @@ impl MadarBridge {
     /// Replace one context's cart meta (reset when that cart is spent).
     pub fn cart_set_meta(&self, table_id: Option<String>, meta: CartMeta) -> Result<(), MadarError> {
         self.inner.cart_set_meta(table_id, meta).map_err(MadarError::from)
+    }
+
+    /// Put a customer on one context's cart (or, with no `customer_id`, take
+    /// them off, leaving nothing of them behind) and answer with the meta.
+    pub fn cart_set_customer(
+        &self,
+        table_id: Option<String>,
+        customer_id: Option<String>,
+        customer_name: Option<String>,
+    ) -> Result<CartMeta, MadarError> {
+        self.inner.cart_set_customer(table_id, customer_id, customer_name).map_err(MadarError::from)
     }
 
     /// Table ids whose cart currently holds unsent lines.

@@ -200,7 +200,6 @@ fn what_key(capability: &str, op: &str) -> &'static str {
     }
 }
 
-/// The i18n key for why the server would not back it.
 /// Flag reasons a manager's PIN on the till does not clear: they are about
 /// trust, and the owner clears them on the dashboard (the server's
 /// `authz::api::DASHBOARD_ONLY_REASONS`; review round 3, R3-S4).
@@ -217,6 +216,7 @@ pub(crate) const DASHBOARD_ONLY_REASONS: &[&str] = &[
 /// The `kind` of a listed flag only the dashboard clears.
 pub(crate) const KIND_DASHBOARD: &str = "dashboard";
 
+/// The i18n key for why the server would not back it.
 fn why_key(kind: &str, reason: &str) -> &'static str {
     match (kind, reason) {
         (_, "stale_snapshot") => "review.why_stale",
@@ -294,11 +294,13 @@ impl MadarCore {
         items.sort_by(|a, b| a.occurred_at.cmp(&b.occurred_at));
 
         let online = self.current_session().map(|s| s.online).unwrap_or(false);
-        let clearable = items.iter().any(|i| i.kind != KIND_DASHBOARD);
+        // The badge counts what a manager can clear HERE: a flag only the
+        // dashboard clears is listed, not counted (T1b, R4-N5).
+        let clearable = items.iter().filter(|i| i.kind != KIND_DASHBOARD).count();
         ManagerActionsView {
-            count: items.len() as u32,
-            headline: format!("{} {}", items.len(), tr("review.needs_manager")),
-            can_authorize: online && clearable,
+            count: clearable as u32,
+            headline: format!("{clearable} {}", tr("review.needs_manager")),
+            can_authorize: online && clearable > 0,
             blocked_reason: if online { String::new() } else { tr("review.needs_connection") },
             items,
         }

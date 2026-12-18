@@ -44,6 +44,12 @@ pub struct ItemDose {
     pub option_name: Option<Option<String>>,
     #[serde(rename = "rule")]
     pub rule: Box<models::GroupAmount>,
+    /// The named stops this drink's dial shows wherever a branch has no list of its own: the drink's own list, else the organisation's (`rule.stops`). Always answered by this server; optional in the schema so a client still reads a server that predates named stops.
+    #[serde(rename = "stops", skip_serializing_if = "Option::is_none")]
+    pub stops: Option<Vec<models::DoseStop>>,
+    /// Where `stops` come from: `drink` (its own list, which also wins over any branch's), `organisation`, or `none`. Always answered by this server; optional in the schema, like `stops`.
+    #[serde(rename = "stops_source", skip_serializing_if = "Option::is_none")]
+    pub stops_source: Option<String>,
 }
 
 impl ItemDose {
@@ -65,6 +71,8 @@ impl ItemDose {
             option_id: None,
             option_name: None,
             rule: Box::new(rule),
+            stops: None,
+            stops_source: None,
         }
     }
 }

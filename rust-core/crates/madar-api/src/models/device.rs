@@ -47,6 +47,29 @@ pub struct Device {
         skip_serializing_if = "Option::is_none"
     )]
     pub credential_keyed_by_name: Option<Option<String>>,
+    /// When this till first showed its own key (on replay or the offline bundle). From then on its ops vouch for who signed in on it only with the key (review round 3, R3-S2). Null until then, and after a new key or the owner's reset (T1b, R4-S2).
+    #[serde(
+        rename = "credential_seen_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_seen_at: Option<Option<String>>,
+    #[serde(
+        rename = "credential_seen_reset_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_seen_reset_at: Option<Option<String>>,
+    /// Who last reset that mark (the owner's reset), and when. Null for a till nobody reset (T1b review, N2).
+    #[serde(
+        rename = "credential_seen_reset_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_seen_reset_by_name: Option<Option<String>>,
     #[serde(rename = "first_seen_at")]
     pub first_seen_at: String,
     #[serde(rename = "id")]
@@ -100,6 +123,9 @@ impl Device {
             code_conflict,
             credential_keyed_at: None,
             credential_keyed_by_name: None,
+            credential_seen_at: None,
+            credential_seen_reset_at: None,
+            credential_seen_reset_by_name: None,
             first_seen_at,
             id,
             kind,

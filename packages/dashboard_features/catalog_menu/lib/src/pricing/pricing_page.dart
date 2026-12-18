@@ -4,6 +4,9 @@
 /// Every priceable target (an item's sizes, an add-on) × every scope of the
 /// ONE branch in the top bar (In-store and the four delivery channels). Edits
 /// are staged per cell and written together from the floating save bar.
+///
+/// Above the matrix, for an org with a dose group, the branch's named stops
+/// on each dose dial ([BranchDoseStopsSection]); they save on their own.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -29,6 +32,7 @@ import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import '../shared/unsaved_bar.dart';
 import '../studio/studio_providers.dart';
+import 'branch_dose_stops.dart';
 import 'pricing_model.dart';
 import 'pricing_providers.dart';
 import 'pricing_widgets.dart';
@@ -325,9 +329,16 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       ref.watch(menuCatalogProvider(_itemsKey(org)));
       ref.watch(pricingAddonCatalogProvider(_addonsKey(org)));
       _addonOverrides(branchId);
-      body = _tab == 'items'
-          ? _itemsTab(t, org, branchId, phone)
-          : _addonsTab(t, org, branchId, phone);
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BranchDoseStopsSection(branchId: branchId),
+          if (_tab == 'items')
+            _itemsTab(t, org, branchId, phone)
+          else
+            _addonsTab(t, org, branchId, phone),
+        ],
+      );
       toolbar = _toolbar(t, branch, phone);
     }
 

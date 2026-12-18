@@ -18,6 +18,15 @@
 ///   the rule last (`PUT …/amount`) or removes it (`DELETE …/amount`);
 ///   switching a stored dose off asks first (its items lose their per-size
 ///   amounts), and so does a change of decimals when an item holds any.
+///   The rule carries "Optional" (untouched sells none) and the
+///   organisation's named stops (Sada, Mazboot…) and an optional Arabic unit
+///   word ("معلقة", read on Arabic lines; Save always sends it, `""` when
+///   empty); "Use the standard sugar levels" fills all of it from
+///   `GET /dose-presets`, saved only by Save. Those three and the preset
+///   show only when the server knows them (review S1: this dashboard may
+///   ship before its backend): the stored rule came back with `stops`, or,
+///   for a group that is not a dose yet, `GET /dose-presets` answered (a 404
+///   is an older server). An older server is sent none of them.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -46,6 +55,7 @@ import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import 'dose_model.dart';
+import 'dose_stops_editor.dart';
 import 'group_form.dart';
 import 'group_model.dart';
 import 'groups_providers.dart';
@@ -149,6 +159,8 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     priceMin: t('menu.groups.editor.priceMin'),
     notANumber: t('menu.groups.editor.notANumber'),
     dose: doseMessages(t),
+    stops: (dial) =>
+        stopMessages(t, amountText(ref.read(formatProvider)), dial),
   );
 
   /// The dose switch. On: a dose deducts its option's recipe times the
@@ -208,7 +220,10 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   /// `swap_category_id`, an option, or one of its lines).
   void _reveal(String path) {
     final p = path.split('.');
-    final target = p.first != 'options'
+    // The dose rule's fields and its stops sit in the dose section.
+    final target = p.first == 'amount' || p.first == 'stops'
+        ? DoseField.on
+        : p.first != 'options'
         ? path
         : p.length >= 4 && p[2] == 'lines'
         ? p.take(4).join('.')
@@ -262,6 +277,11 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
     final api = ref.read(apiProvider).menu;
     final invalidate = ref.menuInvalidate;
     final onSaved = widget.onSaved;
+    // A server from before named stops is sent none of their fields (S1).
+    final namedStops = serverNamesStops(
+      _base?.amount,
+      presetsRead: ref.read(dosePresetsProvider).hasValue,
+    );
     final catalog = ref.read(ingredientCatalogProvider(widget.orgId)).value;
     final unitById = {for (final c in catalog ?? const []) c.id: c.unit};
     String? unitOf(String id) => unitById[id];
@@ -498,7 +518,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       // else the group as opened.
       final storedRule = progress.doseWritten ? progress.dose : group?.amount;
       if (d.amount.on) {
-        final rule = doseBody(d.amount);
+        final rule = doseBody(d.amount, namedStops: namedStops);
         if (storedRule == null || !sameRule(storedRule, rule)) {
           await api.putModifierGroupAmount(gid: saved.id, body: rule);
           progress
@@ -513,6 +533,9 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       }
 
       invalidate.catalog();
+      // The branches' named stops follow the organisation's (and a new range
+      // drops the overrides it no longer allows).
+      invalidate.paths(const [MenuPaths.branchDoseStops]);
       // `saved` predates the option writes: hand back the group with them.
       final fresh = await api
           .listGroups(orgId: widget.orgId)
@@ -618,6 +641,12 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
       }
     }
     final d = _draft;
+    // The server knows named stops, the optional dose and the unit's Arabic
+    // word: its stored rule says so, else `GET /dose-presets` answered (S1).
+    final namedStops = serverNamesStops(
+      _base?.amount,
+      presetsRead: ref.watch(dosePresetsProvider).hasValue,
+    );
 
     return DashSurface(
       title: group == null
@@ -650,6 +679,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               onEdit: _edit,
               onSubmit: _save,
               onDoseToggle: _toggleDose,
+              namedStops: namedStops,
               keyFor: _keyFor,
             ),
       actions: [
@@ -700,11 +730,15 @@ class _EditorBody extends ConsumerWidget {
     required this.onEdit,
     required this.onSubmit,
     required this.onDoseToggle,
+    required this.namedStops,
     required this.keyFor,
   });
 
   /// The dose switch was pressed (the dialog asks before a stored dose goes).
   final ValueChanged<bool> onDoseToggle;
+
+  /// The server knows named stops ([serverNamesStops]).
+  final bool namedStops;
 
   final GroupDraft draft;
   final bool editing;
@@ -1002,6 +1036,7 @@ class _EditorBody extends ConsumerWidget {
             onEdit: onEdit,
             onToggle: onDoseToggle,
             onSubmit: onSubmit,
+            namedStops: namedStops,
           ),
         ),
         // "Customer must pick" is not asked of a dose: how many may be picked
@@ -1068,6 +1103,7 @@ class _DoseSection extends ConsumerWidget {
     required this.onEdit,
     required this.onToggle,
     required this.onSubmit,
+    required this.namedStops,
   });
 
   final GroupDraft draft;
@@ -1076,6 +1112,12 @@ class _DoseSection extends ConsumerWidget {
   final void Function(VoidCallback change) onEdit;
   final ValueChanged<bool> onToggle;
   final VoidCallback onSubmit;
+
+  /// The server knows named stops, the optional dose and the unit's Arabic
+  /// word ([serverNamesStops]). Without them (a server from before them)
+  /// their controls and the sugar preset are not offered: that server would
+  /// drop what they set and answer "saved".
+  final bool namedStops;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1088,6 +1130,13 @@ class _DoseSection extends ConsumerWidget {
         if (o.isActive) o,
     ];
     final optionState = doseOptionState(draft.options.map((o) => o.isActive));
+    // The standard sugar levels, once read (no button while it loads or
+    // when the read fails).
+    final sugar = ref
+        .watch(dosePresetsProvider)
+        .value
+        ?.where((p) => p.key == 'sugar')
+        .firstOrNull;
 
     Widget number(
       String field,
@@ -1138,6 +1187,24 @@ class _DoseSection extends ConsumerWidget {
           ),
           _Info(swaps ? t('menu.dose.swapsReason') : t('menu.dose.help')),
           if (errors[DoseField.on] case final e?) _FieldError(e),
+          if (a.on && namedStops && sugar != null)
+            Wrap(
+              spacing: Space.md,
+              runSpacing: Space.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                DashButton(
+                  key: const ValueKey('dose-preset-sugar'),
+                  label: t('menu.dose.preset.sugar'),
+                  variant: DashButtonVariant.outline,
+                  size: DashButtonSize.compact,
+                  onPressed: enabled
+                      ? () => onEdit(() => applyPreset(a, sugar.rule))
+                      : null,
+                ),
+                _SmallLabel(t('menu.dose.preset.sugarHelp')),
+              ],
+            ),
           if (a.on) ...[
             Wrap(
               spacing: Space.md,
@@ -1198,8 +1265,63 @@ class _DoseSection extends ConsumerWidget {
                     onSubmitted: (_) => onSubmit(),
                   ),
                 ),
+                // Optional: Arabic lines read it in place of the unit word;
+                // empty = the unit word in every language.
+                if (namedStops)
+                  SizedBox(
+                    width: _Metrics.amount,
+                    child: DashTextField(
+                      key: const ValueKey('dose-unit-ar'),
+                      label: t('menu.dose.unitAr'),
+                      value: a.unitAr,
+                      enabled: enabled,
+                      placeholder: t('menu.dose.unitArPh'),
+                      textDirection: TextDirection.rtl,
+                      errorText: errors[DoseField.unitAr],
+                      onChanged: (v) => onEdit(() => a.unitAr = v),
+                      onSubmitted: (_) => onSubmit(),
+                    ),
+                  ),
               ],
             ),
+            if (namedStops) _Info(t('menu.dose.unitArHelp')),
+            // Optional: untouched sells none (the start is only where the
+            // dial opens). An older till rings the start on an untouched
+            // dial, so 0 is suggested, never forced.
+            if (namedStops) ...[
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.xs,
+                children: [
+                  _LabelledSwitch(
+                    label: t('menu.dose.optional'),
+                    value: a.optional,
+                    enabled: enabled,
+                    onChanged: (v) => onEdit(() => a.optional = v),
+                  ),
+                  _Info(t('menu.dose.optionalHelp')),
+                  if (optionalOpensAboveZero(a))
+                    _Warn(t('menu.dose.optionalStartZero')),
+                ],
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: Space.sm,
+                children: [
+                  _SmallLabel(t('menu.dose.stops.title'), strong: true),
+                  _Info(t('menu.dose.stops.help')),
+                  DoseStopsEditor(
+                    stops: a.stops,
+                    errors: errors,
+                    enabled: enabled,
+                    unit: unitIn(a.unit, a.unitAr, t.lang),
+                    keyPrefix: 'dose-stops-org',
+                    onChanged: (next) => onEdit(() => a.stops = next),
+                    onSubmit: onSubmit,
+                  ),
+                ],
+              ),
+            ],
             if (optionState == DoseOptions.none)
               _Warn(t('menu.dose.noOption'))
             else if (optionState == DoseOptions.many)

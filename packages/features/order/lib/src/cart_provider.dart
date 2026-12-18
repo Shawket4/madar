@@ -19,7 +19,9 @@ CartMeta cartMetaWith(
   Object? startedAt = _unset,
   Object? covers = _unset,
   Object? customerId = _unset,
+  Object? customerName = _unset,
 }) => CartMeta(
+  orderEpoch: m.orderEpoch,
   name: name ?? m.name,
   draftId: identical(draftId, _unset) ? m.draftId : draftId as String?,
   bookingId: identical(bookingId, _unset) ? m.bookingId : bookingId as String?,
@@ -32,6 +34,13 @@ CartMeta cartMetaWith(
   customerId: identical(customerId, _unset)
       ? m.customerId
       : customerId as String?,
+  // The name the order took from its customer goes with them: a customer
+  // taken off here takes their snapshot too, unless one is given.
+  customerName: identical(customerName, _unset)
+      ? (identical(customerId, _unset) || customerId == m.customerId
+            ? m.customerName
+            : null)
+      : customerName as String?,
 );
 
 /// One context's cart: its lines, totals, identity (the core's persisted
@@ -371,8 +380,14 @@ class CartNotifier extends Notifier<CartState> {
             draftId: null,
             startedAt: null,
             customerId: null,
+            customerName: null,
           ),
         );
+        // The last line of a resumed order went: the core handed the order
+        // back to the strip — re-read it, or it stays hidden (looks lost).
+        if (meta.draftId != null && ref.mounted) {
+          await Future.wait([_order.loadDrafts(), _order.loadFloor()]);
+        }
       } else if (lines.isNotEmpty && meta.startedAt == null) {
         // Only if the core has no start either: a stale copy saying "none"
         // must not restart an order that has been running for an hour.
@@ -442,8 +457,36 @@ class CartNotifier extends Notifier<CartState> {
     return ok;
   }
 
-  Future<void> setQty(String lineKey, int qty) =>
-      _apply(() => _bridge.cartSetQty(tableId: arg, itemId: lineKey, qty: qty));
+  Future<void> setQty(String lineKey, int qty) async {
+    final resumed = _resumedName();
+    await _apply(
+      () => _bridge.cartSetQty(tableId: arg, itemId: lineKey, qty: qty),
+    );
+    if (resumed != null && ref.mounted && state.lines.isEmpty) {
+      _order.showToast(
+        _backToParked(resumed),
+        tone: ChipTone.warning,
+        icon: 'pause-circle',
+        seconds: 4,
+      );
+    }
+  }
+
+  /// The name the strip gives the parked order this cart was resumed from,
+  /// or null when it came from none.
+  String? _resumedName() {
+    if (state.meta.draftId == null) return null;
+    final name = state.meta.name.trim();
+    return name.isEmpty || OrderNotifier.looksLikeTimeLabel(name)
+        ? _tr('drafts.this_order')
+        : name;
+  }
+
+  /// Taking the last line off a resumed order hands it back as it was
+  /// parked (the core's queue rule 9): it is on the strip again, and the
+  /// teller is told so — an Undo here would restore nothing.
+  String _backToParked(String name) =>
+      _tr('drafts.back_to_parked').replaceAll('{name}', name);
 
   /// One line's own dine in (true) / pickup (false); null lets it go the
   /// cart's way again. The core re-keys the line.
@@ -532,30 +575,53 @@ class CartNotifier extends Notifier<CartState> {
     // The removal's own toast carries why a deal came off with it: toasted
     // separately, the second toast replaced the first in the same frame and
     // the deal left the cart without a word.
+    final resumed = _resumedName();
     final dropped = await _apply(
       () => _bridge.cartRemove(tableId: arg, itemId: line.key),
       sayDeals: false,
     );
+    // The last line of a resumed order: the order went back to the strip as
+    // it was parked, so there is nothing to undo into this cart (the core
+    // forgets the stash — restoring it would ring the order twice).
+    final handedBack = resumed != null && ref.mounted && state.lines.isEmpty;
     _order.showToast(
-      ['${_tr('order.removed')} ${line.name}', ...dropped].join(' · '),
-      tone: dropped.isEmpty ? ChipTone.neutral : ChipTone.warning,
-      actionLabel: _tr('order.undo'),
-      action: () => unawaited(undoRemove()),
-      seconds: dropped.isEmpty ? 4 : 6,
-      icon: 'trash',
+      [
+        '${_tr('order.removed')} ${line.name}',
+        ...dropped,
+        if (handedBack) _backToParked(resumed),
+      ].join(' · '),
+      tone: dropped.isEmpty && !handedBack
+          ? ChipTone.neutral
+          : ChipTone.warning,
+      actionLabel: handedBack ? null : _tr('order.undo'),
+      action: handedBack ? null : () => unawaited(undoRemove()),
+      seconds: dropped.isEmpty && !handedBack ? 4 : 6,
+      icon: handedBack ? 'pause-circle' : 'trash',
     );
   }
 
   Future<void> undoRemove() =>
       _apply(() => _bridge.cartRestoreRemoved(tableId: arg));
 
-  /// Empty this cart (its meta goes with it, in the core).
+  /// Empty this cart (its meta goes with it, in the core). A cart resumed
+  /// from a parked order hands that order back as it was parked: it is on
+  /// the strip again, and the strip is re-read so it shows (it stayed hidden
+  /// until the next sync, and looked lost).
   Future<void> clear() async {
+    final resumed = _resumedName();
     await _order._quiet(() async {
       await _bridge.cartClear(tableId: arg);
       return true;
     });
     await load();
+    if (resumed == null || !ref.mounted) return;
+    await Future.wait([_order.loadDrafts(), _order.loadFloor()]);
+    _order.showToast(
+      _backToParked(resumed),
+      tone: ChipTone.warning,
+      icon: 'pause-circle',
+      seconds: 4,
+    );
   }
 
   /// Rename the live order (empty clears back to the time label).
@@ -564,11 +630,47 @@ class CartNotifier extends Notifier<CartState> {
 
   /// The customer this order is for (null takes them off). Picking one fills
   /// the order's name — the snapshot the bill and the receipt carry — while a
-  /// typed name stays free text and never makes a customer.
-  Future<void> setCustomer(CustomerView? customer) => updateMeta(
-    (m) =>
-        cartMetaWith(m, name: customer?.name.trim(), customerId: customer?.id),
-  );
+  /// typed name stays free text and never makes a customer. Taking them off
+  /// ([removeCustomer]) leaves nothing of them. Both run in line with the
+  /// other meta edits.
+  Future<void> setCustomer(CustomerView? customer) {
+    if (customer == null) return removeCustomer();
+    final run = _metaEdits.then((_) async {
+      _writes += 1;
+      final next = await _order._quiet(
+        () => _bridge.cartSetCustomer(
+          tableId: arg,
+          customerId: customer.id,
+          customerName: customer.name,
+        ),
+      );
+      if (next != null && ref.mounted) state = state.copyWith(meta: next);
+    });
+    _metaEdits = run.catchError((Object _) {});
+    return run;
+  }
+
+  /// Take the customer off this cart: the one removal every path uses
+  /// (`takeCustomerOffCart`). The core drops them and the order name their
+  /// pick gave it; a tapped customer leaves the tap queue too. Null when the
+  /// core refused (the refusal is said; nothing changed).
+  Future<CartCustomerRemoval?> removeCustomer() {
+    final queue = ref.read(tapQueueProvider.notifier);
+    final run = _metaEdits.then((_) async {
+      _writes += 1;
+      final CartCustomerRemoval removal;
+      try {
+        removal = await takeCustomerOffCart(_bridge, queue, arg);
+      } on MadarError catch (e) {
+        if (ref.mounted) _order._fail(e);
+        return null;
+      }
+      if (ref.mounted) state = state.copyWith(meta: removal.after);
+      return removal;
+    });
+    _metaEdits = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
 
   /// Pick (or clear) the bill this cart's next round goes on.
   void selectTicket(String? id) => state = state.copyWith(activeTicketId: id);

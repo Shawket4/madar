@@ -64,6 +64,9 @@ pub struct PullResponse {
     pub protocol: Option<Option<u32>>,
     #[serde(rename = "resync_required", skip_serializing_if = "Option::is_none")]
     pub resync_required: Option<bool>,
+    /// The replay ops this server takes that an older one refuses, for a client that names a protocol. A till queues such an op only once it has heard its name here (review U1: an older server answers an unknown op 400, which dead-letters it).
+    #[serde(rename = "server_features", skip_serializing_if = "Option::is_none")]
+    pub server_features: Option<Vec<String>>,
     #[serde(rename = "server_time")]
     pub server_time: String,
     #[serde(
@@ -100,6 +103,7 @@ impl PullResponse {
             next: None,
             protocol: None,
             resync_required: None,
+            server_features: None,
             server_time,
             since: None,
             snapshot_cursor: None,
