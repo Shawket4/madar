@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lottie/lottie.dart';
 
+import '../choices/support.dart' show previewSettles;
 import 'support.dart';
 
 final String _latte = item('latte');
@@ -725,6 +726,7 @@ void main() {
       );
       expect(h.location.path, '/menu/groups');
       expect(h.location.queryParameters, {'edit': MenuSeedIds.group('milk')});
+      await previewSettles(h);
     });
 
     testWidgets('MENU-STUDIO-078 detach drops the card (no confirm)', (
@@ -924,6 +926,7 @@ void main() {
       await h.tap(studioText(h.t('menu.groups.new')));
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       final before = h.server.callsTo(studioT).length;
+      await previewSettles(h);
       await h.tap(find.byKey(const ValueKey('choice-cancel')));
       expect(h.server.callsTo(studioT).length, before + 1);
     });

@@ -24,9 +24,13 @@ void main() {
     testWidgets('an existing group opens in the choice editor', (
       tester,
     ) async {
-      await pumpChoices(tester, path: '/menu/groups?edit=${groups.milkId}');
+      final h = await pumpChoices(
+        tester,
+        path: '/menu/groups?edit=${groups.milkId}',
+      );
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(find.byType(GroupEditorDialog), findsNothing);
+      await previewSettles(h);
     });
 
     testWidgets('rendering the page asks `/choice-templates` nothing', (

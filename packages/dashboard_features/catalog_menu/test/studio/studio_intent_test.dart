@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../choices/support.dart' show previewSettles;
 import 'support.dart';
 
 const String _animationT = '/recipes/step-presets/{slug}/animation';
@@ -87,6 +88,7 @@ void main() {
 
     await h.tap(add);
     expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+    await previewSettles(h);
   });
 
   testWidgets('MENU-STUDIO-093 intent: a combo option warms that combo; '
