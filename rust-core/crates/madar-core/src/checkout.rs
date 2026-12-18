@@ -586,9 +586,10 @@ pub(crate) fn mint_order_ref(
 
 /// A money figure or count as the API's `i32` field. Past i32 the sale is
 /// refused here: `as i32` used to wrap it into a different number, which the
-/// server then recorded verbatim.
+/// server then recorded verbatim. Built on `madar_money::caps::stored`, the
+/// same narrowing the server applies before an int4 cell.
 pub(crate) fn wire_i32(v: i64, field: &str) -> CoreResult<i32> {
-    i32::try_from(v).map_err(|_| CoreError::Validation {
+    madar_money::caps::stored("amount", v).map_err(|_| CoreError::Validation {
         field: field.into(),
         detail: format!("{v} is too large to record"),
     })
@@ -1671,6 +1672,19 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn wire_i32_takes_i32_max_and_refuses_one_past_it() {
+        assert_eq!(wire_i32(i64::from(i32::MAX), "total_amount").unwrap(), i32::MAX);
+        assert_eq!(wire_i32(-5, "x").unwrap(), -5);
+        for field in ["total_amount", "splits"] {
+            let err = wire_i32(i64::from(i32::MAX) + 1, field).unwrap_err();
+            assert!(matches!(&err, CoreError::Validation { field: f, detail }
+                if f == field && detail == "2147483648 is too large to record"));
+        }
+        // A split payment leg (`lib.rs`) narrows through the same fn.
+        assert!(wire_i32(i64::MAX, "splits").is_err());
+    }
 
     /// The bug: in split mode the bar dropped the tip while the charge sent it.
     #[test]

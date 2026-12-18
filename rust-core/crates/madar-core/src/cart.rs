@@ -1892,16 +1892,59 @@ pub(crate) fn reject_if_negative(line: &StoredLine) -> CoreResult<()> {
     Ok(())
 }
 
+/// What the cart says when one line's quantity is over `LINE_QTY_MAX`. English
+/// so a log reads it; `coreDetailKeys` (rust_bridge `failure.dart`) maps it to
+/// `cart.line_qty_max` for the teller. Refused, never clamped.
+pub const LINE_QTY_OVER_CAP: &str = "At most 10,000 on one line.";
+/// The same for an add-on quantity per unit over `ADDON_QTY_MAX`
+/// (`cart.addon_qty_max`).
+pub const ADDON_QTY_OVER_CAP: &str = "At most 99 of one add-on per item.";
+
+/// Refuse a line whose quantity, or any add-on's quantity per unit, is over
+/// the shared caps (`madar_money::caps`, the same limits the server enforces).
+/// The cart stays as it was: the number is refused, never cut down.
+pub(crate) fn reject_over_cap(line: &StoredLine) -> CoreResult<()> {
+    check_line_qty(line.qty)?;
+    for a in &line.addons {
+        if madar_money::caps::addon_qty("addon_qty", a.qty).is_err() {
+            return Err(CoreError::Validation {
+                field: "addon_qty".into(),
+                detail: ADDON_QTY_OVER_CAP.into(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn check_line_qty(qty: i64) -> CoreResult<()> {
+    if madar_money::caps::line_qty("quantity", qty).is_err() {
+        return Err(CoreError::Validation {
+            field: "quantity".into(),
+            detail: LINE_QTY_OVER_CAP.into(),
+        });
+    }
+    Ok(())
+}
+
+/// Two lines that merge into one add their quantities; the sum is held to the
+/// same cap (saturating, so a stored absurd figure cannot overflow).
+fn merged_qty(a: i64, b: i64) -> CoreResult<i64> {
+    let sum = a.saturating_add(b);
+    check_line_qty(sum)?;
+    Ok(sum)
+}
+
 pub(crate) fn add_resolved(
     store: &Store,
     ctx: Ctx<'_>,
     line: StoredLine,
 ) -> CoreResult<Vec<CartLineView>> {
     reject_if_negative(&line)?;
+    reject_over_cap(&line)?;
     let mut lines = load(store, ctx)?;
     let sig = signature(&line);
     match lines.iter_mut().find(|l| signature(l) == sig) {
-        Some(l) => l.qty += line.qty,
+        Some(l) => l.qty = merged_qty(l.qty, line.qty)?,
         None => lines.push(line),
     }
     save(store, ctx, &lines)?;
@@ -1926,6 +1969,7 @@ pub(crate) fn replace_resolved(
     line: StoredLine,
 ) -> CoreResult<Vec<CartLineView>> {
     reject_if_negative(&line)?;
+    reject_over_cap(&line)?;
     let mut lines = load(store, ctx)?;
     let Some(at) = lines.iter().position(|l| signature(l) == line_key) else {
         return Err(CoreError::Validation {
@@ -1944,7 +1988,7 @@ pub(crate) fn replace_resolved(
     line.dine_in = old.dine_in;
     let sig = signature(&line);
     match lines.iter_mut().find(|l| signature(l) == sig) {
-        Some(l) => l.qty += line.qty,
+        Some(l) => l.qty = merged_qty(l.qty, line.qty)?,
         None => lines.insert(at.min(lines.len()), line),
     }
     save(store, ctx, &lines)?;
@@ -1971,7 +2015,7 @@ pub(crate) fn set_line_dine_in(
     line.dine_in = dine_in;
     let sig = signature(&line);
     match lines.iter_mut().find(|l| signature(l) == sig) {
-        Some(l) => l.qty += line.qty,
+        Some(l) => l.qty = merged_qty(l.qty, line.qty)?,
         None => lines.insert(at.min(lines.len()), line),
     }
     save(store, ctx, &lines)?;
@@ -2192,13 +2236,15 @@ pub(crate) fn add(
     )
 }
 
-/// Set the absolute quantity for a line (by its key); `qty <= 0` removes it.
+/// Set the absolute quantity for a line (by its key); `qty <= 0` removes it;
+/// `qty` over `LINE_QTY_MAX` is refused and the cart is left as it was.
 pub(crate) fn set_qty(
     store: &Store,
     ctx: Ctx<'_>,
     line_key: &str,
     qty: i64,
 ) -> CoreResult<Vec<CartLineView>> {
+    check_line_qty(qty)?;
     let mut lines = load(store, ctx)?;
     if qty <= 0 {
         lines.retain(|l| signature(l) != line_key);
@@ -5074,6 +5120,76 @@ mod tests {
         let s = store();
         add(&s, None, "a", "Latte", 5000).unwrap();
         assert!(set_qty(&s, None, "a", -5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn set_qty_refuses_past_the_line_cap_and_accepts_the_cap() {
+        let s = store();
+        add(&s, None, "a", "Latte", 5000).unwrap();
+        let v = set_qty(&s, None, "a", 10_000).unwrap();
+        assert_eq!(v[0].qty, 10_000);
+        let err = set_qty(&s, None, "a", 10_001).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == LINE_QTY_OVER_CAP));
+        // Refused, never clamped: the cart is as it was.
+        assert_eq!(lines(&s, None).unwrap()[0].qty, 10_000);
+    }
+
+    #[test]
+    fn a_merge_past_the_line_cap_is_refused() {
+        let s = store();
+        add(&s, None, "a", "Latte", 5000).unwrap();
+        set_qty(&s, None, "a", 10_000).unwrap();
+        let err = add(&s, None, "a", "Latte", 5000).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == LINE_QTY_OVER_CAP));
+        assert_eq!(lines(&s, None).unwrap()[0].qty, 10_000);
+    }
+
+    #[test]
+    fn a_line_over_the_cap_never_enters_the_cart() {
+        let s = store();
+        let big = |qty: i64| {
+            resolve_line(
+                &item(),
+                &catalog(),
+                &crate::catalog_pricing::PricingMirror::default(),
+                None,
+                &[],
+                &[],
+                qty,
+                None,
+            )
+        };
+        let err = add_resolved(&s, None, big(10_001)).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == LINE_QTY_OVER_CAP));
+        assert!(lines(&s, None).unwrap().is_empty());
+        let v = add_resolved(&s, None, big(10_000)).unwrap();
+        assert_eq!(v[0].qty, 10_000);
+    }
+
+    #[test]
+    fn an_addon_over_the_cap_is_refused_and_the_cap_is_accepted() {
+        let s = store();
+        let with_shots = |qty: i64| {
+            resolve_line(
+                &item(),
+                &catalog(),
+                &crate::catalog_pricing::PricingMirror::default(),
+                None,
+                &[AddonSelection { addon_item_id: "shot".into(), qty }],
+                &[],
+                1,
+                None,
+            )
+        };
+        let err = add_resolved(&s, None, with_shots(100)).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == ADDON_QTY_OVER_CAP));
+        assert!(lines(&s, None).unwrap().is_empty());
+        let v = add_resolved(&s, None, with_shots(99)).unwrap();
+        assert_eq!(v.len(), 1);
     }
 
     #[test]

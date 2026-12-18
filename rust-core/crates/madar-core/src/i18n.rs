@@ -1283,6 +1283,9 @@ fn en(key: &str) -> Option<&'static str> {
         // never the teller's doing — a price or an extra is wrong in the menu —
         // so the wording points at the prices, not at them.
         "checkout.negative_line" => "This item works out to less than nothing. Check its price and its extras.",
+        // Quantity caps (`madar_money::caps`): refused as the line is put down.
+        "cart.line_qty_max" => "At most 10,000 on one line.",
+        "cart.addon_qty_max" => "At most 99 of one add-on per item.",
         "checkout.negative_order" => "This order works out to less than nothing, so it can't be rung up. Check the prices and the extras.",
         "till.total_tax" => "VAT (net of refunds)",
         "till.total_service" => "Service charge (net of refunds)",
@@ -2464,6 +2467,7 @@ fn en(key: &str) -> Option<&'static str> {
         "sync.refused" => "The server refused it",
         // Why the server refused a queued op, in the till's language (B-POS-6).
         "sync.err_missing" => "The server doesn't have something this needs yet. Try again once everything has synced.",
+        "sync.err_amount_out_of_range" => "A figure in this sale is too large to record (over 21,474,836.47 EGP). Ask a manager to discard it.",
         "sync.err_round_missing" => "This kitchen tap is for an order that never reached the server. Try again once everything has synced.",
         "sync.err_round_dead" => "This kitchen tap is for an order that failed to sync. Fix or discard that order first.",
         "sync.err_sale_missing" => "This sale never reached the server, so it can't be voided there.",
@@ -4108,6 +4112,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "checkout.service_removed_hint" => "تم إلغاء رسوم الخدمة من هذه الفاتورة",
         "checkout.tax_included_in_prices" => "الضريبة مشمولة في الأسعار",
         "checkout.negative_line" => "الصنف ده حسابه طالع بالسالب. راجع سعره والإضافات اللي عليه.",
+        "cart.line_qty_max" => "الحد الأقصى 10,000 في السطر الواحد.",
+        "cart.addon_qty_max" => "الحد الأقصى 99 من الإضافة الواحدة لكل صنف.",
         "checkout.negative_order" => "الطلب ده حسابه طالع بالسالب، مش هينفع يتسجّل. راجع الأسعار والإضافات.",
         "till.total_tax" => "ضريبة القيمة المضافة (بعد المرتجعات)",
         "till.total_service" => "رسوم الخدمة (بعد المرتجعات)",
@@ -5237,6 +5243,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "sync.see_all" => "عرض الكل",
         "sync.refused" => "رفضه الخادم",
         "sync.err_missing" => "الخادم لسه ماعندوش حاجة العملية دي محتاجاها. جرّب تاني بعد ما كل حاجة تتزامن.",
+        "sync.err_amount_out_of_range" => "رقم في هذا البيع أكبر من أن يُسجَّل (أكثر من 21,474,836.47 جنيه). اطلب من المدير حذفه.",
         "sync.err_round_missing" => "اللمسة دي في المطبخ لطلب عمره ما وصل للخادم. جرّب تاني بعد ما كل حاجة تتزامن.",
         "sync.err_round_dead" => "اللمسة دي في المطبخ لطلب فشل في المزامنة. صلّح الطلب ده أو الغيه الأول.",
         "sync.err_sale_missing" => "البيعة دي عمرها ما وصلت للخادم، فمينفعش تتلغي عنده.",

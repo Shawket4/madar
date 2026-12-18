@@ -115,6 +115,21 @@ mod tests {
         );
     }
 
+    /// The server's 422 for a figure no cell can hold: the till's own words in
+    /// both languages, not the server's long English sentence.
+    #[test]
+    fn a_figure_too_large_to_record_is_worded_in_both_languages() {
+        let body = r#"{"error":"That amount is over the limit.","code":"AMOUNT_OUT_OF_RANGE","vars":{"field":"total_amount","value":3000000000,"max":2147483647}}"#;
+        assert_eq!(
+            refusal("en", "create_order", 422, body),
+            "A figure in this sale is too large to record (over 21,474,836.47 EGP). Ask a manager to discard it."
+        );
+        assert_eq!(
+            refusal("ar", "create_order", 422, body),
+            "رقم في هذا البيع أكبر من أن يُسجَّل (أكثر من 21,474,836.47 جنيه). اطلب من المدير حذفه."
+        );
+    }
+
     /// Every loyalty award code is worded for a stuck row, in both languages,
     /// from the same keys the teller who pressed the button was shown.
     #[test]

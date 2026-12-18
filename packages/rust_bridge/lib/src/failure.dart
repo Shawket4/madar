@@ -77,6 +77,9 @@ const Map<String, String> coreDetailKeys = {
       'checkout.negative_line',
   "This order works out to less than nothing, so it can't be rung up. Check the prices and the extras.":
       'checkout.negative_order',
+  // Quantity caps (`cart::LINE_QTY_OVER_CAP`, `cart::ADDON_QTY_OVER_CAP`).
+  'At most 10,000 on one line.': 'cart.line_qty_max',
+  'At most 99 of one add-on per item.': 'cart.addon_qty_max',
   'not signed in': 'err.not_signed_in',
   // A manager removed or turned off the account of the person signed in
   // (P1): the server's 401 code, kept by the core as the detail.

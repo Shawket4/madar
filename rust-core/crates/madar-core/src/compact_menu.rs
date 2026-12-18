@@ -343,7 +343,7 @@ mod tests {
                             unit_price: 5000,
                             picks: vec![crate::staff_comp::CompPick {
                                 option_id: o.id.clone(),
-                                unit_price: o.price as i32,
+                                unit_price: crate::till::saturating_i32(o.price),
                                 quantity: 1,
                             }],
                             optionals_per_unit: 0,
