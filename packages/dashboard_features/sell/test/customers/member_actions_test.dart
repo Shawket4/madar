@@ -169,6 +169,8 @@ void main() {
       await h.tap(button('Save adjustment'));
       final post = h.server.callsTo('/loyalty/adjust').single;
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'branch_id': SeedIds.heliopolis,
         'customer_id': nadaId,
         'points': 2,

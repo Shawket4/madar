@@ -204,12 +204,15 @@ void main() {
         'app_access': true,
         'branch_ids': [SeedIds.zamalek],
         'base_salary_piastres': 900000,
+        // One key per row across runs (sweep T4).
+        'client_ref': isA<String>(),
       },
       {
         'name': 'Yara Nabil',
         'phone': '201001114444',
         'app_access': true,
         'branch_ids': [SeedIds.maadi],
+        'client_ref': isA<String>(),
       },
     ]);
     expect(inRow(2, 'Added'), findsOneWidget);

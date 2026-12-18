@@ -326,6 +326,8 @@ void main() {
       expect(inSurface(find.text('1 of 4 rows are valid')), findsOneWidget);
       await h.tap(inSurface(find.text('Create 1')));
       expect(lastCall(h, 'POST', '/menu-items').body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'base_price': 4500,
         'category_id': category('hot'),
         'description': null,

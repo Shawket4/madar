@@ -187,6 +187,8 @@ void main() {
       await type<DashTextField>(h, 'Reason', 'Covered the Friday rush');
       await press(h, 'Save');
       expect(lastBody(h, linesT, 'POST'), {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'employee_id': SeedIds.employee('ali'),
         'kind': 'bonus',
         'reason': 'Covered the Friday rush',

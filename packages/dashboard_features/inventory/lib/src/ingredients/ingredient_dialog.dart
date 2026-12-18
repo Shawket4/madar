@@ -141,6 +141,9 @@ class IngredientDialog extends ConsumerStatefulWidget {
 }
 
 class _IngredientDialogState extends ConsumerState<IngredientDialog> {
+  /// One `client_ref` per new ingredient across tries (sweep T4): a create
+  /// whose answer never came is that ingredient, never a second one.
+  final _keys = AttemptKeys();
   late OrgIngredient? _item = widget.item;
   late String _name;
   late String? _categoryId;
@@ -294,6 +297,19 @@ class _IngredientDialogState extends ConsumerState<IngredientDialog> {
         // A retry after a failed reorder level updates the ingredient this
         // dialog already created, with whatever was edited since.
         final done = _created;
+        final act = {
+          'org': widget.orgId,
+          'name': _name.trim(),
+          'category': category,
+          'unit': _unit,
+          'cost': cost,
+          'description': description,
+          'supplier': _supplierId,
+          'pack_unit': packUnit,
+          'pack_size': packSize,
+          'yield': yieldPct,
+          'density': density,
+        };
         _created = done != null
             ? await update(done)
             : await api.createCatalogItem(
@@ -309,9 +325,11 @@ class _IngredientDialogState extends ConsumerState<IngredientDialog> {
                   packSize: packSize,
                   yieldPct: yieldPct,
                   densityGPerMl: density,
+                  clientRef: _keys.keyFor(act),
                   explicitNulls: {...nulls, if (cost == null) 'cost_per_unit'},
                 ),
               );
+        if (done == null) _keys.settle(act);
         final created = _created!;
         for (final b in widget.branches) {
           final row = _pars[b.id];

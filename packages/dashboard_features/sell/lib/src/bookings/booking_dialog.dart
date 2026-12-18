@@ -93,6 +93,10 @@ class BookingDialog extends ConsumerStatefulWidget {
 
 class _BookingDialogState extends ConsumerState<BookingDialog> {
   final _form = GlobalKey<FormState>();
+
+  /// One `client_ref` per new booking across tries (sweep T4): Save again
+  /// after an answer that never came is that booking, never a second one.
+  final _keys = AttemptKeys();
   late final String _tz = ref.read(formatProvider).timezone;
   BookingView? _b;
   late String _day;
@@ -230,8 +234,22 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
           ),
         );
       } else {
+        final act = {
+          'branch': widget.branchId,
+          'party': _partyN,
+          'at': '$startsAt',
+          'minutes': duration,
+          'name': _name.trim(),
+          'phone': guestPhoneToWire(_phone),
+          'notes': _notes,
+          'section': _sectionId,
+          'tables': tableIds,
+          'force': _force,
+          'confirm': _sendConfirmation,
+        };
         await api.createBooking(
           body: CreateBookingRequest(
+            clientRef: _keys.keyFor(act),
             branchId: widget.branchId,
             partySize: _partyN,
             startsAt: startsAt,
@@ -251,6 +269,7 @@ class _BookingDialogState extends ConsumerState<BookingDialog> {
             },
           ),
         );
+        _keys.settle(act);
       }
       bus.invalidate(SellInvalidate.bookings);
       if (!mounted) return;

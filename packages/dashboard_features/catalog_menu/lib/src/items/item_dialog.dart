@@ -106,6 +106,9 @@ class MenuItemDialog extends ConsumerStatefulWidget {
 }
 
 class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
+  /// One `client_ref` per new item across tries (sweep T4): a create whose
+  /// answer never came is that item, never a second copy.
+  final _keys = AttemptKeys();
   late String _name = widget.item?.name ?? '';
   late String _nameAr = arOf(widget.item?.nameTranslations);
   late String _desc = widget.item?.description ?? '';
@@ -339,6 +342,16 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
         );
         itemId = item.id;
       } else {
+        final basePrice = prices.reduce((a, b) => a < b ? a : b);
+        final act = {
+          'org': widget.orgId,
+          'name': _name,
+          'name_tr': nameTr,
+          'description': desc,
+          'description_tr': descTr,
+          'category': _categoryId,
+          'price': basePrice,
+        };
         final created = await api.menu.createMenuItem(
           body: CreateMenuItemRequest(
             orgId: widget.orgId,
@@ -347,10 +360,12 @@ class _MenuItemDialogState extends ConsumerState<MenuItemDialog> {
             description: desc,
             descriptionTranslations: descTr,
             categoryId: _categoryId!,
-            basePrice: prices.reduce((a, b) => a < b ? a : b),
+            basePrice: basePrice,
+            clientRef: _keys.keyFor(act),
             explicitNulls: const {'description'},
           ),
         );
+        _keys.settle(act);
         itemId = _createdId = created.id;
       }
       final studio = await api.menu.putSizes(

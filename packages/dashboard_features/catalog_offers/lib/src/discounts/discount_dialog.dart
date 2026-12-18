@@ -70,6 +70,10 @@ class DiscountDialog extends ConsumerStatefulWidget {
 
 class _DiscountDialogState extends ConsumerState<DiscountDialog> {
   late Discount? _discount = widget.discount;
+
+  /// One `client_ref` per new discount across tries (sweep T4): a save
+  /// whose answer never came is that discount, never a second one.
+  final _keys = AttemptKeys();
   late String _seed = _fingerprint(widget.discount);
   late String _name;
   late String _nameAr;
@@ -149,6 +153,14 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
     setState(() => _saving = true);
     try {
       if (d == null) {
+        final act = {
+          'org': widget.orgId,
+          'name': _name,
+          'ar': _nameAr,
+          'dtype': _dtype,
+          'value': '$value',
+          'active': _active,
+        };
         await api.createDiscount(
           body: CreateDiscountRequest(
             orgId: widget.orgId,
@@ -157,8 +169,10 @@ class _DiscountDialogState extends ConsumerState<DiscountDialog> {
             dtype: _dtype,
             value: value,
             isActive: _active,
+            clientRef: _keys.keyFor(act),
           ),
         );
+        _keys.settle(act);
       } else {
         await api.updateDiscount(
           id: d.id,
