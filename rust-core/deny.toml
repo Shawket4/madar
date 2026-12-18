@@ -7,6 +7,11 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
+# Unmaintained advisories are reported for our own crates' direct dependencies
+# only (cargo-deny 0.22's default, which CI's cargo-deny-action uses; explicit
+# so older local versions agree). A transitive unmaintained crate is not
+# actionable here.
+unmaintained = "workspace"
 # Each one with why it stays. (The zip 8 entries went 2026-11-25: rust_xlsxwriter
 # 0.100+ takes zip 9, so zip 8 is out of the tree.)
 ignore = [
@@ -16,13 +21,6 @@ ignore = [
     # (the offline approval signatures) does not accept yet: drop this when
     # ed25519-dalek moves to curve25519-dalek 5.
     { id = "RUSTSEC-2026-0620", reason = "AVX-512 backend never compiled (stable toolchain); ed25519-dalek 2 pins curve25519-dalek 4" },
-    # ttf-parser is unmaintained; cosmic-text (receipt rendering) depends on it
-    # and has no release without it.
-    { id = "RUSTSEC-2026-0192", reason = "transitive via cosmic-text; no maintained alternative release yet" },
-    # basic-toml is unmaintained (2026-10-23), with no replacement release. It
-    # is build-time only: askama_derive reads its config with it, under
-    # uniffi_bindgen. Drop this when uniffi moves to an askama without it.
-    { id = "RUSTSEC-2026-0374", reason = "build-time only via uniffi -> askama_derive; no maintained release" },
 ]
 
 [licenses]
@@ -58,6 +56,16 @@ ignore = true
 [[licenses.clarify]]
 crate = "madar-api"
 expression = "LicenseRef-Proprietary"
+license-files = []
+
+# allo-isolate 0.1.27 (via flutter_rust_bridge) names its LICENSE file in
+# Cargo.toml (`license-file`) but sets no `license` expression. Checked by hand:
+# the file is the unmodified Apache License 2.0 text. (No license-files hash
+# here: cargo-deny 0.20 ignores a clarification whose hash it computes
+# differently, and then warns again.)
+[[licenses.clarify]]
+crate = "allo-isolate"
+expression = "Apache-2.0"
 license-files = []
 
 [bans]

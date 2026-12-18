@@ -67,7 +67,7 @@ jobs:
         working-directory: rust-core
         run: cargo build -p madar_frb -p madar_frb_dashboard --release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: host-libs
           path: |
@@ -101,8 +101,9 @@ jobs:
       - name: Release uploads are whole-file
         run: tool/check_release_uploads.sh
 
+      # Infos fail the build on purpose (Release C: zero warnings).
       - name: Analyze
-        run: flutter analyze .
+        run: flutter analyze --fatal-infos --fatal-warnings .
 
       # Formats the Dart code instead of failing on it (owner, 2026-09-25: the
       # failing format check kept breaking CI). Anything `dart format` changes is
@@ -140,7 +141,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: host-libs
           path: rust-core/target/release
@@ -191,7 +192,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: host-libs
           path: rust-core/target/release
@@ -311,7 +312,7 @@ jobs:
         working-directory: apps/kitchen
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
