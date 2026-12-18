@@ -104,8 +104,9 @@ class StepUsedOn extends ConsumerWidget {
 
     final byCategory = <String?, List<MenuItem>>{};
     for (final i in items) {
-      if (query.isNotEmpty && !nameOf(i).toLowerCase().contains(query))
+      if (query.isNotEmpty && !nameOf(i).toLowerCase().contains(query)) {
         continue;
+      }
       (byCategory[i.categoryId] ??= []).add(i);
     }
     final ordered = <(String?, String, List<MenuItem>)>[
