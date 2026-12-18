@@ -21,8 +21,13 @@
 ///    dragged) shows, at once and while it is up, the whole of every text
 ///    cut under it, in the same bubble.
 ///
-/// A tablet has no hover, so the trigger is a long press. On a desktop build
-/// a mouse resting on a cut text shows the same bubble.
+///  * [MadarTapOwned] — marks a subtree inside a control that owns the tap.
+///    A cut text answers a plain TAP with its bubble too, but never inside
+///    one of those (a button, a row, a tile): there the tap belongs to the
+///    control and only the long press and the hover show the text.
+///
+/// A tablet has no hover, so the triggers are a tap and a long press. On a
+/// desktop build a mouse resting on a cut text shows the same bubble.
 ///
 /// @docImport 'package:design_system/src/controls.dart';
 library;
@@ -31,6 +36,7 @@ import 'package:design_system/src/tokens/colors.dart';
 import 'package:design_system/src/tokens/dimens.dart';
 import 'package:design_system/src/tokens/typography.dart';
 import 'package:design_system/src/touch.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -72,6 +78,30 @@ class MadarHoldHints extends InheritedWidget {
 
   @override
   bool updateShouldNotify(MadarHoldHints oldWidget) => false;
+}
+
+/// Where a TAP already belongs to a control.
+///
+/// A cut [MadarClippedText] shows its bubble on a plain tap, read from raw
+/// pointer events (it takes no part in the gesture arena, so it can never
+/// steal a tap). Inside a control that performs something on tap that would
+/// show a bubble on every press of the control, so the kit's tappable
+/// controls ([TactileScale] with an `onTap`, a [MadarButton], a list row, the
+/// dashboard's pressable) put one of these around what they hold: the text
+/// under it keeps its long press and its hover, and gives up the tap.
+///
+/// A raw `GestureDetector` or `InkWell` in feature code is not scoped: there
+/// a tap performs the action AND shows the bubble. Nothing is ever taken.
+class MadarTapOwned extends InheritedWidget {
+  /// The tap is spoken for under [child].
+  const MadarTapOwned({required super.child, super.key});
+
+  /// Whether a control above [context] owns the tap.
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MadarTapOwned>() != null;
+
+  @override
+  bool updateShouldNotify(MadarTapOwned oldWidget) => false;
 }
 
 /// Where cut texts report to a [MadarRevealHints] above them. Separate from
@@ -261,12 +291,13 @@ class _Bubble extends StatelessWidget {
 ///
 /// Nothing is installed when [message] is empty, under [MadarHoldHints.off],
 /// or where no [Overlay] exists to float the bubble in.
-class MadarHoldHint extends StatelessWidget {
+class MadarHoldHint extends StatefulWidget {
   const MadarHoldHint({
     required this.message,
     required this.child,
     this.hold = true,
     this.semantics = false,
+    this.tap = false,
     super.key,
   });
 
@@ -285,18 +316,35 @@ class MadarHoldHint extends StatelessWidget {
   /// screen reader does not say it twice.
   final bool semantics;
 
+  /// Whether a plain tap shows it too, read from raw pointer events (no
+  /// gesture-arena entry, so no tap is ever taken from [child] or from what
+  /// is around it). A cut [MadarClippedText] turns it on, except under a
+  /// [MadarTapOwned].
+  final bool tap;
+
+  @override
+  State<MadarHoldHint> createState() => _MadarHoldHintState();
+}
+
+class _MadarHoldHintState extends State<MadarHoldHint> {
+  final GlobalKey<TooltipState> _tip = GlobalKey<TooltipState>();
+
   @override
   Widget build(BuildContext context) {
-    if (message.trim().isEmpty) return child;
-    if (!MadarHoldHints.enabledOf(context)) return child;
-    if (context.findAncestorWidgetOfExactType<Overlay>() == null) return child;
+    final w = widget;
+    if (w.message.trim().isEmpty) return w.child;
+    if (!MadarHoldHints.enabledOf(context)) return w.child;
+    if (context.findAncestorWidgetOfExactType<Overlay>() == null) {
+      return w.child;
+    }
     final colors = _colorsOf(context);
     return Tooltip(
-      message: message,
-      triggerMode: hold
+      key: _tip,
+      message: w.message,
+      triggerMode: w.hold
           ? TooltipTriggerMode.longPress
           : TooltipTriggerMode.manual,
-      excludeFromSemantics: !semantics,
+      excludeFromSemantics: !w.semantics,
       // Above the finger that is holding it, not under the hand.
       preferBelow: false,
       // The kit's own tick, on iOS too (the platform feedback is Android's
@@ -313,9 +361,67 @@ class MadarHoldHint extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: Space.lg),
       decoration: _bubbleDecoration(colors),
       textStyle: _bubbleText(colors),
-      child: child,
+      child: w.tap
+          ? _TapReveal(
+              onTap: () => _tip.currentState?.ensureTooltipVisible(),
+              child: w.child,
+            )
+          : w.child,
     );
   }
+}
+
+/// Calls [onTap] when a pointer goes down and up on [child] within the touch
+/// slop and before a long press would fire. A raw [Listener]: it is never in
+/// the gesture arena, so it neither wins nor delays anyone else's tap.
+class _TapReveal extends StatefulWidget {
+  const _TapReveal({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_TapReveal> createState() => _TapRevealState();
+}
+
+class _TapRevealState extends State<_TapReveal> {
+  int? _pointer;
+  Offset _from = Offset.zero;
+  Duration _at = Duration.zero;
+
+  void _down(PointerDownEvent e) {
+    // A second finger spoils it: that is not a tap.
+    _pointer = _pointer == null ? e.pointer : -1;
+    _from = e.position;
+    _at = e.timeStamp;
+  }
+
+  void _move(PointerMoveEvent e) {
+    final moved = (e.position - _from).distance > kTouchSlop;
+    if (e.pointer == _pointer && moved) _pointer = null;
+  }
+
+  void _up(PointerUpEvent e) {
+    final mine = e.pointer == _pointer;
+    if (mine &&
+        (e.position - _from).distance <= kTouchSlop &&
+        e.timeStamp - _at < kLongPressTimeout) {
+      widget.onTap();
+    }
+    if (mine || _pointer == -1) _pointer = null;
+  }
+
+  void _cancel(PointerCancelEvent e) => _pointer = null;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: _down,
+    onPointerMove: _move,
+    onPointerUp: _up,
+    onPointerCancel: _cancel,
+    child: widget.child,
+  );
 }
 
 /// THE text that may not fit: a [Text] that knows when it was cut off.
@@ -334,6 +440,11 @@ class MadarHoldHint extends StatelessWidget {
 /// A screen reader always hears the WHOLE text: the paragraph's semantics are
 /// its full string, never the ellipsised run, and the bubble adds no second
 /// reading.
+///
+/// A press shows the bubble too: a plain tap (never inside a control that
+/// owns the tap, see [MadarTapOwned]; outside those it is read from raw
+/// pointer events, so it never takes a tap from anything), a long press, a
+/// resting mouse.
 ///
 /// A long press that already does something keeps doing it: under
 /// [MadarHoldHints.off] (put there by [TactileScale] with an `onLongPress`,
@@ -508,7 +619,11 @@ class _MadarClippedTextState extends State<MadarClippedText> {
       return probe;
     }
     if (!cut) return probe;
-    return MadarHoldHint(message: w.fullText, child: probe);
+    return MadarHoldHint(
+      message: w.fullText,
+      tap: !MadarTapOwned.of(context),
+      child: probe,
+    );
   }
 }
 

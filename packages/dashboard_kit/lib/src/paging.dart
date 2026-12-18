@@ -334,7 +334,7 @@ class _DashPaginationState extends State<DashPagination> {
       children: [
         _sizePicker(context, withLabel: false),
         Expanded(
-          child: Text(
+          child: MadarClippedText(
             label,
             key: const ValueKey('pager-range'),
             style: _muted(context),

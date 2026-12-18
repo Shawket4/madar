@@ -673,14 +673,19 @@ class DashConciseValue extends StatelessWidget {
         pressScale: false,
         semanticLabel: full,
         excludeChildSemantics: true,
-        builder: (context, s) => Text(
-          compact!,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: base.copyWith(
-            decoration: TextDecoration.underline,
-            decorationStyle: TextDecorationStyle.dotted,
-            decorationColor: c.textSecondary.withValues(alpha: 0.4),
+        // A value (often an amount) is never cut: it scales down to fit.
+        builder: (context, s) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            compact!,
+            maxLines: 1,
+            softWrap: false,
+            style: base.copyWith(
+              decoration: TextDecoration.underline,
+              decorationStyle: TextDecorationStyle.dotted,
+              decorationColor: c.textSecondary.withValues(alpha: 0.4),
+            ),
           ),
         ),
       ),

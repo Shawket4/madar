@@ -496,7 +496,7 @@ class _ServiceModeCell extends StatelessWidget {
           children: [
             DashIcon(icon, size: IconSize.sm, color: c.textSecondary),
             Expanded(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

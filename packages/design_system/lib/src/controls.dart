@@ -1824,7 +1824,13 @@ class MadarRow extends StatelessWidget {
               },
         // The press the pre-rebuild settings, sync and incoming rows had —
         // shallow, because a full-width row at the card's 0.97 lurches.
-        child: TactileScale(scale: _rowPressScale, haptic: false, child: row),
+        child: MadarTapOwned(
+          child: TactileScale(
+            scale: _rowPressScale,
+            haptic: false,
+            child: row,
+          ),
+        ),
       ),
     );
   }
@@ -2232,7 +2238,7 @@ class MadarSegmented<T> extends StatelessWidget {
                             MadarHaptics.selection();
                             onTap(item.value);
                           },
-                    child: face,
+                    child: MadarTapOwned(child: face),
                   );
                   if (!words) {
                     // Hold to read: a glyph-only segment says its word.

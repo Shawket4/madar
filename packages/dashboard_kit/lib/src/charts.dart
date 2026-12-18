@@ -143,7 +143,7 @@ class DashChartLegend extends StatelessWidget {
         ),
         if (vertical)
           Expanded(
-            child: Text(
+            child: MadarClippedText(
               i.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1436,7 +1436,7 @@ class DashDonutChart extends StatelessWidget {
                             ),
                           ),
                         if (centerLabel != null)
-                          Text(
+                          MadarClippedText(
                             touched != null
                                 ? slices[touched].label
                                 : centerLabel!,

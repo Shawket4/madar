@@ -308,7 +308,7 @@ class UpdatePrompt extends StatelessWidget {
           style: MadarType.title.copyWith(color: colors.textPrimary),
         ),
         if (s.notes.isNotEmpty)
-          Text(
+          MadarClippedText(
             s.notes,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,

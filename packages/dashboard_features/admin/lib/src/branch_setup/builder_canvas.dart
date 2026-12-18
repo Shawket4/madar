@@ -809,7 +809,7 @@ class BuilderCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    MadarClippedText(
                       p.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -822,7 +822,7 @@ class BuilderCard extends StatelessWidget {
                       spacing: Space.xs + 2,
                       children: [
                         Flexible(
-                          child: Text(
+                          child: MadarClippedText(
                             p.subtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -872,7 +872,7 @@ class BuilderCard extends StatelessWidget {
                     PresenceDot(tone: pr.tone, label: pr.label),
                   if (p.detail case final d?)
                     Flexible(
-                      child: Text(
+                      child: MadarClippedText(
                         d,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

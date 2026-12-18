@@ -498,7 +498,7 @@ class AllTillsSection extends ConsumerWidget {
               (label == null || label.isEmpty)) {
             return Text('—', style: muted);
           }
-          return Text.rich(
+          return MadarClippedText.rich(
             TextSpan(
               children: [
                 if (code != null && code.isNotEmpty)

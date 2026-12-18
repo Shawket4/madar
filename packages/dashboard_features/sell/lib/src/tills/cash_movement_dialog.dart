@@ -329,7 +329,7 @@ class DirectionButton extends StatelessWidget {
               children: [
                 DashIcon(icon, size: IconSize.sm, color: fg),
                 Flexible(
-                  child: Text(
+                  child: MadarClippedText(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

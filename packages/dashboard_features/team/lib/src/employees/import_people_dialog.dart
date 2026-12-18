@@ -406,13 +406,17 @@ class _Preview extends ConsumerWidget {
               (_branch, Text(branchName[p.branchId] ?? '', style: body)),
               (
                 _salary,
-                Text(
-                  salaryOf(p),
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
-                  style: mono,
+                // A salary is never cut: it scales down to fit its column.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    salaryOf(p),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: mono,
+                  ),
                 ),
               ),
             ] else

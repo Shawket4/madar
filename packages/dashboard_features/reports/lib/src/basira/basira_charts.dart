@@ -367,7 +367,7 @@ class BasiraBarChart extends StatelessWidget {
                   if ((v - i).abs() > 0.01 || i < 0 || i >= n) {
                     return const SizedBox.shrink();
                   }
-                  final text = Text(
+                  final text = MadarClippedText(
                     labels[i],
                     style: style,
                     maxLines: 1,
@@ -699,7 +699,7 @@ class _BasiraPieChartState extends ConsumerState<BasiraPieChart> {
                     ),
                   ),
                   Expanded(
-                    child: Text(
+                    child: MadarClippedText(
                       focus.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -789,7 +789,7 @@ class _BasiraPieChartState extends ConsumerState<BasiraPieChart> {
                     ),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 160),
-                      child: Text(
+                      child: MadarClippedText(
                         r.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

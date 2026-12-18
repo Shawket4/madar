@@ -387,7 +387,7 @@ class PricingItemHead extends StatelessWidget {
                     maxLines: 1,
                     style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                   ),
-                  Text(
+                  MadarClippedText(
                     hint,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
