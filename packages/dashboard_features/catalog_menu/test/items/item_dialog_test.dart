@@ -125,6 +125,8 @@ void main() {
         'description': 'Steamed milk, rose',
         'name': 'Rose Latte',
         'org_id': sabahOrg,
+        // The create's key across retries (sweep T4).
+        'client_ref': isA<String>(),
       });
       final row = s.db[MenuTables.menuItems].firstWhere(
         (m) => m['name'] == 'Rose Latte',
