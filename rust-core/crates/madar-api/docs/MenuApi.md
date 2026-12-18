@@ -379,7 +379,7 @@ Name | Type | Description  | Required | Notes
 
 ## create_choice
 
-> models::ChoiceDoc create_choice(choice_doc)
+> models::ChoiceDoc create_choice(create_choice_request)
 
 
 ### Parameters
@@ -387,7 +387,7 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**choice_doc** | [**ChoiceDoc**](ChoiceDoc.md) |  | [required] |
+**create_choice_request** | [**CreateChoiceRequest**](CreateChoiceRequest.md) |  | [required] |
 
 ### Return type
 

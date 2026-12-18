@@ -21919,6 +21919,100 @@
    },
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
+  "CreateChoiceRequest": {
+   "amount": {
+    "if_untouched": "sell_start",
+    "max": 1.5,
+    "min": 1.5,
+    "price_per_unit": 7,
+    "start": 1.5,
+    "step": 1.5,
+    "stops": [
+     {
+      "amount": 1.5,
+      "label": "text"
+     }
+    ],
+    "unit": "text",
+    "unit_ar": "text",
+    "unit_option_id": "text",
+    "unit_recipe": [
+     {
+      "ingredient_id": "text",
+      "quantity": 1.5
+     }
+    ]
+   },
+   "branches": [
+    {
+     "branch_id": "text",
+     "stops": []
+    }
+   ],
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "facts": {
+    "legacy_private": true,
+    "sold": true,
+    "till_type": "text"
+   },
+   "id": "text",
+   "is_active": true,
+   "kind": "list",
+   "name": "text",
+   "name_ar": "text",
+   "options": [
+    {
+     "id": "text",
+     "is_active": true,
+     "name": "text",
+     "name_ar": "text",
+     "pours_ingredient_id": "text",
+     "price": 7,
+     "recipe": [],
+     "sale_record": "addon",
+     "staff_default": true,
+     "takes_out_ingredient_id": "text"
+    }
+   ],
+   "owner_item_id": "text",
+   "pick": {
+    "max": 7,
+    "min": 7
+   },
+   "prices": [
+    {
+     "branch_id": "text",
+     "channel": "text",
+     "is_available": true,
+     "option_id": "text",
+     "price": 7
+    }
+   ],
+   "revision": "text",
+   "sort": 7,
+   "stock": {
+    "category_id": "text",
+    "effect": "none"
+   },
+   "template": "milk",
+   "used_on": [
+    {
+     "category_id": "text",
+     "item_id": "text",
+     "item_name": "text",
+     "item_name_ar": "text",
+     "offered_option_ids": [],
+     "offers_all": true,
+     "pick": {
+      "min": 7
+     },
+     "size_labels": [],
+     "sizes": [],
+     "sort": 7,
+     "stops": []
+    }
+   ]
+  },
   "CreateCombinedCategoryRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "category_ids": [

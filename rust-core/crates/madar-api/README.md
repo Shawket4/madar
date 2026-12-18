@@ -1005,6 +1005,7 @@ Class | Method | HTTP request | Description
  - [CreateBranchRequest](docs/CreateBranchRequest.md)
  - [CreateCatalogItemRequest](docs/CreateCatalogItemRequest.md)
  - [CreateCategoryRequest](docs/CreateCategoryRequest.md)
+ - [CreateChoiceRequest](docs/CreateChoiceRequest.md)
  - [CreateCombinedCategoryRequest](docs/CreateCombinedCategoryRequest.md)
  - [CreateCredentialRequest](docs/CreateCredentialRequest.md)
  - [CreateCustomerRequest](docs/CreateCustomerRequest.md)

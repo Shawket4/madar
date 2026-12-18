@@ -10738,7 +10738,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChoiceDoc"
+                "$ref": "#/components/schemas/CreateChoiceRequest"
               }
             }
           },
@@ -10746,7 +10746,7 @@
         },
         "responses": {
           "201": {
-            "description": "The choice as saved",
+            "description": "The choice as saved (a resend with the same `client_ref`: the first answer, `Idempotent-Replayed: true`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -86893,6 +86893,27 @@
             "format": "uuid"
           }
         }
+      },
+      "CreateChoiceRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ChoiceDoc"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "client_ref": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid",
+                "description": "Client-minted idempotency key (a v4 UUID made once per act and kept across its retries)."
+              }
+            }
+          }
+        ],
+        "description": "`POST /choices`: the document, and the client's key for this act (sweep T4). A create sent again\nafter its answer was lost is the SAME create, answered with the first answer: never a second choice."
       },
       "CreateCombinedCategoryRequest": {
         "type": "object",

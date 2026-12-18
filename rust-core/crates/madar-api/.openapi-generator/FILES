@@ -237,6 +237,7 @@ docs/CreateBookingRequest.md
 docs/CreateBranchRequest.md
 docs/CreateCatalogItemRequest.md
 docs/CreateCategoryRequest.md
+docs/CreateChoiceRequest.md
 docs/CreateCombinedCategoryRequest.md
 docs/CreateCredentialRequest.md
 docs/CreateCustomerRequest.md
@@ -1413,6 +1414,7 @@ src/models/create_booking_request.rs
 src/models/create_branch_request.rs
 src/models/create_catalog_item_request.rs
 src/models/create_category_request.rs
+src/models/create_choice_request.rs
 src/models/create_combined_category_request.rs
 src/models/create_credential_request.rs
 src/models/create_customer_request.rs

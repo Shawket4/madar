@@ -446,6 +446,8 @@ pub mod create_catalog_item_request;
 pub use self::create_catalog_item_request::CreateCatalogItemRequest;
 pub mod create_category_request;
 pub use self::create_category_request::CreateCategoryRequest;
+pub mod create_choice_request;
+pub use self::create_choice_request::CreateChoiceRequest;
 pub mod create_combined_category_request;
 pub use self::create_combined_category_request::CreateCombinedCategoryRequest;
 pub mod create_credential_request;

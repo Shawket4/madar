@@ -224,6 +224,7 @@ part 'models/create_booking_request.dart';
 part 'models/create_branch_request.dart';
 part 'models/create_catalog_item_request.dart';
 part 'models/create_category_request.dart';
+part 'models/create_choice_request.dart';
 part 'models/create_combined_category_request.dart';
 part 'models/create_credential_request.dart';
 part 'models/create_customer_request.dart';

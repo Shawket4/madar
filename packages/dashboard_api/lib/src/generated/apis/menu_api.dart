@@ -515,7 +515,7 @@ class MenuApi {
   }
 
   /// `POST /choices` (create_choice)
-  Future<ChoiceDoc> createChoice({required ChoiceDoc body}) async {
+  Future<ChoiceDoc> createChoice({required CreateChoiceRequest body}) async {
     final response = await _transport.send(
       ApiRequest(method: 'POST', path: '/choices', body: body.toJson()),
     );

@@ -209,6 +209,7 @@ final Map<String, Object Function(Map<String, Object?> json)> schemaDecoders = {
   'CreateBranchRequest': CreateBranchRequest.fromJson,
   'CreateCatalogItemRequest': CreateCatalogItemRequest.fromJson,
   'CreateCategoryRequest': CreateCategoryRequest.fromJson,
+  'CreateChoiceRequest': CreateChoiceRequest.fromJson,
   'CreateCombinedCategoryRequest': CreateCombinedCategoryRequest.fromJson,
   'CreateCredentialRequest': CreateCredentialRequest.fromJson,
   'CreateCustomerRequest': CreateCustomerRequest.fromJson,

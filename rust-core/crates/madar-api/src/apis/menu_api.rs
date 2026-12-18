@@ -74,7 +74,7 @@ pub struct CreateCategoryParams {
 /// struct for passing parameters to the method [`create_choice`]
 #[derive(Clone, Debug)]
 pub struct CreateChoiceParams {
-    pub choice_doc: models::ChoiceDoc,
+    pub create_choice_request: models::CreateChoiceRequest,
 }
 
 /// struct for passing parameters to the method [`create_combined_category`]
@@ -2836,7 +2836,7 @@ pub async fn create_choice(
     if let Some(ref token) = configuration.bearer_access_token {
         req_builder = req_builder.bearer_auth(token.to_owned());
     };
-    req_builder = req_builder.json(&params.choice_doc);
+    req_builder = req_builder.json(&params.create_choice_request);
 
     let req = req_builder.build()?;
     let resp = configuration.client.execute(req).await?;

@@ -3489,7 +3489,9 @@ final List<OperationCall> operationCalls = [
     [],
     [],
     'json',
-    (api, s) => api.menu.createChoice(body: ChoiceDoc.fromJson(s('ChoiceDoc'))),
+    (api, s) => api.menu.createChoice(
+      body: CreateChoiceRequest.fromJson(s('CreateChoiceRequest')),
+    ),
   ),
   OperationCall(
     'preview_choice',
