@@ -33,7 +33,12 @@ Finder _inBar(String text) =>
 
 Future<void> _save(DashHarness h) => h.tap(_inBar('Save'));
 
-Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Choices'));
+/// The Choices tab, on its flat list of every option (the By choice view is
+/// the default and has its own tests in `pricing_by_choice_test.dart`).
+Future<void> _addonsTab(DashHarness h) async {
+  await h.tap(pageText('Choices'));
+  await h.tap(pageText('All options'));
+}
 
 /// Types into the toolbar search and lets the 300 ms debounce run.
 Future<void> _search(DashHarness h, String q) async {
