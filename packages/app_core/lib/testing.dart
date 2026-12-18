@@ -14,7 +14,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:app_core/src/connection/connection_provider.dart';
+import 'package:app_core/src/connection/till_connection.dart';
 import 'package:app_core/src/generated/capabilities.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:rust_bridge/rust_bridge.dart';
 
 final Map<String, Map<String, String>> _tables = {};
@@ -211,6 +214,124 @@ bool? fakeCanInvocation(Invocation invocation, String? Function() role) {
   }
   return null;
 }
+
+// ── the till's connection state in fakes ──────────────────────────────────
+
+/// The relay down, nothing found: what a fake with no LAN story answers.
+const LanStatusView kLanOff = LanStatusView(
+  running: false,
+  peerCount: 0,
+  manualHubCount: 0,
+  beaconActive: false,
+  mdnsActive: false,
+  nativeDiscoveryActive: false,
+  peerSkewMinutes: 0,
+);
+
+/// `noSuchMethod` helper: the LOCAL reads the till's connection state makes
+/// besides `syncStatus` (the LAN relay down, no live stream, the clock
+/// right), or null when the invocation is something else. Call it LAST, just
+/// before the fake's fallback, so a fake that tells its own LAN or clock
+/// story answers first. A fake whose fallback returns a `Future.error` must
+/// answer these: the state reads them synchronously.
+Object? fakeConnectionInvocation(Invocation invocation) =>
+    switch (invocation.memberName) {
+      #lanStatus => kLanOff,
+      #lanActive => false,
+      #lanPeerCount => 0,
+      #isRealtimeSubscribed => false,
+      #clockSkewMinutes => 0,
+      _ => null,
+    };
+
+/// The core's sync view as a fake answers `syncStatus`: online, nothing
+/// waiting, data fresh, unless a test says otherwise.
+SyncStatusView fakeSyncStatus({
+  bool online = true,
+  int pending = 0,
+  int dead = 0,
+  int blocked = 0,
+  bool blockedClose = false,
+  bool authPaused = false,
+  String freshness = 'fresh',
+  String? freshnessReason,
+  String? freshnessBanner,
+  String? staleReason,
+  String? lastOkAt,
+  List<String> repairedTypes = const [],
+  String phase = 'idle',
+}) => SyncStatusView(
+  phase: phase,
+  pendingOutbox: pending,
+  deadOutbox: dead,
+  lastOkAt: lastOkAt,
+  staleReason: staleReason,
+  assets: AssetSyncView(
+    needed: 0,
+    missing: 0,
+    downloading: false,
+    bytesDone: BigInt.zero,
+    bytesTotal: BigInt.zero,
+  ),
+  online: online,
+  authPaused: authPaused,
+  blocked: blocked,
+  blockedClose: blockedClose,
+  freshness: FreshnessView(
+    state: freshness,
+    reason: freshnessReason,
+    banner: freshnessBanner,
+  ),
+  catalogFreshness: const FreshnessView(state: 'fresh'),
+  repairedTypes: repairedTypes,
+);
+
+/// A connection state a widget test fixes: [tillConnectionOverride] puts it
+/// in place of the live one. It reads no bridge, runs no check and keeps no
+/// timer; [set] moves it.
+class FixedTillConnection extends TillConnectionNotifier {
+  /// Starts at [initial].
+  FixedTillConnection(this.initial);
+
+  /// The state the test starts from.
+  final TillConnection initial;
+
+  @override
+  TillConnection build() => initial;
+
+  /// Move the state (the test plays the core).
+  // ignore: use_setters_to_change_properties
+  void set(TillConnection next) => state = next;
+
+  @override
+  void sample() {}
+
+  @override
+  void requestCheck({bool force = false}) {}
+
+  @override
+  Future<void> checkNow() async {}
+
+  @override
+  void startBeat() {}
+}
+
+/// Replace the till's connection state with [connection] for a test.
+Override tillConnectionOverride(TillConnection connection) =>
+    tillConnectionProvider.overrideWith(() => FixedTillConnection(connection));
+
+/// A signed-in till that reaches the server, nothing waiting.
+const TillConnection kOnlineConnection = TillConnection(
+  signedIn: true,
+  server: ServerReach.online,
+);
+
+/// A signed-in till that cannot reach the server.
+const TillConnection kOfflineConnection = TillConnection(
+  signedIn: true,
+  server: ServerReach.offline,
+  problem: ConnectionProblem.network,
+);
 
 // ── "Who's serving?" in fakes ──────────────────────────────────────────────
 

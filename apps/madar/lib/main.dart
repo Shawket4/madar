@@ -200,6 +200,10 @@ class _ReadyScopeState extends State<_ReadyScope> {
     final container = ProviderContainer(
       overrides: readyScopeOverrides(widget.boot),
     );
+    // The boot check starts after the first frame; until it answers, the
+    // till does not know whether the server is there, and must not repeat
+    // the core's cold "offline until proven" as if it were news.
+    container.read(tillConnectionProvider.notifier).expectCheck();
     // Arm the session-gated realtime subscription for a restored session —
     // the natives' post-boot lifecycle; `refresh()` re-arms after login.
     // Deferred past the frame: this state mounts DURING a build, where
@@ -209,20 +213,20 @@ class _ReadyScopeState extends State<_ReadyScope> {
         container.read(realtimeArmerProvider)();
         // App-wide connectivity awareness — OS network state + app resume +
         // failed-request triggers drive the core's online decision. No polling:
-        // idle devices make zero connectivity traffic.
+        // idle devices make zero connectivity traffic. Every check it runs
+        // feeds the till's ONE connection state, which every screen reads;
+        // the providers deep in the feature packages report transport-class
+        // failures to that state, which asks this service for one debounced
+        // /health confirm.
         _connectivity?.dispose();
-        final connectivity = _connectivity = ConnectivityService(
+        final connection = container.read(tillConnectionProvider.notifier);
+        _connectivity = ConnectivityService(
           core: widget.boot.core,
-          onPulse: () =>
-              container.read(connectivityPulseProvider.notifier).pulse(),
+          connection: connection,
           onReconnect: () => container.read(realtimeArmerProvider)(),
           onNetworkSignal: () => container.read(realtimeArmerProvider)(),
         )..start();
-        // Providers deep in the feature packages fire this on a transport-class
-        // failure; the service does one debounced /health confirm + pulse.
-        container
-            .read(connectivityRefreshProvider.notifier)
-            .register(connectivity.refresh);
+        connection.startBeat();
         container.read(deviceResetProvider.notifier).register(_resetDevice);
         // A diagnostics request the core answered in the background: say so.
         container.listen(syncTickProvider, (_, _) {
