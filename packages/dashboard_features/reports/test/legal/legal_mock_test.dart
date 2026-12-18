@@ -103,8 +103,9 @@ void main() {
       () async {
         final owner = legalServer().server;
         expect(
-          (await _refused(_get(owner, SeedIds.nakhlaOrg, 'voids-audit')))
-              .status,
+          (await _refused(
+            _get(owner, SeedIds.nakhlaOrg, 'voids-audit'),
+          )).status,
           403,
         );
         final platform = legalServer(persona: Persona.platform).server;
