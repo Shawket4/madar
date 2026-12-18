@@ -449,6 +449,12 @@ pub(crate) fn branch_settings_row(store: &Store, branch_id: &str) -> Option<serd
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
 }
 
+/// Should the till refetch its `branch_settings` row once this run: the row is
+/// cached but lacks `kitchen_chit_print`, and no refetch was tried yet.
+pub(crate) fn needs_branch_settings_refetch(row: Option<&serde_json::Value>, tried: bool) -> bool {
+    !tried && row.is_some_and(|r| r.get("kitchen_chit_print").is_none())
+}
+
 /// A field of the branch's settings row, when the server sends it (an older
 /// backend's row lacks the newer fields: `None`, not a default).
 pub(crate) fn branch_setting(store: &Store, branch_id: &str, field: &str) -> Option<serde_json::Value> {
@@ -1489,6 +1495,24 @@ impl MadarCore {
                     ),
                 );
             }
+            // A till that just upgraded holds a cached settings row from before
+            // the server sent it `kitchen_chit_print` (the key rides only to
+            // clients new enough), and the (id, seq) checksums never notice. Ask
+            // for that one type once per run; whatever happens, the pull is fine.
+            let cached = branch_settings_row(&self.store, &branch);
+            if needs_branch_settings_refetch(cached.as_ref(), !self.branch_fills.first_settings_refetch()) {
+                let refetched: Result<u32, CoreError> = async {
+                    let body = self.post_pull(None, &branch, Some(vec!["branch_settings".to_string()]), None).await?;
+                    let (fix, fix_raw) = decode_pull(&body)?;
+                    let protected = protected_rows(&self.store);
+                    apply_page_with(&self.store, &branch, &fix, fix_raw.as_ref(), &protected, false, None, &mut |_| Ok(()))
+                }
+                .await;
+                match refetched {
+                    Ok(n) => applied += n,
+                    Err(e) => crate::obs::capture_bg_warning("sync.settings_refetch", format!("branch_settings refetch failed: {e}")),
+                }
+            }
             self.store
                 .kv_put(&format!("{K_LAST_OK}{branch}"), &madar_time::OffsetDateTime::now_utc().rfc3339())?;
             // Cloud wins: a LAN peer's row the feed should have confirmed by now
@@ -2463,6 +2487,16 @@ mod tests {
         apply_page(&store, B, &fix, &Protected::new(), false).unwrap();
         assert_eq!(cursor(&store).as_deref(), Some("7"));
         assert!(row(&store, "menu_item", "a").is_none() && row(&store, "menu_item", "b").is_some());
+    }
+
+    #[test]
+    fn a_settings_row_without_the_chit_key_is_refetched_once() {
+        let old = serde_json::json!({"id": B, "kitchen_routing_effective": "till"});
+        let new = serde_json::json!({"id": B, "kitchen_chit_print": "on_tap"});
+        assert!(needs_branch_settings_refetch(Some(&old), false));
+        assert!(!needs_branch_settings_refetch(Some(&old), true), "once per run");
+        assert!(!needs_branch_settings_refetch(Some(&new), false), "the key is there");
+        assert!(!needs_branch_settings_refetch(None, false), "no cached row: the pull brings it");
     }
 
     #[test]
