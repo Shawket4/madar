@@ -198,8 +198,9 @@ const Map<String, String> coreCodeSentences = {
   "A manager's approval has to be checked by the server. Ask for it again while online.":
       'err.code.approval_not_verified',
   'You cannot approve your own act. Ask another manager.':
-      'err.code.approver_cannot',
-  'This is over what this manager may approve.': 'err.code.approver_cannot',
+      'err.code.approver_own_act',
+  'This is over what this manager may approve.':
+      'err.code.approver_over_limit',
   'This person may not approve this here.': 'err.code.approver_cannot',
   'Sign in on the tablet itself, at its branch, to set up its key.':
       'err.code.credential_not_on_device',
