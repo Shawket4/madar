@@ -160,6 +160,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<String> ids,
   });
 
+  /// The kitchen chits a counter sale prints by itself after its receipt:
+  /// one routed chit per kitchen-bound line, built exactly like
+  /// `cart_line_chit`. Empty when the rule is off for this till or the
+  /// branch's routing takes no paper. Takes the line views (and the two
+  /// cart-level notes) the host read before Charge cleared the cart.
+  /// Local only; marks nothing sent.
+  Future<List<CartLineChit>> autoKitchenChits({
+    required List<CartLineView> lines,
+    String? tableLabel,
+    String? ticketRef,
+    required bool dineIn,
+    String? orderNote,
+    String? kitchenNote,
+    required int width,
+    required PrinterBrand tillBrand,
+    String? soldBy,
+  });
+
   Future<List<PaymentMethodView>> availablePaymentMethods();
 
   /// API base URL the core will talk to (from `.env`).
@@ -961,6 +979,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Un-bump a kitchen line (undo a mistaken bump). Same outbox-first path.
   Future<void> kdsUnbump({required String itemId});
+
+  /// This till's say on automatic kitchen chits: `follow` (default), `always`
+  /// or `never`. Device-local.
+  String kitchenChitOverride();
 
   /// A cart line as the round's single-dish chits (the fire print): one
   /// per dish, a combo's items each tagged with it (C12).
@@ -1788,6 +1810,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Bind the device's kitchen station (a KDS device). `None` clears it.
   Future<void> setDeviceStation({String? stationId});
+
+  /// Set this till's say on automatic kitchen chits (Settings > Printer).
+  /// Anything but `follow` / `always` / `never` is refused.
+  Future<void> setKitchenChitOverride({required String value});
 
   /// Set the branch's routing mode; `null` clears the override back to auto.
   /// Returns the effective mode the server resolved. Online-only.
