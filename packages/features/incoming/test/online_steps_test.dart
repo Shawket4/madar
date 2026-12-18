@@ -227,11 +227,13 @@ class _Fake implements MadarBridge {
   }
 }
 
-/// Realtime "connected", so the fallback poll never starts a timer.
-class _Connected extends ConnectedNotifier {
-  @override
-  bool build() => true;
-}
+/// Online with the live stream connected, so the gated fallback poll never
+/// starts a periodic timer inside the test binding.
+const _live = TillConnection(
+  signedIn: true,
+  server: ServerReach.online,
+  realtime: RealtimeLink.live,
+);
 
 Future<void> _pumpQueue(WidgetTester tester, _Fake bridge) async {
   tester.view.devicePixelRatio = 1.0;
@@ -244,7 +246,7 @@ Future<void> _pumpQueue(WidgetTester tester, _Fake bridge) async {
     ProviderScope(
       overrides: [
         bridgeProvider.overrideWithValue(bridge),
-        realtimeConnectedProvider.overrideWith(_Connected.new),
+        tillConnectionOverride(_live),
       ],
       child: MaterialApp(
         theme: MadarTheme.light(),

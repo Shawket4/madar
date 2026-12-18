@@ -193,7 +193,7 @@ class _Bridge implements MadarBridge {
         ),
       );
     }
-    return null;
+    return fakeConnectionInvocation(invocation);
   }
 }
 
@@ -303,6 +303,34 @@ void main() {
     expect(container.read(appToastProvider), isNull);
     expect(container.read(shellProvider).tillOpen, isTrue);
   });
+
+  // The All scope follows the one connection state: offline means no search
+  // (and the notice), and the offline-to-online edge re-runs it.
+  test(
+    'All: offline skips the search; the reconnect edge re-runs it',
+    () async {
+      final c = ProviderContainer(
+        overrides: [
+          bridgeProvider.overrideWithValue(bridge),
+          tillConnectionOverride(kOfflineConnection),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(historyProvider, (_, _) {});
+      await _settle();
+      c.read(historyProvider.notifier).setScope(OrdersScope.all);
+      await _settle();
+      expect(bridge.pages, isEmpty, reason: 'offline: no search call');
+      expect(c.read(historyProvider).loading, isFalse);
+
+      (c.read(tillConnectionProvider.notifier) as FixedTillConnection).set(
+        kOnlineConnection.copyWith(reconnects: 1),
+      );
+      await _settle();
+      expect(bridge.pages, [1], reason: 'back online: the search ran again');
+      expect(c.read(historyProvider).rows, isNotEmpty);
+    },
+  );
 
   test('rows sort by the instant, not the text, and ties keep order', () async {
     bridge.rows = [

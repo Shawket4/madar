@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:app_core/src/connection/connection_provider.dart';
 import 'package:design_system/design_system.dart' show ThemeChoice;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show NotifierProviderFamily;
@@ -171,6 +172,11 @@ class ShellNotifier extends Notifier<ShellState> {
   void refresh() {
     _reread();
     ref.read(realtimeArmerProvider)();
+    // A sign-in or sign-out moves the connection state too (no session, no
+    // server answer); poke it only if something is showing it.
+    if (ref.exists(tillConnectionProvider)) {
+      ref.read(tillConnectionProvider.notifier).sample();
+    }
   }
 
   void _reread() {
@@ -474,7 +480,7 @@ final cartsClearedTickProvider = NotifierProvider<TickNotifier, int>(
 /// kitchen), `till` (the counter bumps it itself), `both`, or `off` (nothing
 /// is routed at all). `null` until this device has reached the server once.
 ///
-/// Re-read on every connectivity pulse, because it is a shop-level setting a
+/// Re-read on every connection check, because it is a shop-level setting a
 /// manager can change from the dashboard mid-till: a till that was offline
 /// when the kitchen moved onto a screen must not keep bumping for the rest of
 /// the day. The core caches the last known answer, so this survives going
@@ -482,10 +488,14 @@ final cartsClearedTickProvider = NotifierProvider<TickNotifier, int>(
 class KitchenRoutingModeNotifier extends Notifier<String?> {
   @override
   String? build() {
-    // listen, NOT watch: a pulse should refresh the answer, not throw the
+    // listen, NOT watch: a check should refresh the answer, not throw the
     // last known one away and blink the Kitchen segment out of the header
-    // every time the link flaps.
-    ref.listen(connectivityPulseProvider, (_, _) => unawaited(refresh()));
+    // every time the link flaps. Every finished connection check and every
+    // change of reachability re-reads it.
+    ref.listen(
+      tillConnectionProvider.select((c) => (c.checkedAt, c.server)),
+      (_, _) => unawaited(refresh()),
+    );
     unawaited(refresh());
     return null;
   }
@@ -499,7 +509,7 @@ class KitchenRoutingModeNotifier extends Notifier<String?> {
     } on MadarError catch (e) {
       // Signed out, or no branch bound yet — not worth a banner. A transport
       // failure is worth a connectivity re-check.
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
     }
   }
 }
@@ -521,21 +531,6 @@ bool tillShowsKitchen(String? mode) => mode == 'till' || mode == 'both';
 /// Is anything routed to a kitchen at all? `off` is a shop that fires nothing
 /// — no chit, no board, no readiness to draw. Unknown is NOT off.
 bool kitchenIsRouted(String? mode) => mode != 'off';
-
-/// SSE connection state — the KDS header dot / reconnecting banner.
-class ConnectedNotifier extends Notifier<bool> {
-  @override
-  bool build() => true;
-
-  // Notifier state writes must go through a method; a positional bool
-  // matches the SSE callback shape it's fed from.
-  // ignore: avoid_positional_boolean_parameters, use_setters_to_change_properties
-  void update(bool connected) => state = connected;
-}
-
-final realtimeConnectedProvider = NotifierProvider<ConnectedNotifier, bool>(
-  ConnectedNotifier.new,
-);
 
 /// The latest core-raised alert, sequence-paired so identical consecutive
 /// commands still notify (AlertCommand is a value type).
@@ -578,153 +573,6 @@ class NavDrawerNotifier extends Notifier<int> {
 final navDrawerRequestProvider = NotifierProvider<NavDrawerNotifier, int>(
   NavDrawerNotifier.new,
 );
-
-/// Bumped each time the app-level connectivity service refreshes the core's
-/// online state (OS network change / app resume / a failed request). Screens
-/// that show connectivity (the sync chip, the offline banner) watch this and
-/// re-read `syncStatus()` — so offline/online reflects the DEVICE's actual
-/// reachability app-wide, not just after a request times out.
-class ConnectivityPulseNotifier extends Notifier<int> {
-  @override
-  int build() => 0;
-
-  void pulse() => state++;
-}
-
-final connectivityPulseProvider =
-    NotifierProvider<ConnectivityPulseNotifier, int>(
-      ConnectivityPulseNotifier.new,
-    );
-
-/// The THREE facts a screen can mean by "offline", kept apart on purpose.
-///
-/// They used to be fused into one boolean that every feature re-cached in its
-/// own state class, so two screens could hold different answers between pulses
-/// and the app contradicted itself — a banner reading offline over a top bar
-/// reading online, on a device that was online. There is ONE reachability fact
-/// and it lives in the Rust core (`session.snapshot.online`, surfaced as
-/// `syncStatus().online`); this is its single Dart mirror. A feature reads it,
-/// it does not keep its own copy.
-///
-/// Pick the one you actually mean:
-/// * [reachable] — "we can reach the server right now". The ONLY thing that may
-///   be worded "offline". It already carries the core's hysteresis, so it does
-///   not flicker on one failed request.
-/// * [queued] / [dead] — "there is work waiting" / "work the server refused".
-///   Local facts that say nothing about reachability: a device with a backlog
-///   can be perfectly online, and a screen that only needs to know whether
-///   something is queued must NOT say offline.
-/// * [lanPeers] — "this device is on a LAN with other tills". Needs no internet
-///   at all, so it must never be gated on [reachable].
-class ConnectivitySignal {
-  const ConnectivitySignal({
-    this.reachable = true,
-    this.queued = 0,
-    this.dead = 0,
-    this.lanPeers = 0,
-  });
-
-  /// Can we reach the server right now? The core's confirmed signal.
-  final bool reachable;
-
-  /// Outbox rows waiting to go. NOT a reachability fact.
-  final int queued;
-
-  /// Outbox rows the server refused — someone has to act. NOT reachability.
-  final int dead;
-
-  /// Live LAN peers. Independent of the internet.
-  final int lanPeers;
-
-  /// "There is work waiting" — queued or refused.
-  bool get hasQueuedWork => queued > 0 || dead > 0;
-}
-
-/// THE Dart mirror of the core's one connectivity signal. Re-reads on every
-/// [connectivityPulseProvider] bump (the app-level service pulses after each
-/// OS network change, app resume, failed request or timer re-check), so every
-/// screen watching this sees the same answer at the same time.
-class ConnectivityNotifier extends Notifier<ConnectivitySignal> {
-  @override
-  ConnectivitySignal build() {
-    ref.listen(connectivityPulseProvider, (_, _) => refresh());
-    // Read the core NOW rather than on a microtask: a first frame that guessed
-    // and then corrected itself is the same contradiction this provider exists
-    // to remove.
-    return _read() ?? const ConnectivitySignal();
-  }
-
-  void refresh() {
-    final next = _read();
-    if (next != null) state = next;
-  }
-
-  /// The core's answer, or null if it could not be asked — in which case the
-  /// last honest reading stands. Guessing "offline" here is exactly how the UI
-  /// used to contradict itself.
-  ConnectivitySignal? _read() {
-    final bridge = ref.read(bridgeProvider);
-    try {
-      final status = bridge.syncStatus();
-      var peers = 0;
-      try {
-        peers = bridge.lanPeerCount();
-      } on Object {
-        // The LAN relay is optional; its absence is not a connectivity fact.
-      }
-      return ConnectivitySignal(
-        reachable: status.online,
-        queued: status.pendingOutbox,
-        dead: status.deadOutbox,
-        lanPeers: peers,
-      );
-    } on Object {
-      return null;
-    }
-  }
-}
-
-final connectivityProvider =
-    NotifierProvider<ConnectivityNotifier, ConnectivitySignal>(
-      ConnectivityNotifier.new,
-    );
-
-/// True only for TRANSPORT-class failures (the device/link is down, or the
-/// server is unreachable) — the errors that should trigger a connectivity
-/// re-check. Business errors (`Unauthenticated`/`Forbidden`/`Validation`/
-/// `Server` 5xx/`Internal`) say nothing about reachability, so they must NOT.
-bool isTransportError(MadarError error) =>
-    error is MadarError_Offline || error is MadarError_Transient;
-
-/// The app-wide "re-check connectivity NOW" hook. The app registers the
-/// connectivity service's debounced `refresh` here at boot; any provider that
-/// catches a transport-class failure calls [reportError] (or [request]) and
-/// the service does ONE `/health` confirm + pulse. This is what replaces the
-/// old periodic polling: connectivity is re-evaluated on OS network events,
-/// app resume, and *actual failed requests* — never on a blanket timer.
-class ConnectivityRefreshNotifier extends Notifier<void Function()?> {
-  @override
-  void Function()? build() => null;
-
-  /// The app installs the service's `refresh` closure here at boot.
-  // ignore: use_setters_to_change_properties
-  void register(void Function() refresh) => state = refresh;
-
-  /// Unconditionally ask the service to re-check (OS/resume paths).
-  void request() => state?.call();
-
-  /// Ask the service to re-check ONLY when [error] is transport-class — the
-  /// single call every provider's `catch` uses, so the transport test lives
-  /// in one place.
-  void reportError(Object error) {
-    if (error is MadarError && isTransportError(error)) state?.call();
-  }
-}
-
-final connectivityRefreshProvider =
-    NotifierProvider<ConnectivityRefreshNotifier, void Function()?>(
-      ConnectivityRefreshNotifier.new,
-    );
 
 /// The app-wide "this device was wiped" hook. A reconfigure wipe leaves every
 /// provider holding state derived from data that no longer exists, so the app

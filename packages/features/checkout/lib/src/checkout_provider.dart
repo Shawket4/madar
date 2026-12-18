@@ -763,7 +763,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     try {
       return await _bridge.availablePaymentMethods();
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       _updateFor(session, (s) => s.copyWith(error: UiText.error(e)));
       return const [];
     }
@@ -1808,7 +1808,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     try {
       return await op();
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       return null;
     }
   }

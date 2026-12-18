@@ -23,6 +23,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -369,6 +370,9 @@ class _FakeBridge implements MadarBridge {
   int opens = 0;
   int syncNows = 0;
 
+  /// How many times the till was reconciled with the server.
+  int refreshTills = 0;
+
   /// The drawer's expected cash as the local rows hold it now, and what a
   /// manual sync landing does to them (a person's pull).
   int expectedCash = 238000;
@@ -540,6 +544,7 @@ class _FakeBridge implements MadarBridge {
       return (t?.isOpen ?? false) ? t : null;
     }
     if (name == #currentTill || name == #refreshTill) {
+      if (name == #refreshTill) refreshTills += 1;
       return Future<TillView?>.value(till);
     }
     const hidden = MadarError.forbidden(resource: 'till', action: 'spot.blind');
@@ -674,6 +679,7 @@ Future<void> _shoot(
   required ThemeData theme,
   required String name,
   Future<void> Function(WidgetTester tester)? then,
+  List<Override> overrides = const [],
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
@@ -685,7 +691,7 @@ Future<void> _shoot(
     RepaintBoundary(
       key: const ValueKey('shot'),
       child: ProviderScope(
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        overrides: [bridgeProvider.overrideWithValue(bridge), ...overrides],
         child: MaterialApp(
           theme: theme,
           locale: Locale(bridge.arabic ? 'ar' : 'en'),
@@ -1403,6 +1409,128 @@ void main() {
     expect(open.enabled, isTrue);
   });
 
+  group('one connection state', () {
+    FixedTillConnection fixed(WidgetTester tester) =>
+        ProviderScope.containerOf(
+              tester.element(find.byType(MaterialApp)),
+            ).read(tillConnectionProvider.notifier)
+            as FixedTillConnection;
+
+    testWidgets('the open-till banner follows online, offline, online', (
+      tester,
+    ) async {
+      await _shoot(
+        tester,
+        overrides: [tillConnectionOverride(kOnlineConnection)],
+        screen: const OpenTillScreen(),
+        bridge: _FakeBridge(till: null),
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'conn-open-till-banner',
+        then: (tester) async {
+          final banner = _en['chrome.offline_banner']!;
+          expect(find.text(banner), findsNothing);
+          fixed(tester).set(kOfflineConnection);
+          await tester.pump();
+          expect(find.text(banner), findsOneWidget);
+          fixed(tester).set(kOnlineConnection);
+          await tester.pump();
+          expect(find.text(banner), findsNothing);
+        },
+      );
+    });
+
+    for (final (connection, word) in [
+      (kOnlineConnection, 'till.unconfirmed'),
+      (kOfflineConnection, 'chrome.offline'),
+    ]) {
+      testWidgets('a figure not from the server says $word', (tester) async {
+        final bridge = _FakeBridge(online: false);
+        await _shoot(
+          tester,
+          overrides: [tillConnectionOverride(connection)],
+          screen: TillScreen(onOpenOrders: () {}),
+          bridge: bridge,
+          size: _ipad,
+          theme: MadarTheme.light(),
+          name: 'conn-badge-$word',
+        );
+        expect(find.text(_en[word]!), findsOneWidget);
+        final other = word == 'till.unconfirmed'
+            ? 'chrome.offline'
+            : 'till.unconfirmed';
+        expect(find.text(_en[other]!), findsNothing);
+      });
+    }
+
+    testWidgets('a stale-offline strip goes once the till is online + fresh', (
+      tester,
+    ) async {
+      final stale = TillConnection(
+        signedIn: true,
+        server: ServerReach.offline,
+        sync: fakeSyncStatus(online: false),
+      );
+      final back = TillConnection(
+        signedIn: true,
+        server: ServerReach.online,
+        sync: fakeSyncStatus(),
+      );
+      final line = _en['sync.stale_offline']!.split('{')[0];
+      await _shoot(
+        tester,
+        overrides: [tillConnectionOverride(stale)],
+        screen: const OpenTillScreen(),
+        bridge: _FakeBridge(till: null, sync: _syncStale),
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'conn-stale-strip',
+        then: (tester) async {
+          expect(find.textContaining(line), findsOneWidget);
+          fixed(tester).set(back);
+          await tester.pump();
+          expect(find.textContaining(line), findsNothing);
+          // Online but the data is not caught up: the line stays.
+          fixed(tester).set(
+            TillConnection(
+              signedIn: true,
+              server: ServerReach.online,
+              sync: fakeSyncStatus(freshness: 'stale'),
+            ),
+          );
+          await tester.pump();
+          expect(find.textContaining(line), findsOneWidget);
+        },
+      );
+    });
+
+    testWidgets('a reconnect reconciles the open-till form', (tester) async {
+      final bridge = _FakeBridge(till: null);
+      await _shoot(
+        tester,
+        overrides: [tillConnectionOverride(kOfflineConnection)],
+        screen: const OpenTillScreen(),
+        bridge: bridge,
+        size: _ipad,
+        theme: MadarTheme.light(),
+        name: 'conn-reconnect',
+        then: (tester) async {
+          final before = bridge.refreshTills;
+          fixed(tester).set(
+            const TillConnection(
+              signedIn: true,
+              server: ServerReach.online,
+              reconnects: 1,
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(bridge.refreshTills, greaterThan(before));
+        },
+      );
+    });
+  });
+
   for (final (view, key) in [
     (_syncRunning, 'sync.running'),
     (_syncDone, 'sync.done'),
@@ -1424,6 +1552,7 @@ void main() {
     final stale = _FakeBridge(till: null, sync: _syncStale);
     await _shoot(
       tester,
+      overrides: [tillConnectionOverride(kOfflineConnection)],
       screen: const TillScreen(),
       bridge: stale,
       size: _ipad,

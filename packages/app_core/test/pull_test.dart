@@ -36,13 +36,17 @@ void main() {
   }
 
   test(
-    'a pull re-checks the connection, syncs, then pulses the pill',
+    'a pull re-checks the connection, syncs, then the pill re-reads',
     () async {
       final (c, bridge) = mount();
-      final pulses = c.read(connectivityPulseProvider);
+      expect(c.read(tillConnectionProvider).checkedAt, isNull);
       await c.read(pullFromServerProvider)();
       expect(bridge.calls, [#refreshConnectivity, #syncNow]);
-      expect(c.read(connectivityPulseProvider), pulses + 1);
+      expect(
+        c.read(tillConnectionProvider).checkedAt,
+        isNotNull,
+        reason: 'the check went through the one connection state',
+      );
     },
   );
 
@@ -51,8 +55,22 @@ void main() {
     bridge.fail = const MadarError.offline(detail: 'no network');
     await c.read(pullFromServerProvider)();
     expect(bridge.calls, [#refreshConnectivity, #syncNow]);
-    expect(c.read(connectivityPulseProvider), 1);
+    expect(c.read(tillConnectionProvider).checkedAt, isNotNull);
   });
+
+  test(
+    "a pull joins the app's check instead of asking the core twice",
+    () async {
+      final (c, bridge) = mount();
+      var checks = 0;
+      c
+          .read(tillConnectionProvider.notifier)
+          .registerChecker(({required force}) async => checks++);
+      await c.read(pullFromServerProvider)();
+      expect(checks, 1);
+      expect(bridge.calls, [#syncNow]);
+    },
+  );
 
   test('the board tables bump every board tick but the catalogue', () {
     final ticks = ticksForTables(boardTables);

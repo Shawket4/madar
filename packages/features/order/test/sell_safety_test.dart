@@ -30,6 +30,20 @@ const _session = SessionSnapshot(
   permissionsLoaded: true,
 );
 
+const _waiterSession = SessionSnapshot(
+  userId: 'u2',
+  displayName: 'Waleed',
+  role: 'waiter',
+  currencyCode: 'EGP',
+  taxRate: 0,
+  taxInclusive: true,
+  serviceChargeRate: 0,
+  serviceChargeTaxable: false,
+  requireTableForOrders: false,
+  online: true,
+  permissionsLoaded: true,
+);
+
 const _latte = CartLineView(
   dealCutMinor: 0,
   kind: 'item',
@@ -108,6 +122,12 @@ class _Fake implements MadarBridge {
   /// The edit the core refuses (an item gone from the menu).
   bool refuseReplace = false;
 
+  /// Who is signed in: a teller holds a till, a waiter does not.
+  bool waiter = false;
+
+  /// How many times the till was reconciled with the server.
+  int reconciles = 0;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
@@ -116,7 +136,11 @@ class _Fake implements MadarBridge {
     final a = invocation.namedArguments;
     if (name == #tr) return coreWord(a[#key] as String);
     if (name == #humanMessage) return 'refused';
-    if (name == #currentSession) return _session;
+    if (name == #currentSession) return waiter ? _waiterSession : _session;
+    if (name == #refreshTill) {
+      reconciles += 1;
+      return Future<TillView?>.value();
+    }
     if (name == #appRoute) return AppRoute.order;
     if (name == #deviceConfig) {
       return const DeviceConfigView(reconfiguring: false, configured: true);
@@ -209,7 +233,9 @@ class _Fake implements MadarBridge {
   }
 }
 
-class _Connectivity extends ConnectivityRefreshNotifier {
+class _Connectivity extends FixedTillConnection {
+  _Connectivity() : super(kOnlineConnection);
+
   @override
   void reportError(Object error) {}
 }
@@ -218,7 +244,7 @@ ProviderContainer _container(_Fake bridge) {
   final c = ProviderContainer(
     overrides: [
       bridgeProvider.overrideWithValue(bridge),
-      connectivityRefreshProvider.overrideWith(_Connectivity.new),
+      tillConnectionProvider.overrideWith(_Connectivity.new),
     ],
   );
   addTearDown(c.dispose);
@@ -226,6 +252,25 @@ ProviderContainer _container(_Fake bridge) {
 }
 
 void main() {
+  // The till comes back online: one reconcile for a teller (a dashboard
+  // force-close is found), none for a waiter, who holds no till.
+  for (final (who, isWaiter, expected) in [
+    ('a teller', false, 1),
+    ('a waiter', true, 0),
+  ]) {
+    test('a reconnect reconciles the till once for $who: $expected', () async {
+      final bridge = _Fake()..waiter = isWaiter;
+      final c = _container(bridge)..read(orderProvider);
+      final before = bridge.reconciles;
+      (c.read(tillConnectionProvider.notifier) as FixedTillConnection).set(
+        kOnlineConnection.copyWith(reconnects: 1),
+      );
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(bridge.reconciles - before, expected);
+    });
+  }
+
   // The cart's meta as this screen holds it can be stale (a reload raced, a
   // sign-in kept the old carts) or never loaded. A meta edit applies to what
   // the CORE holds, so it can never erase the customer, the booking or the

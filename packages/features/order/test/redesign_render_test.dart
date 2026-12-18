@@ -1658,7 +1658,6 @@ void _cartContextTests() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       c.read(ticketTickProvider.notifier).bump();
-      c.read(connectivityPulseProvider.notifier).pulse();
       await settle(tester);
       final sell = find.byType(TakeawaySellScreen, skipOffstage: false);
       expectTakeaway(tester, sell);

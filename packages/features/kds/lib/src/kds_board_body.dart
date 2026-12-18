@@ -96,21 +96,28 @@ class _KdsBoardBodyState extends ConsumerState<KdsBoardBody> {
     final bridge = ref.bridge;
     final layout = context.madarLayout;
     final state = ref.watch(kdsProvider(widget.stationId));
-    final connected = ref.watch(realtimeConnectedProvider);
+    final offline = ref.watch(
+      tillConnectionProvider.select((c) => c.isOffline),
+    );
+    final reconnecting = ref.watch(
+      tillConnectionProvider.select(
+        (c) => c.isOnline && c.realtime == RealtimeLink.down,
+      ),
+    );
     final now = DateTime.now();
     final refused = state.deadBumps.length;
     return Column(
       children: [
         // Offline outranks "reconnecting": the socket is down BECAUSE
         // the network is, and saying so twice helps nobody.
-        if (!state.online)
+        if (offline)
           _Banner(
             child: NoticeBanner(
               text: bridge.trOr(KdsKeys.offlineBanner),
               icon: 'wifi.slash',
             ),
           )
-        else if (!connected)
+        else if (reconnecting)
           _Banner(
             child: NoticeBanner(
               text: bridge.tr(key: 'kds.reconnecting'),

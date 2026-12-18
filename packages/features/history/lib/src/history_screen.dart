@@ -281,7 +281,9 @@ class _Master extends ConsumerWidget {
     final loading = ref.watch(historyProvider.select((s) => s.loading));
     final loadingMore = ref.watch(historyProvider.select((s) => s.loadingMore));
     final error = ref.watch(historyProvider.select((s) => s.error));
-    final online = ref.watch(historyProvider.select((s) => s.online));
+    final offline = ref.watch(
+      tillConnectionProvider.select((c) => c.isOffline),
+    );
     final rowsEmpty = ref.watch(historyProvider.select((s) => s.rows.isEmpty));
     final filtered = ref.watch(historyProvider.select((s) => s.filtered));
     final visibleLimit = ref.watch(
@@ -322,7 +324,7 @@ class _Master extends ConsumerWidget {
         retryLabel: t('history.retry'),
         onRetry: notifier.load,
       );
-    } else if (scope == OrdersScope.all && !online && rowsEmpty) {
+    } else if (scope == OrdersScope.all && offline && rowsEmpty) {
       empty = MadarEmptyContent(
         icon: 'wifi.slash',
         title: t('history.offline_search'),
@@ -350,12 +352,12 @@ class _Master extends ConsumerWidget {
     }
 
     // A notice above the rows when the list is stale or partial, in words.
-    final Widget? notice = switch ((scope, online, error, rowsEmpty)) {
-      (OrdersScope.all, false, _, false) => NoticeBanner(
+    final Widget? notice = switch ((scope, offline, error, rowsEmpty)) {
+      (OrdersScope.all, true, _, false) => NoticeBanner(
         text: t('history.offline_cached'),
         icon: 'wifi.slash',
       ),
-      (OrdersScope.all, true, final UiText message, false) => NoticeBanner(
+      (OrdersScope.all, false, final UiText message, false) => NoticeBanner(
         text: message.of(bridge),
         tone: ChipTone.danger,
         icon: 'exclamationmark.triangle',

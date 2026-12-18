@@ -5,10 +5,11 @@
 //
 // A fake bridge counts every call. The screens' providers are kept alive while
 // every tick the app fires (drawer, ticket, kitchen, delivery, floor, booking,
-// sync, the connectivity pulse) is bumped many times — the realtime / table
-// watcher storm an online idle device sees. Afterwards no method that may
-// touch the network has been called by a tick: those run only from a person's
-// action (search, a loyalty scan, a manual sync) or the ConnectivityService.
+// sync) is bumped many times, and the connection state is told a check
+// finished and beats — the realtime / table watcher storm an online idle
+// device sees. Afterwards no method that may touch the network has been
+// called by a tick: those run only from a person's action (search, a loyalty
+// scan, a manual sync) or the ConnectivityService.
 
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
@@ -153,10 +154,11 @@ class _CountingBridge implements MadarBridge {
     }
     if (name == #kitchenRoutingMode) return Future<String?>.value('till');
     if (name == #clockSkewMinutes) return 0;
-    // Local reads the connectivity signal makes on every pulse. Neither
+    // Local reads the connection state makes on every re-read. None
     // touches the network — they are counted like any other call, and the
     // assertion below is on `networkCalls()`, not on the total.
-    if (name == #lanPeerCount) return 0;
+    final connection = fakeConnectionInvocation(invocation);
+    if (connection != null) return connection;
     // What to tell the teller about a pay-out's refused advance tag (D10):
     // a local read the Till makes when the drawer moves.
     if (name == #takePayOutNotices) return const <String>[];
@@ -208,6 +210,8 @@ void main() {
       ..listen(historyProvider, (_, _) {}, onError: onError)
       ..listen(incomingProvider, (_, _) {}, onError: onError)
       ..listen(kitchenRoutingModeProvider, (_, _) {}, onError: onError)
+      // The till's one connection state: every surface reads it.
+      ..listen(tillConnectionProvider, (_, _) {}, onError: onError)
       // The tap question, with a tap waiting: its re-reads are local too.
       ..listen(tapQuestionDueProvider, (_, _) {}, onError: onError);
     await _settle();
@@ -227,7 +231,12 @@ void main() {
       for (final t in ticks) {
         container.read(t.notifier).bump();
       }
-      container.read(connectivityPulseProvider.notifier).pulse();
+      // A connection check answered, and the state's own beat: both only
+      // re-read local rows.
+      container.read(tillConnectionProvider.notifier)
+        ..checkStarted()
+        ..checkFinished()
+        ..beat();
       await _settle();
     }
 

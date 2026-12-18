@@ -30,6 +30,9 @@ class _Fake implements MadarBridge {
   CustomerProfileView? profile;
   CustomerBalanceView? balance;
 
+  /// How many times the balance was read from the core.
+  int balanceReads = 0;
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final name = invocation.memberName;
@@ -42,7 +45,10 @@ class _Fake implements MadarBridge {
     if (name == #customerProfile) {
       return Future<CustomerProfileView?>.value(profile);
     }
-    if (name == #customerBalance) return balance;
+    if (name == #customerBalance) {
+      balanceReads++;
+      return balance;
+    }
     if (name == #trCount) {
       return coreWordCount(a[#key] as String, a[#n] as int, arabic: arabic);
     }
@@ -112,6 +118,32 @@ const _stamps = CustomerBalanceView(
 );
 
 void main() {
+  test(
+    'the balance is read again when the till goes offline or comes back',
+    () {
+      final bridge = _Fake()..balance = _stamps;
+      final c = ProviderContainer(
+        overrides: [
+          bridgeProvider.overrideWithValue(bridge),
+          tillConnectionOverride(kOnlineConnection),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(customerBalanceProvider('c-mona'), (_, _) {});
+      expect(bridge.balanceReads, 1);
+      void move(TillConnection next) =>
+          (c.read(tillConnectionProvider.notifier) as FixedTillConnection).set(
+            next,
+          );
+      move(kOfflineConnection);
+      c.read(customerBalanceProvider('c-mona'));
+      expect(bridge.balanceReads, 2, reason: '"as of" comes with offline');
+      move(kOnlineConnection);
+      c.read(customerBalanceProvider('c-mona'));
+      expect(bridge.balanceReads, 3, reason: 'and goes when back online');
+    },
+  );
+
   // ── A member's balance on the profile (2026-12-13) ────────────────────────
 
   testWidgets("a member's profile shows their balance in the programme's "

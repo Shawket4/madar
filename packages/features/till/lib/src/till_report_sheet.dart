@@ -72,6 +72,9 @@ class _TillReportSheetState extends ConsumerState<TillReportSheet> {
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
     final state = ref.watch(tillReportProvider(_request));
+    final offline = ref.watch(
+      tillConnectionProvider.select((c) => c.isOffline),
+    );
     final notifier = ref.read(tillReportProvider(_request).notifier);
     final report = state.report;
     final layout = context.madarLayout;
@@ -143,7 +146,10 @@ class _TillReportSheetState extends ConsumerState<TillReportSheet> {
               if (report != null && !report.fromServer)
                 Center(
                   child: MadarStatusPill(
-                    MadarStatus(t('chrome.offline'), tone: MadarTone.warning),
+                    MadarStatus(
+                      t(offline ? 'chrome.offline' : 'till.unconfirmed'),
+                      tone: MadarTone.warning,
+                    ),
                   ),
                 ),
               MadarHeaderAction(

@@ -9,8 +9,8 @@
 ///
 /// The outbox pill is not decoration. It is the one place the till admits
 /// what it has not yet told the server, and it is on every screen of every
-/// shell: [OutboxState] says how (queued, offline, stuck), the caller says
-/// how many and in what words.
+/// shell: [OutboxState] says how (queued, offline, stuck, checking), the
+/// caller says how many and in what words.
 library;
 
 import 'package:design_system/src/clipped_text.dart';
@@ -625,6 +625,10 @@ enum OutboxState {
 
   /// The server said no and the operation is dead until someone acts. Red.
   stuck,
+
+  /// The till does not know yet whether the server answers (it just started
+  /// or woke up): a check is running. Quiet, like [synced].
+  checking,
 }
 
 /// THE outbox pill: 32 tall at the end of the top bar. Glyph + count + word.
@@ -685,6 +689,12 @@ class MadarOutboxPill extends StatelessWidget {
         Colors.white,
         MadarGlyph.xCircle,
       ),
+      OutboxState.checking => (
+        colors.chromeRaised,
+        colors.onChromeMuted,
+        colors.onChromeMuted,
+        MadarGlyph.wifi,
+      ),
     };
     final pill = Container(
       height: Metrics.pillHeight,
@@ -706,7 +716,7 @@ class MadarOutboxPill extends StatelessWidget {
               state: SyncGlyphState.online,
               size: _pillGlyph,
             ),
-            OutboxState.queued => const SyncGlyph(
+            OutboxState.queued || OutboxState.checking => const SyncGlyph(
               state: SyncGlyphState.syncing,
               size: _pillGlyph,
             ),

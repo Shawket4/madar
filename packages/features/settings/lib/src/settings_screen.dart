@@ -19,7 +19,6 @@ import 'package:feature_settings/src/labels.dart';
 import 'package:feature_settings/src/metrics_screen.dart';
 import 'package:feature_settings/src/settings_provider.dart';
 import 'package:feature_settings/src/settings_sheets.dart';
-import 'package:feature_settings/src/sync_provider.dart';
 import 'package:feature_settings/src/sync_screen.dart';
 import 'package:feature_settings/src/sync_section.dart';
 import 'package:flutter/widgets.dart';
@@ -203,9 +202,7 @@ class ProfileCard extends ConsumerWidget {
     );
     final branch =
         ref.watch(settingsProvider.select((s) => s.config.branchName)) ?? '';
-    final online = ref.watch(
-      syncProvider.select((s) => s.status?.online ?? false),
-    );
+    final online = ref.watch(tillConnectionProvider.select((c) => c.isOnline));
     // The session names the person; the till is the fallback for a till
     // whose session snapshot is missing (unlocked offline before a login).
     final name = session?.displayName ?? tellerName ?? '—';
