@@ -816,7 +816,11 @@ void main() {
       expect(tester.widget<EditableText>(composer).controller.text, isEmpty);
       expect(inTranscript(_own('Top 3 products')), findsOneWidget);
       final call = streams(h).single;
-      expect(_body(call), {'question': 'Top 3 products', 'locale': 'en'});
+      expect(_body(call), {
+        'question': 'Top 3 products',
+        'locale': 'en',
+        'branch_id': SeedIds.zamalek,
+      });
       expect(call.headers['X-Org-Id'], SeedIds.sabahOrg);
       expect(call.headers['X-Branch-Id'], SeedIds.zamalek);
       await live.close();
