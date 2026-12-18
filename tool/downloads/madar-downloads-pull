@@ -305,10 +305,13 @@ class Puller:
             # Everything checked: move it in, under the lock the SSH gate's rebuild takes.
             placed = []
             with locked(self.a.lock):
-                for d in (os.path.dirname(target), target):
-                    if not os.path.isdir(d):
-                        os.mkdir(d)
-                        os.chmod(d, 0o755)  # as rsync made them
+                missing, d = [], target
+                while not os.path.isdir(d):
+                    missing.append(d)
+                    d = os.path.dirname(d)
+                for d in reversed(missing):
+                    os.mkdir(d)
+                    os.chmod(d, 0o755)  # as rsync made them
                 for e in todo:
                     n = e["name"]
                     p = os.path.join(target, n)

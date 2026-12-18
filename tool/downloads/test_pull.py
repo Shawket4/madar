@@ -188,6 +188,14 @@ class PullTest(unittest.TestCase):
             self.assertTrue(os.path.islink(os.path.join(self.root, "files", "pos", "latest", "Madar-POS-latest-windows.zip")))
         self.assertFalse(os.listdir(os.path.join(self.root, ".pull-staging")), "staging left empty")
 
+    def test_a_fresh_root_gets_its_folders(self):
+        os.rmdir(os.path.join(self.root, "files"))
+        rel = self.make_pos()
+        self.gh.releases = [rel]
+        self.pull()
+        self.assertEqual(self.tree(os.path.join(self.root, "files", "pos", "9.9.9")), self.tree(rel["staged"]))
+        self.assertEqual(oct(os.stat(os.path.join(self.root, "files", "pos")).st_mode & 0o777), "0o755")
+
     def test_second_run_is_a_304_and_touches_nothing(self):
         self.gh.releases = [self.make_pos()]
         self.pull()

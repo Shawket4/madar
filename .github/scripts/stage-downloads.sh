@@ -61,7 +61,7 @@ fi
 # The signed Windows update, when there is one and the gate let it through.
 zip="$BASE-$V-windows.zip"
 ota='null'
-if [ -n "$VERDICT" ] || [ -n "$OTA" ]; then
+if [ -n "$VERDICT" ] || [ -f "$OTA/$zip.release.json" ]; then
   ota=$(jq -cn --arg v "${VERDICT:-none}" '{verdict: $v}')
 fi
 if [ -n "$OTA" ] && [ -f "$OTA/$zip.release.json" ] && [ -f "$OTA/$zip.release.json.sig" ]; then
