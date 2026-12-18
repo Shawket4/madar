@@ -15,6 +15,8 @@ library;
 
 import 'package:dashboard_api/mock.dart';
 
+import '../area_seed.dart';
+
 
 const String _read = 'menu.items.read';
 const String _edit = 'menu.items.edit';
@@ -109,7 +111,8 @@ class ChoicesBackend {
     };
   }
 
-  static const String milkId = '00000000-0000-4000-8000-0000000000a1';
+  /// The seeded Milk group's id: the groups page's `?edit=` finds it.
+  static final String milkId = MenuSeedIds.group('milk');
 
   final Map<String, Map<String, Object?>> docs = {};
   int _revision = 1;

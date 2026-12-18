@@ -50,7 +50,7 @@ void main() {
         'Catalog',
         'Menu',
         'Items',
-        'Choice groups',
+        'Choices',
         'Combos',
         'Deals',
         'Pricing & Availability',

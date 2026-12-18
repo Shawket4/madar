@@ -72,33 +72,7 @@ class StepStock extends ConsumerWidget {
     final sizes = usedOnSizeLabels(ref, d);
     final advanced = ref.watch(choiceToggleProvider(advancedToggle));
 
-    void setEffect(DraftEffect e) => ctl.edit((x) {
-      var next = x.copyWith(
-        stock: DraftStock(
-          effect: e,
-          categoryId: e == DraftEffect.replace ? x.stock.categoryId : null,
-        ),
-      );
-      next = next.copyWith(
-        options: [
-          for (final o in next.options)
-            o.copyWith(
-              poursIngredientId: e == DraftEffect.replace
-                  ? o.poursIngredientId
-                  : null,
-              recipe: e == DraftEffect.recipe ? o.recipe : const [],
-            ),
-        ],
-      );
-      // A drink has one of an ingredient: only a single pick fits.
-      if (e == DraftEffect.replace) {
-        final p = next.pick ?? const DraftPick(min: 1, max: 1);
-        if (p.max != 1) {
-          next = next.copyWith(pick: const DraftPick(min: 1, max: 1));
-        }
-      }
-      return next;
-    });
+    void setEffect(DraftEffect e) => ctl.edit((x) => x.withEffect(e));
 
     void setCategory(String id) => ctl.edit(
       (x) => x.copyWith(

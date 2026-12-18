@@ -107,9 +107,9 @@ void main() {
     await h.shot('groups/usage');
     await h.tap(textIn(dialog(), 'Cancel'));
     await h.tap(labelIn(rowOf(beansId), 'Edit'));
-    await h.tap(textIn(surface('Edit choice group'), 'Manage…'));
+    await h.tap(textIn(surface('Edit choice'), 'Manage…'));
     expect(find.text(_title), findsOneWidget);
-    expect(find.text('Edit choice group'), findsOneWidget);
+    expect(find.text('Edit choice'), findsOneWidget);
   });
 
   testWidgets('MENU-GRP-018 every live item in the menu\'s order, ticked where '

@@ -1008,6 +1008,43 @@ class ChoiceDraft {
     ],
   );
 
+  /// The stock effect [e]: what the other effects held goes (a replace
+  /// choice keeps its category and pours, a recipe choice its lines), and a
+  /// replace choice that is not "Exactly one" / "One at most" falls back to
+  /// the nearest of the two, as the server's swap trigger does (One at most
+  /// when the least was 0, Exactly one otherwise). A stored staff-drink
+  /// allowance (`staff_default`) is never touched here.
+  ChoiceDraft withEffect(DraftEffect e) {
+    var next = copyWith(
+      stock: DraftStock(
+        effect: e,
+        categoryId: e == DraftEffect.replace ? stock.categoryId : null,
+      ),
+      options: [
+        for (final o in options)
+          o.copyWith(
+            poursIngredientId: e == DraftEffect.replace
+                ? o.poursIngredientId
+                : null,
+            recipe: e == DraftEffect.recipe ? o.recipe : const [],
+          ),
+      ],
+    );
+    if (e == DraftEffect.replace && !isAmount) {
+      final p = pick ?? const DraftPick(min: 1, max: 1);
+      final single = p.preset == PickPreset.exactlyOne ||
+          p.preset == PickPreset.oneAtMost;
+      if (!single) {
+        next = next.copyWith(
+          pick: p.min >= 1
+              ? const DraftPick(min: 1, max: 1)
+              : const DraftPick(min: 0, max: 1),
+        );
+      }
+    }
+    return next;
+  }
+
   // ── Steps ──
 
   /// The steps this document walks, in order. A list has "the choices", an

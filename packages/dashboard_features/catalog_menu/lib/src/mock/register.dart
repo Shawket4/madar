@@ -31,7 +31,10 @@ void registerCatalogMenuMocks(MockServer server, MockDb db) {
   registerRecipesMocks(server, db);
   registerGroupsMocks(server, db);
   registerDoseMocks(server, db);
-  registerChoicesMocks(server, db);
+  // Until the old editor's tests move over, the default backend is one from
+  // before the choice API (the probe says no, the old editor opens). A test
+  // or mock mode turns the choice API on with `registerChoicesMocks`.
+  registerChoicesApiMissing(server);
   registerPricingMocks(server, db);
   registerBasesMocks(server, db);
   registerMenuImportMocks(server, db);

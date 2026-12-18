@@ -166,7 +166,7 @@ void main() {
       ('sizes', 'Sizes, price & recipe'),
       ('recipe', 'Sizes, price & recipe'),
       ('steps', "How it's made"),
-      ('modifiers', 'Modifiers'),
+      ('modifiers', 'Choices'),
       ('options', 'Options'),
     ]) {
       testWidgets('MENU-STUDIO-007 ?tab=$tab scrolls to "$title"', (
