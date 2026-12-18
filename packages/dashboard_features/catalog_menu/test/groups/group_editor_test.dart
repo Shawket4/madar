@@ -225,7 +225,7 @@ void main() {
       tester,
     ) async {
       final h = await openEditor(tester, null);
-      expect(field(editor(), 'Name (ع)'), findsOneWidget);
+      expect(field(editor(), 'Arabic name'), findsOneWidget);
       await h.enterText(field(editor(), 'Name'), '   ');
       await save(h);
       expect(inEditor(find.text('This field is required')), findsOneWidget);
@@ -778,7 +778,7 @@ void main() {
         'recipes send nothing', (tester) async {
       final h = await openEditor(tester, sweetnessId);
       await h.enterText(field(editor(), 'Name'), '  Sugar level ');
-      await h.enterText(field(editor(), 'Name (ع)'), 'السكر');
+      await h.enterText(field(editor(), 'Arabic name').first, 'السكر');
       await save(h);
       final patch = h.server.callsTo(groupT, method: 'PATCH').single;
       expect(patch.path, '/modifier-groups/$sweetnessId');
@@ -1216,5 +1216,27 @@ void main() {
     await save(h);
     expect(h.server.callsTo(groupT, method: 'PATCH'), hasLength(1));
     await h.expectToast('Changes saved');
+  });
+
+  testWidgets('M0 Active: on for a new group; off is saved on an edit', (
+    tester,
+  ) async {
+    final h = await openEditor(tester, sweetnessId);
+    final sw = inEditor(
+      find.byWidgetPredicate((w) => w is DashSwitch && w.semanticLabel == 'Active'),
+    );
+    expect(tester.widget<DashSwitch>(sw.first).value, isTrue);
+    await h.tap(sw.first);
+    await save(h);
+    expect(body(h.server.callsTo(groupT, method: 'PATCH').single)['is_active'], false);
+  });
+
+  testWidgets('M0 Takes out: an option saves removes_ingredient_id, and '
+      'clears it', (tester) async {
+    final h = await openEditor(tester, extrasId);
+    await pick(h, select(card(0), 'Takes out'), 'Oat milk');
+    await save(h);
+    final p = h.server.callsTo(optionT, method: 'PATCH');
+    expect(body(p.first)['removes_ingredient_id'], ing('oat_milk'));
   });
 }

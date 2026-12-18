@@ -49,6 +49,7 @@ class MenuUnsavedBar extends StatelessWidget {
     required this.onDiscard,
     required this.onSave,
     this.saving = false,
+    this.canSave = true,
     super.key,
   });
 
@@ -59,6 +60,9 @@ class MenuUnsavedBar extends StatelessWidget {
   final VoidCallback onDiscard;
   final VoidCallback onSave;
   final bool saving;
+
+  /// False while something the bar saves is invalid (Save is disabled).
+  final bool canSave;
 
   @override
   Widget build(BuildContext context) {
@@ -100,7 +104,7 @@ class MenuUnsavedBar extends StatelessWidget {
             label: saveLabel,
             size: DashButtonSize.compact,
             loading: saving,
-            onPressed: saving ? null : onSave,
+            onPressed: saving || !canSave ? null : onSave,
           ),
         ],
       ),

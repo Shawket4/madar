@@ -460,6 +460,18 @@ List<AttachDraft> toAttachDrafts(StudioAggregate s) {
   return [for (final (_, g) in ordered) toAttachDraft(g)];
 }
 
+/// A per-drink Min above its Max (a blank Max is unlimited, so never above).
+bool attachMinOverMax(AttachDraft a) => a.max != null && a.min > a.max!;
+
+/// Whether any attached group that shows Min/Max has a Min above its Max
+/// ([doseGroupIds]: dose groups hide those fields, so they are not asked).
+bool studioMinOverMax(
+  Iterable<AttachDraft> attached, [
+  Set<String> doseGroupIds = const {},
+]) => attached.any(
+  (a) => !doseGroupIds.contains(a.groupId) && attachMinOverMax(a),
+);
+
 /// `modifiersSig`.
 String modifiersSig(List<AttachDraft> attached) => jsonEncode([
   for (final a in attached)
