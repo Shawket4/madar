@@ -1,0 +1,487 @@
+#!/usr/bin/env python3
+"""madar-downloads-pull: put new Shawket4/madar releases on downloads.madar-pos.cloud.
+
+The box PULLS releases from GitHub instead of CI pushing them over SSH (the push
+kept timing out). Installed as /usr/local/bin/madar-downloads-pull and run by
+madar-downloads-pull.timer every 5 minutes as the unprivileged madar-deploy user
+(tool/downloads/*.service, *.timer). Stdlib Python only, like the rebuild.
+
+Each run:
+  1. lists the repo's releases (public repo: the unauthenticated API, 60 requests
+     an hour per IP). The ETag of the last fully handled list is kept, so an
+     unchanged list is a 304 and nothing else happens;
+  2. takes the releases whose tag is v* (pos), dash-v* (dashboard), staff-v*
+     (dawam) or kitchen-v* (kitchen) AND that carry downloads.json, which CI
+     attaches last (.github/scripts/stage-downloads.sh, attach-downloads.sh).
+     A release without it (made before 2026-12-19, or still uploading) is not
+     touched; one already handled is skipped by its state marker;
+  3. downloads every file downloads.json names that the box does not have yet,
+     checks its size and SHA-256 (against downloads.json AND GitHub's own digest
+     of the asset), and only when the WHOLE release checks out moves the files
+     into files/<product>/<version>/ under their downloads names with their
+     .sha256 sidecars: exactly where the SSH push put them. A published file is
+     never replaced (the push's --ignore-existing);
+  4. places the signed Windows update (<zip>.release.json + .sig) only when
+     downloads.json says the release gate let it through (passed /
+     skipped-pre-ota) and the signed release names the published zip's exact
+     size, SHA-256 and URL. It never signs anything: CI signs with
+     UPDATE_SIGNING_KEY and the apps check that signature;
+  5. runs madar-downloads-rebuild (manifest, latest links, update channels)
+     under the same lock the SSH gate's rebuild takes.
+
+Files move in with an atomic rename from a staging folder on the same
+filesystem, so the page never lists a half file. Idempotent: run it again and it
+does nothing. Log: stdout (journald) and, for anything it changed or refused,
+<log-file>.
+
+    madar-downloads-pull                      # what the timer runs
+    madar-downloads-pull --tag v0.26.0        # (re)check these tags now, ignoring the cursor
+    madar-downloads-pull --force              # recheck every release with downloads.json
+    madar-downloads-pull --dry-run            # say what it would do, change nothing
+    madar-downloads-pull --root /tmp/dl --state /tmp/dl-state ...   # a scratch tree
+
+Exit 0: done (or nothing to do); 1: something failed (it is retried next run).
+"""
+import argparse, calendar, datetime, fcntl, hashlib, json, os, re, shutil, subprocess, sys, time
+import urllib.error, urllib.request
+
+REPO = "Shawket4/madar"
+API = os.environ.get("MADAR_PULL_API", "https://api.github.com")  # overridden only by tests
+UA = "madar-downloads-pull"
+DOWNLOADS = "https://downloads.madar-pos.cloud"
+# Tag prefix -> (product folder, file base name). The push path's names
+# (stage-downloads.sh); "v" last: it is a prefix of nothing else, checked after the rest.
+PRODUCTS = [("dash-v", "dashboard", "Madar-Dashboard"), ("staff-v", "dawam", "Dawam"),
+            ("kitchen-v", "kitchen", "Madar-Kitchen"), ("v", "pos", "Madar-POS")]
+OTA_OK = ("passed", "skipped-pre-ota")  # tool/ota/gate.ps1: the verdicts that publish the update
+VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+SHA = re.compile(r"^[0-9a-f]{64}$")
+CHUNK = 1 << 20
+
+
+class Pending(Exception):
+    """Not ready yet (an asset still uploading): try again next run, no error."""
+
+
+class Refused(Exception):
+    """This release can never be taken as it is (bad downloads.json, wrong bytes)."""
+
+
+class Puller:
+    def __init__(self, a):
+        self.a = a
+        self.files = os.path.join(a.root, "files")
+        self.changed = False
+        self.errors = 0
+        self.pending = 0
+
+    # ── log ────────────────────────────────────────────────────────────────
+    def log(self, msg, event=True):
+        print(msg, flush=True)
+        if event and self.a.log_file and not self.a.dry_run:
+            try:
+                with open(self.a.log_file, "a") as f:
+                    f.write(time.strftime("%Y-%m-%dT%H:%M:%SZ ", time.gmtime()) + msg + "\n")
+            except OSError as e:
+                print(f"(cannot write {self.a.log_file}: {e})", flush=True)
+
+    # ── GitHub ─────────────────────────────────────────────────────────────
+    def get(self, url, headers=None, timeout=60):
+        h = {"User-Agent": UA, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+        h.update(headers or {})
+        return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=timeout)
+
+    def releases(self, etag):
+        """(list, new etag), or (None, etag) when unchanged since `etag`."""
+        url = f"{API}/repos/{REPO}/releases?per_page={self.a.per_page}"
+        try:
+            r = self.get(url, {"If-None-Match": etag} if etag else None)
+        except urllib.error.HTTPError as e:
+            if e.code == 304:
+                return None, etag
+            left = e.headers.get("X-RateLimit-Remaining")
+            reset = e.headers.get("X-RateLimit-Reset")
+            if e.code in (403, 429) and left == "0":
+                when = time.strftime("%H:%M:%SZ", time.gmtime(int(reset))) if reset else "later"
+                raise RuntimeError(f"GitHub API rate limit used up; resets at {when}")
+            raise RuntimeError(f"GitHub API {e.code} for {url}")
+        left = r.headers.get("X-RateLimit-Remaining")
+        if left is not None and int(left) < 10:
+            self.log(f"note: only {left} GitHub API requests left this hour", event=False)
+        return json.load(r), r.headers.get("ETag", "")
+
+    def download(self, url, dest, size, sha, digest=None):
+        """Stream `url` to `dest`, checking size and SHA-256. Retried 3 times."""
+        last = None
+        for attempt in range(1, 4):
+            try:
+                h = hashlib.sha256()
+                n = 0
+                with self.get(url, {"Accept": "application/octet-stream"}, timeout=120) as r, open(dest, "wb") as f:
+                    while True:
+                        b = r.read(CHUNK)
+                        if not b:
+                            break
+                        h.update(b)
+                        f.write(b)
+                        n += len(b)
+                got = h.hexdigest()
+                if n != size:  # cut short (or longer): a transfer problem, retried
+                    raise OSError(f"got {n} bytes, downloads.json says {size}")
+                if got != sha:
+                    raise Refused(f"{os.path.basename(dest)}: sha256 {got}, downloads.json says {sha}")
+                if digest and digest.startswith("sha256:") and digest[7:] != got:
+                    raise Refused(f"{os.path.basename(dest)}: GitHub's digest {digest} is not the bytes downloads.json names")
+                return
+            except Refused:
+                os.unlink(dest)
+                raise
+            except (OSError, urllib.error.URLError) as e:
+                last = e
+                if os.path.exists(dest):
+                    os.unlink(dest)
+                time.sleep(5 * attempt)
+        raise RuntimeError(f"download failed 3 times: {url}: {last}")
+
+    # ── state ──────────────────────────────────────────────────────────────
+    def state(self, *p):
+        return os.path.join(self.a.state, *p)
+
+    def read_state(self, name, default=""):
+        try:
+            return open(self.state(name)).read().strip()
+        except OSError:
+            return default
+
+    def write_state(self, name, value):
+        if self.a.dry_run:
+            return
+        p = self.state(name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p + ".tmp", "w") as f:
+            f.write(value + "\n")
+        os.replace(p + ".tmp", p)
+
+    # ── one release ────────────────────────────────────────────────────────
+    def product_of(self, tag):
+        for prefix, product, base in PRODUCTS:
+            if tag.startswith(prefix):
+                v = tag[len(prefix):]
+                if VERSION.match(v):
+                    return product, base, v
+        return None
+
+    def take(self, rel, product, base, version):
+        """Mirror one release. Returns a short summary; raises Pending/Refused/RuntimeError."""
+        tag = rel["tag_name"]
+        assets = {x["name"]: x for x in rel.get("assets", [])}
+        man_asset = assets["downloads.json"]
+        if man_asset.get("state") != "uploaded":
+            raise Pending("downloads.json is still uploading")
+        with self.get(man_asset["browser_download_url"], {"Accept": "application/octet-stream"}) as r:
+            m = json.load(r)
+
+        # downloads.json must describe this release and only safe names.
+        if m.get("schema") != 1 or m.get("product") != product or m.get("version") != version or m.get("tag") != tag:
+            raise Refused(f"downloads.json is for {m.get('product')} {m.get('version')} ({m.get('tag')}), not {product} {version} ({tag})")
+        prefix = f"{base}-{version}-"
+
+        def entry(e, what):
+            if not isinstance(e, dict) or not all(k in e for k in ("asset", "size", "sha256")):
+                raise Refused(f"downloads.json: bad {what} entry {e!r}")
+            if not isinstance(e["size"], int) or e["size"] <= 0 or not SHA.match(str(e["sha256"])):
+                raise Refused(f"downloads.json: bad size or sha256 for {what} {e.get('asset')}")
+            a = assets.get(e["asset"])
+            if a is None or a.get("state") != "uploaded":
+                raise Pending(f"asset {e['asset']} is not on the release yet")
+            if a.get("size") != e["size"]:
+                raise Pending(f"asset {e['asset']} is {a.get('size')} bytes on GitHub, downloads.json says {e['size']}")
+            return a
+
+        files = m.get("files") or []
+        if not files:
+            raise Refused("downloads.json lists no files")
+        names = set()
+        for e in files:
+            entry(e, "file")
+            n = e.get("name", "")
+            if not NAME.match(n) or not n.startswith(prefix) or n.endswith((".sha256", ".partial", ".release.json", ".sig")):
+                raise Refused(f"downloads.json: name {n!r} is not {prefix}<platform>.<ext>")
+            if n in names:
+                raise Refused(f"downloads.json: {n} twice")
+            names.add(n)
+
+        target = os.path.join(self.files, product, version)
+        todo, kept = [], []
+        for e in files:
+            p = os.path.join(target, e["name"])
+            if os.path.lexists(p):
+                have = sidecar_sha(p + ".sha256")
+                if have and have != e["sha256"]:
+                    # Windows first: the second run rebuilt the zip. Published bytes stay.
+                    kept.append(e["name"])
+                if not have:
+                    # A push cut short before its sidecar: add it if the bytes are right.
+                    if sha256_file(p) == e["sha256"]:
+                        todo.append(dict(e, sidecar_only=True))
+                    else:
+                        self.log(f"{tag}: {e['name']} is on the box with other bytes and no sidecar: left alone")
+                continue
+            todo.append(e)
+
+        # The signed Windows update: only what the gate let through, never signed here.
+        ota = m.get("ota") or None
+        ota_todo = []
+        if ota and ota.get("verdict") in OTA_OK and ota.get("release") and ota.get("signature"):
+            zipname = ota.get("zip", "")
+            if zipname not in names or not zipname.endswith("-windows.zip"):
+                raise Refused(f"downloads.json: the signed update names {zipname!r}, not a Windows zip of this release")
+            rj, sg = os.path.join(target, zipname + ".release.json"), os.path.join(target, zipname + ".release.json.sig")
+            if os.path.lexists(rj) != os.path.lexists(sg):
+                # Half a signed update on the box: never pair it with another signing's half.
+                raise Refused(f"only one of {zipname}.release.json / .sig is on the box: fix by hand")
+            if not os.path.lexists(rj):
+                for part, suffix in (("release", ".release.json"), ("signature", ".release.json.sig")):
+                    e = ota[part]
+                    entry(e, part)
+                    if e["asset"] != zipname + suffix:
+                        raise Refused(f"downloads.json: the signed update's {part} is {e['asset']}, not {zipname + suffix}")
+                    ota_todo.append(e)
+        elif ota:
+            v = ota.get("verdict")
+            if v not in OTA_OK:
+                self.log(f"{tag}: no Windows update to publish (gate verdict: {v})", event=False)
+
+        if not todo and not ota_todo:
+            return "already published" + (f" (kept the box's {', '.join(kept)})" if kept else "")
+
+        need = sum(e["size"] for e in todo if not e.get("sidecar_only")) + sum(e["size"] for e in ota_todo)
+        if self.a.dry_run:
+            return f"would publish {len(todo)} file(s) + {len(ota_todo)} update file(s), {need / 1e6:.1f} MB"
+        os.makedirs(self.a.staging, exist_ok=True)
+        st = os.statvfs(self.a.staging)
+        free = st.f_bavail * st.f_frsize
+        if free - need < self.a.min_free_gb * (1 << 30):
+            raise RuntimeError(f"not enough disk: {free >> 20} MiB free, {need >> 20} MiB needed, {self.a.min_free_gb} GiB must stay free")
+
+        stage = os.path.join(self.a.staging, tag)
+        shutil.rmtree(stage, ignore_errors=True)
+        os.makedirs(stage)
+        try:
+            for e in todo + ota_todo:
+                if e.get("sidecar_only"):
+                    continue
+                a = assets[e["asset"]]
+                dest = os.path.join(stage, e.get("name") or e["asset"])
+                self.download(a["browser_download_url"], dest, e["size"], e["sha256"], a.get("digest"))
+                t = iso_time(a.get("updated_at") or rel.get("published_at"))
+                if t:
+                    os.utime(dest, (t, t))
+
+            # The signed update must name the zip that is (or will be) published:
+            # its bytes, its size and its address. Else it is not offered.
+            if ota_todo:
+                zipname = ota["zip"]
+                zp = os.path.join(target, zipname)
+                if os.path.lexists(zp):
+                    zsize, zsha = os.path.getsize(zp), sha256_file(zp)
+                else:
+                    ze = next(e for e in files if e["name"] == zipname)
+                    zsize, zsha = ze["size"], ze["sha256"]
+                try:
+                    signed = json.loads(open(os.path.join(stage, ota["release"]["asset"]), "rb").read().decode("utf-8"))
+                except ValueError:
+                    signed = {}
+                url = f"{DOWNLOADS}/files/{product}/{version}/{zipname}"
+                if signed.get("size") != zsize or str(signed.get("sha256", "")).lower() != zsha or signed.get("url") != url:
+                    self.log(f"{tag}: ERROR the signed update does not name the published {zipname} "
+                             f"({zsize} bytes {zsha}): the Windows update is NOT published")
+                    self.errors += 1
+                    for e in ota_todo:
+                        os.unlink(os.path.join(stage, e["asset"]))
+                    ota_todo = []
+
+            # Everything checked: move it in, under the lock the SSH gate's rebuild takes.
+            placed = []
+            with locked(self.a.lock):
+                missing, d = [], target
+                while not os.path.isdir(d):
+                    missing.append(d)
+                    d = os.path.dirname(d)
+                for d in reversed(missing):
+                    os.mkdir(d)
+                    os.chmod(d, 0o755)  # as rsync made them
+                for e in todo:
+                    n = e["name"]
+                    p = os.path.join(target, n)
+                    if not e.get("sidecar_only"):
+                        if os.path.lexists(p):  # the SSH push got there first
+                            continue
+                        os.chmod(os.path.join(stage, n), 0o644)
+                        os.replace(os.path.join(stage, n), p)
+                    write_file(p + ".sha256", f"{e['sha256']}  {n}\n")
+                    placed.append(n)
+                for e in ota_todo:  # after the zip it names
+                    p = os.path.join(target, e["asset"])
+                    if os.path.lexists(p):
+                        continue
+                    os.chmod(os.path.join(stage, e["asset"]), 0o644)
+                    os.replace(os.path.join(stage, e["asset"]), p)
+                    placed.append(e["asset"])
+        finally:
+            shutil.rmtree(stage, ignore_errors=True)
+        if placed:
+            self.changed = True
+        msg = f"published {len(placed)} file(s): {', '.join(placed)}" if placed else "nothing new"
+        if ota_todo:
+            msg += f" [Windows update: gate {ota['verdict']}]"
+        if kept:
+            msg += f" (kept the box's {', '.join(kept)})"
+        return msg
+
+    # ── one run ────────────────────────────────────────────────────────────
+    def run(self):
+        os.makedirs(self.a.state, exist_ok=True)
+        forced = bool(self.a.tag) or self.a.force
+        etag = "" if forced else self.read_state("etag")
+        rels, new_etag = self.releases(etag)
+        if rels is None:
+            self.log("no new releases (GitHub list unchanged)", event=False)
+            return 0
+        seen = 0
+        for rel in rels:
+            tag = rel.get("tag_name", "")
+            if rel.get("draft") or (self.a.tag and tag not in self.a.tag):
+                continue
+            p = self.product_of(tag)
+            if p is None:
+                continue
+            man = next((x for x in rel.get("assets", []) if x["name"] == "downloads.json"), None)
+            if man is None:
+                if self.a.tag:
+                    self.log(f"{tag}: no downloads.json on the release (made before the pull, or still uploading)")
+                continue
+            seen += 1
+            # Handled (done/) or refused (refused/) for THIS downloads.json: skip. A new
+            # downloads.json (CI attached it again) is a new key, so it is looked at again.
+            key = f"{man['id']} {man.get('updated_at')} {man.get('size')} {man.get('digest') or ''}"
+            if not forced and key in (self.read_state(os.path.join("done", tag)), self.read_state(os.path.join("refused", tag))):
+                continue
+            try:
+                msg = self.take(rel, *p)
+                self.log(f"{tag}: {msg}", event=not msg.startswith(("already", "would")))
+                self.write_state(os.path.join("done", tag), key)
+            except Pending as e:
+                self.pending += 1
+                self.log(f"{tag}: waiting: {e}", event=False)
+            except Refused as e:
+                # Never fixes itself: say it once, then leave it until downloads.json changes
+                # (or `--tag` asks again).
+                self.errors += 1
+                self.log(f"{tag}: ERROR refused, not published: {e}")
+                self.write_state(os.path.join("refused", tag), key)
+            except (RuntimeError, OSError, ValueError) as e:
+                self.errors += 1
+                self.log(f"{tag}: ERROR (retried next run): {e}")
+        if self.a.tag and seen == 0:
+            self.log(f"none of {', '.join(self.a.tag)} has downloads.json in the newest {self.a.per_page} releases")
+        if self.changed and not self.a.no_rebuild:
+            with locked(self.a.lock):
+                r = subprocess.run([self.a.rebuild, self.a.root], capture_output=True, text=True)
+            out = (r.stdout + r.stderr).strip()
+            if r.returncode != 0:
+                self.errors += 1
+                self.log(f"ERROR rebuild failed ({r.returncode}): {out}")
+            else:
+                self.log(f"rebuild: {out}")
+        if not forced and self.errors == 0 and self.pending == 0 and new_etag:
+            self.write_state("etag", new_etag)
+        if self.errors == 0 and self.pending == 0 and not self.changed:
+            self.log("nothing new", event=False)
+        return 1 if self.errors else 0
+
+
+# ── helpers ────────────────────────────────────────────────────────────────
+def sha256_file(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(CHUNK), b""):
+            h.update(b)
+    return h.hexdigest()
+
+
+def sidecar_sha(p):
+    """The hash a .sha256 sidecar names, or "" (missing, empty or not a hash)."""
+    try:
+        with open(p) as f:
+            parts = f.read().split()
+    except OSError:
+        return ""
+    return parts[0].lower() if parts and SHA.match(parts[0].lower()) else ""
+
+
+def write_file(p, text):
+    with open(p + ".tmp", "w") as f:
+        f.write(text)
+    os.chmod(p + ".tmp", 0o644)
+    os.replace(p + ".tmp", p)
+
+
+def iso_time(s):
+    try:
+        return calendar.timegm(datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").timetuple())
+    except (TypeError, ValueError):
+        return None
+
+
+class locked:
+    def __init__(self, path, block=True):
+        self.path, self.block = path, block
+
+    def __enter__(self):
+        self.f = open(self.path, "a")
+        fcntl.flock(self.f, fcntl.LOCK_EX | (0 if self.block else fcntl.LOCK_NB))
+        return self
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.f, fcntl.LOCK_UN)
+        self.f.close()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--root", default="/var/www/madar-downloads", help="the downloads tree (files/ under it)")
+    ap.add_argument("--state", default=os.environ.get("STATE_DIRECTORY", "/var/lib/madar-downloads-pull"),
+                    help="the ETag cursor and the per-tag done markers")
+    ap.add_argument("--staging", help="where downloads land first; must be on the root's filesystem "
+                                      "(default: <root>/.pull-staging, which nginx does not serve)")
+    ap.add_argument("--lock", default="/home/madar-deploy/.rebuild.lock", help="shared with the SSH gate's rebuild")
+    ap.add_argument("--rebuild", default="/usr/local/bin/madar-downloads-rebuild")
+    ap.add_argument("--log-file", default=os.path.join(os.environ.get("LOGS_DIRECTORY", "/var/log/madar-downloads-pull"), "pull.log"))
+    ap.add_argument("--tag", action="append", help="only these tags, ignoring the cursor and done markers (repeatable)")
+    ap.add_argument("--force", action="store_true", help="ignore the cursor and done markers")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-rebuild", action="store_true")
+    ap.add_argument("--per-page", type=int, default=30)
+    ap.add_argument("--min-free-gb", type=float, default=5.0, help="never fill the disk below this")
+    a = ap.parse_args()
+    a.root = os.path.abspath(a.root)
+    a.staging = os.path.abspath(a.staging or os.path.join(a.root, ".pull-staging"))
+    if a.log_file and not os.path.isdir(os.path.dirname(a.log_file)):
+        a.log_file = None
+    os.umask(0o002)  # as the SSH gate's sessions: the rebuild's files stay group-writable
+    os.makedirs(a.state, exist_ok=True)
+    try:
+        with locked(os.path.join(a.state, "run.lock"), block=False):
+            return Puller(a).run()
+    except BlockingIOError:
+        print("another run is in progress", flush=True)
+        return 0
+    except (RuntimeError, OSError, ValueError) as e:  # the release list: network, API, JSON
+        Puller(a).log(f"ERROR {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

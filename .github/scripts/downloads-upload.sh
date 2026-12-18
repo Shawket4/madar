@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
+# THE SSH FALLBACK (one release cycle from 2026-12-19, then removed): the box now
+# PULLS each release (tool/downloads/madar-downloads-pull) once downloads.json is
+# on it (attach-downloads.sh), so the workflows run this with continue-on-error.
+#
 # Upload a prepared staging tree to https://downloads.madar-pos.cloud and have the
-# box rebuild its manifest, retrying, and FAILING the step when it never works.
+# box rebuild its manifest, retrying, and failing the step when it never works.
 #
 #   .github/scripts/downloads-upload.sh <staging-dir> <label>
 #
-# <staging-dir> is the tree to mirror (<product>/<version>/<files + .sha256>).
-# Env: DOWNLOADS_SSH_KEY, DOWNLOADS_HOST, DOWNLOADS_KNOWN_HOSTS (secrets).
+# <staging-dir> is the tree to mirror (<product>/<version>/<files + .sha256>),
+# made by stage-downloads.sh.
+# Env: DOWNLOADS_SSH_KEY, DOWNLOADS_HOST, DOWNLOADS_KNOWN_HOSTS (secrets); a
+# missing one is a warning (skipped).
 #
 # Resume = re-run rsync. It skips every file already complete under its final
 # name (-t keeps mtimes, --ignore-existing never replaces published bytes), and
@@ -18,6 +24,10 @@
 # rebuild by `timeout 90`. Worst case about 61 minutes (5 x 690 s + 225 s).
 set -euo pipefail
 STAGE="$1"; LABEL="${2:-downloads}"
+if [ -z "${DOWNLOADS_SSH_KEY:-}" ] || [ -z "${DOWNLOADS_HOST:-}" ] || [ -z "${DOWNLOADS_KNOWN_HOSTS:-}" ]; then
+  echo "::warning::DOWNLOADS_SSH_KEY / DOWNLOADS_HOST / DOWNLOADS_KNOWN_HOSTS not all set: skipping the SSH push (the box pulls the release)."
+  exit 0
+fi
 KEY="$RUNNER_TEMP/dl_key"; KH="$RUNNER_TEMP/dl_kh"
 trap 'rm -f "$KEY" "$KH"' EXIT
 install -m 600 /dev/null "$KEY"
@@ -46,9 +56,9 @@ for ((i = 1; i <= MAX; i++)); do
     sleep "$w"
   fi
 done
-msg="Could not publish $LABEL to downloads.madar-pos.cloud after $MAX attempts ($last). The GitHub Release exists and is fine. Re-run this workflow run's failed job once the box is reachable (GitHub runner IPs may be blocked at the VPS firewall), or publish by hand: stage the files as <product>/<version>/<name> with .sha256 sidecars, rsync -rt --ignore-existing them as madar-deploy, then run its rebuild."
-echo "::error title=Downloads publish failed::$msg"
+msg="The SSH push of $LABEL to downloads.madar-pos.cloud failed after $MAX attempts ($last). Nothing to do: the box pulls the release from GitHub within about 5 minutes of downloads.json being attached (madar-downloads-pull on the box)."
+echo "::warning title=Downloads SSH push failed (fallback only)::$msg"
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  { echo "### Downloads publish FAILED"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
+  { echo "### Downloads SSH push failed (fallback only)"; echo; echo "$msg"; } >> "$GITHUB_STEP_SUMMARY"
 fi
 exit 1
