@@ -44,9 +44,10 @@ jobs:
       # The whole staff tree. `flutter analyze .` at the root (ci.yml) covers
       # it too; naming the packages here keeps the failure pointing at the app
       # rather than at a repo-wide run.
+      # Infos fail the build on purpose (Release C: zero warnings).
       - name: Analyze
         run: |
-          flutter analyze \
+          flutter analyze --fatal-infos --fatal-warnings \
             apps/staff \
             packages/staff_core \
             packages/features/dawam_auth \
