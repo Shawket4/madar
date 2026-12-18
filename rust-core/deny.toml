@@ -60,6 +60,16 @@ crate = "madar-api"
 expression = "LicenseRef-Proprietary"
 license-files = []
 
+# allo-isolate 0.1.27 (via flutter_rust_bridge) names its LICENSE file in
+# Cargo.toml (`license-file`) but sets no `license` expression. Checked by hand:
+# the file is the unmodified Apache License 2.0 text. (No license-files hash
+# here: cargo-deny 0.20 ignores a clarification whose hash it computes
+# differently, and then warns again.)
+[[licenses.clarify]]
+crate = "allo-isolate"
+expression = "Apache-2.0"
+license-files = []
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
