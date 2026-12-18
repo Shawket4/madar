@@ -168,9 +168,12 @@ class _AddonDialogState extends ConsumerState<AddonDialog> {
     final groups =
         ref.watch(modifierGroupsProvider(_groupsKey)).value ??
         const <GroupOut>[];
+    // Every shared group is offered, an untyped one too (its options show on
+    // the till; the old filter hid them here). Another item's own "Options"
+    // set is not a reusable group.
     final choices = [
       for (final g in groups)
-        if (g.legacyAddonType != null) g,
+        if (g.isItemOptions != true) g,
     ];
     final groupField = DashSelectField<String>(
       label: t('menu.groups.addonGroup'),

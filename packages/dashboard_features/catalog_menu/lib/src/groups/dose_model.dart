@@ -274,6 +274,21 @@ void applyPreset(DoseDraft d, GroupAmount preset) {
     ..stops = p.stops;
 }
 
+/// The unit words the sugar preset fits (teaspoons).
+const _teaspoonWords = {'tsp', 'teaspoon', 'معلقة', 'ملعقة'};
+
+/// Whether the standard-sugar preset is offered: on a NEW dose (none stored
+/// yet), or one whose unit ([unit] or its Arabic word [unitAr]) is a
+/// teaspoon. On an Espresso dose in grams it only gets in the way.
+bool sugarPresetOffered({
+  required bool isNew,
+  required String unit,
+  String unitAr = '',
+}) =>
+    isNew ||
+    _teaspoonWords.contains(unit.trim().toLowerCase()) ||
+    _teaspoonWords.contains(unitAr.trim().toLowerCase());
+
 /// An optional dose opening above zero: an older till rings the starting
 /// amount on a line whose dial was not touched (it knows no "optional").
 /// Said, never refused.

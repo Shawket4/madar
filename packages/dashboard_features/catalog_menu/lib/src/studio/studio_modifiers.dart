@@ -243,53 +243,71 @@ class StudioModifiersSection extends ConsumerWidget {
                 dose: dose,
                 readOnly: !canEditGroups,
               ),
-            Container(
-              padding: const EdgeInsets.only(top: Space.md),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: c.hairline)),
-              ),
-              child: Wrap(
-                spacing: Space.xl,
-                runSpacing: Space.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: Space.xs,
-                    children: [
-                      DashSwitch(
-                        value: a.isRequired,
-                        semanticLabel: t('menu.studio.modifiers.required'),
-                        onChanged: (v) => update(i, a.copyWith(isRequired: v)),
-                      ),
+            // A dose is dialled, not picked: its Required / Min / Max are not
+            // asked (what is stored is left as it was).
+            if (doseRule == null)
+              Container(
+                padding: const EdgeInsets.only(top: Space.md),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.hairline)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.xs,
+                  children: [
+                    Wrap(
+                      spacing: Space.xl,
+                      runSpacing: Space.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: Space.xs,
+                          children: [
+                            DashSwitch(
+                              value: a.isRequired,
+                              semanticLabel: t('menu.studio.modifiers.required'),
+                              onChanged: (v) => update(i, a.copyWith(isRequired: v)),
+                            ),
+                            Text(
+                              t('menu.studio.modifiers.required'),
+                              style: DashType.body.copyWith(color: c.textPrimary),
+                            ),
+                          ],
+                        ),
+                        _CountField(
+                          label: t('menu.studio.modifiers.min'),
+                          value: '${a.min}',
+                          onChanged: (v) => update(
+                            i,
+                            a.copyWith(min: v.isEmpty ? 0 : int.tryParse(v) ?? 0),
+                          ),
+                        ),
+                        _CountField(
+                          label: t('menu.studio.modifiers.max'),
+                          value: a.max == null ? '' : '${a.max}',
+                          placeholder: t('menu.studio.modifiers.unlimited'),
+                          onChanged: (v) => update(
+                            i,
+                            a.copyWith(
+                              max: () => v.isEmpty ? null : int.tryParse(v) ?? 0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (attachMinOverMax(a))
                       Text(
-                        t('menu.studio.modifiers.required'),
-                        style: DashType.body.copyWith(color: c.textPrimary),
+                        t(
+                          'menu.studio.modifiers.minAboveMax',
+                          defaultValue: "Min can't be higher than Max.",
+                        ),
+                        key: ValueKey('studio-min-over-max-${a.groupId}'),
+                        style: DashType.small.copyWith(color: c.danger),
                       ),
-                    ],
-                  ),
-                  _CountField(
-                    label: t('menu.studio.modifiers.min'),
-                    value: '${a.min}',
-                    onChanged: (v) => update(
-                      i,
-                      a.copyWith(min: v.isEmpty ? 0 : int.tryParse(v) ?? 0),
-                    ),
-                  ),
-                  _CountField(
-                    label: t('menu.studio.modifiers.max'),
-                    value: a.max == null ? '' : '${a.max}',
-                    placeholder: t('menu.studio.modifiers.unlimited'),
-                    onChanged: (v) => update(
-                      i,
-                      a.copyWith(
-                        max: () => v.isEmpty ? null : int.tryParse(v) ?? 0,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       );

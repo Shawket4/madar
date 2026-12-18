@@ -18,6 +18,8 @@ import 'dart:typed_data';
 import 'package:dashboard_api/dashboard_api.dart'
     show
         ApiFilePart,
+        GroupOut,
+        ItemDose,
         OrgIngredient,
         RecipeStepPreset,
         StudioAggregate,
@@ -258,9 +260,32 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     if (s != null) setState(() => _seed(s, force: true));
   }
 
+  /// The attached groups that are doses (they hide Required / Min / Max, so
+  /// those are not validated).
+  Set<String> _doseGroupIds() {
+    final org = ref.read(orgIdProvider);
+    final groups = org == null
+        ? const <GroupOut>[]
+        : ref
+                  .read(
+                    modifierGroupsProvider((orgId: org, includeInactive: false)),
+                  )
+                  .value ??
+              const <GroupOut>[];
+    return {
+      for (final d
+          in ref.read(itemDosesProvider(widget.itemId)).value ??
+              const <ItemDose>[])
+        d.groupId,
+      for (final g in groups)
+        if (g.amount != null) g.id,
+    };
+  }
+
   Future<void> _save() async {
     final s = ref.read(menuStudioProvider(widget.itemId)).value;
     if (s == null || _saving) return;
+    if (studioMinOverMax(_attached, _doseGroupIds())) return;
     final t = ref.read(tProvider);
     final item = _item;
     final blocks = _blocks;
@@ -538,6 +563,12 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
         ((serverImage != null || studio.image != null) && !_imageRemoved);
 
     final dirtyCount = _dirtyCount;
+    // Watched so the Save state follows a dose read landing.
+    if (orgId != null) {
+      ref.watch(modifierGroupsProvider((orgId: orgId, includeInactive: false)));
+    }
+    ref.watch(itemDosesProvider(widget.itemId));
+    final minOverMax = studioMinOverMax(_attached, _doseGroupIds());
     final sections = <Widget>[
       StudioSection(
         key: _sections['item'],
@@ -658,6 +689,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
               discardLabel: t('menu.studio.discard'),
               saveLabel: t('common.save'),
               saving: _saving,
+              canSave: !minOverMax,
               onDiscard: _discard,
               onSave: _save,
             ),
