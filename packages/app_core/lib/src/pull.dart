@@ -53,6 +53,7 @@ const List<String> boardTables = [
   CoreTables.bookings,
   CoreTables.floor,
   CoreTables.sync,
+  CoreTables.customers,
 ];
 
 /// Re-reads every board from local rows when the app comes back to the

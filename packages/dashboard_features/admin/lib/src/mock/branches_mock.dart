@@ -39,7 +39,6 @@ import 'package:dashboard_api/dashboard_api.dart';
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart'
     show TransportRealtimeGateway;
-import 'package:dashboard_kit/dashboard_kit.dart' show dashDefaultTimezone;
 
 import '../area_seed.dart' show AdminTables;
 
@@ -81,7 +80,7 @@ void registerBranchesMocks(MockServer server, MockDb db) {
     req.requireCap('branches.create');
     final body = req.bodyAs(CreateBranchRequest.fromJson);
     req.requireSameOrg(body.orgId);
-    final org = db['orgs'].get(body.orgId, what: 'Organization not found');
+    db['orgs'].get(body.orgId, what: 'Organization not found');
     final tz = body.timezone;
     if (tz != null && tz.isNotEmpty) _checkTimezone(req, tz);
     final ip = body.printerIp;
@@ -98,9 +97,9 @@ void registerBranchesMocks(MockServer server, MockDb db) {
       'name': body.name,
       'address': body.address,
       'phone': body.phone,
-      'timezone': (tz == null || tz.isEmpty)
-          ? (org['timezone'] as String? ?? dashDefaultTimezone)
-          : tz,
+      // Its own zone only when one was sent: otherwise it follows the
+      // business (`timezone_own: null`, FDASH-U7).
+      'timezone': (tz == null || tz.isEmpty) ? null : tz,
       'printer_brand': body.printerBrand?.toJson(),
       'printer_ip': ip,
       'printer_port': body.printerPort ?? 9100,
@@ -175,6 +174,10 @@ void registerBranchesMocks(MockServer server, MockDb db) {
     }
     if (kind is String) row['kind'] = kind;
 
+    // FDASH-U7: an explicit null puts the branch back on the business's zone.
+    if (body.containsKey('timezone') && body['timezone'] == null) {
+      row['timezone'] = null;
+    }
     final before = (row['old_bill_hours'], row['standard_float']);
     for (final key in _coalesced) {
       final v = body[key];
@@ -234,6 +237,7 @@ Map<String, Object?> _answer(MockDb db, Map<String, Object?> row) {
   return {
     ...withServePick(db, row),
     'timezone': row['timezone'] ?? org?['timezone'] ?? MockClock.timezone,
+    'timezone_own': row['timezone'],
     'org_logo_url': org?['logo_url'],
     'org_receipt_footer': org?['receipt_footer'],
   };

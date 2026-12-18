@@ -45,6 +45,7 @@
     "COST_UNKNOWN": "a combo economics warning in a 200 answer, not a refusal; the combo editor words it (combos.*)",
     "MARGIN_BELOW_MIN": "a combo economics warning in a 200 answer, not a refusal; the combo editor words it (combos.*)",
     "NO_SAVING": "a combo economics warning in a 200 answer, not a refusal; the combo editor words it (combos.*)",
+    "SPOT_UNLOCK_SPENT": "the till's look-at-a-spot write losing a race for its unlock; replay books it again, no screen receives it",
     "SLOT_EMPTY_NOW": "a combo economics warning in a 200 answer, not a refusal; the combo editor words it (combos.*)",
     "CONTACT_VERIFICATION_REQUIRED": "the online-order identity flow branches on it (use-order-identity.tsx) and shows its own words",
     "IDENTITY_CHOICE_REQUIRED": "the online-order identity flow branches on it (use-order-identity.tsx) and shows its own words",

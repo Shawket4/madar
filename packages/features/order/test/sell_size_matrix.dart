@@ -942,11 +942,7 @@ void _ownedControllersMain() {
   );
 
   Future<void> rename(WidgetTester tester, String chip) async {
-    tester
-        .widget<HeldOrdersStrip>(find.byType(HeldOrdersStrip))
-        .tabs
-        .firstWhere((t) => t.key == chip)
-        .onRename!();
+    _parkedTabs(tester).firstWhere((t) => t.key == chip).onRename!();
     await _settle(tester);
   }
 
@@ -1679,6 +1675,8 @@ class _SizeBridge extends _FakeBridge {
             stops: _sizeDoseStops,
             startTicks: 160,
             unitPriceMinor: 50,
+            optional: false,
+            namedStops: const [],
           ),
       ]);
     }

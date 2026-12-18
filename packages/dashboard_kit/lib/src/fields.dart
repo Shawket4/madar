@@ -1515,8 +1515,16 @@ class DashTimezoneSelect extends StatelessWidget {
     this.label,
     this.errorText,
     this.enabled = true,
+    this.inheritLabel,
     super.key,
   });
+
+  /// The value of the "follow the business's zone" choice ([inheritLabel]).
+  static const String inheritValue = '__inherit__';
+
+  /// Offers "follow the business's zone" first, under this label; picking it
+  /// reports [inheritValue] (a branch with no zone of its own).
+  final String? inheritLabel;
 
   /// From `GET /timezones`.
   final List<String> zones;
@@ -1530,7 +1538,16 @@ class DashTimezoneSelect extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.dashStrings;
     final opts = [
-      if (value != null && value!.isNotEmpty && !zones.contains(value))
+      if (inheritLabel != null)
+        DashOption(
+          value: inheritValue,
+          label: inheritLabel!,
+          keywords: inheritLabel!,
+        ),
+      if (value != null &&
+          value!.isNotEmpty &&
+          value != inheritValue &&
+          !zones.contains(value))
         DashOption(
           value: value!,
           label: value!,

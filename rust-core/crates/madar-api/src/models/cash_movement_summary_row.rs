@@ -39,6 +39,29 @@ pub struct CashMovementSummaryRow {
     pub moved_by_name: String,
     #[serde(rename = "note")]
     pub note: String,
+    /// A stock purchase's inventory item and its name (labels). Additive.
+    #[serde(
+        rename = "payout_item_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_item_id: Option<Option<uuid::Uuid>>,
+    #[serde(
+        rename = "payout_item_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_item_name: Option<Option<String>>,
+    /// A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A label: no figure of the report reads it. Additive.
+    #[serde(
+        rename = "payout_type",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_type: Option<Option<String>>,
 }
 
 impl CashMovementSummaryRow {
@@ -59,6 +82,9 @@ impl CashMovementSummaryRow {
             kind,
             moved_by_name,
             note,
+            payout_item_id: None,
+            payout_item_name: None,
+            payout_type: None,
         }
     }
 }

@@ -37,6 +37,9 @@ pub struct _TicketView {
     /// The WAITER who opened this ticket (`open_tickets.opened_by` → user name),
     /// so the teller can see who took the table. `null` if the name is unknown.
     pub waiter_name: Option<String>,
+    /// The waiter's user id: how a waiter's own bills are told apart from a
+    /// namesake's. `null` on a bill fired here and not yet back.
+    pub waiter_id: Option<String>,
     pub guest_count: Option<i32>,
     /// The lines before discount — the bill's first line, not the bill.
     pub subtotal_minor: i64,

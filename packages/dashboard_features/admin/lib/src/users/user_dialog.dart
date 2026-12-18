@@ -96,8 +96,10 @@ class _UserDialogState extends ConsumerState<UserDialog> {
 
   // ── validation (the web's zod schema) ──────────────────────────────────
 
+  // Trimmed before the check: a name of only spaces is no name (the server
+  // refuses it too, NAME_REQUIRED).
   String? _nameError(String v) =>
-      v.isEmpty ? ref.read(tProvider)('common.requiredField') : null;
+      v.trim().isEmpty ? ref.read(tProvider)('common.requiredField') : null;
 
   String? _pinError(String v) {
     final t = ref.read(tProvider);

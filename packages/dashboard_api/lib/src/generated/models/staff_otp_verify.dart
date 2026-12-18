@@ -6,6 +6,7 @@ part of '../models.dart';
 class StaffOtpVerify {
   const StaffOtpVerify({
     required this.code,
+    this.installId,
     this.model,
     this.orgId,
     required this.phone,
@@ -15,6 +16,7 @@ class StaffOtpVerify {
 
   factory StaffOtpVerify.fromJson(Map<String, Object?> json) => StaffOtpVerify(
     code: decString(json['code'], 'StaffOtpVerify.code'),
+    installId: decStringN(json['install_id'], 'StaffOtpVerify.install_id'),
     model: decStringN(json['model'], 'StaffOtpVerify.model'),
     orgId: decStringN(json['org_id'], 'StaffOtpVerify.org_id'),
     phone: decString(json['phone'], 'StaffOtpVerify.phone'),
@@ -22,6 +24,12 @@ class StaffOtpVerify {
   );
 
   final String code;
+
+  /// This install of the app, made once and kept across sign-outs (review
+  /// N2): signing in again from it reuses its device, so a punch parked at
+  /// sign-out still carries a signed time that verifies. Older apps send
+  /// none: a new device each time, as before.
+  final String? installId;
 
   final String? model;
 
@@ -38,6 +46,8 @@ class StaffOtpVerify {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'code': code,
+    if (installId != null || explicitNulls.contains('install_id'))
+      'install_id': installId,
     if (model != null || explicitNulls.contains('model')) 'model': model,
     if (orgId != null || explicitNulls.contains('org_id')) 'org_id': orgId,
     'phone': phone,

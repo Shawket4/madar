@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "New Pay-outs report: where the drawers' cash went, by type, branch, teller and item. Named stops for the dose dial (for example sugar levels), for the business, a branch or a drink. Clear words when a staff member's account was removed.",
+    "ar": "تقرير المصروفات الجديد: فلوس الدرج راحت فين، حسب النوع والفرع والكاشير والصنف. محطات بأسماء لمؤشر الجرعة (زي درجات السكر)، للشركة أو الفرع أو المشروب. رسايل واضحة لما حساب موظف يتشال."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

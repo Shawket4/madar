@@ -734,6 +734,8 @@ void main() {
         'by_size': {'Single': 3.5},
         'max_by_size': {'Single': 15},
         'doubles_up': false,
+        'stops': <Object?>[],
+        'stops_source': 'none',
       });
       const doseGroup = PreviewGroup(
         id: 'g-dose',
@@ -759,6 +761,27 @@ void main() {
           {...dose.toJson()}..remove('option_id'),
         );
         expect(toPreviewDials([noOption], 'Single'), isEmpty);
+      });
+
+      test('an optional dose says so; a server from before named stops reads '
+          'as not optional, its dose without stops', () {
+        expect(toPreviewDials([dose], 'Single')['g-dose']!.optional, isFalse);
+        final optional = ItemDose.fromJson({
+          ...dose.toJson(),
+          'rule': {...dose.rule.toJson(), 'optional': true},
+        });
+        expect(
+          toPreviewDials([optional], 'Single')['g-dose']!.optional,
+          isTrue,
+        );
+        final older = ItemDose.fromJson(
+          {...dose.toJson()}
+            ..remove('stops')
+            ..remove('stops_source'),
+        );
+        expect((older.stops, older.stopsSource), (null, null));
+        final dial = toPreviewDials([older], 'Single')['g-dose']!;
+        expect((dial.optional, dial.start), (false, 3.5));
       });
 
       test("a ceiling above the rule's max is the rule's; a start above the "

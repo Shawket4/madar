@@ -148,7 +148,13 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
     _name = b?.name ?? '';
     _phone = b?.phone ?? '';
     _address = b?.address ?? '';
-    _timezone = b?.timezone ?? appTimezone;
+    // A branch with no zone of its own (`timezone_own` null) follows the
+    // business: "Same as the business" (FDASH-U7).
+    _timezone = b == null
+        ? appTimezone
+        : (b.timezoneOwn == null
+              ? DashTimezoneSelect.inheritValue
+              : b.timezone);
     _active = b?.isActive ?? true;
     final brand = b?.printerBrand?.toJson();
     _printer = branchPrinterModels.contains(brand) ? brand! : 'none';
@@ -303,9 +309,10 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       phone: _blank(_phone, b?.phone),
       // `Branch.timezone` is the EFFECTIVE zone (the business's for a branch
       // that follows it): sent back on every save it pinned the business's
-      // zone on such a branch. Only when changed here; absent leaves it as it
-      // is (sweep FDASH-U7).
-      timezone: b != null && _timezone == b.timezone ? null : _timezone,
+      // zone on such a branch. Only a change is sent: a zone of its own, or
+      // an explicit null (below) to follow the business again; absent leaves
+      // it as it is (sweep FDASH-U7).
+      timezone: _zoneToSend,
       printerBrand: _printerBrand,
       printerIp: _hasPrinter && _printerIp.isNotEmpty ? _printerIp : null,
       printerPort: _hasPrinter ? _int(_printerPort) : null,
@@ -342,7 +349,34 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       'order_flow_late_minutes',
       // An explicit null puts the branch back on the business's rule.
       'serve_pick',
+      // ... and on the business's zone, when that was just chosen.
+      if (_zoneGoesBack) 'timezone',
     });
+  }
+
+  /// The zone a save sends: a zone of its own that differs from the stored
+  /// one; nothing for "Same as the business" or an untouched zone.
+  String? get _zoneToSend {
+    if (_timezone == DashTimezoneSelect.inheritValue) return null;
+    return _timezone == _branch?.timezoneOwn ? null : _timezone;
+  }
+
+  /// "Same as the business" picked on a branch that has a zone of its own:
+  /// the save sends `timezone: null`.
+  bool get _zoneGoesBack =>
+      _timezone == DashTimezoneSelect.inheritValue &&
+      _branch?.timezoneOwn != null;
+
+  /// "Same as the business (<zone>)": the business's zone is the branch's own
+  /// effective one when it follows it, else the organisation's when known.
+  String _zoneInheritLabel(Translator t) {
+    final b = _branch;
+    final zone = b != null && b.timezoneOwn == null
+        ? b.timezone
+        : ref.watch(currentOrgProvider).value?.timezone;
+    return zone == null
+        ? t('branches.zoneInherit')
+        : t('branches.zoneInheritNamed', args: {'zone': zone});
   }
 
   /// The create's follow-up PATCH: the till settings, and a platform
@@ -411,7 +445,8 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       name: _name,
       address: _address.isEmpty ? null : _address,
       phone: _phone.isEmpty ? null : _phone,
-      timezone: _timezone,
+      // A new branch that follows the business sends no zone.
+      timezone: _timezone == DashTimezoneSelect.inheritValue ? null : _timezone,
       printerBrand: _printerBrand,
       printerIp: _hasPrinter && _printerIp.isNotEmpty ? _printerIp : null,
       printerPort: _hasPrinter ? _int(_printerPort) : null,
@@ -644,6 +679,7 @@ class _BranchDialogState extends ConsumerState<BranchDialog> {
       label: t('branches.timezone'),
       zones: zones,
       value: _timezone,
+      inheritLabel: _zoneInheritLabel(t),
       onChanged: (v) => _set(() => _timezone = v),
     );
     final hours = DashNumberField(

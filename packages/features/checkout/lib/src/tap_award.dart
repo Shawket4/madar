@@ -14,6 +14,7 @@
 ///    paid, not to the next customer's.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
@@ -44,6 +45,28 @@ class TapQueueNotifier extends Notifier<List<CustomerView>> {
       if (tapMemberId(c) != memberId) c,
   ];
 
+  /// Take whoever [customerId] names (their own id, or their card's) out of
+  /// the queue: they were taken off the order. Returns where they stood, for
+  /// an Undo; null when they were not queued.
+  ({int at, CustomerView customer})? dropServed(String customerId) {
+    final at = state.indexWhere(
+      (c) => c.id == customerId || tapMemberId(c) == customerId,
+    );
+    if (at < 0) return null;
+    final customer = state[at];
+    state = [...state.take(at), ...state.skip(at + 1)];
+    return (at: at, customer: customer);
+  }
+
+  /// Put [customer] back where they stood (an Undo of a removal). Already
+  /// queued again meanwhile: left where they are.
+  void restore(int at, CustomerView customer) {
+    final id = tapMemberId(customer);
+    if (state.any((c) => tapMemberId(c) == id)) return;
+    final i = at.clamp(0, state.length);
+    state = [...state.take(i), customer, ...state.skip(i)];
+  }
+
   /// True once for a queued member: a sale that names them is being paid.
   bool take(String memberId) {
     if (!state.any((c) => tapMemberId(c) == memberId)) return false;
@@ -51,6 +74,52 @@ class TapQueueNotifier extends Notifier<List<CustomerView>> {
     return true;
   }
 }
+
+/// What taking the customer off a cart changed, for its Undo.
+@immutable
+class CartCustomerRemoval {
+  const CartCustomerRemoval({
+    required this.before,
+    required this.after,
+    this.tapped,
+  });
+
+  /// The cart's meta as it was, and as the core left it.
+  final CartMeta before;
+  final CartMeta after;
+
+  /// Where they stood in the tap queue, when they came from a tap.
+  final ({int at, CustomerView customer})? tapped;
+
+  /// Somebody was on the cart, and nobody is now.
+  bool get removed => before.customerId != null && after.customerId == null;
+}
+
+/// Take the customer off the cart of [tableId]: the ONE removal every path
+/// goes through (the cart's ×, the rename sheet, Charge). The core drops them
+/// and the order name their pick gave it (`cartSetCustomer`); a customer who
+/// came from a tap leaves the tap queue with them, or the queue's Next (and
+/// the Done card's automatic points) would put them straight back. Throws
+/// what the core throws, with nothing changed.
+Future<CartCustomerRemoval> takeCustomerOffCart(
+  MadarBridge bridge,
+  TapQueueNotifier queue,
+  String? tableId,
+) async {
+  final before = await bridge.cartMeta(tableId: tableId);
+  final after = await bridge.cartSetCustomer(tableId: tableId);
+  final id = before.customerId;
+  final tapped = id == null || after.customerId != null
+      ? null
+      : queue.dropServed(id);
+  return CartCustomerRemoval(before: before, after: after, tapped: tapped);
+}
+
+/// [a] and [b] are the same order in the same cart: an Undo raised for one
+/// order never acts on the next (a sale charged, parked or emptied since, or
+/// another held order resumed into the cart).
+bool sameCartOrder(CartMeta a, CartMeta b) =>
+    a.orderEpoch == b.orderEpoch && a.draftId == b.draftId;
 
 /// A sale that was just paid, for a tap answered right after it.
 class LastSale {

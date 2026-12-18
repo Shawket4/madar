@@ -261,6 +261,7 @@ class DashStatCard extends StatelessWidget {
     this.tone = DashTone.neutral,
     this.trend,
     this.hint,
+    this.note,
     this.loading = false,
     this.dense = false,
     this.action,
@@ -268,6 +269,7 @@ class DashStatCard extends StatelessWidget {
     this.onIntent,
     this.to,
     this.reserveFooter = false,
+    this.reserveNote = false,
     super.key,
   });
 
@@ -290,6 +292,10 @@ class DashStatCard extends StatelessWidget {
   /// A signed ratio: 0.123 → +12.3%.
   final double? trend;
   final String? hint;
+
+  /// A second muted line under the hint (the web's two-line hint: a count,
+  /// then the change from the previous period).
+  final String? note;
   final bool loading;
   final bool dense;
 
@@ -312,6 +318,10 @@ class DashStatCard extends StatelessWidget {
   /// Keep the trend/hint line's room even without one, so cards in a strip
   /// share a height.
   final bool reserveFooter;
+
+  /// Keep the note line's room even without one (a strip row where another
+  /// card has a note).
+  final bool reserveNote;
 
   /// The height of the trend/hint line.
   static const double footerHeight = Space.card;
@@ -349,6 +359,7 @@ class DashStatCard extends StatelessWidget {
             ),
             DashSkeleton(width: 96, height: valueSlot),
             if (reserveFooter) const SizedBox(height: footerHeight),
+            if (reserveNote) const SizedBox(height: footerHeight),
           ],
         ),
       );
@@ -471,6 +482,21 @@ class DashStatCard extends StatelessWidget {
               ],
             ),
           ),
+        if (note != null)
+          SizedBox(
+            height: footerHeight,
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MadarClippedText(
+                note!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DashType.small.copyWith(color: c.textSecondary),
+              ),
+            ),
+          )
+        else if (reserveNote)
+          const SizedBox(height: footerHeight),
       ],
     );
     final card = DashCard(
@@ -514,6 +540,7 @@ class DashLedgerItem {
     this.tone = DashTone.neutral,
     this.trend,
     this.hint,
+    this.note,
     this.loading = false,
     this.action,
   });
@@ -528,6 +555,9 @@ class DashLedgerItem {
   final DashTone tone;
   final double? trend;
   final String? hint;
+
+  /// A second muted line under [hint] ([DashStatCard.note]).
+  final String? note;
   final bool loading;
   final Widget? action;
 }
@@ -567,6 +597,7 @@ class DashLedgerStrip extends StatelessWidget {
     for (var i = 0; i < items.length; i += cols) {
       final slice = items.sublist(i, math.min(i + cols, items.length));
       final footer = slice.any((it) => it.trend != null || it.hint != null);
+      final notes = slice.any((it) => it.note != null);
       rows.add(
         // Stretched to the row's tallest card (the web's grid cells), in
         // one layout pass: no intrinsic pass over the cards first.
@@ -591,10 +622,12 @@ class DashLedgerStrip extends StatelessWidget {
                   tone: it.tone,
                   trend: it.trend,
                   hint: it.hint,
+                  note: it.note,
                   loading: it.loading,
                   action: it.action,
                   dense: isDense,
-                  reserveFooter: footer,
+                  reserveFooter: footer || notes,
+                  reserveNote: notes,
                 ),
               ),
           ],

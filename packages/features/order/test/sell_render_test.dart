@@ -30,6 +30,7 @@ import 'package:feature_order/src/menu_sections.dart';
 import 'package:feature_order/src/sell_cart.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/tables_screen.dart' show FloorCanvas;
+import 'package:feature_order/src/teller_held_strip.dart' show ParkedFoldButton;
 import 'package:feature_order/src/widgets.dart' show monogram;
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
@@ -106,10 +107,7 @@ void main() {
   group('assigning a held order to a table', () {
     Future<void> assignVia(WidgetTester tester, String chip) async {
       // Invoked: the strip draws the pencil on the chip in hand only.
-      final tab = tester
-          .widget<HeldOrdersStrip>(find.byType(HeldOrdersStrip))
-          .tabs
-          .firstWhere((t) => t.key == chip);
+      final tab = _parkedTabs(tester).firstWhere((t) => t.key == chip);
       tab.onRename!();
       await _settle(tester);
       await tester.tap(find.text(coreWord('tables.assign')).last);
@@ -138,7 +136,7 @@ void main() {
         reason: 'the Sell tab never becomes the table',
       );
       expect(bridge.carts[null], isEmpty, reason: 'the lines left takeaway');
-      expect(c.read(appToastProvider)?.text, 'Held on T6');
+      expect(c.read(appToastProvider)?.text, 'Parked on T6');
     });
 
     testWidgets('a parked order moves to the table, and says so', (
@@ -153,7 +151,7 @@ void main() {
       );
       await assignVia(tester, 'd1');
       expect(bridge.assigned, ['t6']);
-      expect(c.read(appToastProvider)?.text, 'Held on T6');
+      expect(c.read(appToastProvider)?.text, 'Parked on T6');
       await tester.pump(const Duration(seconds: 5));
     });
   });
@@ -447,12 +445,23 @@ void main() {
         bridge: bridge,
       );
       Future<void> tapClose() async {
-        await tester.tap(find.byKey(const ValueKey('held-close-d1')));
+        // The ✕ of its chip, or of its row where the cart folds the list.
+        final close = find.byKey(const ValueKey('held-close-d1'));
+        if (close.evaluate().isNotEmpty) {
+          await tester.tap(close);
+        } else {
+          _parkedTabs(tester).firstWhere((t) => t.key == 'd1').onClose!();
+        }
         await _settle(tester);
       }
 
       await tapClose();
-      expect(find.text('Discard Ahmed?'), findsOneWidget);
+      expect(
+        find.text(
+          coreWord('drafts.discard_title').replaceAll('{name}', 'Ahmed'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.text(coreWord('common.cancel')).last);
       await _settle(tester);
       expect(bridge.discarded, isEmpty);
@@ -2153,4 +2162,16 @@ void _sizesMain() {
       expect(tester.takeException(), isNull);
     });
   }
+}
+
+/// The parked orders as the cart draws them: the strip's chips, or the
+/// folded list's rows where the cart cannot name every chip.
+List<HeldOrderTab> _parkedTabs(WidgetTester tester) {
+  final strip = find.byType(HeldOrdersStrip);
+  if (strip.evaluate().isNotEmpty) {
+    return tester.widget<HeldOrdersStrip>(strip.first).tabs;
+  }
+  return tester
+      .widget<ParkedFoldButton>(find.byType(ParkedFoldButton).first)
+      .tabs;
 }

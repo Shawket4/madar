@@ -236,6 +236,48 @@ void main() {
     await h.flushTimers();
   });
 
+  // FDASH-U7 (both halves): the server says whether a branch follows the
+  // business's zone (`timezone_own: null`) and takes an explicit null to go
+  // back to it. "Same as the business (<zone>)" is the first choice.
+  testWidgets('ADM-BRA-023 a branch that follows the business shows it, and '
+      'saving leaves it following', (tester) async {
+    final s = branchesServer();
+    branchRow(s.db, SeedIds.zamalek)['timezone'] = null;
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    expect(_dialogText('Same as the business (Africa/Cairo)'), findsOneWidget);
+    await _submit(h);
+    expect(_patch(h).containsKey('timezone'), isFalse);
+    expect(branchRow(s.db, SeedIds.zamalek)['timezone'], isNull);
+    await h.flushTimers();
+  });
+
+  testWidgets('ADM-BRA-023 a branch with its own zone can go back to the '
+      "business's: an explicit null", (tester) async {
+    final s = branchesServer();
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    await h.tap(_dialogText('Africa/Cairo'));
+    await h.tapText('Same as the business (Africa/Cairo)');
+    await _submit(h);
+    final body = _patch(h);
+    expect(body.containsKey('timezone'), isTrue);
+    expect(body['timezone'], isNull);
+    expect(branchRow(s.db, SeedIds.zamalek)['timezone'], isNull);
+    await h.flushTimers();
+  });
+
+  testWidgets('ADM-BRA-023 a following branch given a zone of its own sends '
+      'that zone', (tester) async {
+    final s = branchesServer();
+    branchRow(s.db, SeedIds.zamalek)['timezone'] = null;
+    final h = await _edit(tester, SeedIds.zamalek, s: s);
+    await h.tap(_dialogText('Same as the business (Africa/Cairo)'));
+    await h.enterText(find.byType(DashOptionList<String>), 'riyadh');
+    await h.tapText('Asia/Riyadh');
+    await _submit(h);
+    expect(_patch(h)['timezone'], 'Asia/Riyadh');
+    await h.flushTimers();
+  });
+
   testWidgets('ADM-BRA-024 old bills: a whole number 1..168, default 3', (
     tester,
   ) async {
