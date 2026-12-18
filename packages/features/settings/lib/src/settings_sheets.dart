@@ -338,6 +338,7 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
             enabled: !config.receiptFooterLocked,
             onChanged: (on) => unawaited(notifier.setReceiptGetMadar(on: on)),
           ),
+        const _KitchenChitsChoice(),
         if (config.receiptFooterLocked)
           _PlanLockNote(
             key: const ValueKey('receipt-footer-locked'),
@@ -353,6 +354,41 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
         ),
         if (status != null)
           Text(status.$1, style: MadarType.bodySm.copyWith(color: status.$2)),
+      ],
+    );
+  }
+}
+
+/// "Kitchen chits": follow the branch's rule, always print them after a sale,
+/// or never (the Kitchen button still works). Saved on this till.
+class _KitchenChitsChoice extends ConsumerWidget {
+  const _KitchenChitsChoice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String key) => ref.bridge.tr(key: key);
+    final value = ref.watch(kitchenChitOverrideProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.xs,
+      children: [
+        _Choice<String>(
+          label: t('printing.kitchen_chits'),
+          items: [
+            MadarSegmentItem('follow', t('printing.kitchen_chits_follow')),
+            MadarSegmentItem('always', t('printing.kitchen_chits_always')),
+            MadarSegmentItem('never', t('printing.kitchen_chits_never')),
+          ],
+          value: value,
+          onChanged: (v) =>
+              unawaited(ref.read(kitchenChitOverrideProvider.notifier).set(v)),
+        ),
+        Text(
+          t('printing.kitchen_chits_help'),
+          style: MadarType.bodySm.copyWith(
+            color: context.madarColors.textSecondary,
+          ),
+        ),
       ],
     );
   }

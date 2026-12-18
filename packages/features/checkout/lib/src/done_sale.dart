@@ -17,6 +17,12 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   void _finish(DoneCardResult result);
 
   late PrintState _print = _outcome.printState;
+
+  /// The kitchen chits this sale printed by itself (set once they are built
+  /// and sent), and a resend in flight. The Kitchen action shows only when
+  /// there were any.
+  List<CartLineChit> _kitchenChits = const [];
+  bool _kitchenPrinting = false;
   bool _clearing = false;
   String? _clearError;
 
@@ -153,6 +159,18 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
         }),
       );
     }
+    // The sale's automatic kitchen chits answer with what they built; the
+    // Kitchen action appears then. It never throws.
+    final chitsJob = _outcome.kitchenChitsJob;
+    if (chitsJob != null) {
+      unawaited(
+        chitsJob.then((chits) {
+          if (mounted && chits.isNotEmpty) {
+            setState(() => _kitchenChits = chits);
+          }
+        }),
+      );
+    }
     // The core bumps this on every sync event; a queued sale re-checks its
     // own record on each one rather than polling on a timer.
     if (_queued) {
@@ -200,6 +218,23 @@ mixin _DoneSale<W extends ConsumerStatefulWidget> on ConsumerState<W> {
       kickDrawer: false,
     );
     if (mounted) setState(() => _print = result);
+  }
+
+  /// Send the sale's kitchen chits again, each to its own printer; a chit
+  /// that fails says so on its own toast.
+  Future<void> _reprintKitchen() async {
+    if (_kitchenChits.isEmpty || _kitchenPrinting) return;
+    setState(() => _kitchenPrinting = true);
+    final bridge = ref.read(bridgeProvider);
+    final toasts = ref.read(appToastProvider.notifier);
+    await printKitchenChits(
+      bridge,
+      ref.read(printerServiceProvider),
+      _kitchenChits,
+      onFailure: (message) =>
+          toasts.show(message, tone: ChipTone.danger, icon: 'printer'),
+    );
+    if (mounted) setState(() => _kitchenPrinting = false);
   }
 
   /// The plates are gone. Optimistic locally and queued for the server, so
