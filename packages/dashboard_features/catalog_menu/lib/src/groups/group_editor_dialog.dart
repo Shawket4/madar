@@ -126,7 +126,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
   /// One `client_ref` per new group and per new option across tries (sweep
   /// T4): a create whose answer never came is that group or option, never a
   /// second copy.
-  final _keys = AttemptKeys();
+  final _attemptKeys = AttemptKeys();
 
   /// The new group's place and the old-till types taken, read from the list
   /// once, at the first try: the page reads the list again after a lost
@@ -386,7 +386,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             // Swaps: derived server-side from the category. Others: a
             // name-derived type old tills show as its own section.
             legacyAddonType: legacy,
-            clientRef: _keys.keyFor(act),
+            clientRef: _attemptKeys.keyFor(act),
             explicitNulls: {
               if (sel.maxSelections == null) 'max_selections',
               if (!swaps) 'swap_category_id',
@@ -394,7 +394,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             },
           ),
         );
-        _keys.settle(act);
+        _attemptKeys.settle(act);
         progress.group = saved;
         if (!d.isActive) {
           saved = await api.patchGroup(
@@ -499,11 +499,11 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               isActive: o.isActive,
               replacesIngredientId: swapIng,
               removesIngredientId: removesIng,
-              clientRef: _keys.keyFor(act),
+              clientRef: _attemptKeys.keyFor(act),
               explicitNulls: {if (swapIng == null) 'replaces_ingredient_id'},
             ),
           )).id;
-          _keys.settle(act);
+          _attemptKeys.settle(act);
           // A retry patches it from here on, never creates it again.
           o.id = optionId;
           held = want.copyWith(sort: 0, isDefault: false, recipe: _noRecipe);
