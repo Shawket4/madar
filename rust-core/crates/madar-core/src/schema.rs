@@ -2,9 +2,13 @@
 //!
 //! The ignore-error `ALTER TABLE ADD COLUMN` list in `store.rs` stays for the
 //! stores that predate this file; it is fine for adding a column and nothing
-//! else. Tables, backfills and data moves go here: each step runs in ONE
-//! transaction together with the `user_version` bump, so a crash leaves the
-//! store at exactly the previous version and the step simply runs again.
+//! else. Tables, backfills and data moves go here. Every step a store has not
+//! seen runs in ONE transaction together with the `user_version` bump: a crash,
+//! a failed step, or the Windows updater killing a build it is verifying leaves
+//! the store at exactly the version it had, and the steps simply run again.
+//! (Each step used to commit on its own, so a build that died after its first
+//! new step left a store the restored older build could only open read-only:
+//! no till, no sale. Sweep CORE-W2-2.)
 //!
 //! A store written by a NEWER build (`user_version` above what this build knows)
 //! is not migrated backwards and not written by the sync applier: the core
@@ -39,12 +43,12 @@ pub(crate) fn user_version(conn: &Connection) -> CoreResult<i64> {
     Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
 }
 
-/// Run every step the store has not seen yet, each in its own transaction.
+/// Run every step the store has not seen yet, all in one transaction.
 pub(crate) fn migrate(conn: &mut Connection) -> CoreResult<Migrated> {
     migrate_with(conn, STEPS, &mut |_| Ok(()))
 }
 
-/// `after_step` runs inside each step's transaction after the DDL (tests use it
+/// `after_step` runs inside the transaction after each step's DDL (tests use it
 /// to kill a migration half way).
 pub(crate) fn migrate_with(
     conn: &mut Connection,
@@ -56,16 +60,20 @@ pub(crate) fn migrate_with(
     if from > known {
         return Ok(Migrated { from, to: from, future_schema: true });
     }
+    if from == known {
+        return Ok(Migrated { from, to: known, future_schema: false });
+    }
+    let tx = conn.transaction()?;
     for (i, step) in steps.iter().enumerate().skip(from as usize) {
         let version = i as i64 + 1;
-        let tx = conn.transaction()?;
         step(&tx)?;
         after_step(version)?;
-        // `PRAGMA user_version` is transactional in SQLite: it rolls back with the step.
+        // `PRAGMA user_version` is transactional in SQLite: it rolls back with
+        // the steps if any of them fails.
         tx.pragma_update(None, "user_version", version)?;
-        tx.commit()?;
     }
-    Ok(Migrated { from, to: known.max(from), future_schema: false })
+    tx.commit()?;
+    Ok(Migrated { from, to: known, future_schema: false })
 }
 
 /// Sync health per stream (the cursor itself stays in kv `sync:next:<branch>`,
@@ -433,6 +441,33 @@ mod tests {
         assert_eq!(n, 1, "the data step did not run twice");
     }
 
+    fn make_u(tx: &Transaction<'_>) -> CoreResult<()> {
+        tx.execute_batch("CREATE TABLE u (y INTEGER)")?;
+        Ok(())
+    }
+    fn fail(_: &Transaction<'_>) -> CoreResult<()> {
+        Err(crate::error::CoreError::Internal { detail: "step 3 failed".into() })
+    }
+
+    /// Sweep CORE-W2-2: a build adding steps that dies part-way (a failed
+    /// step, or the updater killing it during a long one) must leave the store
+    /// at the version the restored older build knows. Steps used to commit one
+    /// by one, so the first new step stayed and the older build opened the
+    /// store read-only.
+    #[test]
+    fn a_failed_step_leaves_the_store_at_the_version_it_had() {
+        let mut c = Connection::open_in_memory().unwrap();
+        migrate_with(&mut c, &[make_t], &mut |_| Ok(())).unwrap();
+        assert_eq!(user_version(&c).unwrap(), 1);
+        let err = migrate_with(&mut c, &[make_t, make_u, fail], &mut |_| Ok(()));
+        assert!(err.is_err());
+        assert_eq!(user_version(&c).unwrap(), 1, "no new step stayed");
+        let u: i64 = c
+            .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'u'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(u, 0, "step 2's table went with the failed step 3");
+    }
+
     #[test]
     fn a_step_killed_half_way_leaves_the_previous_version_and_reruns() {
         let path = std::env::temp_dir().join(format!("madar_schema_kill_{}.sqlite", std::process::id()));
@@ -448,9 +483,11 @@ mod tests {
                 }
             });
             assert!(err.is_err());
-            assert_eq!(user_version(&c).unwrap(), 1, "step 1 committed, step 2 rolled back");
-            let n: i64 = c.query_row("SELECT COUNT(*) FROM t", [], |r| r.get(0)).unwrap();
-            assert_eq!(n, 0);
+            assert_eq!(user_version(&c).unwrap(), 0, "both steps rolled back together");
+            let t: i64 = c
+                .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 't'", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(t, 0, "step 1's table went with step 2");
         }
         let mut c = Connection::open(&path).unwrap();
         migrate_with(&mut c, steps, &mut |_| Ok(())).unwrap();
