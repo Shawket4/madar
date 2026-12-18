@@ -5,7 +5,6 @@
 // `choices.*` words.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
-import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -3,7 +3,6 @@
 /// a drink joins the drink's local attached list.
 library;
 
-import 'package:dashboard_core/dashboard_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/menu_providers.dart';

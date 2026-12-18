@@ -2,7 +2,7 @@
 // ported case by case (inventory §8.15), plus the list badges, the seeding
 // of the editor and its validation (with the hidden-field divergence,
 // MENU-GRP-049).
-import 'package:dashboard_api/dashboard_api.dart';
+import 'package:dashboard_api/dashboard_api.dart' hide PickRule;
 import 'package:dashboard_catalog_menu/src/groups/dose_model.dart'
     show sugarPresetOffered;
 import 'package:dashboard_catalog_menu/src/groups/group_form.dart';
