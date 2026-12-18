@@ -22,9 +22,23 @@ pub struct BranchPlanView {
     /// Items routed to a section one by one, bypassing their category.
     #[serde(rename = "item_overrides")]
     pub item_overrides: Vec<models::SectionCount>,
+    /// This branch's own rule for when kitchen chits print (`auto_after_receipt` | `on_tap`); null follows the business.
+    #[serde(
+        rename = "kitchen_chit_print",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_chit_print: Option<Option<models::KitchenChitPrint>>,
+    /// What this branch's tills use: the override, else the business rule.
+    #[serde(rename = "kitchen_chit_print_effective")]
+    pub kitchen_chit_print_effective: models::KitchenChitPrint,
     /// Kitchen items not yet bumped, per section. A section with any can't be removed (spec KS-9, CH-4).
     #[serde(rename = "open_items")]
     pub open_items: Vec<models::SectionCount>,
+    /// The business rule, to label \"Follow the business: ...\".
+    #[serde(rename = "org_kitchen_chit_print")]
+    pub org_kitchen_chit_print: models::KitchenChitPrint,
     #[serde(rename = "plan")]
     pub plan: Box<models::BranchPlan>,
     /// The branch's kitchen routing mode as stored now.
@@ -44,7 +58,9 @@ impl BranchPlanView {
         categories: Vec<models::PlanCategory>,
         devices: Vec<models::PlanRegisteredDevice>,
         item_overrides: Vec<models::SectionCount>,
+        kitchen_chit_print_effective: models::KitchenChitPrint,
         open_items: Vec<models::SectionCount>,
+        org_kitchen_chit_print: models::KitchenChitPrint,
         plan: models::BranchPlan,
         routing_mode: String,
         saved: bool,
@@ -55,7 +71,10 @@ impl BranchPlanView {
             categories,
             devices,
             item_overrides,
+            kitchen_chit_print: None,
+            kitchen_chit_print_effective,
             open_items,
+            org_kitchen_chit_print,
             plan: Box::new(plan),
             routing_mode,
             saved,

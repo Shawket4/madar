@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct PublicBookingInput {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// From `/public/otp/verify`; required when the branch requires OTP.
     #[serde(
         rename = "device_token",
@@ -57,6 +65,7 @@ impl PublicBookingInput {
     ) -> PublicBookingInput {
         PublicBookingInput {
             branch_id,
+            client_ref: None,
             device_token: None,
             guest_name,
             locale: None,

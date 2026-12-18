@@ -6,6 +6,7 @@ part of '../models.dart';
 class BroadcastInput {
   const BroadcastInput({
     this.audience,
+    this.clientRef,
     this.idempotencyKey,
     required this.message,
     this.scheduledFor,
@@ -19,6 +20,7 @@ class BroadcastInput {
       'BroadcastInput.audience',
       Audience.fromJson,
     ),
+    clientRef: decStringN(json['client_ref'], 'BroadcastInput.client_ref'),
     idempotencyKey: decStringN(
       json['idempotency_key'],
       'BroadcastInput.idempotency_key',
@@ -40,6 +42,10 @@ class BroadcastInput {
 
   final Audience? audience;
 
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never sent twice.
+  final String? clientRef;
+
   /// One per message the composer sends (8 to 64 letters, digits or dashes),
   /// kept across its retries: a key already used in this shop answers the
   /// broadcast it created and sends nothing again.
@@ -60,6 +66,8 @@ class BroadcastInput {
   Map<String, Object?> toJson() => <String, Object?>{
     if (audience != null || explicitNulls.contains('audience'))
       'audience': audience?.toJson(),
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (idempotencyKey != null || explicitNulls.contains('idempotency_key'))
       'idempotency_key': idempotencyKey,
     'message': message.toJson(),

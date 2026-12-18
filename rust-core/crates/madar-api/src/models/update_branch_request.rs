@@ -183,6 +183,7 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub tax_rate: Option<Option<f64>>,
+    /// Absent (or `\"\"`) = leave the zone as it is; an IANA name = the branch's own zone; explicit `null` = follow the organisation's zone again (sweep FDASH-U7: `null` used to be ignored like absent, so no client sent it).
     #[serde(
         rename = "timezone",
         default,

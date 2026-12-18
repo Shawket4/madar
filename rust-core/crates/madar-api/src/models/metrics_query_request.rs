@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MetricsQueryRequest {
+    /// The scope, as the dashboard's scope bar says it: a branch id, or the nil id for every branch the caller may see. A branch the caller cannot see is refused (403). Omit it and the `X-Branch-Id` header decides, as before.
+    #[serde(
+        rename = "branch_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub branch_id: Option<Option<uuid::Uuid>>,
     /// Answer language for translated labels (\"en\" or \"ar\").
     #[serde(
         rename = "locale",
@@ -36,6 +44,7 @@ pub struct MetricsQueryRequest {
 impl MetricsQueryRequest {
     pub fn new(widgets: Vec<models::WidgetRequest>) -> MetricsQueryRequest {
         MetricsQueryRequest {
+            branch_id: None,
             locale: None,
             period: None,
             widgets,

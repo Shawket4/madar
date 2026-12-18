@@ -4,6 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key for `POST /deals` (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. A `PUT` ignores it. | [optional]
 **get_percent** | Option<**i32**> | buy_get only (1–100; 100 = free). | [optional]
 **get_qty** | Option<**i32**> | buy_get only (1–20). | [optional]
 **is_active** | Option<**bool**> |  | [optional]

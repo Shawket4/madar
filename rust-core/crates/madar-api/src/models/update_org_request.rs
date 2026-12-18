@@ -35,6 +35,14 @@ pub struct UpdateOrgRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub is_active: Option<Option<bool>>,
+    /// When kitchen chits print (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`.
+    #[serde(
+        rename = "kitchen_chit_print",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_chit_print: Option<Option<models::KitchenChitPrint>>,
     /// `null` clears the logo; absent leaves it unchanged. To set a new logo, use `PUT /orgs/{id}/logo` (multipart) instead — JSON updates only accept the clear-to-null case here.
     #[serde(
         rename = "logo_url",
@@ -155,6 +163,7 @@ impl UpdateOrgRequest {
             currency_code: None,
             custom_branding: None,
             is_active: None,
+            kitchen_chit_print: None,
             logo_url: None,
             max_warehouses: None,
             modules: None,

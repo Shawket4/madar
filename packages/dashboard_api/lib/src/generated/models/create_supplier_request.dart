@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class CreateSupplierRequest {
   const CreateSupplierRequest({
+    this.clientRef,
     this.contactName,
     this.email,
     required this.name,
@@ -14,6 +15,10 @@ class CreateSupplierRequest {
 
   factory CreateSupplierRequest.fromJson(Map<String, Object?> json) =>
       CreateSupplierRequest(
+        clientRef: decStringN(
+          json['client_ref'],
+          'CreateSupplierRequest.client_ref',
+        ),
         contactName: decStringN(
           json['contact_name'],
           'CreateSupplierRequest.contact_name',
@@ -22,6 +27,10 @@ class CreateSupplierRequest {
         name: decString(json['name'], 'CreateSupplierRequest.name'),
         phone: decStringN(json['phone'], 'CreateSupplierRequest.phone'),
       );
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String? contactName;
 
@@ -36,6 +45,8 @@ class CreateSupplierRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (contactName != null || explicitNulls.contains('contact_name'))
       'contact_name': contactName,
     if (email != null || explicitNulls.contains('email')) 'email': email,

@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class CreateDiscountRequest {
   const CreateDiscountRequest({
+    this.clientRef,
     required this.dtype,
     this.isActive,
     required this.name,
@@ -16,6 +17,10 @@ class CreateDiscountRequest {
 
   factory CreateDiscountRequest.fromJson(Map<String, Object?> json) =>
       CreateDiscountRequest(
+        clientRef: decStringN(
+          json['client_ref'],
+          'CreateDiscountRequest.client_ref',
+        ),
         dtype: decString(json['dtype'], 'CreateDiscountRequest.dtype'),
         isActive: decBoolN(
           json['is_active'],
@@ -29,6 +34,10 @@ class CreateDiscountRequest {
         orgId: decString(json['org_id'], 'CreateDiscountRequest.org_id'),
         value: decDouble(json['value'], 'CreateDiscountRequest.value'),
       );
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String dtype;
 
@@ -47,6 +56,8 @@ class CreateDiscountRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'dtype': dtype,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,

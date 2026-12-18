@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_ids** | Option<**Vec<uuid::Uuid>**> | Branches to assign the new user to immediately. Branch managers can only assign to branches they themselves are assigned to. | [optional]
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. | [optional]
 **email** | Option<**String**> | Required for admins and managers; ignored for tellers. | [optional]
 **name** | **String** |  | 
 **org_id** | **uuid::Uuid** |  | 

@@ -6,6 +6,7 @@ part of '../models.dart';
 class PublicBookingInput {
   const PublicBookingInput({
     required this.branchId,
+    this.clientRef,
     this.deviceToken,
     required this.guestName,
     this.locale,
@@ -20,6 +21,7 @@ class PublicBookingInput {
     Map<String, Object?> json,
   ) => PublicBookingInput(
     branchId: decString(json['branch_id'], 'PublicBookingInput.branch_id'),
+    clientRef: decStringN(json['client_ref'], 'PublicBookingInput.client_ref'),
     deviceToken: decStringN(
       json['device_token'],
       'PublicBookingInput.device_token',
@@ -33,6 +35,10 @@ class PublicBookingInput {
   );
 
   final String branchId;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   /// From `/public/otp/verify`; required when the branch requires OTP.
   final String? deviceToken;
@@ -55,6 +61,8 @@ class PublicBookingInput {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (deviceToken != null || explicitNulls.contains('device_token'))
       'device_token': deviceToken,
     'guest_name': guestName,

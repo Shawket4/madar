@@ -1296,6 +1296,16 @@ final List<OperationCall> operationCalls = [
     (api, s) => api.deliveryPublic.trackDeliveryOrder(id: 'p-id'),
   ),
   OperationCall(
+    'public_geocode',
+    'GET',
+    '/public/geocode',
+    '/public/geocode',
+    ['q', 'lang'],
+    [],
+    'json',
+    (api, s) => api.deliveryPublic.publicGeocode(q: 'text', lang: 'text'),
+  ),
+  OperationCall(
     'otp_request',
     'POST',
     '/public/otp/request',

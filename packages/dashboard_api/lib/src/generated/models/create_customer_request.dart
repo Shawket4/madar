@@ -35,7 +35,8 @@ class CreateCustomerRequest {
   /// The branch where the customer was added (a till sends its own).
   final String? branchId;
 
-  /// Client-minted id; a repeat with the same id returns the stored customer.
+  /// Client-minted id, the request's idempotency key: a repeat with the
+  /// same id returns the stored customer (200), never a second one.
   final String? id;
 
   /// DEPRECATED and ignored: a membership shares the customer's id, so there

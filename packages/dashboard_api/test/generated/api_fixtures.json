@@ -1900,6 +1900,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "create_catalog_item": {
@@ -2968,6 +2969,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -4866,6 +4868,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "get_branch_settings": {
@@ -6464,6 +6467,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -6548,12 +6552,15 @@
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "open_items": [
     {
      "count": 7,
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "org_kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -7901,6 +7908,7 @@
     "tax_inclusive": true,
     "tax_rate": 1.5,
     "timezone": "text",
+    "timezone_own": "text",
     "updated_at": "2026-10-08T07:00:00.000Z"
    }
   ],
@@ -9124,6 +9132,7 @@
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
     "max_warehouses": 7,
     "modules": [
@@ -12113,6 +12122,7 @@
    "service_charge_amount": 7,
    "subtotal": 7,
    "tax_collected": 7,
+   "taxable_sales_net": 7,
    "to": "2026-10-08T07:00:00.000Z",
    "voided_orders": 7
   },
@@ -12210,6 +12220,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "patch_group": {
@@ -12505,6 +12516,7 @@
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
     "max_warehouses": 7,
     "modules": [
@@ -12581,6 +12593,13 @@
     "timezone": "text",
     "umbrella_enabled": true,
     "umbrella_open_now": true
+   }
+  ],
+  "public_geocode": [
+   {
+    "label": "text",
+    "lat": 1.5,
+    "lng": 1.5
    }
   ],
   "public_menu": {
@@ -15273,12 +15292,15 @@
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "open_items": [
     {
      "count": 7,
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "org_kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -16535,6 +16557,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "update_catalog_item": {
@@ -16898,6 +16921,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -17106,6 +17130,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -17137,6 +17162,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -17872,6 +17898,7 @@
   },
   "AdjustRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "customer_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "note": "text",
    "points": 7,
@@ -17962,6 +17989,7 @@
    "text": "text"
   },
   "AiChatRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "conversation_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "history": [
     {
@@ -18715,6 +18743,7 @@
    "tax_inclusive": true,
    "tax_rate": 1.5,
    "timezone": "text",
+   "timezone_own": "text",
    "updated_at": "2026-10-08T07:00:00.000Z"
   },
   "BranchAddonOverride": {
@@ -18953,12 +18982,15 @@
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "kitchen_chit_print": "auto_after_receipt",
+   "kitchen_chit_print_effective": "auto_after_receipt",
    "open_items": [
     {
      "count": 7,
      "section_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
     }
    ],
+   "org_kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -19183,6 +19215,7 @@
      }
     ]
    },
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "idempotency_key": "text",
    "message": {
     "ar": "text",
@@ -20288,6 +20321,7 @@
   "CheckLevel": "blocking",
   "CheckOutRequest": {
    "accuracy_meters": 1.5,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_mock": true,
    "latitude": 1.5,
    "longitude": 1.5,
@@ -20297,7 +20331,8 @@
     "gps_time": "2026-10-08T07:00:00.000Z",
     "rebooted": true,
     "server_time": "2026-10-08T07:00:00.000Z"
-   }
+   },
+   "tapped_at": "2026-10-08T07:00:00.000Z"
   },
   "ClaimDecision": {
    "status": "text",
@@ -21211,6 +21246,7 @@
   },
   "CreateAdvanceRequest": {
    "amount_piastres": 7,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "installments": 7,
    "reason": "text"
@@ -21225,6 +21261,7 @@
   },
   "CreateBookingRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "duration_minutes": 7,
    "force": true,
    "guest_name": "text",
@@ -21255,6 +21292,7 @@
   },
   "CreateCatalogItemRequest": {
    "category_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "cost_per_unit": 1.5,
    "density_g_per_ml": 1.5,
    "description": "text",
@@ -21310,6 +21348,7 @@
    "size_label": "text"
   },
   "CreateDiscountRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "dtype": "text",
    "is_active": true,
    "name": "text",
@@ -21332,6 +21371,7 @@
    "branch_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "department_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_code": "text",
    "gender": "text",
@@ -21363,6 +21403,7 @@
    "target_table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CreateGroupRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "effect": "text",
    "is_required": true,
    "legacy_addon_type": "text",
@@ -21388,6 +21429,7 @@
   "CreateMenuItemRequest": {
    "base_price": 7,
    "category_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "description": "text",
    "description_translations": {
     "a": 1
@@ -21434,6 +21476,7 @@
    "table_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CreateOptionRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
    "is_default": true,
    "name": "text",
@@ -21610,6 +21653,7 @@
    "start_date": "2026-10-08"
   },
   "CreatePurchaseOrderRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "expected_at": "2026-10-08T07:00:00.000Z",
    "lines": [
     {
@@ -21667,6 +21711,7 @@
    "till_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
   },
   "CreateReturnRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "lines": [
     {
      "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21727,6 +21772,7 @@
    ]
   },
   "CreateSupplierRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "contact_name": "text",
    "email": "text",
    "name": "text",
@@ -21736,6 +21782,7 @@
    "label": "text"
   },
   "CreateTransferRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "destination_branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "lines": [
     {
@@ -21752,6 +21799,7 @@
    "branch_ids": [
     "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f"
    ],
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "email": "nour@sabah.test",
    "name": "text",
    "org_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -21773,6 +21821,7 @@
    }
   },
   "CreateWasteRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "note": "text",
    "org_ingredient_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "quantity": 1.5,
@@ -22231,6 +22280,7 @@
    ]
   },
   "DealWrite": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "get_percent": 7,
    "get_qty": 7,
    "is_active": true,
@@ -23175,6 +23225,7 @@
     "a": 1
    }
   },
+  "ErrorCode": "ABOVE_LIMIT",
   "ExpenseAdvance": {
    "amount_piastres": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
@@ -24452,6 +24503,7 @@
    ],
    "verify_required": true
   },
+  "KitchenChitPrint": "auto_after_receipt",
   "KitchenComboTag": {
    "line_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "name": "text",
@@ -24929,6 +24981,7 @@
    "business_date": "2026-10-08",
    "check_in_at": "2026-10-08T07:00:00.000Z",
    "check_out_at": "2026-10-08T07:00:00.000Z",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "notes": "text",
    "reason": "text",
@@ -25790,6 +25843,7 @@
    "viz": "auto"
   },
   "MetricsQueryRequest": {
+   "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "locale": "text",
    "period": {
     "from": "text",
@@ -26250,6 +26304,7 @@
   },
   "NewAdjustment": {
    "amount_piastres": 7,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "effective_date": "2026-10-08",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "kind": "text",
@@ -26260,6 +26315,7 @@
   "NewExpenseAdvance": {
    "amount_piastres": 7,
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "given_on": "2026-10-08",
    "purpose": "text",
@@ -27319,6 +27375,7 @@
    "custom_branding": true,
    "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [
@@ -28304,6 +28361,11 @@
    ],
    "inside": true
   },
+  "Place": {
+   "label": "text",
+   "lat": 1.5,
+   "lng": 1.5
+  },
   "PlanBranch": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "name": "text",
@@ -28838,6 +28900,7 @@
     "custom_branding": true,
     "id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
     "is_active": true,
+    "kitchen_chit_print": "auto_after_receipt",
     "logo_url": "text",
     "max_warehouses": 7,
     "modules": [
@@ -28900,6 +28963,7 @@
   },
   "PublicBookingInput": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "device_token": "text",
    "guest_name": "text",
    "locale": "text",
@@ -29966,6 +30030,7 @@
    "unit_cost": 7
   },
   "ReceivePurchaseOrderRequest": {
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "lines": [
     {
      "line_cost": 7,
@@ -30260,6 +30325,7 @@
   },
   "RecordAdvance": {
    "amount_piastres": 7,
+   "client_ref": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "employee_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "installments": 7,
    "reason": "text"
@@ -31054,6 +31120,7 @@
   "SavePlanRequest": {
    "branch_id": "3f0c9d2e-5b7a-4c1d-8e9f-0a1b2c3d4e5f",
    "expected_version": 7,
+   "kitchen_chit_print": "auto_after_receipt",
    "plan": {
     "devices": [
      {
@@ -32897,6 +32964,7 @@
    "service_charge_amount": 7,
    "subtotal": 7,
    "tax_collected": 7,
+   "taxable_sales_net": 7,
    "to": "2026-10-08T07:00:00.000Z",
    "voided_orders": 7
   },
@@ -33808,6 +33876,7 @@
    "currency_code": "text",
    "custom_branding": true,
    "is_active": true,
+   "kitchen_chit_print": "auto_after_receipt",
    "logo_url": "text",
    "max_warehouses": 7,
    "modules": [

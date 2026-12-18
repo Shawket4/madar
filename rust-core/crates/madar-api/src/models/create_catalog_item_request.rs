@@ -21,6 +21,14 @@ pub struct CreateCatalogItemRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub category_id: Option<Option<uuid::Uuid>>,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "cost_per_unit",
         default,
@@ -80,6 +88,7 @@ impl CreateCatalogItemRequest {
     pub fn new(name: String, unit: String) -> CreateCatalogItemRequest {
         CreateCatalogItemRequest {
             category_id: None,
+            client_ref: None,
             cost_per_unit: None,
             density_g_per_ml: None,
             description: None,

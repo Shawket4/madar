@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class AiChatRequest {
   const AiChatRequest({
+    this.branchId,
     this.conversationId,
     this.history,
     this.locale,
@@ -13,6 +14,7 @@ class AiChatRequest {
   });
 
   factory AiChatRequest.fromJson(Map<String, Object?> json) => AiChatRequest(
+    branchId: decStringN(json['branch_id'], 'AiChatRequest.branch_id'),
     conversationId: decStringN(
       json['conversation_id'],
       'AiChatRequest.conversation_id',
@@ -25,6 +27,12 @@ class AiChatRequest {
     locale: decStringN(json['locale'], 'AiChatRequest.locale'),
     question: decString(json['question'], 'AiChatRequest.question'),
   );
+
+  /// The scope, as the dashboard's scope bar says it: a branch id, or the
+  /// nil id for every branch the caller may see. A branch the caller cannot
+  /// see is refused (403). Omit it and the `X-Branch-Id` header decides, as
+  /// before.
+  final String? branchId;
 
   /// Continue a stored conversation. When set, history is loaded from the
   /// server and `history` below is ignored — this is the path that gives
@@ -52,6 +60,8 @@ class AiChatRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (branchId != null || explicitNulls.contains('branch_id'))
+      'branch_id': branchId,
     if (conversationId != null || explicitNulls.contains('conversation_id'))
       'conversation_id': conversationId,
     if (history != null || explicitNulls.contains('history'))

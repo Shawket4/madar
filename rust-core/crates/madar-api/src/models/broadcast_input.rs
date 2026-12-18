@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct BroadcastInput {
     #[serde(rename = "audience", skip_serializing_if = "Option::is_none")]
     pub audience: Option<Box<models::Audience>>,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never sent twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// One per message the composer sends (8 to 64 letters, digits or dashes), kept across its retries: a key already used in this shop answers the broadcast it created and sends nothing again.
     #[serde(
         rename = "idempotency_key",
@@ -42,6 +50,7 @@ impl BroadcastInput {
     pub fn new(message: models::Message) -> BroadcastInput {
         BroadcastInput {
             audience: None,
+            client_ref: None,
             idempotency_key: None,
             message: Box::new(message),
             scheduled_for: None,

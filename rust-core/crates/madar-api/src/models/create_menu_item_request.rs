@@ -17,6 +17,14 @@ pub struct CreateMenuItemRequest {
     pub base_price: i32,
     #[serde(rename = "category_id")]
     pub category_id: uuid::Uuid,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "description",
         default,
@@ -61,6 +69,7 @@ impl CreateMenuItemRequest {
         CreateMenuItemRequest {
             base_price,
             category_id,
+            client_ref: None,
             description: None,
             description_translations: None,
             image_url: None,

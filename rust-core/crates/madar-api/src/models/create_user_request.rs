@@ -21,6 +21,14 @@ pub struct CreateUserRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub branch_ids: Option<Option<Vec<uuid::Uuid>>>,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     /// Required for admins and managers; ignored for tellers.
     #[serde(
         rename = "email",
@@ -64,6 +72,7 @@ impl CreateUserRequest {
     pub fn new(name: String, org_id: uuid::Uuid, role: models::UserRole) -> CreateUserRequest {
         CreateUserRequest {
             branch_ids: None,
+            client_ref: None,
             email: None,
             name,
             org_id,

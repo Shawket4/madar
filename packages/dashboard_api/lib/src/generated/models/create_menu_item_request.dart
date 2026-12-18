@@ -7,6 +7,7 @@ class CreateMenuItemRequest {
   const CreateMenuItemRequest({
     required this.basePrice,
     required this.categoryId,
+    this.clientRef,
     this.description,
     this.descriptionTranslations,
     this.imageUrl,
@@ -23,6 +24,10 @@ class CreateMenuItemRequest {
     categoryId: decString(
       json['category_id'],
       'CreateMenuItemRequest.category_id',
+    ),
+    clientRef: decStringN(
+      json['client_ref'],
+      'CreateMenuItemRequest.client_ref',
     ),
     description: decStringN(
       json['description'],
@@ -45,6 +50,10 @@ class CreateMenuItemRequest {
 
   final String categoryId;
 
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
+
   final String? description;
 
   final Map<String, Object?>? descriptionTranslations;
@@ -64,6 +73,8 @@ class CreateMenuItemRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     'base_price': basePrice,
     'category_id': categoryId,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (description != null || explicitNulls.contains('description'))
       'description': description,
     if (descriptionTranslations != null ||

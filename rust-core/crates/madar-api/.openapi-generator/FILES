@@ -353,6 +353,7 @@ docs/ElsewhereShift.md
 docs/Employee.md
 docs/EmptyStyle.md
 docs/ErrorBody.md
+docs/ErrorCode.md
 docs/ExpenseAdvance.md
 docs/ExpenseAdvanceRow.md
 docs/ExplainStep.md
@@ -434,6 +435,7 @@ docs/JoinInfo.md
 docs/JoinInput.md
 docs/JoinResult.md
 docs/KitchenApi.md
+docs/KitchenChitPrint.md
 docs/KitchenComboTag.md
 docs/KitchenLine.md
 docs/KitchenStation.md
@@ -642,6 +644,7 @@ docs/PermissionsApi.md
 docs/PinSuggestion.md
 docs/PingRequest.md
 docs/PingResult.md
+docs/Place.md
 docs/PlanBranch.md
 docs/PlanCategory.md
 docs/PlanDevice.md
@@ -1493,6 +1496,7 @@ src/models/elsewhere_shift.rs
 src/models/employee.rs
 src/models/empty_style.rs
 src/models/error_body.rs
+src/models/error_code.rs
 src/models/expense_advance.rs
 src/models/expense_advance_row.rs
 src/models/explain_step.rs
@@ -1567,6 +1571,7 @@ src/models/item_size.rs
 src/models/join_info.rs
 src/models/join_input.rs
 src/models/join_result.rs
+src/models/kitchen_chit_print.rs
 src/models/kitchen_combo_tag.rs
 src/models/kitchen_line.rs
 src/models/kitchen_station.rs
@@ -1764,6 +1769,7 @@ src/models/permission_matrix.rs
 src/models/pin_suggestion.rs
 src/models/ping_request.rs
 src/models/ping_result.rs
+src/models/place.rs
 src/models/plan_branch.rs
 src/models/plan_category.rs
 src/models/plan_device.rs

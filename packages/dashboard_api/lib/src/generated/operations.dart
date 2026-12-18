@@ -622,6 +622,13 @@ const List<ApiOperation> apiOperations = [
     'trackDeliveryOrder',
   ),
   ApiOperation(
+    'public_geocode',
+    'GET',
+    '/public/geocode',
+    'delivery-public',
+    'publicGeocode',
+  ),
+  ApiOperation(
     'otp_request',
     'POST',
     '/public/otp/request',

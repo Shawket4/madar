@@ -133,6 +133,7 @@ Class | Method | HTTP request | Description
 *DeliveryPublicApi* | [**otp_request**](docs/DeliveryPublicApi.md#otp_request) | **POST** /public/otp/request | Send a 4-digit code by WhatsApp to verify a phone number.
 *DeliveryPublicApi* | [**otp_verify**](docs/DeliveryPublicApi.md#otp_verify) | **POST** /public/otp/verify | Check a WhatsApp code and get a `device_token` that proves the phone.
 *DeliveryPublicApi* | [**public_branches**](docs/DeliveryPublicApi.md#public_branches) | **GET** /public/branches | A shop's branches that take online orders, with each channel's hours and settings.
+*DeliveryPublicApi* | [**public_geocode**](docs/DeliveryPublicApi.md#public_geocode) | **GET** /public/geocode | Address search for the delivery map: up to six places in Egypt. Public and rate-limited per IP; the geocoder is reached only from the server.
 *DeliveryPublicApi* | [**public_menu**](docs/DeliveryPublicApi.md#public_menu) | **GET** /public/branches/{id}/menu | A branch's menu for one ordering channel, with prices in piastres.
 *DeliveryPublicApi* | [**track_delivery_order**](docs/DeliveryPublicApi.md#track_delivery_order) | **GET** /public/delivery-orders/{id}/track | An online order's status, timeline and totals, from the id in its tracking link.
 *DevicesApi* | [**create_code**](docs/DevicesApi.md#create_code) | **POST** /devices/activation-codes | 
@@ -1107,6 +1108,7 @@ Class | Method | HTTP request | Description
  - [Employee](docs/Employee.md)
  - [EmptyStyle](docs/EmptyStyle.md)
  - [ErrorBody](docs/ErrorBody.md)
+ - [ErrorCode](docs/ErrorCode.md)
  - [ExpenseAdvance](docs/ExpenseAdvance.md)
  - [ExpenseAdvanceRow](docs/ExpenseAdvanceRow.md)
  - [ExplainStep](docs/ExplainStep.md)
@@ -1181,6 +1183,7 @@ Class | Method | HTTP request | Description
  - [JoinInfo](docs/JoinInfo.md)
  - [JoinInput](docs/JoinInput.md)
  - [JoinResult](docs/JoinResult.md)
+ - [KitchenChitPrint](docs/KitchenChitPrint.md)
  - [KitchenComboTag](docs/KitchenComboTag.md)
  - [KitchenLine](docs/KitchenLine.md)
  - [KitchenStation](docs/KitchenStation.md)
@@ -1377,6 +1380,7 @@ Class | Method | HTTP request | Description
  - [PinSuggestion](docs/PinSuggestion.md)
  - [PingRequest](docs/PingRequest.md)
  - [PingResult](docs/PingResult.md)
+ - [Place](docs/Place.md)
  - [PlanBranch](docs/PlanBranch.md)
  - [PlanCategory](docs/PlanCategory.md)
  - [PlanDevice](docs/PlanDevice.md)

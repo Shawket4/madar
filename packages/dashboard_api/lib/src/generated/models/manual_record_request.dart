@@ -9,6 +9,7 @@ class ManualRecordRequest {
     required this.businessDate,
     this.checkInAt,
     this.checkOutAt,
+    this.clientRef,
     required this.employeeId,
     this.notes,
     required this.reason,
@@ -32,6 +33,10 @@ class ManualRecordRequest {
           json['check_out_at'],
           'ManualRecordRequest.check_out_at',
         ),
+        clientRef: decStringN(
+          json['client_ref'],
+          'ManualRecordRequest.client_ref',
+        ),
         employeeId: decString(
           json['employee_id'],
           'ManualRecordRequest.employee_id',
@@ -52,6 +57,10 @@ class ManualRecordRequest {
   final DateTime? checkInAt;
 
   final DateTime? checkOutAt;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String employeeId;
 
@@ -77,6 +86,8 @@ class ManualRecordRequest {
       'check_in_at': encDateTimeN(checkInAt),
     if (checkOutAt != null || explicitNulls.contains('check_out_at'))
       'check_out_at': encDateTimeN(checkOutAt),
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'employee_id': employeeId,
     if (notes != null || explicitNulls.contains('notes')) 'notes': notes,
     'reason': reason,

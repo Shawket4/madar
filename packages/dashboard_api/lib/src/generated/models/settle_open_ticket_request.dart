@@ -225,8 +225,9 @@ class SettleOpenTicketRequest {
 
   /// When the bill was paid, as the till says. An offline settle replayed
   /// later keeps its real time — it becomes the order's `created_at` and the
-  /// ticket's `settled_at`, one instant on both rows. Absent means now; a
-  /// future clock is refused.
+  /// ticket's `settled_at`, one instant on both rows. Absent means now, and
+  /// so does a stamp past the clock-skew tolerance into the future (a fast
+  /// till clock): a paid bill is never refused over its clock.
   final DateTime? settledAt;
 
   /// Who was picked as serving at checkout, on a branch that asks

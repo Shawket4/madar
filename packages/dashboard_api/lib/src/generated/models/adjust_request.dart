@@ -6,6 +6,7 @@ part of '../models.dart';
 class AdjustRequest {
   const AdjustRequest({
     required this.branchId,
+    this.clientRef,
     required this.customerId,
     this.note,
     required this.points,
@@ -15,6 +16,7 @@ class AdjustRequest {
 
   factory AdjustRequest.fromJson(Map<String, Object?> json) => AdjustRequest(
     branchId: decString(json['branch_id'], 'AdjustRequest.branch_id'),
+    clientRef: decStringN(json['client_ref'], 'AdjustRequest.client_ref'),
     customerId: decString(json['customer_id'], 'AdjustRequest.customer_id'),
     note: decStringN(json['note'], 'AdjustRequest.note'),
     points: decInt(json['points'], 'AdjustRequest.points'),
@@ -22,6 +24,10 @@ class AdjustRequest {
   );
 
   final String branchId;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String customerId;
 
@@ -39,6 +45,8 @@ class AdjustRequest {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'customer_id': customerId,
     if (note != null || explicitNulls.contains('note')) 'note': note,
     'points': points,

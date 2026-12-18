@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | Option<**uuid::Uuid**> | The branch where the customer was added (a till sends its own). | [optional]
-**id** | Option<**uuid::Uuid**> | Client-minted id; a repeat with the same id returns the stored customer. | [optional]
+**id** | Option<**uuid::Uuid**> | Client-minted id, the request's idempotency key: a repeat with the same id returns the stored customer (200), never a second one. | [optional]
 **loyalty_customer_id** | Option<**uuid::Uuid**> | DEPRECATED and ignored: a membership shares the customer's id, so there is nothing to link. Accepted so deployed tills keep working. | [optional]
 **name** | **String** |  | 
 **notes** | Option<**String**> |  | [optional]
