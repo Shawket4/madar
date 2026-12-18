@@ -60,6 +60,23 @@ const K_ANCHOR: &str = "dawam:anchor";
 const K_FIX: &str = "dawam:fix";
 /// The dates a screen shows past the usual window (H2-01): `{from, to}`.
 const K_VIEW: &str = "dawam:view";
+/// The keys of the money acts tried and not yet answered (sweep T4):
+/// act -> `AttemptKey`.
+const K_ATTEMPT_KEYS: &str = "dawam:attempt_keys";
+/// How long a tried act keeps its key: under the server's 24 h, so a key the
+/// server has forgotten is never sent as if it would be recognised.
+const ATTEMPT_KEY_MS: i64 = 20 * 60 * 60_000;
+/// One read-modify-write of [`K_ATTEMPT_KEYS`] at a time.
+static ATTEMPT_KEYS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+/// The server's answers to a keyed act sent again (sweep T4).
+const KEY_CODES: &[&str] = &["ALREADY_SAVED", "IDEMPOTENCY_KEY_REUSED"];
+
+/// A tried act's key and when it was minted.
+#[derive(Serialize, Deserialize)]
+struct AttemptKey {
+    key: String,
+    at_ms: i64,
+}
 /// The most days one roster read may span (the server's `MAX_DAYS`).
 const RANGE_MAX_DAYS: i64 = 62;
 /// A reading older than this says nothing about where the person is now: the
@@ -1679,11 +1696,70 @@ impl MadarCore {
                         let detail = punch_words(&self.current_locale(), &punch_key(path, &code), &detail, self.dawam_tz());
                         CoreError::Server { status, code, detail }
                     }
+                    // A keyed money act sent again (sweep T4): already saved, or
+                    // its key went with another act. In the phone's language.
+                    CoreError::Server { status, code, .. } if KEY_CODES.contains(&code.as_str()) => {
+                        let detail = i18n::tr(&self.current_locale(), &format!("staff.err_{}", code.to_lowercase()));
+                        CoreError::Server { status, code, detail }
+                    }
                     CoreError::Server { status, code, detail } => CoreError::Server { status, code, detail: plain_sentence(&detail) },
                     e => e,
                 })
             }
         }
+    }
+
+    /// `POST path` for a money act the person may send again after an answer
+    /// that never came (sweep T4, the dashboards' `AttemptKeys`): the body
+    /// carries a `client_ref`, the same one for every try of the same act
+    /// (kept across a restart), and the server answers a key it has seen with
+    /// what that key did, never a second advance or pay line. A different act
+    /// (another amount, another person) gets a new key; a success spends it.
+    async fn dawam_srv_keyed(&self, path: &str, body: Value) -> Result<Value, CoreError> {
+        let act = json!({ "path": path, "body": body });
+        let mut sent = body;
+        sent["client_ref"] = json!(self.dawam_key_for(&act));
+        let row = self.dawam_srv("POST", path, Some(sent)).await?;
+        self.dawam_spend_key(&act);
+        Ok(row)
+    }
+
+    /// The key [`dawam_srv_keyed`] sends for `act`: the one its first try
+    /// went with, else a new one. Keys older than [`ATTEMPT_KEY_MS`] are
+    /// dropped (the server forgets them after a day).
+    fn dawam_key_for(&self, act: &Value) -> String {
+        let _one = ATTEMPT_KEYS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let now = wall_ms();
+        let mut keys = self.dawam_attempt_keys();
+        keys.retain(|_, k| now - k.at_ms < ATTEMPT_KEY_MS);
+        let key = keys
+            .entry(act.to_string())
+            .or_insert_with(|| AttemptKey { key: uuid::Uuid::new_v4().to_string(), at_ms: now })
+            .key
+            .clone();
+        self.dawam_keep_attempt_keys(&keys);
+        key
+    }
+
+    /// `act` happened (the server answered it): its key is spent.
+    fn dawam_spend_key(&self, act: &Value) {
+        let _one = ATTEMPT_KEYS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut keys = self.dawam_attempt_keys();
+        if keys.remove(&act.to_string()).is_some() {
+            self.dawam_keep_attempt_keys(&keys);
+        }
+    }
+
+    fn dawam_attempt_keys(&self) -> HashMap<String, AttemptKey> {
+        self.store.kv_get(K_ATTEMPT_KEYS).ok().flatten().and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default()
+    }
+
+    fn dawam_keep_attempt_keys(&self, keys: &HashMap<String, AttemptKey>) {
+        let _ = if keys.is_empty() {
+            self.store.kv_delete(K_ATTEMPT_KEYS)
+        } else {
+            self.store.kv_put(K_ATTEMPT_KEYS, &serde_json::to_string(keys).unwrap_or_default())
+        };
     }
 
     /// The last server time this phone saw: the newest signed one any staff
@@ -1793,6 +1869,8 @@ impl MadarCore {
         // Their last location too: the next person's fence line is never
         // measured from it (review N8).
         let _ = self.store.kv_delete(K_FIX);
+        // Their tried acts' keys: the next person's acts are their own.
+        let _ = self.store.kv_delete(K_ATTEMPT_KEYS);
         self.api.set_staff_anchor(None);
     }
 
@@ -2247,6 +2325,15 @@ impl MadarCore {
         if !sent_live(&p) {
             body["offline"] = p["offline"].clone();
         }
+        // The op is the check-out (sweep T4, STAFF-F3): sent again after its
+        // first try landed, the server answers with that first answer, not
+        // "not clocked in". Added at send time, so a punch queued before this
+        // version carries it too.
+        if item.op_type == "dawam_check_out" {
+            if let Ok(key) = uuid::Uuid::parse_str(&item.idempotency_key) {
+                body["client_ref"] = json!(key.to_string());
+            }
+        }
         self.dawam_srv("POST", &s(&p, "path"), Some(body)).await
     }
 
@@ -2602,10 +2689,10 @@ impl MadarCore {
                 let d = from.unwrap_or_else(|| self.dawam_today().to_string());
                 match kind.as_str() {
                     "salaryAdvance" => {
-                        let row = self.dawam_srv("POST", "/staff/me/advances", Some(json!({
+                        let row = self.dawam_srv_keyed("/staff/me/advances", json!({
                             "amount_piastres": amount, "installments": installments.unwrap_or(1),
                             "reason": Some(note).filter(|n| !n.is_empty()),
-                        }))).await?;
+                        })).await?;
                         let mut f = filed_of("v", &row);
                         // Over the cap only the owner can approve it (minor #34):
                         // the server's `within_cap` on the new advance.
@@ -2767,7 +2854,7 @@ impl MadarCore {
                     Some(p) => body["percent_of_base"] = json!(p),
                     None => body["amount_piastres"] = json!(amount),
                 }
-                let row = self.dawam_srv("POST", "/staff/adjustments", Some(body)).await.map_err(|e| match e {
+                let row = self.dawam_srv_keyed("/staff/adjustments", body).await.map_err(|e| match e {
                     // The adder is a manager: never "ask your manager" (minor #27).
                     CoreError::Server { status, code, .. } if code == "PERIOD_CLOSED" => {
                         CoreError::Server { status, code, detail: i18n::tr(&locale, "staff.err_period_closed_line") }
@@ -2808,10 +2895,10 @@ impl MadarCore {
             }
             Act::RecordAdvance { emp, amount, installments } => {
                 // One atomic call (AV-2): recorded and approved, or nothing.
-                self.dawam_srv("POST", "/staff/advances/record", Some(json!({ "employee_id": emp, "amount_piastres": amount, "installments": installments }))).await?;
+                self.dawam_srv_keyed("/staff/advances/record", json!({ "employee_id": emp, "amount_piastres": amount, "installments": installments })).await?;
             }
             Act::LogExpense { emp, amount, purpose, via } => {
-                self.dawam_srv("POST", "/staff/expense-advances", Some(json!({ "employee_id": emp, "amount_piastres": amount, "purpose": purpose, "via": via }))).await?;
+                self.dawam_srv_keyed("/staff/expense-advances", json!({ "employee_id": emp, "amount_piastres": amount, "purpose": purpose, "via": via })).await?;
             }
             Act::SetDay { emp, date: d, tpl, branch } => {
                 let blocks: Vec<BlockA> = tpl.into_iter().map(|tpl| BlockA { tpl, start: None, end: None }).collect();
@@ -9154,5 +9241,144 @@ mod tests {
         core.staff_otp_verify("+201009999999".into(), "123456".into(), None, None, None).await.unwrap();
         core.dawam_sync().await.unwrap();
         assert_eq!(dead_dawam_ops(&core), 0, "still parked for Sara");
+    }
+
+    // ── Sweep T4: client keys on the check-out and the live money acts ──────
+
+    /// STAFF-F3: a queued check-out carries its outbox op id as `client_ref`
+    /// on every try, so a resend whose first try landed (the answer was
+    /// lost) is answered by the server with that first answer, never "not
+    /// clocked in". A punch queued by an older version (no key in its
+    /// payload) carries it too: it is added when sent.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_check_out_carries_its_op_id_on_every_try() {
+        use crate::testkit::StubResponse;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+        let tries = Arc::new(AtomicUsize::new(0));
+        let t = tries.clone();
+        let (stub, core) = cafe(&[], move |m, p, _| match (m, p) {
+            // The first try lands and its answer is lost.
+            ("POST", "/staff/me/check-out") => Some(if t.fetch_add(1, Ordering::SeqCst) == 0 {
+                StubResponse::hangup()
+            } else {
+                StubResponse::json(200, json!({ "id": "r1" }))
+            }),
+            _ => None,
+        })
+        .await;
+        core.dawam_snapshot(true).await.unwrap();
+        let op = core.dawam_enqueue("dawam_check_out", "/staff/me/check-out", json!({ "latitude": 30.0609, "longitude": 31.2197 }), None).unwrap();
+        let payload: String = core.store.with_conn(|c| Ok(c.query_row("SELECT payload FROM outbox WHERE id = ?1", [&op], |r| r.get(0))?)).unwrap();
+        assert!(!payload.contains("client_ref"), "the key is not stored in the payload: {payload}");
+        for _ in 0..2 {
+            core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET next_attempt_at = 0", [])?)).unwrap();
+            let _ = core.dawam_sync().await;
+        }
+        let sent: Vec<Value> = stub.requests("/staff/me/check-out").iter().map(|r| r.json()).collect();
+        assert_eq!(sent.len(), 2, "{sent:?}");
+        for body in &sent {
+            assert_eq!(body["client_ref"], json!(op), "every try carries the op id: {body}");
+        }
+        assert_eq!(core.dawam_queued().unwrap().len(), 0, "answered: done");
+    }
+
+    /// The live money acts (an advance asked for, a pay line, an advance
+    /// handed over, an expense advance) carry one `client_ref` per act: the
+    /// same act sent again after an answer that never came carries the same
+    /// key, so the server answers it with the first answer instead of
+    /// recording a second one. Another act gets another key, an answered one
+    /// is spent (the same act again later is a new one), the key is kept in
+    /// the phone's store, and a sign-out forgets the keys.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_money_act_sent_again_carries_the_same_key() {
+        use crate::testkit::StubResponse;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let lose = Arc::new(AtomicBool::new(true));
+        let l = lose.clone();
+        let (stub, core) = cafe(&["hr.adjustments.create", "hr.deductions.create"], move |m, p, _| {
+            let money = matches!(p, "/staff/adjustments" | "/staff/advances/record" | "/staff/expense-advances" | "/staff/me/advances");
+            match (m, money) {
+                ("POST", true) if l.load(Ordering::SeqCst) => Some(StubResponse::hangup()),
+                ("POST", true) => Some(StubResponse::json(201, json!({ "id": "x1", "status": "approved" }))),
+                _ => None,
+            }
+        })
+        .await;
+        core.dawam_snapshot(true).await.unwrap();
+        let keys = |path: &str| -> Vec<Value> { stub.requests(path).iter().map(|r| r.json()["client_ref"].clone()).collect() };
+        let acts = [
+            ("/staff/adjustments", json!({ "action": "add_adjustment", "emp": "e1", "bonus": true, "amount": 5000, "reason": "week", "recurring": false })),
+            ("/staff/advances/record", json!({ "action": "record_advance", "emp": "e1", "amount": 150000, "installments": 3 })),
+            ("/staff/expense-advances", json!({ "action": "log_expense", "emp": "e1", "amount": 2000, "purpose": "Milk", "via": "safe" })),
+            ("/staff/me/advances", json!({ "action": "file", "kind": "salaryAdvance", "amount": 30000, "installments": 1, "note": "" })),
+        ];
+        for (path, act) in &acts {
+            // Lost twice, then answered: three tries of one act, one key.
+            lose.store(true, Ordering::SeqCst);
+            assert!(core.dawam_do(act.to_string()).await.is_err(), "{path}: the answer was lost");
+            assert!(core.dawam_do(act.to_string()).await.is_err(), "{path}: lost again");
+            // The key is kept in the phone's store, not in memory, so a
+            // restart between two tries keeps it too.
+            assert!(core.store.kv_get(K_ATTEMPT_KEYS).unwrap().is_some(), "{path}: kept on the phone");
+            lose.store(false, Ordering::SeqCst);
+            core.dawam_do(act.to_string()).await.unwrap_or_else(|e| panic!("{path}: {e:?}"));
+            let sent = keys(path);
+            assert_eq!(sent.len(), 3, "{path}: {sent:?}");
+            assert!(uuid::Uuid::parse_str(sent[0].as_str().unwrap_or_default()).is_ok(), "{path}: a uuid: {sent:?}");
+            assert!(sent.iter().all(|k| k == &sent[0]), "{path}: one act, one key: {sent:?}");
+            // Answered: spent. The same act again is a new one.
+            core.dawam_do(act.to_string()).await.unwrap();
+            let again = keys(path);
+            assert_ne!(again[3], sent[0], "{path}: a new act after the answer");
+        }
+        // Another amount after a lost answer: another act, another key.
+        lose.store(true, Ordering::SeqCst);
+        let one = json!({ "action": "record_advance", "emp": "e1", "amount": 1000, "installments": 1 });
+        let two = json!({ "action": "record_advance", "emp": "e1", "amount": 2000, "installments": 1 });
+        let _ = core.dawam_do(one.to_string()).await;
+        let _ = core.dawam_do(two.to_string()).await;
+        let sent = keys("/staff/advances/record");
+        let n = sent.len();
+        assert_ne!(sent[n - 1], sent[n - 2], "another amount, another key");
+        // A sign-out forgets the keys: the next person's acts are their own.
+        assert!(core.store.kv_get(K_ATTEMPT_KEYS).unwrap().is_some());
+        core.dawam_forget();
+        assert!(core.store.kv_get(K_ATTEMPT_KEYS).unwrap().is_none());
+    }
+
+    /// The server's answers to a keyed act sent again read in the phone's
+    /// language (sweep T4).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_keyed_acts_refusals_are_said_in_the_phones_language() {
+        use crate::testkit::StubResponse;
+        let (_stub, core) = cafe(&["hr.adjustments.create"], move |m, p, r| match (m, p) {
+            ("POST", "/staff/advances/record") if r.json()["amount_piastres"] == json!(1000) => Some(StubResponse::text(
+                409,
+                r#"{"error":"This was already saved. Reload the page to see it.","code":"ALREADY_SAVED"}"#,
+            )),
+            ("POST", "/staff/advances/record") => Some(StubResponse::text(
+                422,
+                r#"{"error":"This save was already sent with different details. Close the form and try again.","code":"IDEMPOTENCY_KEY_REUSED"}"#,
+            )),
+            _ => None,
+        })
+        .await;
+        core.dawam_snapshot(true).await.unwrap();
+        for lang in ["ar", "en"] {
+            core.set_locale(lang.into());
+            for (amount, key) in [(1000, "staff.err_already_saved"), (2000, "staff.err_idempotency_key_reused")] {
+                let act = json!({ "action": "record_advance", "emp": "e1", "amount": amount, "installments": 1 });
+                match core.dawam_do(act.to_string()).await {
+                    Err(CoreError::Server { detail, .. }) => {
+                        let want = i18n::tr(lang, key);
+                        assert!(!want.starts_with("staff."), "{lang}: {key} has words");
+                        assert_eq!(detail, want, "{lang} {key}");
+                    }
+                    other => panic!("{lang}: {other:?}"),
+                }
+            }
+        }
     }
 }
