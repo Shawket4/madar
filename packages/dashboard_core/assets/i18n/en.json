@@ -2553,6 +2553,8 @@
  "errors.boundaryDescription": "This screen hit an unexpected error. It has been reported — try again, and if it keeps happening reload the page.",
  "errors.boundaryRetry": "Try again",
  "errors.codes.PLAN_CHANGED": "Someone saved this branch's plan while you were editing. Reload to see their version.",
+ "errors.codes.CHOICE_CHANGED": "Someone else saved this choice meanwhile. Reload to see their changes.",
+ "errors.codes.CHOICE_INVALID": "Some settings of this choice need fixing before it can be saved.",
  "errors.codes.SECTION_HAS_OPEN_TICKETS": "Items are still cooking in a section this plan removes. Finish or move them before removing it.",
  "errors.codes.SETTING_OUT_OF_RANGE": "{{field}} must be from {{min}} to {{max}}.",
  "errors.codes.SETTING_OUT_OF_RANGE_above": "{{field}} must be more than {{min}} and at most {{max}}.",

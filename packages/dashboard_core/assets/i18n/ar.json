@@ -2605,6 +2605,8 @@
  "errors.boundaryDescription": "واجهت هذه الشاشة خطأً غير متوقع. تم الإبلاغ عنه — حاول مرة أخرى، وإذا تكرر الأمر فأعد تحميل الصفحة.",
  "errors.boundaryRetry": "حاول مرة أخرى",
  "errors.codes.PLAN_CHANGED": "حفظ شخص آخر خطة هذا الفرع أثناء تعديلك. أعد التحميل لترى نسخته.",
+ "errors.codes.CHOICE_CHANGED": "قام شخص آخر بحفظ هذا الاختيار في الأثناء. أعد التحميل لرؤية التغييرات.",
+ "errors.codes.CHOICE_INVALID": "بعض إعدادات هذا الاختيار تحتاج تصحيحًا قبل الحفظ.",
  "errors.codes.SECTION_HAS_OPEN_TICKETS": "ما زالت هناك أصناف قيد التحضير في قسم تحذفه هذه الخطة. أنهِها أو انقلها قبل حذفه.",
  "errors.codes.SETTING_OUT_OF_RANGE": "{{field}} لازم يكون من {{min}} لـ {{max}}.",
  "errors.codes.SETTING_OUT_OF_RANGE_above": "{{field}} لازم يكون أكبر من {{min}} ولحد {{max}}.",
