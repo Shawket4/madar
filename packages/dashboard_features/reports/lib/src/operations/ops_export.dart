@@ -23,6 +23,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
+import 'ops_addon_choice.dart';
 import 'ops_support.dart';
 
 /// The tabs that export (`EXPORTABLE`, Channel being Financial's).
@@ -96,6 +97,18 @@ Future<List<ExcelSheet<Object?>>> opsExportSheets({
                   translatedName(a.addonName, a.addonNameTranslations, lang),
               type: ExcelColumnType.text,
               width: 32,
+            ),
+            ExcelColumn(
+              header: t('reports.choices.choice'),
+              accessor: (a) => opsChoiceLabel(t, a, lang),
+              type: ExcelColumnType.text,
+              width: 24,
+            ),
+            ExcelColumn(
+              header: t('reports.choices.amount'),
+              accessor: (a) => opsDoseExportText(a, lang),
+              type: ExcelColumnType.text,
+              width: 18,
             ),
             ExcelColumn(
               header: t('analytics.sold'),

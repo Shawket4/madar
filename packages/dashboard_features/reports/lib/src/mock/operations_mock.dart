@@ -706,6 +706,15 @@ List<CombinedItemSalesRow> opsCombinedItems(List<MockRow> orders) {
       );
     }
   }
+  // The choice an add-on type belongs to (the group carrying that legacy
+  // type), as the server tags a row; a milk is a dose (C9).
+  MockRow? groupOf(String type) {
+    for (final g in db['modifier_groups'].rows) {
+      if (g['legacy_addon_type'] == type) return g;
+    }
+    return null;
+  }
+
   final rows = by.entries.toList()
     ..sort((a, b) {
       final q = b.value.$3.compareTo(a.value.$3);
@@ -752,14 +761,27 @@ List<AddonSalesRow> opsAddonSales(MockDb db, List<MockRow> orders) {
     });
   return [
     for (final e in rows)
-      AddonSalesRow(
-        addonItemId: e.key,
-        addonName: e.value.$1,
-        addonNameTranslations: e.value.$2,
-        addonType: typeOf(e.key),
-        quantitySold: e.value.$3,
-        revenue: e.value.$4,
-      ),
+      () {
+        final type = typeOf(e.key);
+        final g = groupOf(type);
+        final dose = type == 'milk_type';
+        return AddonSalesRow(
+          addonItemId: e.key,
+          addonName: e.value.$1,
+          addonNameTranslations: e.value.$2,
+          addonType: type,
+          quantitySold: e.value.$3,
+          revenue: e.value.$4,
+          groupId: g?['id'] as String?,
+          groupName: g?['name'] as String?,
+          groupNameTranslations: (g?['name_translations'] as Map?)
+              ?.cast<String, Object?>(),
+          doseTicks: dose ? e.value.$3 * 1805 : null,
+          doseDecimals: dose ? 1 : null,
+          doseUnit: dose ? 'ml' : null,
+          doseUnitAr: dose ? 'مل' : null,
+        );
+      }(),
   ];
 }
 
