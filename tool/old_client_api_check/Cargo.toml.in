@@ -34,6 +34,7 @@ v0217 = ["field"] # field-only
 v0221 = ["field"] # field-only
 v0230 = ["field"] # field-only
 v0241 = ["field"] # field-only
+v0250 = ["field"] # field-only
 # A field release: its models plus the menu decoders of its madar-shared tag.
 field = ["dep:madar-catalog"] # field-only
 
