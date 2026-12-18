@@ -14,6 +14,7 @@ library;
 import 'dart:convert';
 
 import '../../generated/models.dart';
+import '../mock_clock.dart';
 import '../mock_db.dart';
 import '../mock_server.dart';
 import '../personas.dart';
@@ -77,15 +78,22 @@ const List<String> _superAdminOrgFields = [
 /// (`serve_pick_effective`) and the legacy `pick_teller_at_checkout` (true
 /// when a till asks at all). Resolved on every read, so a change to the
 /// org's rule shows on its branches at once.
+///
+/// The zone too (`COALESCE(b.timezone, o.timezone)`, sweep FDASH-U7):
+/// `timezone` is the zone that applies and `timezone_own` the branch's own
+/// (null: it follows the business), as every branch read answers.
 Map<String, Object?> withServePick(MockDb db, Map<String, Object?> row) {
   final own = row['serve_pick'] as String?;
   final org = db['orgs'].find(row['org_id'] as String? ?? '');
   final effective = own ?? org?['serve_pick'] as String? ?? 'off';
+  final zone = row['timezone'] as String?;
   return {
     ...row,
     'serve_pick': own,
     'serve_pick_effective': effective,
     'pick_teller_at_checkout': effective != 'off',
+    'timezone': zone ?? org?['timezone'] as String? ?? MockClock.timezone,
+    'timezone_own': zone,
   };
 }
 
