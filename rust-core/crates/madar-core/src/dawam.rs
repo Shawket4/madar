@@ -6172,7 +6172,7 @@ mod tests {
             seq: 1, id: "p".into(), op_type: "dawam_punch_for".into(), idempotency_key: "p".into(), payload: "{}".into(),
             event_at: String::new(), status: "inflight".into(), attempts: 0, last_error: None, server_id: None,
             depends_on_seq: None, next_attempt_at: 0, user_id: None, clock_offset_ms: None, till_id: None,
-            device_id: None, entity_type: None, entity_id: None,
+            device_id: None, entity_type: None, entity_id: None, enq_wall_ms: None, enq_boot_ms: None,
         };
         assert!(!conflict_means_held(&first_try, "SHIFT_COVERED"), "a refusal, not a silent done");
     }

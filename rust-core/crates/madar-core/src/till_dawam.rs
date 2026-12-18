@@ -436,7 +436,7 @@ mod tests {
             seq: 1, id: "m".into(), op_type: "cash_movement".into(), idempotency_key: "m".into(), payload: payload.to_string(),
             event_at: String::new(), status: "inflight".into(), attempts: 0, last_error: None, server_id: None,
             depends_on_seq: None, next_attempt_at: 0, user_id: None, clock_offset_ms: None, till_id: None,
-            device_id: None, entity_type: None, entity_id: None,
+            device_id: None, entity_type: None, entity_id: None, enq_wall_ms: None, enq_boot_ms: None,
         };
         let tagged = item(json!({ "till_id": "t", "request": { "amount": -500, "note": "x", "expense_advance_to": "e1" } }));
         let plain = item(json!({ "till_id": "t", "request": { "amount": -500, "note": "x" } }));

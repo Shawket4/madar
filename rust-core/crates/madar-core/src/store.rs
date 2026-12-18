@@ -108,6 +108,13 @@ const MIGRATIONS: &[&str] = &[
     // dropped for those; after an hour of them the person is told, and later
     // punches of another shift stop waiting behind it.
     "ALTER TABLE outbox ADD COLUMN failing_since INTEGER",
+    // ── the clocks at enqueue (sweep T10, SYNC-U1) ──
+    // The wall clock (epoch ms) and the boot clock (ms since the device
+    // started, sleep included) when the op was queued. `wall − boot` moving
+    // between enqueue and the drain is the wall clock having been changed,
+    // which the skew re-base alone cannot see. NULL on older rows.
+    "ALTER TABLE outbox ADD COLUMN enq_wall_ms INTEGER",
+    "ALTER TABLE outbox ADD COLUMN enq_boot_ms INTEGER",
 ];
 
 /// How long a Dawam op may keep failing at the server before the person is
@@ -185,6 +192,10 @@ pub struct OutboxItem {
     pub device_id: Option<String>,
     pub entity_type: Option<String>,
     pub entity_id: Option<String>,
+    /// The wall clock (epoch ms) when it was queued; None on older rows.
+    pub enq_wall_ms: Option<i64>,
+    /// The boot clock (`dawam::boot_ms`) when it was queued; None on older rows.
+    pub enq_boot_ms: Option<i64>,
 }
 
 /// One queued Sentry envelope awaiting upload (see `crate::obs`).
@@ -382,8 +393,66 @@ impl Store {
         }
     }
 
+    // ── kv write capture (several kv verbs, one transaction) ─────
+    /// Run `f` with THIS thread's kv writes to THIS store held back, and hand
+    /// them over unwritten: reads inside `f` see them (read-your-writes), and
+    /// the caller writes them inside its own transaction with
+    /// [`apply_kv_writes`]. The cart, the held queue and the cart meta are
+    /// many `kv_put`s spread over several modules; this is how they join a
+    /// sale's transaction (or each other's) without a second copy of what
+    /// each verb writes. Another thread's writes are never captured. Nested
+    /// captures are refused.
+    pub(crate) fn kv_capture<R>(&self, f: impl FnOnce() -> CoreResult<R>) -> CoreResult<(R, KvWrites)> {
+        let me = self as *const Store as usize;
+        let started = KV_CAPTURE.with(|c| {
+            let mut c = c.borrow_mut();
+            if c.is_some() {
+                return false;
+            }
+            *c = Some((me, KvWrites::default()));
+            true
+        });
+        if !started {
+            return Err(crate::error::CoreError::Internal { detail: "nested kv capture".into() });
+        }
+        // Closed however `f` ends, a panic included: a capture left open would
+        // swallow every later write this thread makes.
+        struct Close;
+        impl Drop for Close {
+            fn drop(&mut self) {
+                let _ = KV_CAPTURE.try_with(|c| c.borrow_mut().take());
+            }
+        }
+        let close = Close;
+        let out = f();
+        let writes = KV_CAPTURE.with(|c| c.borrow_mut().take()).map(|(_, w)| w).unwrap_or_default();
+        drop(close);
+        Ok((out?, writes))
+    }
+
+    /// [`Self::kv_capture`], then the captured writes committed in ONE
+    /// transaction: every kv write `f` made lands, or none does.
+    pub(crate) fn kv_atomic<R>(&self, f: impl FnOnce() -> CoreResult<R>) -> CoreResult<R> {
+        let (out, writes) = self.kv_capture(f)?;
+        self.with_tx(|tx| apply_kv_writes(tx, &writes))?;
+        Ok(out)
+    }
+
+    /// The capture this call should write into, when one is open on this
+    /// thread for this store.
+    fn captured<T>(&self, f: impl FnOnce(&mut KvWrites) -> T) -> Option<T> {
+        let me = self as *const Store as usize;
+        KV_CAPTURE.with(|c| match c.borrow_mut().as_mut() {
+            Some((owner, w)) if *owner == me => Some(f(w)),
+            _ => None,
+        })
+    }
+
     // ── read-through mirror ─────────────────────────────────────
     pub fn kv_put(&self, key: &str, json: &str) -> CoreResult<()> {
+        if self.captured(|w| w.put(key, Some(json))).is_some() {
+            return Ok(());
+        }
         self.lock().execute(
             "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
              ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
@@ -394,6 +463,9 @@ impl Store {
     /// Write several kv rows in ONE transaction: all land or none do (a crash
     /// can never leave half a catalog).
     pub fn kv_put_many(&self, rows: &[(&str, &str)]) -> CoreResult<()> {
+        if self.captured(|w| rows.iter().for_each(|(k, v)| w.put(k, Some(v)))).is_some() {
+            return Ok(());
+        }
         self.with_tx(|tx| {
             let now = now_iso();
             for (k, v) in rows {
@@ -407,10 +479,16 @@ impl Store {
         })
     }
     pub fn kv_delete(&self, key: &str) -> CoreResult<()> {
+        if self.captured(|w| w.put(key, None)).is_some() {
+            return Ok(());
+        }
         self.lock().execute("DELETE FROM kv WHERE k=?1", [key])?;
         Ok(())
     }
     pub fn kv_get(&self, key: &str) -> CoreResult<Option<String>> {
+        if let Some(Some(held)) = self.captured(|w| w.get(key)) {
+            return Ok(held);
+        }
         Ok(self
             .lock()
             .query_row("SELECT v FROM kv WHERE k=?1", [key], |r| {
@@ -510,8 +588,8 @@ impl Store {
         self.lock().execute(
             "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                                 depends_on_seq, user_id, clock_offset_ms, till_id,
-                                device_id, entity_type, entity_id)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                                device_id, entity_type, entity_id, enq_wall_ms, enq_boot_ms)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
              ON CONFLICT(id) DO UPDATE SET
                 payload=excluded.payload, op_type=excluded.op_type,
                 idempotency_key=excluded.idempotency_key, event_at=excluded.event_at,
@@ -530,7 +608,9 @@ impl Store {
                 op.till_id,
                 op.device_id,
                 op.entity_type,
-                op.entity_id
+                op.entity_id,
+                now_ms(),
+                crate::dawam::boot_ms()
             ],
         )?;
         Ok(())
@@ -1270,8 +1350,8 @@ pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64>
     conn.execute(
         "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                             depends_on_seq, user_id, clock_offset_ms, till_id,
-                            device_id, entity_type, entity_id)
-         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                            device_id, entity_type, entity_id, enq_wall_ms, enq_boot_ms)
+         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
          ON CONFLICT(id) DO NOTHING",
         params![
             op.id,
@@ -1286,10 +1366,55 @@ pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64>
             op.till_id,
             op.device_id,
             op.entity_type,
-            op.entity_id
+            op.entity_id,
+            now_ms(),
+            crate::dawam::boot_ms()
         ],
     )?;
     Ok(conn.query_row("SELECT seq FROM outbox WHERE id=?1", [&op.id], |r| r.get(0))?)
+}
+
+/// kv writes held back by [`Store::kv_capture`], in the order they were made
+/// (`None` = a delete). The last write to a key wins.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct KvWrites(Vec<(String, Option<String>)>);
+
+impl KvWrites {
+    fn put(&mut self, key: &str, value: Option<&str>) {
+        self.0.retain(|(k, _)| k != key);
+        self.0.push((key.to_string(), value.map(str::to_string)));
+    }
+
+    /// `Some(value)` when this capture wrote `key` (`Some(None)`: deleted).
+    fn get(&self, key: &str) -> Option<Option<String>> {
+        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+thread_local! {
+    /// The open [`Store::kv_capture`] on this thread: the store it is for (by
+    /// address) and what it has held back so far.
+    static KV_CAPTURE: std::cell::RefCell<Option<(usize, KvWrites)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Write captured kv rows on `conn` (a caller's open transaction).
+pub(crate) fn apply_kv_writes(conn: &Connection, writes: &KvWrites) -> CoreResult<()> {
+    let now = now_iso();
+    for (k, v) in &writes.0 {
+        match v {
+            Some(v) => conn.execute(
+                "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+                 ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+                params![k, v, now],
+            )?,
+            None => conn.execute("DELETE FROM kv WHERE k=?1", [k])?,
+        };
+    }
+    Ok(())
 }
 
 /// Mark an op acked on `conn` (inside the fold transaction).
@@ -1304,7 +1429,7 @@ pub(crate) fn mark_acked_on(conn: &Connection, seq: i64, server_id: Option<&str>
 /// The column list every `OutboxItem` SELECT shares (kept in sync with `map_item`).
 const COLS: &str = "seq,id,op_type,idempotency_key,payload,event_at,status,attempts,last_error,\
                     server_id,depends_on_seq,next_attempt_at,user_id,clock_offset_ms,till_id,\
-                    device_id,entity_type,entity_id";
+                    device_id,entity_type,entity_id,enq_wall_ms,enq_boot_ms";
 
 pub(crate) const OUTBOX_COLS: &str = COLS;
 
@@ -1334,6 +1459,8 @@ fn map_item(r: &rusqlite::Row<'_>) -> rusqlite::Result<OutboxItem> {
         device_id: r.get(15)?,
         entity_type: r.get(16)?,
         entity_id: r.get(17)?,
+        enq_wall_ms: r.get(18)?,
+        enq_boot_ms: r.get(19)?,
     })
 }
 
@@ -1388,6 +1515,68 @@ fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ── kv capture (T10: TILL-U1 / CORE-U6) ──
+    #[test]
+    fn a_kv_capture_holds_writes_back_and_reads_its_own() {
+        let s = Store::open("").unwrap();
+        s.kv_put("a", "1").unwrap();
+        s.kv_put("gone", "x").unwrap();
+        let (seen, writes) = s
+            .kv_capture(|| {
+                s.kv_put("a", "2")?;
+                s.kv_put_many(&[("b", "3")])?;
+                s.kv_delete("gone")?;
+                Ok((s.kv_get("a")?, s.kv_get("b")?, s.kv_get("gone")?))
+            })
+            .unwrap();
+        assert_eq!(seen, (Some("2".into()), Some("3".into()), None), "read-your-writes inside");
+        assert_eq!(s.kv_get("a").unwrap().as_deref(), Some("1"), "nothing written yet");
+        assert_eq!(s.kv_get("b").unwrap(), None);
+        assert_eq!(s.kv_get("gone").unwrap().as_deref(), Some("x"));
+        s.with_tx(|tx| apply_kv_writes(tx, &writes)).unwrap();
+        assert_eq!(s.kv_get("a").unwrap().as_deref(), Some("2"));
+        assert_eq!(s.kv_get("b").unwrap().as_deref(), Some("3"));
+        assert_eq!(s.kv_get("gone").unwrap(), None);
+    }
+
+    #[test]
+    fn a_kv_capture_is_this_threads_and_this_stores_only() {
+        let s = std::sync::Arc::new(Store::open("").unwrap());
+        let other = Store::open("").unwrap();
+        let (_, writes) = s
+            .kv_capture(|| {
+                other.kv_put("o", "1")?;
+                let s2 = s.clone();
+                std::thread::spawn(move || s2.kv_put("t", "1").unwrap()).join().unwrap();
+                s.kv_put("mine", "1")
+            })
+            .unwrap();
+        assert_eq!(other.kv_get("o").unwrap().as_deref(), Some("1"), "another store writes through");
+        assert_eq!(s.kv_get("t").unwrap().as_deref(), Some("1"), "another thread writes through");
+        assert_eq!(s.kv_get("mine").unwrap(), None);
+        assert!(!writes.is_empty());
+        assert!(s.kv_capture(|| s.kv_capture(|| Ok(()))).is_err(), "nested refused");
+        s.kv_put("after", "1").unwrap();
+        assert_eq!(s.kv_get("after").unwrap().as_deref(), Some("1"), "the refused nesting closed its capture");
+    }
+
+    #[test]
+    fn kv_atomic_lands_all_or_nothing() {
+        let s = Store::open("").unwrap();
+        s.kv_atomic(|| {
+            s.kv_put("x", "1")?;
+            s.kv_put("y", "1")
+        })
+        .unwrap();
+        assert_eq!(s.kv_get("y").unwrap().as_deref(), Some("1"));
+        let failed: CoreResult<()> = s.kv_atomic(|| {
+            s.kv_put("x", "2")?;
+            Err(crate::error::CoreError::Internal { detail: "boom".into() })
+        });
+        assert!(failed.is_err());
+        assert_eq!(s.kv_get("x").unwrap().as_deref(), Some("1"), "a failed block writes nothing");
+    }
 
     // ════════════════════════════════════════════════════════════════════════
     // tills rework: migrations, per-till gating, dead-letter isolation

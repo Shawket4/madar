@@ -183,7 +183,8 @@ pub(crate) fn order_key_for(conn: &Connection, id_or_key: &str) -> CoreResult<Op
 /// The one identity rule (OFFLINE_B_DESIGN §7), for EVERY writer: a wire row is
 /// the stored row whose key is its client key (order `idempotency_key`, movement
 /// and refund `client_ref`), else whose `server_id` is its `id`, else (orders)
-/// whose `order_ref` is its `order_ref` or whose key is its `open_ticket_id`
+/// whose `order_ref` is its `order_ref` (unless both carry client keys and they
+/// differ: two sales sharing a number) or whose key is its `open_ticket_id`
 /// (a settled bill's row is keyed by its ticket). A row first stored under its
 /// server id (a history fetch, a pre-B cache, an ack with no body) is RE-KEYED
 /// to the client key when that key becomes known, and rows that turn out to be
@@ -233,11 +234,26 @@ pub(crate) fn resolve_key(conn: &Connection, ty: &str, v: &Value, proposed: &str
     }
     if ty == T_ORDER {
         if let Some(r) = s(v, "order_ref") {
-            let hits: Vec<String> = conn
-                .prepare_cached("SELECT okey FROM ledger_orders WHERE order_ref=?1")?
-                .query_map([r], |row| row.get(0))?
+            let hits: Vec<(String, String, Option<String>)> = conn
+                .prepare_cached("SELECT okey, raw, srv_raw FROM ledger_orders WHERE order_ref=?1")?
+                .query_map([r], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
                 .collect::<Result<_, _>>()?;
-            for h in hits {
+            for (h, raw, srv_raw) in hits {
+                // The receipt number joins rows only when one side has no
+                // client key (a list read, an older server). Two DIFFERENT
+                // keys are two sales that share a number — a till restored
+                // from an old copy, or two cloned tills — and merging them
+                // folded a pending sale into another (SYNC-U6-till).
+                let theirs = [Some(raw.as_str()), srv_raw.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|j| serde_json::from_str::<Value>(j).ok())
+                    .find_map(|row| s(&row, "idempotency_key").map(str::to_string));
+                if let (Some(mine), Some(theirs)) = (client.as_deref(), theirs.as_deref()) {
+                    if mine != theirs {
+                        continue;
+                    }
+                }
                 add(h, &mut found);
             }
         }

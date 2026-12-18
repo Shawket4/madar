@@ -152,6 +152,8 @@ mod dose_tests;
 mod recipe_choice_tests;
 #[cfg(test)]
 mod combos_tests;
+#[cfg(test)]
+mod t10_tests;
 pub(crate) mod schema;
 pub(crate) mod integrity;
 pub mod synced;
@@ -432,6 +434,13 @@ pub struct MadarCore {
     /// `refresh_catalog` after the kv commit + image phase — the only
     /// production writer of the catalog mirrors.
     catalog_cache: Mutex<Option<Arc<CatalogSnapshot>>>,
+    /// Bumped by every invalidation (under the cache lock). A snapshot built
+    /// while it moved is handed to its reader but never cached (CORE-U5).
+    catalog_gen: std::sync::atomic::AtomicU64,
+    /// Test seam: runs once between a catalog build and its store, where a
+    /// pull's invalidation can land (CORE-U5).
+    #[cfg(test)]
+    catalog_build_hook: Mutex<Option<Box<dyn FnOnce(&MadarCore) + Send>>>,
     /// Serialises the multi-step cart verbs (edit a line, park-and-switch) so
     /// two taps landing on two FFI threads cannot interleave their reads and
     /// writes — the double-park that left a ghost draft behind.
@@ -606,6 +615,9 @@ impl MadarCore {
             images,
             animations,
             catalog_cache: Mutex::new(None),
+            catalog_gen: std::sync::atomic::AtomicU64::new(0),
+            #[cfg(test)]
+            catalog_build_hook: Mutex::new(None),
             cart_ops: Mutex::new(()),
             offline_probe_fails: std::sync::atomic::AtomicU32::new(0),
             sends_attempted: std::sync::atomic::AtomicU64::new(0),
@@ -1347,7 +1359,7 @@ impl MadarCore {
                     // the op leaves the queue and its row becomes the server's
                     // version together, so an acked sale never disappears.
                     let methods = ledger::views::payment_method_rows(&self.store);
-                    self.store.with_tx_touch(|tx, touched| {
+                    let folded = self.store.with_tx_touch(|tx, touched| {
                         store::mark_acked_on(tx, item.seq, server_id.as_deref())?;
                         touched.extend(ledger::fold::fold(tx, &item, body.as_ref(), &methods)?);
                         // The horizon that includes this op: the feed decides by
@@ -1362,7 +1374,20 @@ impl MadarCore {
                             }
                         }
                         Ok(())
-                    })?;
+                    });
+                    // The server HAS this op; only storing its answer here
+                    // failed (SYNC-U5). Left in flight, it was re-sent on every
+                    // pass and the pass stopped at it, starving everything
+                    // queued behind. It is acked on its own and said loudly; the
+                    // pull that follows brings the server's row, which the
+                    // ledger keys onto the local one. Only a store that cannot
+                    // even mark the ack stops the pass, as before.
+                    if let Err(e) = folded {
+                        self.store.mark_acked(item.seq, server_id.as_deref())?;
+                        self.store.emit_changes(changes::tables_for_op(&item.op_type));
+                        self.push_diag("error", format!("{} sent, but its answer could not be stored here: {e}", item.op_type));
+                        crate::obs::capture_bg_warning("sync.fold_failed", format!("{}: {e}", item.op_type));
+                    }
                     acked_any = true;
                 }
                 // A bill's customer sent ahead of its settle is a courtesy to
@@ -2655,17 +2680,15 @@ impl MadarCore {
     }
 
     /// Milliseconds to add to a queued timestamp to re-base it from the skew the
-    /// device had at enqueue to the fresh skew we hold now (correct-at-sync). 0
-    /// when either offset is unknown (legacy rows) — never makes things worse.
+    /// device had at enqueue to the fresh skew we hold now (correct-at-sync),
+    /// corrected for the wall clock having been CHANGED in between (see
+    /// [`rebase_delta`]).
     fn rebase_delta_ms(&self, item: &store::OutboxItem) -> i64 {
         let now_skew_ms = self
             .clock_skew_secs
             .load(std::sync::atomic::Ordering::Relaxed)
             .saturating_mul(1000);
-        match item.clock_offset_ms {
-            Some(then) => now_skew_ms.saturating_sub(then),
-            None => 0,
-        }
+        rebase_delta(now_skew_ms, item, now_ms(), dawam::boot_ms())
     }
 
     /// True if two timestamps fall on DIFFERENT branch-local calendar days — used
@@ -3174,6 +3197,65 @@ fn compute_backoff_ms(attempts: i64, seq: i64) -> i64 {
     let capped = exp.min(K_MAX_BACKOFF_MS);
     let jitter = (seq.wrapping_mul(2_654_435_761)).rem_euclid(1000);
     (capped + jitter).min(K_MAX_BACKOFF_MS)
+}
+
+/// A wall-clock change smaller than this is noise, never corrected for.
+const K_WALL_JUMP_NOISE_MS: i64 = 2_000;
+/// How far past the moment it is sent a re-based op may still be stamped (the
+/// skew is known to the second; the server allows five minutes).
+const K_STAMP_SLACK_MS: i64 = 60_000;
+
+/// The re-base for a queued op, sent when the wall clock reads `wall_now` and
+/// the boot clock `boot_now` under the fresh skew `now_skew_ms` (SYNC-U1).
+///
+/// The skew part (`now − then`) assumes the device clock's ERROR stayed the
+/// same between enqueue and send: right for a skew learned late, wrong when
+/// the clock itself was changed meanwhile (set by hand offline, stepped by
+/// the OS). The boot clock does not move with the wall clock, so `wall − boot`
+/// moving is that change, and it is added:
+/// - backwards (the clock had been AHEAD): always. A reboot can only read as
+///   a forward move, and without this the op went out in the server's future
+///   and was refused (dead).
+/// - forwards (the clock had been BEHIND): only when smaller than the boot
+///   clock's reading at enqueue, since a reboot reads as a forward move at
+///   least that large. Otherwise today's rule (the op lands early, not lost).
+///
+/// Whatever the clocks did, the op is never stamped more than
+/// [`K_STAMP_SLACK_MS`] after the moment it is sent: it happened before.
+/// Rows from older builds carry no clocks: the skew part and that cap only.
+pub(crate) fn rebase_delta(now_skew_ms: i64, item: &store::OutboxItem, wall_now: i64, boot_now: i64) -> i64 {
+    let skew = match item.clock_offset_ms {
+        Some(then) => now_skew_ms.saturating_sub(then),
+        None => 0,
+    };
+    let mut delta = skew.saturating_add(wall_jump_ms(item, wall_now, boot_now));
+    let stamped = time_compat::api_instant(&item.event_at).map(|t| t.unix_millis());
+    if let Some(at) = stamped {
+        let sent = wall_now.saturating_add(now_skew_ms);
+        if at.saturating_add(delta) > sent.saturating_add(K_STAMP_SLACK_MS) {
+            delta = sent.saturating_sub(at);
+        }
+    }
+    delta
+}
+
+/// How far the wall clock was moved between `item`'s enqueue and now, when
+/// that can be told from a reboot (see [`rebase_delta`]); 0 otherwise.
+fn wall_jump_ms(item: &store::OutboxItem, wall_now: i64, boot_now: i64) -> i64 {
+    let (Some(wall_then), Some(boot_then)) = (item.enq_wall_ms, item.enq_boot_ms) else {
+        return 0;
+    };
+    if boot_now < boot_then {
+        return 0; // rebooted since: the two clocks share no origin
+    }
+    let jump = wall_now.saturating_sub(boot_now).saturating_sub(wall_then.saturating_sub(boot_then));
+    if jump.abs() < K_WALL_JUMP_NOISE_MS {
+        0
+    } else if jump < 0 || jump < boot_then {
+        jump
+    } else {
+        0
+    }
 }
 
 /// Re-base a double-`Option` timestamp (the generated `Option<Option<String>>`,
@@ -5167,18 +5249,19 @@ impl MadarCore {
     /// JSON mirrors.
     fn catalog(&self) -> Result<Arc<CatalogSnapshot>, CoreError> {
         let locale = self.current_locale();
-        if let Some(cached) = self
-            .catalog_cache
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_ref()
-            .filter(|c| c.locale == locale)
-        {
-            return Ok(cached.clone());
-        }
+        let built_at = {
+            let cache = self.catalog_cache.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(cached) = cache.as_ref().filter(|c| c.locale == locale) {
+                return Ok(cached.clone());
+            }
+            self.catalog_gen.load(std::sync::atomic::Ordering::SeqCst)
+        };
         // Build OUTSIDE the lock — parsing a large menu takes milliseconds and
         // must not block concurrent cached readers. A racing rebuild is benign
-        // (same inputs; last write wins).
+        // (same inputs; last write wins); a pull that rewrote the menu while
+        // this one built is not: its invalidation moved the generation, and
+        // this build is then never cached (it served old prices until the
+        // next feed change).
         // Resolve cached image paths HERE (one pass per snapshot) so the host
         // never does per-cell FFI on the catalog grid.
         // A picture comes from the synced row's content hash first — the file
@@ -5235,7 +5318,14 @@ impl MadarCore {
             locale,
             items,
         });
-        *self.catalog_cache.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot.clone());
+        #[cfg(test)]
+        if let Some(hook) = self.catalog_build_hook.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            hook(self);
+        }
+        let mut cache = self.catalog_cache.lock().unwrap_or_else(|e| e.into_inner());
+        if self.catalog_gen.load(std::sync::atomic::Ordering::SeqCst) == built_at {
+            *cache = Some(snapshot.clone());
+        }
         Ok(snapshot)
     }
 
@@ -5356,7 +5446,9 @@ impl MadarCore {
     }
 
     fn invalidate_catalog_cache(&self) {
-        *self.catalog_cache.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let mut cache = self.catalog_cache.lock().unwrap_or_else(|e| e.into_inner());
+        self.catalog_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *cache = None;
     }
 
     pub fn list_menu_items(&self) -> Result<Vec<menu::MenuItemView>, CoreError> {
@@ -6179,17 +6271,24 @@ impl MadarCore {
             }
         }
         let now = self.corrected_now().rfc3339();
-        let payload = held::claim_local(&self.store, &id, &device, &now)?;
-        let lines = cart::set_cart_payload(&self.store, target, &payload)?;
+        // The claim, the cart and its meta land together or not at all
+        // (CORE-U6): cut short after the claim, the order was "resumed here,
+        // in no cart", and the next boot's repair discarded it.
+        let lines = self.store.kv_atomic(|| {
+            let payload = held::claim_local(&self.store, &id, &device, &now)?;
+            let lines = cart::set_cart_payload(&self.store, target, &payload)?;
+            let mut meta = cart::meta(&self.store, target)?;
+            meta.name = draft.name.clone();
+            meta.draft_id = Some(id.clone());
+            meta.table_label = draft.table_label.clone();
+            meta.started_at = Some(draft.created_at.clone());
+            cart::set_meta(&self.store, target, &meta)?;
+            Ok(lines)
+        })?;
         // A parked counter cart resumed at a TABLE loses its staff drinks; at
-        // the counter they are re-priced from today's catalogue.
+        // the counter they are re-priced from today's catalogue. (After the
+        // resume landed: a charge re-decides both, so a cut here loses nothing.)
         let lines = self.lines_with_staff_marks_settled(target, lines)?;
-        let mut meta = cart::meta(&self.store, target)?;
-        meta.name = draft.name.clone();
-        meta.draft_id = Some(id.clone());
-        meta.table_label = draft.table_label.clone();
-        meta.started_at = Some(draft.created_at.clone());
-        cart::set_meta(&self.store, target, &meta)?;
         self.adopt_draft_owner(target, &draft, approval)?;
         Ok(cart::DraftSwitchView {
             lines,
@@ -8828,6 +8927,14 @@ impl MadarCore {
         // previewed before it syncs — offline, from the device's own ledger,
         // through the same renderer the printer used.
         ledger::local::stash_receipt(&mut row, &prepared.receipt);
+        // The cart is spent WITH the sale, in its transaction (TILL-U1): a
+        // clear after the commit could fail, or the app die, between the two,
+        // leaving a rung sale behind a "failed" Charge with its cart still
+        // full, and the next tap rang it twice. What emptying the cart
+        // writes is captured from `cart::clear` itself, so the two can never
+        // drift; the held order in hand is read before it goes.
+        let in_hand = cart::draft_in_hand(&self.store, table_id.as_deref());
+        let ((), spent_cart) = self.store.kv_capture(|| cart::clear(&self.store, table_id.as_deref()))?;
         self.store.with_tx_touch(|tx, touched| {
             ledger::local::commit_order(tx, &op, &row)?;
             // The pool entries land WITH the sale: counted the instant it is
@@ -8835,21 +8942,20 @@ impl MadarCore {
             for drink in &staff_rows {
                 ledger::staff_drinks::upsert(tx, drink, "local")?;
             }
+            store::apply_kv_writes(tx, &spent_cart)?;
             touched.extend(changes::tables_for_op("create_order"));
             if !staff_rows.is_empty() {
                 touched.extend(changes::tables_for_op(ledger::staff_drinks::T_STAFF_DRINK));
             }
             Ok(())
         })?;
-        // The sale is committed locally; the cart is now spent. A held order
-        // it was resumed from is completed HERE, with the sale, not only by the
-        // host's `complete_draft` afterwards (which is then a no-op): a crash
-        // between the two would otherwise leave the claim without its cart,
-        // and the boot repair would hand a SOLD order back to the strip.
-        if let Some(id) = cart::draft_in_hand(&self.store, table_id.as_deref()) {
+        // The sale is committed locally and its cart is spent: from here on
+        // nothing reports the charge as failed. A held order it was resumed
+        // from is completed HERE, with the sale, not only by the host's
+        // `complete_draft` afterwards (which is then a no-op).
+        if let Some(id) = in_hand {
             let _ = self.complete_draft(id, None);
         }
-        cart::clear(&self.store, table_id.as_deref())?;
         // The counter's other till must not spend the same drink: the peers
         // hear each one now. No replay op of its own — the drink rides the
         // ORDER's envelope, which the LAN already carries.
@@ -8861,7 +8967,8 @@ impl MadarCore {
         // receipt returns now (queued) and the ack folds in when it lands.
         let order_id = prepared.order_id.to_string();
         self.send_in_background(vec![order_id.clone()]);
-        let still_pending = self.store.pending()?.iter().any(|i| i.id == order_id);
+        // Unreadable now means "say queued", never an error: the sale is rung.
+        let still_pending = self.store.pending().map_or(true, |p| p.iter().any(|i| i.id == order_id));
         let mut receipt = prepared.receipt;
         receipt.queued_offline = still_pending;
         receipt.teller_name = Some(teller_name).filter(|s| !s.trim().is_empty());
@@ -16102,6 +16209,8 @@ mod lifecycle_tests {
                 device_id: Some(device.clone()),
                 entity_type: None,
                 entity_id: None,
+                enq_wall_ms: None,
+                enq_boot_ms: None,
             };
             let (env, _) = match core.replay_envelope(&item) {
                 Ok(x) => x,
@@ -16297,6 +16406,8 @@ mod lifecycle_tests {
             device_id: None,
             entity_type: None,
             entity_id: None,
+            enq_wall_ms: None,
+            enq_boot_ms: None,
         };
         let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
         assert_eq!(
@@ -16551,6 +16662,8 @@ mod lifecycle_tests {
             device_id: None,
             entity_type: None,
             entity_id: None,
+            enq_wall_ms: None,
+            enq_boot_ms: None,
         };
         let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
         assert_eq!(env["request"]["order_key"].as_str(), Some(server));

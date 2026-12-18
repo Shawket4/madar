@@ -1,12 +1,13 @@
 //! A diagnostics request the owner opened for THIS device rides its `device`
 //! feed row (`diag_request: {id, until}`). After a pull the core copies the
-//! store with its connection held, seals it to the owner's key (`madar-diag`)
-//! and uploads it with the device credential: once per request, in the
-//! background, and only in a build the host configured with its release
-//! secret. The till is told afterwards (`diag_take_notice`).
-use std::path::PathBuf;
+//! store (beside its connection, see `stage_store`), seals it to the owner's
+//! key (`madar-diag`) and uploads it with the device credential: once per
+//! request, in the background, and only in a build the host configured with
+//! its release secret. The till is told afterwards (`diag_take_notice`).
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
+use crate::store::Store;
 use crate::{changes, sync_pull, MadarCore, K_DEVICE_CREDENTIAL};
 
 /// The request this device already answered (or tried to): never twice.
@@ -33,6 +34,55 @@ fn open_request(row: &serde_json::Value, now: madar_time::OffsetDateTime) -> Opt
     let id = req.get("id")?.as_str()?;
     let until = madar_time::wire::parse_rfc3339(req.get("until")?.as_str()?)?;
     (until > now && !id.is_empty()).then(|| id.to_string())
+}
+
+/// Copy the live store into `staged` for the dump.
+///
+/// A consistent copy of the database is read BESIDE the till's own
+/// connection (CORE-U8): a second, read-only connection runs `VACUUM INTO`,
+/// and in WAL mode a reader never blocks the writer, so a sale rung during a
+/// long copy on a slow tablet is not held up. The raw copy with the store's
+/// connection held (every core call waiting for it) is only the fallback,
+/// when that cannot be done (a damaged file is better copied raw anyway).
+pub(crate) fn stage_store(store: &Store, store_dir: &Path, staged: &Path) -> Result<(), madar_diag::DiagError> {
+    match stage_beside(store_dir, staged) {
+        Ok(()) => Ok(()),
+        Err(_) => store.while_quiet(|| madar_diag::copy_store(store_dir, staged)).map(|_| ()),
+    }
+}
+
+/// The database by `VACUUM INTO` from a read-only connection, then the small
+/// allowlisted sidecars (a reconfigure marker, outbox exports) byte for byte.
+fn stage_beside(store_dir: &Path, staged: &Path) -> std::io::Result<()> {
+    const DB: &str = "madar.db";
+    std::fs::create_dir_all(staged)?;
+    // A stale copy from an earlier request never ships.
+    for entry in std::fs::read_dir(staged)? {
+        let entry = entry?;
+        if entry.file_name().to_str().is_some_and(madar_diag::is_store_file) {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    let sql = |e: rusqlite::Error| std::io::Error::other(e.to_string());
+    let src = rusqlite::Connection::open_with_flags(
+        store_dir.join(DB),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(sql)?;
+    src.busy_timeout(std::time::Duration::from_secs(5)).map_err(sql)?;
+    let target = staged.join(DB);
+    let target = target.to_str().ok_or_else(|| std::io::Error::other("store path is not text"))?;
+    src.execute("VACUUM INTO ?1", [target]).map_err(sql)?;
+    drop(src);
+    for entry in std::fs::read_dir(store_dir)? {
+        let entry = entry?;
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else { continue };
+        let sqlite_file = name == DB || name == "madar.db-wal" || name == "madar.db-shm";
+        if !sqlite_file && madar_diag::is_store_file(&name) && entry.path().symlink_metadata()?.is_file() {
+            std::fs::copy(entry.path(), staged.join(&name))?;
+        }
+    }
+    Ok(())
 }
 
 impl MadarCore {
@@ -93,11 +143,11 @@ impl MadarCore {
         let sealed = tokio::task::spawn_blocking({
             let (store_dir, work, out) = (store_dir.clone(), work.clone(), out.clone());
             move || {
-                // The connection held only for the byte copy (no write lands
-                // mid-copy, so it is whole); the slow look inside runs after,
-                // on copies, while the till carries on.
+                // A consistent copy taken beside the till's connection (the
+                // raw copy under it only as a fallback); the slow look inside
+                // runs after, on copies, while the till carries on.
                 let staged = work.join("staged");
-                store.while_quiet(|| madar_diag::copy_store(&store_dir, &staged))?;
+                stage_store(&store, &store_dir, &staged)?;
                 let captured = madar_diag::capture(&staged, &work, true)?;
                 let preboot = madar_diag::boot::preboot_dir(&store_dir);
                 madar_diag::seal(&captured, preboot.as_deref(), None, &meta, &madar_diag::recipients(), &out)
