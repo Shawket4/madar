@@ -67,7 +67,7 @@ jobs:
         working-directory: rust-core
         run: cargo build -p madar_frb -p madar_frb_dashboard --release
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: host-libs
           path: |
@@ -141,7 +141,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: host-libs
           path: rust-core/target/release
@@ -192,7 +192,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: host-libs
           path: rust-core/target/release
@@ -312,7 +312,7 @@ jobs:
         working-directory: apps/kitchen
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
