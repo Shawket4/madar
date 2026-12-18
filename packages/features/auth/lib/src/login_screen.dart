@@ -141,6 +141,9 @@ class _TellerFormState extends ConsumerState<_TellerForm>
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
     final config = bridge.deviceConfig();
+    // Why the last person was signed out, when a manager removed or turned
+    // off their account (P1): shown until someone signs in.
+    final signedOut = bridge.signedOutNotice();
     final branchName = config.branchName?.trim() ?? '';
     // Never the raw id: a UUID fragment is not a place anybody works.
     final branchLabel = branchName.isNotEmpty ? branchName : t('login.branch');
@@ -197,6 +200,10 @@ class _TellerFormState extends ConsumerState<_TellerForm>
             ),
           ],
         ),
+        if (signedOut != null) ...[
+          const SizedBox(height: Space.md),
+          NoticeBanner(text: signedOut, icon: 'person.fill'),
+        ],
         const SizedBox(height: Space.xxl),
         PinPad(
           pin: pin,

@@ -13,7 +13,13 @@
 //!   A dose nobody touched is NOT sent: the line is then made at the size's
 //!   amount, exactly as the server makes a line that says nothing.
 //! - [`named`]: how a sold dose reads on the cart line, the chit and the
-//!   receipt ("Coffee 17.5 g"), the same words the server writes on the sale.
+//!   receipt ("Coffee 17.5 g"; "Sugar: Mazboot (1 tsp)" at a named stop), the
+//!   same words the server writes on the sale.
+//! - An OPTIONAL dose (sugar in a Turkish coffee) sells nothing until someone
+//!   dials it, and a dialled zero is a line ("Sugar: Sada (0 tsp)"). Its named
+//!   STOPS are chips that jump the wheel ([`ItemDoseView::named_stops`]); the
+//!   server resolved which stops apply here (the drink's, the branch's or the
+//!   organisation's), and the till shows them as they came.
 //!
 //! Amounts are in TICKS throughout (`amount × 10^decimals`; 17.5 g at one
 //! decimal is 175), as the shared rule counts them.
@@ -53,6 +59,18 @@ pub struct DoseStopView {
     pub label: String,
 }
 
+/// A named stop of a dose wheel ("Mazboot"): a chip that jumps the wheel.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DoseNamedStopView {
+    /// The wheel's stop it jumps to (one of [`ItemDoseView::stops`]).
+    pub ticks: i64,
+    /// Its name in the till's language.
+    pub label: String,
+    /// The amount with its unit, as a person says it: `1 tsp`, `0.5 tsp`.
+    pub amount_label: String,
+}
+
 /// A dose of an item, as the item sheet's wheel shows it.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,7 +80,8 @@ pub struct ItemDoseView {
     pub name: String,
     /// The option the group sells: what a [`DoseSelection`] names.
     pub option_id: String,
-    /// What one unit is called ("g"); `None` when the shop named none.
+    /// What one unit is called ("g"), in the till's language (its Arabic word
+    /// on an Arabic till, where the shop gave one); `None` when it has none.
     pub unit: Option<String>,
     /// Every amount the wheel can rest on, least first.
     pub stops: Vec<DoseStopView>,
@@ -71,6 +90,15 @@ pub struct ItemDoseView {
     pub start_ticks: i64,
     /// What ONE whole unit costs (0 = the dose is free at any amount).
     pub unit_price_minor: i64,
+    /// An OPTIONAL dose: the wheel starts UNTOUCHED, and an untouched dose
+    /// is not sent and not sold (no line at all). `start_ticks` is then only
+    /// where the wheel opens once someone reaches for it. A dialled zero is
+    /// sent and sold ("none" was asked for).
+    pub optional: bool,
+    /// The named stops for this size, least first: each a chip that jumps
+    /// the wheel to its stop. Empty when the shop named none. A stop above
+    /// the size's own ceiling is left out.
+    pub named_stops: Vec<DoseNamedStopView>,
 }
 
 /// The ids of the options `view`'s dose groups sell. They are never offered
@@ -89,16 +117,39 @@ pub(crate) fn group_ids(view: &CatalogView) -> Vec<String> {
 }
 
 /// A sold dose as a line names it: `Coffee 17.5 g (standard 14.0 g)`, or
-/// `Coffee 14.0 g (standard)` at the size's own amount. The words after the
-/// name are madar-shared's (`madar_catalog::dose::written`), the ones the
-/// server writes on the sale's add-on line, so a receipt printed offline
-/// reads like one printed from the server's record. They follow the language
-/// the option's name is in: the name arrives already in the till's language,
-/// and a line must not mix two.
+/// `Coffee 14.0 g (standard)` at the size's own amount; with named stops or
+/// an optional dose `Sugar: Mazboot (1 tsp)` at a stop and `Sugar: 1.5 tsp`
+/// off one. The words are madar-shared's (`madar_catalog::dose::line_name`),
+/// the ones the server writes on the sale's add-on line, so a receipt printed
+/// offline reads like one printed from the server's record. They follow the
+/// language the option's name is in: the name arrives already in the till's
+/// language, and a line must not mix two.
 pub(crate) fn named(option_name: &str, rule: &AmountView, size: Option<&str>, ticks: i64) -> String {
     let arabic = option_name.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
     let lang = if arabic { "ar" } else { "en" };
-    format!("{option_name} {}", madar_catalog::dose::written(rule, size, ticks, lang))
+    madar_catalog::dose::line_name(option_name, rule, size, ticks, lang)
+}
+
+/// The named stops a wheel of `size` shows: those the size can be dialled to,
+/// each named in `locale`.
+fn named_stops(rule: &AmountView, size: Option<&str>, locale: &str) -> Vec<DoseNamedStopView> {
+    let max = madar_catalog::dose::max_for(rule, size);
+    let unit = madar_catalog::dose::unit_in(rule, locale);
+    rule.stops
+        .iter()
+        .filter(|s| s.amount <= max && madar_catalog::dose::fits(rule, s.amount))
+        .map(|s| {
+            let amount = madar_catalog::dose::format_short(rule.decimals, s.amount);
+            DoseNamedStopView {
+                ticks: s.amount,
+                label: madar_catalog::dose::stop_label(s, locale).to_string(),
+                amount_label: match unit {
+                    Some(u) => format!("{amount} {u}"),
+                    None => amount,
+                },
+            }
+        })
+        .collect()
 }
 
 /// Every amount a rule allows a line of `size`, least first: from `min` in
@@ -150,15 +201,14 @@ pub(crate) fn item_doses(
                 group_id: group.id.clone(),
                 name,
                 option_id: option.to_string(),
-                unit: rule
-                    .unit
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|u| !u.is_empty())
-                    .map(str::to_string),
+                // In the till's language: the unit's Arabic word on an Arabic
+                // till where the shop gave one.
+                unit: madar_catalog::dose::unit_in(rule, locale).map(str::to_string),
                 stops: stops(rule, size),
                 start_ticks: madar_catalog::dose::default_for(rule, size),
                 unit_price_minor: view.option(option).map_or(0, |o| o.price),
+                optional: rule.optional,
+                named_stops: named_stops(rule, size, locale),
             }
         })
         .collect()

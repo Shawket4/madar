@@ -10,7 +10,9 @@
 //! snapshot-consistent reads. `db_path == ""` opens in-memory (tests / first boot).
 
 use madar_time::ext::*;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -217,6 +219,17 @@ pub struct Store {
     future_schema: bool,
     /// Injected SQLite faults (the simulation harness and fault tests).
     faults: Mutex<FaultState>,
+    /// The writes a [`Store::kv_atomic`] is holding back, by the thread that
+    /// runs it: committed together when it returns `Ok`, dropped on `Err`.
+    batches: Mutex<HashMap<ThreadId, KvBatch>>,
+}
+
+/// What one [`Store::kv_atomic`] has written so far: the kv rows (`None` =
+/// deleted) and the outbox ops, in the order they were queued.
+#[derive(Default)]
+struct KvBatch {
+    kv: BTreeMap<String, Option<String>>,
+    ops: Vec<NewOutboxOp>,
 }
 
 /// A real SQLite failure to inject.
@@ -227,6 +240,9 @@ pub enum FaultKind {
     Interrupt { steps: u32 },
     /// The database may not grow any more (`SQLITE_FULL`): disk full.
     DiskFull,
+    /// Every write from here on fails (reads still work): the process died
+    /// at this point, as far as what reaches the disk goes.
+    WritesFail,
 }
 
 #[derive(Default)]
@@ -280,6 +296,7 @@ impl Store {
                 changes: crate::changes::TableChanges::new(),
                 future_schema: true,
                 faults: Mutex::new(FaultState::default()),
+                batches: Mutex::new(HashMap::new()),
             });
         }
         conn.execute_batch(SCHEMA)?;
@@ -296,6 +313,9 @@ impl Store {
             [],
         );
         conn.execute_batch(POST_MIGRATION_SCHEMA)?;
+        // The base of a protected feed row (`customer_sync.rs`): a new table,
+        // so `IF NOT EXISTS` on every open is the whole migration.
+        conn.execute_batch(crate::customer_sync::SCHEMA)?;
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;
@@ -304,6 +324,7 @@ impl Store {
             changes: crate::changes::TableChanges::new(),
             future_schema: migrated.future_schema,
             faults: Mutex::new(FaultState::default()),
+            batches: Mutex::new(HashMap::new()),
         })
     }
 
@@ -329,6 +350,11 @@ impl Store {
             Some(FaultKind::DiskFull) => {
                 let _ = conn.pragma_update(None, "max_page_count", 1_073_741_823i64);
             }
+            // A store from a newer build stays read-only (see `open`).
+            Some(FaultKind::WritesFail) if !self.future_schema => {
+                let _ = conn.pragma_update(None, "query_only", "OFF");
+            }
+            Some(FaultKind::WritesFail) => {}
             None => {}
         }
     }
@@ -389,68 +415,164 @@ impl Store {
                 let pages: i64 = conn.pragma_query_value(None, "page_count", |r| r.get(0)).unwrap_or(1);
                 let _ = conn.pragma_update(None, "max_page_count", pages);
             }
+            Some(FaultKind::WritesFail) => {
+                let _ = conn.pragma_update(None, "query_only", "ON");
+            }
             None => {}
         }
     }
 
-    // ── kv write capture (several kv verbs, one transaction) ─────
-    /// Run `f` with THIS thread's kv writes to THIS store held back, and hand
-    /// them over unwritten: reads inside `f` see them (read-your-writes), and
-    /// the caller writes them inside its own transaction with
-    /// [`apply_kv_writes`]. The cart, the held queue and the cart meta are
-    /// many `kv_put`s spread over several modules; this is how they join a
-    /// sale's transaction (or each other's) without a second copy of what
-    /// each verb writes. Another thread's writes are never captured. Nested
-    /// captures are refused.
-    pub(crate) fn kv_capture<R>(&self, f: impl FnOnce() -> CoreResult<R>) -> CoreResult<(R, KvWrites)> {
-        let me = self as *const Store as usize;
-        let started = KV_CAPTURE.with(|c| {
-            let mut c = c.borrow_mut();
-            if c.is_some() {
-                return false;
-            }
-            *c = Some((me, KvWrites::default()));
-            true
-        });
-        if !started {
-            return Err(crate::error::CoreError::Internal { detail: "nested kv capture".into() });
-        }
-        // Closed however `f` ends, a panic included: a capture left open would
-        // swallow every later write this thread makes.
-        struct Close;
-        impl Drop for Close {
-            fn drop(&mut self) {
-                let _ = KV_CAPTURE.try_with(|c| c.borrow_mut().take());
-            }
-        }
-        let close = Close;
-        let out = f();
-        let writes = KV_CAPTURE.with(|c| c.borrow_mut().take()).map(|(_, w)| w).unwrap_or_default();
-        drop(close);
-        Ok((out?, writes))
-    }
+    // ── atomic kv writes ────────────────────────────────────────
 
-    /// [`Self::kv_capture`], then the captured writes committed in ONE
-    /// transaction: every kv write `f` made lands, or none does.
+    /// Run `f` with every kv write and outbox op it makes ON THIS THREAD held
+    /// back, then commit them in ONE SQLite transaction: all land or none do.
+    ///
+    /// Several local acts are a handful of separate kv writes — resuming a
+    /// parked order claims it, fills the cart, names the order in the cart's
+    /// meta, records its owner; parking writes the order and empties the cart.
+    /// A kill or a power cut between two of them left a state no screen
+    /// could resolve: an order claimed by no cart (which the next boot
+    /// discarded), or one both parked and still in the cart (rung twice).
+    /// Inside `f`, reads on this thread see its own writes first; other
+    /// threads see nothing until the commit. An `Err` (or a panic) drops them
+    /// all, so a refusal half-way leaves the store as it was.
+    ///
+    /// Nested calls join the outer one; an inner `Err` takes back only the
+    /// inner call's writes. Inside, [`Store::enqueue`] answers `0` for the
+    /// seq (the row does not exist until the commit), so nothing that needs a
+    /// seq may run in one. Writes made through [`Store::with_tx`] /
+    /// [`Store::with_conn`] are NOT held back.
     pub(crate) fn kv_atomic<R>(&self, f: impl FnOnce() -> CoreResult<R>) -> CoreResult<R> {
-        let (out, writes) = self.kv_capture(f)?;
-        self.with_tx(|tx| apply_kv_writes(tx, &writes))?;
-        Ok(out)
+        let me = std::thread::current().id();
+        let outer = {
+            let mut all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+            match all.get(&me) {
+                Some(b) => Some((b.kv.clone(), b.ops.len())),
+                None => {
+                    all.insert(me, KvBatch::default());
+                    None
+                }
+            }
+        };
+        if let Some((kv, ops)) = outer {
+            let out = f();
+            if out.is_err() {
+                let mut all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(b) = all.get_mut(&me) {
+                    b.kv = kv;
+                    b.ops.truncate(ops);
+                }
+            }
+            return out;
+        }
+        // A panic in `f` must not leave this thread writing into a batch
+        // nobody will ever commit.
+        struct Release<'a>(&'a Store, ThreadId);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                self.0
+                    .batches
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&self.1);
+            }
+        }
+        let release = Release(self, me);
+        let out = f();
+        let batch = self
+            .batches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&me)
+            .unwrap_or_default();
+        drop(release);
+        let value = out?;
+        if batch.kv.is_empty() && batch.ops.is_empty() {
+            return Ok(value);
+        }
+        self.with_tx(|tx| {
+            let now = now_iso();
+            for (k, v) in &batch.kv {
+                match v {
+                    Some(v) => {
+                        tx.execute(
+                            "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
+                             ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
+                            params![k, v, now],
+                        )?;
+                    }
+                    None => {
+                        tx.execute("DELETE FROM kv WHERE k=?1", [k])?;
+                    }
+                }
+            }
+            for op in &batch.ops {
+                enqueue_on(tx, op)?;
+            }
+            Ok(())
+        })?;
+        for op in &batch.ops {
+            self.changes
+                .emit(crate::changes::tables_for_op(&op.op_type));
+        }
+        Ok(value)
     }
 
-    /// The capture this call should write into, when one is open on this
-    /// thread for this store.
-    fn captured<T>(&self, f: impl FnOnce(&mut KvWrites) -> T) -> Option<T> {
-        let me = self as *const Store as usize;
-        KV_CAPTURE.with(|c| match c.borrow_mut().as_mut() {
-            Some((owner, w)) if *owner == me => Some(f(w)),
-            _ => None,
-        })
+    /// Run `f` with THIS thread's kv writes to THIS store held back (the same
+    /// batch [`Self::kv_atomic`] uses: reads inside see them) and hand them
+    /// over UNWRITTEN, for the caller to write inside its own transaction
+    /// with [`apply_kv_writes`]. How a sale's emptied cart commits with the
+    /// sale (TILL-U1) without a second copy of what clearing a cart writes.
+    /// Refused inside another batch. The batch is dropped however `f` ends.
+    pub(crate) fn kv_capture<R>(&self, f: impl FnOnce() -> CoreResult<R>) -> CoreResult<(R, KvWrites)> {
+        let me = std::thread::current().id();
+        {
+            let mut all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+            if all.contains_key(&me) {
+                return Err(crate::error::CoreError::Internal { detail: "nested kv capture".into() });
+            }
+            all.insert(me, KvBatch::default());
+        }
+        struct Release<'a>(&'a Store, ThreadId);
+        impl Drop for Release<'_> {
+            fn drop(&mut self) {
+                self.0.batches.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.1);
+            }
+        }
+        let release = Release(self, me);
+        let out = f();
+        let batch = self.batches.lock().unwrap_or_else(|e| e.into_inner()).remove(&me).unwrap_or_default();
+        drop(release);
+        // An op enqueued inside would never be written: refuse, never lose it.
+        if !batch.ops.is_empty() {
+            return Err(crate::error::CoreError::Internal { detail: "outbox op inside a kv capture".into() });
+        }
+        Ok((out?, KvWrites(batch.kv)))
+    }
+
+    /// Hold a kv write back when this thread is inside a [`Store::kv_atomic`].
+    /// `true` when it was held (the caller writes nothing).
+    fn hold_kv(&self, key: &str, value: Option<&str>) -> bool {
+        let mut all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+        match all.get_mut(&std::thread::current().id()) {
+            Some(b) => {
+                b.kv.insert(key.to_string(), value.map(str::to_string));
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// This thread's held-back value for `key`: `Some(None)` = deleted,
+    /// `None` = not held (read the store).
+    fn held_kv(&self, key: &str) -> Option<Option<String>> {
+        let all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+        all.get(&std::thread::current().id())?.kv.get(key).cloned()
     }
 
     // ── read-through mirror ─────────────────────────────────────
     pub fn kv_put(&self, key: &str, json: &str) -> CoreResult<()> {
-        if self.captured(|w| w.put(key, Some(json))).is_some() {
+        if self.hold_kv(key, Some(json)) {
             return Ok(());
         }
         self.lock().execute(
@@ -463,7 +585,15 @@ impl Store {
     /// Write several kv rows in ONE transaction: all land or none do (a crash
     /// can never leave half a catalog).
     pub fn kv_put_many(&self, rows: &[(&str, &str)]) -> CoreResult<()> {
-        if self.captured(|w| rows.iter().for_each(|(k, v)| w.put(k, Some(v)))).is_some() {
+        if self
+            .batches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(&std::thread::current().id())
+        {
+            for (k, v) in rows {
+                self.hold_kv(k, Some(v));
+            }
             return Ok(());
         }
         self.with_tx(|tx| {
@@ -479,14 +609,14 @@ impl Store {
         })
     }
     pub fn kv_delete(&self, key: &str) -> CoreResult<()> {
-        if self.captured(|w| w.put(key, None)).is_some() {
+        if self.hold_kv(key, None) {
             return Ok(());
         }
         self.lock().execute("DELETE FROM kv WHERE k=?1", [key])?;
         Ok(())
     }
     pub fn kv_get(&self, key: &str) -> CoreResult<Option<String>> {
-        if let Some(Some(held)) = self.captured(|w| w.get(key)) {
+        if let Some(held) = self.held_kv(key) {
             return Ok(held);
         }
         Ok(self
@@ -572,6 +702,14 @@ impl Store {
     /// Enqueue an op. Idempotent on `id`: re-enqueuing the same id is a no-op
     /// and returns the existing `seq` (so a double-tap or a re-run never dups).
     pub fn enqueue(&self, op: &NewOutboxOp) -> CoreResult<i64> {
+        // Inside a `kv_atomic`: queued with its writes, in the same commit.
+        {
+            let mut all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(b) = all.get_mut(&std::thread::current().id()) {
+                b.ops.push(op.clone());
+                return Ok(0);
+            }
+        }
         let seq = enqueue_on(&self.lock(), op)?;
         self.changes.emit(crate::changes::tables_for_op(&op.op_type));
         Ok(seq)
@@ -995,14 +1133,33 @@ impl Store {
 
     /// Every kv row under `prefix` (literal prefix match), key order.
     pub fn kv_list_prefix(&self, prefix: &str) -> CoreResult<Vec<(String, String)>> {
-        let conn = self.lock();
-        let mut stmt = conn.prepare(
-            "SELECT k, v FROM kv WHERE substr(k, 1, length(?1)) = ?1 ORDER BY k",
-        )?;
-        let rows = stmt
-            .query_map([prefix], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
+        let rows = {
+            let conn = self.lock();
+            let mut stmt =
+                conn.prepare("SELECT k, v FROM kv WHERE substr(k, 1, length(?1)) = ?1 ORDER BY k")?;
+            let rows = stmt
+                .query_map([prefix], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        // Inside a `kv_atomic`, this thread's own held-back writes count.
+        let all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(b) = all.get(&std::thread::current().id()) else {
+            return Ok(rows);
+        };
+        let mut merged: BTreeMap<String, String> = rows.into_iter().collect();
+        for (k, v) in
+            b.kv.range(prefix.to_string()..)
+                .take_while(|(k, _)| k.starts_with(prefix))
+        {
+            match v {
+                Some(v) => merged.insert(k.clone(), v.clone()),
+                None => merged.remove(k),
+            };
+        }
+        Ok(merged.into_iter().collect())
     }
 
     /// Mark an op inflight (about to hit the network). Crash recovery
@@ -1063,7 +1220,7 @@ impl Store {
             "SELECT {COLS},refused_cap FROM outbox              WHERE status='dead' AND refused_cap IS NOT NULL ORDER BY seq ASC"
         ))?;
         let rows = stmt
-            .query_map([], |r| Ok((map_item(r)?, r.get::<_, String>(18)?)))?
+            .query_map([], |r| Ok((map_item(r)?, r.get::<_, String>(20)?)))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -1374,31 +1531,14 @@ pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64>
     Ok(conn.query_row("SELECT seq FROM outbox WHERE id=?1", [&op.id], |r| r.get(0))?)
 }
 
-/// kv writes held back by [`Store::kv_capture`], in the order they were made
-/// (`None` = a delete). The last write to a key wins.
+/// kv writes held back by [`Store::kv_capture`] (`None` = a delete).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub(crate) struct KvWrites(Vec<(String, Option<String>)>);
+pub(crate) struct KvWrites(BTreeMap<String, Option<String>>);
 
 impl KvWrites {
-    fn put(&mut self, key: &str, value: Option<&str>) {
-        self.0.retain(|(k, _)| k != key);
-        self.0.push((key.to_string(), value.map(str::to_string)));
-    }
-
-    /// `Some(value)` when this capture wrote `key` (`Some(None)`: deleted).
-    fn get(&self, key: &str) -> Option<Option<String>> {
-        self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
-    }
-
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
-}
-
-thread_local! {
-    /// The open [`Store::kv_capture`] on this thread: the store it is for (by
-    /// address) and what it has held back so far.
-    static KV_CAPTURE: std::cell::RefCell<Option<(usize, KvWrites)>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Write captured kv rows on `conn` (a caller's open transaction).
@@ -1787,6 +1927,146 @@ mod tests {
         // Another till's writes never hold it.
         s.enqueue(&till_op("x", "create_order", Some("U"))).unwrap();
         assert!(!s.has_live_till_writes("T", close).unwrap());
+    }
+
+    #[test]
+    fn kv_atomic_commits_every_write_or_none() {
+        let s = Store::open("").unwrap();
+        s.kv_put("a", "1").unwrap();
+        s.kv_atomic(|| {
+            s.kv_put("a", "2")?;
+            s.kv_put("b", "x")?;
+            assert_eq!(s.kv_get("a")?.as_deref(), Some("2"), "reads its own write");
+            s.kv_delete("b")?;
+            assert_eq!(s.kv_get("b")?, None, "and its own delete");
+            s.kv_put("c", "3")?;
+            s.enqueue(&op("o1"))?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(s.kv_get("a").unwrap().as_deref(), Some("2"));
+        assert_eq!(s.kv_get("b").unwrap(), None);
+        assert_eq!(s.kv_get("c").unwrap().as_deref(), Some("3"));
+        assert_eq!(
+            s.pending().unwrap().len(),
+            1,
+            "the op landed with the writes"
+        );
+
+        let refused: CoreResult<()> = s.kv_atomic(|| {
+            s.kv_put("a", "3")?;
+            s.enqueue(&op("o2"))?;
+            Err(crate::error::CoreError::Validation {
+                field: "x".into(),
+                detail: "no".into(),
+            })
+        });
+        assert!(refused.is_err());
+        assert_eq!(
+            s.kv_get("a").unwrap().as_deref(),
+            Some("2"),
+            "nothing of a refusal lands"
+        );
+        assert_eq!(s.pending().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn kv_atomic_is_one_transaction_a_failed_commit_writes_nothing() {
+        let s = Store::open("").unwrap();
+        s.kv_put("a", "1").unwrap();
+        let out = s.kv_atomic(|| {
+            s.kv_put("a", "2")?;
+            s.kv_put("b", "2")?;
+            // The commit is the next store access, and it fails.
+            s.inject_fault(0, FaultKind::WritesFail);
+            Ok(())
+        });
+        s.clear_faults();
+        assert!(out.is_err());
+        assert_eq!(s.kv_get("a").unwrap().as_deref(), Some("1"));
+        assert_eq!(s.kv_get("b").unwrap(), None);
+    }
+
+    #[test]
+    fn kv_atomic_is_invisible_to_other_threads_until_it_commits() {
+        let s = std::sync::Arc::new(Store::open("").unwrap());
+        s.kv_atomic(|| {
+            s.kv_put("k", "mine")?;
+            let other = std::sync::Arc::clone(&s);
+            let seen = std::thread::spawn(move || {
+                other.kv_put("elsewhere", "direct").unwrap();
+                other.kv_get("k").unwrap()
+            })
+            .join()
+            .unwrap();
+            assert_eq!(seen, None, "another thread reads the store, not this batch");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(s.kv_get("k").unwrap().as_deref(), Some("mine"));
+        assert_eq!(s.kv_get("elsewhere").unwrap().as_deref(), Some("direct"));
+    }
+
+    #[test]
+    fn a_nested_kv_atomic_that_fails_takes_back_only_its_own_writes() {
+        let s = Store::open("").unwrap();
+        s.kv_atomic(|| {
+            s.kv_put("outer", "1")?;
+            let inner: CoreResult<()> = s.kv_atomic(|| {
+                s.kv_put("inner", "1")?;
+                s.kv_put("outer", "changed")?;
+                Err(crate::error::CoreError::Validation {
+                    field: "x".into(),
+                    detail: "no".into(),
+                })
+            });
+            assert!(inner.is_err());
+            s.kv_atomic(|| s.kv_put("kept", "1"))?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(s.kv_get("outer").unwrap().as_deref(), Some("1"));
+        assert_eq!(s.kv_get("inner").unwrap(), None);
+        assert_eq!(s.kv_get("kept").unwrap().as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn a_panic_inside_kv_atomic_leaves_the_thread_writing_straight_through() {
+        let s = Store::open("").unwrap();
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _: CoreResult<()> = s.kv_atomic(|| {
+                s.kv_put("lost", "1").unwrap();
+                panic!("boom");
+            });
+        }));
+        assert!(caught.is_err());
+        assert_eq!(s.kv_get("lost").unwrap(), None);
+        s.kv_put("after", "1").unwrap();
+        assert_eq!(
+            s.kv_list_prefix("after").unwrap(),
+            vec![("after".to_string(), "1".to_string())],
+            "written, not held for a batch nobody commits"
+        );
+    }
+
+    #[test]
+    fn kv_list_prefix_inside_kv_atomic_sees_its_own_writes() {
+        let s = Store::open("").unwrap();
+        s.kv_put("p:a", "1").unwrap();
+        s.kv_put("p:b", "1").unwrap();
+        s.kv_atomic(|| {
+            s.kv_delete("p:a")?;
+            s.kv_put("p:c", "2")?;
+            s.kv_put("q:z", "2")?;
+            let keys: Vec<String> = s
+                .kv_list_prefix("p:")?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+            assert_eq!(keys, vec!["p:b".to_string(), "p:c".to_string()]);
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]

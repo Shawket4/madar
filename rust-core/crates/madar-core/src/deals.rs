@@ -329,6 +329,33 @@ pub(crate) fn settle(
     items: &[MenuItemView],
     when: &When<'_>,
 ) -> CoreResult<Vec<String>> {
+    settle_with(store, ctx, deals, items, when, false)
+}
+
+/// [`settle`], for lines whose PRICES just moved (a parked order brought to
+/// today's menu): an application that still takes the same units is kept
+/// at the discount today's prices give it — a "2 for 50" on two teas that
+/// went from 30 to 35 now takes 20 off, not 10 — instead of coming off for
+/// no longer matching the discount it was applied with. One that gives
+/// nothing any more (or cannot be priced) comes off and is named.
+pub(crate) fn settle_repriced(
+    store: &Store,
+    ctx: Ctx<'_>,
+    deals: &[DealView],
+    items: &[MenuItemView],
+    when: &When<'_>,
+) -> CoreResult<Vec<String>> {
+    settle_with(store, ctx, deals, items, when, true)
+}
+
+fn settle_with(
+    store: &Store,
+    ctx: Ctx<'_>,
+    deals: &[DealView],
+    items: &[MenuItemView],
+    when: &When<'_>,
+    repriced: bool,
+) -> CoreResult<Vec<String>> {
     let apps = load_apps(store, ctx);
     if apps.is_empty() {
         // A line restored with a cut but no application keeps none.
@@ -357,10 +384,12 @@ pub(crate) fn settle(
                 })
                 .collect::<Option<Vec<_>>>()?;
             let app = rule::price_application(deal, &lines, &units, &context(when, &kept)).ok()?;
-            (app.discount == a.discount && app.times == a.times).then_some(app)
+            let same_discount = app.discount == a.discount || (repriced && app.discount > 0);
+            (same_discount && app.times == a.times).then_some(app)
         })();
         match ok {
             Some(app) => kept.push(StoredApp {
+                discount: app.discount,
                 lines: app
                     .lines
                     .iter()
@@ -482,6 +511,29 @@ impl crate::MadarCore {
             let _ = self.store.kv_put(K_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
         }
         dropped
+    }
+
+    /// Re-check the applied deals of a context whose cart was just resumed
+    /// from a parked order, after its lines were brought to today's prices
+    /// (`repriced`: see [`settle_repriced`]). Returns the names of the deals
+    /// that came off WITHOUT keeping them for the toast: the resume says them
+    /// in its own notice, beside the prices that moved.
+    pub(crate) fn settle_resumed_deals(
+        &self,
+        table_id: Option<&str>,
+        repriced: bool,
+    ) -> Vec<String> {
+        let Ok(catalog) = self.catalog() else {
+            return Vec::new();
+        };
+        let (branch, now, pos_on) = self.deal_when(&catalog);
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
+        let settle = if repriced { settle_repriced } else { settle };
+        settle(&self.store, table_id, &catalog.deals, &catalog.items, &when).unwrap_or_default()
     }
 
     /// Why applied deals came off since the host last asked — each already a

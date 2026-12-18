@@ -38,18 +38,26 @@ pub(crate) struct StubResponse {
     pub headers: Vec<(String, String)>,
     /// Wait this long before answering (a slow server).
     pub delay_ms: u64,
+    /// Answer an `/auth/` sign-in path too (they hang up unless a test opts
+    /// in, so a test core unlocks offline whatever else the stub serves).
+    pub serve_auth: bool,
 }
 
 impl StubResponse {
     pub fn json(status: u16, v: serde_json::Value) -> Self {
-        Self { status, body: v.to_string(), headers: Vec::new(), delay_ms: 0 }
+        Self { status, body: v.to_string(), headers: Vec::new(), delay_ms: 0, serve_auth: false }
     }
     pub fn text(status: u16, body: &str) -> Self {
-        Self { status, body: body.to_string(), headers: Vec::new(), delay_ms: 0 }
+        Self { status, body: body.to_string(), headers: Vec::new(), delay_ms: 0, serve_auth: false }
     }
     /// Close the connection without answering (reads as "offline" to the core).
     pub fn hangup() -> Self {
-        Self { status: 0, body: String::new(), headers: Vec::new(), delay_ms: 0 }
+        Self { status: 0, body: String::new(), headers: Vec::new(), delay_ms: 0, serve_auth: false }
+    }
+    /// Served on an `/auth/` sign-in path as well (see [`Self::serve_auth`]).
+    pub fn on_auth(mut self) -> Self {
+        self.serve_auth = true;
+        self
     }
     /// The same answer, given only after `ms`.
     pub fn after_ms(mut self, ms: u64) -> Self {
@@ -122,7 +130,10 @@ impl Stub {
                     // the cached bundle whatever else the stub serves.
                     // The staff app's sign-in and refresh are the handler's.
                     let resp = if req.path.starts_with("/auth/") && !req.path.starts_with("/auth/staff/") {
-                        StubResponse::hangup()
+                        match handler(&req) {
+                            Some(r) if r.serve_auth => r,
+                            _ => StubResponse::hangup(),
+                        }
                     } else {
                         handler(&req).unwrap_or(StubResponse::text(404, r#"{"error":"not found"}"#))
                     };

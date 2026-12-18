@@ -569,6 +569,7 @@ async fn the_order_sends_the_dose_as_its_amount() {
 
     let dialled = wire_addon(&req, 0, COFFEE).expect("the dose option is on the line");
     assert_eq!(dialled["amount"], json!(17.5), "real units, not ticks");
+    assert_eq!(dialled["amount_asked"], json!(true), "someone dialled it");
     assert_eq!(dialled["quantity"], json!(1));
     assert_eq!(dialled["unit_price"], json!(875), "the whole dose's charge");
     // An ordinary add-on goes out exactly as it always did.
@@ -576,6 +577,7 @@ async fn the_order_sends_the_dose_as_its_amount() {
     assert_eq!(shot, &json!({ "addon_item_id": SHOT, "quantity": 2, "unit_price": 1500 }));
     // Nobody dialled the second line: the till still says the amount it rang.
     assert_eq!(wire_addon(&req, 1, COFFEE).unwrap()["amount"], json!(14.0));
+    assert!(wire_addon(&req, 1, COFFEE).unwrap().get("amount_asked").is_none(), "the size's own amount says nothing");
 }
 
 #[tokio::test]
@@ -692,4 +694,92 @@ fn a_stored_line_from_before_the_dose_still_loads() {
     let lines = cart::lines(&store, None).unwrap();
     assert_eq!(lines[0].addons[0].dose, None);
     assert_eq!(lines[0].line_total_minor, 6000 + 3000);
+}
+
+// ── named stops and the optional dose (Sash's Turkish-coffee sugar) ─────────
+
+/// Sugar as the server sends it: 0 to 4 tsp in halves, optional, opening at
+/// 0, the four Egyptian stops (the effective list, already resolved), in
+/// ticks at one decimal. A Small may be sweetened up to 1.5 tsp.
+fn sugar() -> Value {
+    json!({ "min": 0, "max": 40, "step": 5, "default": 0, "decimals": 1, "unit": "tsp", "unit_ar": "معلقة",
+            "optional": true,
+            "by_size": [{ "label": "Small", "amount": 0, "max": 15 }],
+            "stops": [
+                { "label": "Sada", "label_ar": "سادة", "amount": 0 },
+                { "label": "Ala el-riha", "label_ar": "ع الريحة", "amount": 5 },
+                { "label": "Mazboot", "label_ar": "مظبوط", "amount": 10 },
+                { "label": "Ziyada", "label_ar": "زيادة", "amount": 20 }] })
+}
+
+#[tokio::test]
+async fn the_wheel_carries_the_named_stops_and_says_it_is_optional() {
+    let core = core_with(Some(sugar())).await;
+    let d = core.list_item_doses(LATTE.into(), Some("Large".into())).unwrap().remove(0);
+    assert!(d.optional);
+    assert_eq!(d.start_ticks, 0, "where the wheel opens once someone reaches for it");
+    let chips: Vec<(i64, &str, &str)> =
+        d.named_stops.iter().map(|s| (s.ticks, s.label.as_str(), s.amount_label.as_str())).collect();
+    assert_eq!(
+        chips,
+        [(0, "Sada", "0 tsp"), (5, "Ala el-riha", "0.5 tsp"), (10, "Mazboot", "1 tsp"), (20, "Ziyada", "2 tsp")]
+    );
+    assert!(d.named_stops.iter().all(|c| d.stops.iter().any(|s| s.ticks == c.ticks)), "each chip is a stop");
+    // A Small goes up to 1.5 tsp: Ziyada is not offered there.
+    let small = core.list_item_doses(LATTE.into(), Some("Small".into())).unwrap().remove(0);
+    assert_eq!(small.named_stops.iter().map(|s| s.label.as_str()).collect::<Vec<_>>(), ["Sada", "Ala el-riha", "Mazboot"]);
+    // In Arabic, the Arabic names.
+    core.set_locale("ar".into());
+    core.invalidate_catalog_cache();
+    let ar = core.list_item_doses(LATTE.into(), Some("Large".into())).unwrap().remove(0);
+    assert_eq!(ar.named_stops[2].label, "مظبوط");
+    assert_eq!(ar.named_stops[2].amount_label, "1 معلقة", "the unit's Arabic word");
+    assert_eq!(ar.unit.as_deref(), Some("معلقة"));
+    assert_eq!(d.unit.as_deref(), Some("tsp"), "and the English one on an English till");
+    // A dose with no stops and not optional: as before.
+    let plain = core_with(Some(rule())).await.list_item_doses(LATTE.into(), None).unwrap().remove(0);
+    assert!(!plain.optional && plain.named_stops.is_empty());
+}
+
+#[tokio::test]
+async fn an_optional_dose_nobody_dialled_is_not_on_the_line_or_the_order() {
+    let core = core_with(Some(sugar())).await;
+    let line = add(&core, "Large", vec![sel(SHOT, 1)], vec![]);
+    assert!(line.addons.iter().all(|a| a.addon_item_id != COFFEE), "no sugar line, not even a zero");
+    assert!(receipt::slip_item_for_cart_line(&line).modifiers.iter().all(|m| !m.contains("Coffee")));
+    let (req, receipt) = sold(&core).await;
+    assert!(wire_addon(&req, 0, COFFEE).is_none(), "nothing said, so nothing is sent");
+    assert_eq!(receipt.lines[0].addons.len(), 1, "the shot only");
+}
+
+#[tokio::test]
+async fn an_asked_for_zero_is_sent_named_by_its_stop_and_printed() {
+    let core = core_with(Some(sugar())).await;
+    let line = add(&core, "Large", vec![], dial(0));
+    assert_eq!(coffee(&line).name, "Coffee: Sada (0 tsp)");
+    assert_eq!(receipt::slip_item_for_cart_line(&line).modifiers, ["Coffee: Sada (0 tsp)"]);
+    let (req, receipt) = sold(&core).await;
+    let none = wire_addon(&req, 0, COFFEE).expect("Sada is said");
+    assert_eq!((none["amount"].clone(), none["unit_price"].clone()), (json!(0.0), json!(0)));
+    assert_eq!(none["amount_asked"], json!(true), "the server books Sada only when asked");
+    let printed: Vec<(&str, i64)> = receipt.lines[0].addons.iter().map(|a| (a.name.as_str(), a.price_minor)).collect();
+    assert_eq!(printed, [("Coffee: Sada (0 tsp)", 0)], "asked for, so on the receipt too");
+}
+
+#[tokio::test]
+async fn a_stop_names_the_amount_and_off_a_stop_the_amount_alone() {
+    let core = core_with(Some(sugar())).await;
+    let at = add(&core, "Large", vec![], dial(10));
+    assert_eq!(coffee(&at).name, "Coffee: Mazboot (1 tsp)");
+    assert_eq!(coffee(&at).price_modifier_minor, 50, "1 tsp at 0.50 a tsp");
+    let off = add(&core, "Large", vec![], dial(15));
+    assert_eq!(coffee(&off).name, "Coffee: 1.5 tsp");
+    core.set_locale("ar".into());
+    core.invalidate_catalog_cache();
+    core.cart_clear(None).unwrap();
+    let ar = add(&core, "Large", vec![], dial(20));
+    assert_eq!(coffee(&ar).name, "قهوة: زيادة (2 معلقة)");
+    // The same words as madar-shared's own vectors say for it.
+    let rule: madar_catalog::view::AmountView = serde_json::from_value(sugar()).unwrap();
+    assert_eq!(madar_catalog::dose::line_name("قهوة", &rule, Some("Large"), 20, "ar"), coffee(&ar).name);
 }

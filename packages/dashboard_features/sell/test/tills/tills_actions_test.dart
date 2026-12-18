@@ -1,9 +1,12 @@
 // Tills (SELL-TIL rows): the row menu, force close, delete, and the open /
 // cash movement / close dialogs, with each persona's refusals.
-import 'package:dashboard_api/dashboard_api.dart' show DashboardApi;
+import 'package:dashboard_api/dashboard_api.dart'
+    show DashboardApi, OrgIngredient;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
+import 'package:dashboard_core/testing.dart' show DashHarness;
 import 'package:dashboard_kit/dashboard_kit.dart';
+import 'package:dashboard_sell/src/mock/orders_mock.dart' show OrderSeedIds;
 import 'package:dashboard_sell/src/tills/cash_movement_dialog.dart';
 import 'package:dashboard_sell/src/tills/close_till_dialog.dart';
 import 'package:dashboard_sell/src/tills/open_till_dialog.dart';
@@ -424,9 +427,8 @@ void main() {
 
   group('cash movement', () {
     testWidgets('SELL-TIL-034/035/036/037 Cash movement: Cash in by default, '
-        'amount and note required, Cash out sends a negative amount', (
-      tester,
-    ) async {
+        'amount and note required, Cash out sends a negative amount and '
+        'its type', (tester) async {
       final s = tillsServer();
       ownHelioMorning(s.db);
       final h = await pumpTills(tester, server: s.server, db: s.db);
@@ -455,6 +457,9 @@ void main() {
       await h.enterText(find.byKey(const ValueKey('cash-amount')), '50');
       expect(_button(tester, 'Save').onPressed, isNull);
       await h.enterText(find.byKey(const ValueKey('cash-note')), '  Bank run ');
+      // A pay-out also needs what it was for.
+      expect(_button(tester, 'Save').onPressed, isNull);
+      await h.tap(inSurface(find.text('Bank deposit')));
       await h.tap(inSurface(find.text('Save')));
       final post = h.server
           .callsTo('/tills/{tillId}/cash-movements', method: 'POST')
@@ -464,6 +469,7 @@ void main() {
         'amount': -5000,
         'note': 'Bank run',
         'client_ref': isA<String>(),
+        'payout_type': 'bank_deposit',
       });
       await h.expectToast('Cash movement recorded');
       expect(find.byType(CashMovementDialog), findsNothing);
@@ -505,6 +511,7 @@ void main() {
       await h.tap(inSurface(find.text('Cash out')));
       await h.enterText(find.byKey(const ValueKey('cash-amount')), '2000');
       await h.enterText(find.byKey(const ValueKey('cash-note')), 'Supplier');
+      await h.tap(inSurface(find.text('Stock purchase')));
       await h.tap(inSurface(find.text('Save')));
       await h.expectToast("Couldn't confirm the save — checking…");
       expect(find.byType(CashMovementDialog), findsOneWidget);
@@ -522,6 +529,7 @@ void main() {
       final ref = (posts.first.body! as Map)['client_ref'];
       expect(ref, isA<String>());
       expect((posts.last.body! as Map)['client_ref'], ref);
+      expect((posts.last.body! as Map)['payout_type'], 'stock_purchase');
       // Still once.
       expect(s.db[TillTables.movements].rows.length, movements + 1);
     });
@@ -554,6 +562,291 @@ void main() {
         (posts.last.body! as Map)['client_ref'],
         isNot((posts.first.body! as Map)['client_ref']),
       );
+    });
+  });
+
+  // P2 (owner, 2026-12-12): a pay-out says what it was for. The type is
+  // required with none picked at first; a stock purchase may name an
+  // inventory item. Labels only: the amount is exactly as before.
+  group('pay-out type', () {
+    /// My open till's Cash movement dialog, Cash out, an amount and a note.
+    Future<DashHarness> cashOut(
+      WidgetTester tester, {
+      Set<String> drop = const {},
+    }) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      if (drop.isNotEmpty) dropCaps(s.server, drop);
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '85');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Corner shop');
+      return h;
+    }
+
+    DashChoiceChip chip(WidgetTester tester, String type) => tester
+        .widget<DashChoiceChip>(find.byKey(ValueKey('payout-type:$type')));
+
+    /// Picks [name] in "What was bought" (searched: the list is lazy).
+    Future<void> pickItem(DashHarness h, String name) async {
+      await h.tap(inKey('payout-item', find.byType(DashSelectTrigger)));
+      final list = find.byType(DashOptionList<String>);
+      await h.enterText(list, name);
+      await h.tap(find.descendant(of: list, matching: find.text(name)).last);
+    }
+
+    Map<Object?, Object?> sent(DashHarness h) =>
+        h.server
+                .callsTo('/tills/{tillId}/cash-movements', method: 'POST')
+                .single
+                .body!
+            as Map;
+
+    testWidgets('Cash out asks "What was it for?": the five types, none '
+        'picked, Save off with the hint until one is', (tester) async {
+      final h = await cashOut(tester);
+      // The label carries the required mark.
+      expect(
+        inSurface(find.textContaining(RegExp(r'^What was it for\?'))),
+        findsOneWidget,
+      );
+      expect(
+        inSurface(find.text('Pick what the pay-out was for.')),
+        findsOneWidget,
+      );
+      expect(
+        [for (final type in payoutTypes) chip(tester, type).label],
+        [
+          'Expense',
+          'Stock purchase',
+          'Owner withdrawal',
+          'Staff payment',
+          'Bank deposit',
+        ],
+      );
+      for (final type in payoutTypes) {
+        expect(chip(tester, type).selected, isFalse, reason: type);
+      }
+      expect(_button(tester, 'Save').onPressed, isNull);
+      await h.tap(find.byKey(const ValueKey('payout-type:staff_payment')));
+      expect(chip(tester, 'staff_payment').selected, isTrue);
+      expect(
+        inSurface(find.text('Pick what the pay-out was for.')),
+        findsNothing,
+      );
+      // Only a stock purchase names an item.
+      expect(find.byKey(const ValueKey('payout-item')), findsNothing);
+      expect(_button(tester, 'Save').onPressed, isNotNull);
+      await h.tap(inSurface(find.text('Save')));
+      expect(sent(h), {
+        'amount': -8500,
+        'note': 'Corner shop',
+        'client_ref': isA<String>(),
+        'payout_type': 'staff_payment',
+      });
+      await h.expectToast('Cash movement recorded');
+    });
+
+    testWidgets('Cash in sends neither a type nor an item, even after one '
+        'was picked for Cash out', (tester) async {
+      final h = await cashOut(tester);
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      await pickItem(h, 'Full cream milk');
+      await h.tap(inSurface(find.text('Cash in')));
+      expect(find.byKey(const ValueKey('payout-type')), findsNothing);
+      expect(find.byKey(const ValueKey('payout-item')), findsNothing);
+      await h.tap(inSurface(find.text('Save')));
+      expect(sent(h), {
+        'amount': 8500,
+        'note': 'Corner shop',
+        'client_ref': isA<String>(),
+      });
+      await h.expectToast('Cash movement recorded');
+    });
+
+    testWidgets('a stock purchase may name what was bought (optional, '
+        '"Not named" first) and sends its id; the mock keeps its name', (
+      tester,
+    ) async {
+      final h = await cashOut(tester);
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      final field = find.byKey(const ValueKey('payout-item'));
+      expect(field, findsOneWidget);
+      expect(inSurface(find.text('What was bought')), findsOneWidget);
+      expect(
+        inSurface(
+          find.text(
+            'Optional: an item from your inventory. Nothing is added to '
+            'stock.',
+          ),
+        ),
+        findsOneWidget,
+      );
+      final select = tester.widget<DashSelectField<String>>(field);
+      expect(select.value, '');
+      expect(select.options.first.label, 'Not named');
+      expect([
+        for (final o in select.options.skip(1)) o.label,
+      ], containsAll(['Full cream milk', 'Oat milk', '12oz paper cup']));
+      // Not named is a valid answer: Save is on with the type alone.
+      expect(_button(tester, 'Save').onPressed, isNotNull);
+      await pickItem(h, 'Full cream milk');
+      await h.tap(inSurface(find.text('Save')));
+      final milk = OrderSeedIds.ingredient('full_milk');
+      expect(sent(h), {
+        'amount': -8500,
+        'note': 'Corner shop',
+        'client_ref': isA<String>(),
+        'payout_type': 'stock_purchase',
+        'payout_item_id': milk,
+      });
+      await h.expectToast('Cash movement recorded');
+      final row = h.db![TillTables.movements].rows.last;
+      expect(row['payout_type'], 'stock_purchase');
+      expect(row['payout_item_id'], milk);
+      expect(row['payout_item_name'], 'Full cream milk');
+    });
+
+    testWidgets('an item picked, then another type: the item is not sent', (
+      tester,
+    ) async {
+      final h = await cashOut(tester);
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      await pickItem(h, 'Oat milk');
+      await h.tap(find.byKey(const ValueKey('payout-type:expense')));
+      expect(find.byKey(const ValueKey('payout-item')), findsNothing);
+      await h.tap(inSurface(find.text('Save')));
+      expect(sent(h), {
+        'amount': -8500,
+        'note': 'Corner shop',
+        'client_ref': isA<String>(),
+        'payout_type': 'expense',
+      });
+      await h.expectToast('Cash movement recorded');
+    });
+
+    testWidgets('without inventory.read: no item picker; the type is still '
+        'sent', (tester) async {
+      final h = await cashOut(tester, drop: {Cap.inventoryRead});
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      expect(find.byKey(const ValueKey('payout-item')), findsNothing);
+      expect(h.server.callsTo('/inventory/orgs/{org_id}/catalog'), isEmpty);
+      await h.tap(inSurface(find.text('Save')));
+      expect(sent(h), {
+        'amount': -8500,
+        'note': 'Corner shop',
+        'client_ref': isA<String>(),
+        'payout_type': 'stock_purchase',
+      });
+      await h.expectToast('Cash movement recorded');
+    });
+
+    testWidgets('"What was bought" offers only active, unarchived items', (
+      tester,
+    ) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final at = DateTime.utc(2025, 11, 2, 8);
+      OrgIngredient item(
+        MockRequest req,
+        String id,
+        String name, {
+        bool active = true,
+        bool archived = false,
+      }) => OrgIngredient(
+        id: id,
+        orgId: req.param('org_id'),
+        name: name,
+        unit: 'l',
+        categoryId: 'dairy',
+        categoryName: 'Dairy',
+        categorySlug: 'dairy',
+        isActive: active,
+        archivedAt: archived ? at : null,
+        createdAt: at,
+        updatedAt: at,
+      );
+      s.server.on(
+        'GET',
+        '/inventory/orgs/{org_id}/catalog',
+        (req) => MockResponse.ok([
+          item(req, 'milk', 'Full cream milk'),
+          item(req, 'syrup', 'Seasonal syrup', active: false),
+          item(req, 'old', 'Old beans', archived: true),
+        ]),
+      );
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      final select = tester.widget<DashSelectField<String>>(
+        find.byKey(const ValueKey('payout-item')),
+      );
+      expect(
+        [for (final o in select.options) o.label],
+        ['Not named', 'Full cream milk'],
+      );
+      expect(select.searchPlaceholder, h.t('common.search'));
+      expect(select.emptyText, h.t('common.noResults'));
+    });
+
+    testWidgets('a plan without inventory (Free): no item picker, nothing '
+        'asked of inventory, even with inventory.read', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final h = await pumpTills(tester, server: s.server, db: s.db);
+      h.container.read(planFeaturesProvider.notifier).set(const {'floor'});
+      await h.settle();
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, 'Cash Movement');
+      await h.tap(inSurface(find.text('Cash out')));
+      await h.enterText(find.byKey(const ValueKey('cash-amount')), '85');
+      await h.enterText(find.byKey(const ValueKey('cash-note')), 'Bread');
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      expect(find.byKey(const ValueKey('payout-item')), findsNothing);
+      expect(h.server.callsTo('/inventory/orgs/{org_id}/catalog'), isEmpty);
+      await h.tap(inSurface(find.text('Save')));
+      expect(sent(h), {
+        'amount': -8500,
+        'note': 'Bread',
+        'client_ref': isA<String>(),
+        'payout_type': 'stock_purchase',
+      });
+      await h.expectToast('Cash movement recorded');
+    });
+
+    testWidgets('Arabic: the formal words', (tester) async {
+      final s = tillsServer();
+      ownHelioMorning(s.db);
+      final h = await pumpTills(
+        tester,
+        server: s.server,
+        db: s.db,
+        locale: 'ar',
+      );
+      await openRowMenu(h, TillIds.helioMorning);
+      await pickMenu(h, h.t('tills.cashMovement'));
+      await h.tap(inSurface(find.text(h.t('tills.cashOut'))));
+      expect(
+        inSurface(find.textContaining(RegExp('^نوع السحب'))),
+        findsOneWidget,
+      );
+      for (final w in [
+        'اختر نوع السحب أولًا.',
+        'نفقات',
+        'شراء بضاعة',
+        'سحب المالك',
+        'مدفوعات للموظفين',
+        'إيداع في البنك',
+      ]) {
+        expect(inSurface(find.text(w)), findsOneWidget, reason: w);
+      }
+      await h.tap(find.byKey(const ValueKey('payout-type:stock_purchase')));
+      expect(inSurface(find.text('الصنف المشترى')), findsOneWidget);
+      expect(inSurface(find.text('بدون صنف')), findsOneWidget);
     });
   });
 

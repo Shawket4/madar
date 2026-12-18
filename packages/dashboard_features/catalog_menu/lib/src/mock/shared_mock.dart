@@ -11,6 +11,7 @@ import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart';
 import 'category_picture_mock.dart';
+import 'dose_mock.dart' show answeredRuleOf, listedGroups;
 import '../shared/menu_text.dart';
 
 void registerSharedMenuMocks(MockServer server, MockDb db) {
@@ -56,21 +57,20 @@ void registerSharedMenuMocks(MockServer server, MockDb db) {
     ]);
   });
 
-  // GET /modifier-groups?org_id[&include_inactive] (require_same_org).
-  server.on('GET', '/modifier-groups', (req) {
-    final org = req.q('org_id');
-    req.requireSameOrg(org);
-    final all = req.qBool('include_inactive') ?? false;
-    final rows =
-        db[MenuTables.groups].query(
-          filters: {'org_id': org},
-          where: (g) => all || g['is_active'] == true,
-        )..sort((a, b) {
-          final c = ((a['sort'] as int?) ?? 0) - ((b['sort'] as int?) ?? 0);
-          return c != 0 ? c : compareJson(a['name'], b['name']);
-        });
-    return MockResponse.ok(rows);
-  });
+  // GET /modifier-groups?org_id[&include_inactive] (require_same_org). A
+  // dose rule is answered as the server answers it: `optional` and `stops`
+  // always.
+  server.on(
+    'GET',
+    '/modifier-groups',
+    (req) => MockResponse.ok([
+      for (final g in listedGroups(req, db))
+        if (g['amount'] case final Map<Object?, Object?> rule)
+          {...g, 'amount': answeredRuleOf(rule)}
+        else
+          g,
+    ]),
+  );
 
   // GET /addon-items?org_id[&addon_type&search] (require_same_org): the
   // shared groups' options, by type then creation.

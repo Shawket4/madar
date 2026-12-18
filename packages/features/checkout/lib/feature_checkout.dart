@@ -41,6 +41,21 @@ export 'src/checkout_provider.dart'
         checkoutProvider;
 export 'src/customer_card.dart'
     show CustomerCardSheet, LinkedCustomerRow, showCustomerCard;
+export 'src/customer_profile.dart'
+    show
+        AddProfileLines,
+        CustomerBalanceCard,
+        CustomerProfileBody,
+        CustomerTierTag,
+        ProfileHue,
+        customerBalanceProvider,
+        customerProfileProvider,
+        insightHue,
+        showCustomerProfile,
+        showEditCustomer,
+        strengthHue,
+        tierHue,
+        tierLook;
 export 'src/customer_sheet.dart' show CustomerSheet;
 export 'src/discount_sheet.dart' show cartDiscountLabel, showCartDiscountSheet;
 export 'src/done_card.dart'
@@ -102,7 +117,15 @@ export 'src/serve_pick.dart'
         showServePickCloseAllSheet;
 export 'src/serve_split_panel.dart' show ServeSplitPanel;
 export 'src/tap_award.dart'
-    show LastSale, lastSaleProvider, tapMemberId, tapQueueProvider;
+    show
+        CartCustomerRemoval,
+        LastSale,
+        TapQueueNotifier,
+        lastSaleProvider,
+        sameCartOrder,
+        takeCustomerOffCart,
+        tapMemberId,
+        tapQueueProvider;
 export 'src/who_serving.dart' show WhoServing;
 export 'src/who_serving_provider.dart'
     show

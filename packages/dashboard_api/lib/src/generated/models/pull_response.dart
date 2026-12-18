@@ -17,6 +17,7 @@ class PullResponse {
     this.next,
     this.protocol,
     this.resyncRequired,
+    this.serverFeatures,
     required this.serverTime,
     this.since,
     this.snapshotCursor,
@@ -58,6 +59,11 @@ class PullResponse {
       json['resync_required'],
       'PullResponse.resync_required',
     ),
+    serverFeatures: decListN<String>(
+      json['server_features'],
+      'PullResponse.server_features',
+      (e) => decString(e, 'PullResponse.server_features[]'),
+    ),
     serverTime: decString(json['server_time'], 'PullResponse.server_time'),
     since: decIntN(json['since'], 'PullResponse.since'),
     snapshotCursor: decObjectN(
@@ -97,6 +103,12 @@ class PullResponse {
 
   final bool? resyncRequired;
 
+  /// The replay ops this server takes that an older one refuses, for a
+  /// client that names a protocol. A till queues such an op only once it has
+  /// heard its name here (review U1: an older server answers an unknown op
+  /// 400, which dead-letters it).
+  final List<String>? serverFeatures;
+
   final String serverTime;
 
   final int? since;
@@ -129,6 +141,8 @@ class PullResponse {
       'protocol': protocol,
     if (resyncRequired != null || explicitNulls.contains('resync_required'))
       'resync_required': resyncRequired,
+    if (serverFeatures != null || explicitNulls.contains('server_features'))
+      'server_features': serverFeatures,
     'server_time': serverTime,
     if (since != null || explicitNulls.contains('since')) 'since': since,
     if (snapshotCursor != null || explicitNulls.contains('snapshot_cursor'))

@@ -44,6 +44,13 @@ abstract final class MenuPaths {
   static const String packagingRules = '/packaging-rules';
   static const String combos = '/combos';
 
+  /// `listBranchDoseStops`: a branch's named stops on each dose dial. A
+  /// group's rule and a drink's own stops change what it says.
+  static const String branchDoseStops = '/branch-dose-stops';
+
+  /// `listDosePresets`: the built-in starting points (the sugar levels).
+  static const String dosePresets = '/dose-presets';
+
   static String menuItem(String id) => '/menu-items/$id';
   static String studio(String id) => '/menu-items/$id/studio';
   static String itemCost(String id) => '/menu-items/$id/cost';
