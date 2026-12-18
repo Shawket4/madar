@@ -315,6 +315,9 @@ class _StatCards extends ConsumerWidget {
     }
     final currency = bridge.currentSession()?.currencyCode ?? '';
     final report = ref.watch(tillProvider.select((s) => s.report));
+    final offline = ref.watch(
+      tillConnectionProvider.select((c) => c.isOffline),
+    );
     final stats = ref.watch(tillProvider.select((s) => s.stats));
     final queued = ref.watch(tillProvider.select((s) => s.queuedOrders));
     // The core's string is already safe in a sentence (Arabic isolates its
@@ -372,7 +375,10 @@ class _StatCards extends ConsumerWidget {
             meta: arithmetic,
             status: report.fromServer
                 ? null
-                : MadarStatus(t('chrome.offline'), tone: MadarTone.warning),
+                : MadarStatus(
+                    t(offline ? 'chrome.offline' : 'till.unconfirmed'),
+                    tone: MadarTone.warning,
+                  ),
           );
     if (phone) {
       return Column(

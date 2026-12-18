@@ -12,9 +12,9 @@
 //! Nothing is shown locally afterwards (the waste log is the dashboard's), so
 //! there is no mirror row, only the queued op.
 
-use madar_time::ext::*;
 use crate::time_compat::OwnOffset;
 use madar_authz::{decide, Cap, Request};
+use madar_time::ext::*;
 use serde::{Deserialize, Serialize};
 
 use crate::approvals::{ActDecisionView, ApprovalView};
@@ -26,7 +26,14 @@ const OP: &str = "record_waste";
 
 /// Reasons a person may pick, in display order (the backend's list minus the
 /// system's own `order_cancelled`).
-pub(crate) const REASONS: &[&str] = &["expired", "spoiled", "damaged", "overproduction", "theft", "other"];
+pub(crate) const REASONS: &[&str] = &[
+    "expired",
+    "spoiled",
+    "damaged",
+    "overproduction",
+    "theft",
+    "other",
+];
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq)]
@@ -129,7 +136,11 @@ pub(crate) fn recipe_for(
     item: &crate::menu::MenuItemView,
     size: Option<&str>,
 ) -> Vec<(String, String, String, f64)> {
-    let sized = |label: &str| item.recipes.iter().any(|r| r.size_label.as_deref() == Some(label));
+    let sized = |label: &str| {
+        item.recipes
+            .iter()
+            .any(|r| r.size_label.as_deref() == Some(label))
+    };
     let target: Option<String> = match size {
         Some(s) => Some(s.to_string()),
         None => item
@@ -142,12 +153,18 @@ pub(crate) fn recipe_for(
             .or_else(|| item.recipes.iter().find_map(|r| r.size_label.clone())),
     };
     let mut out: Vec<(String, String, String, f64)> = Vec::new();
-    for r in item.recipes.iter().filter(|r| match (&r.size_label, &target) {
-        (None, _) => true,
-        (Some(rs), Some(t)) => rs == t,
-        (Some(_), None) => false,
-    }) {
-        let Some(id) = r.org_ingredient_id.clone() else { continue };
+    for r in item
+        .recipes
+        .iter()
+        .filter(|r| match (&r.size_label, &target) {
+            (None, _) => true,
+            (Some(rs), Some(t)) => rs == t,
+            (Some(_), None) => false,
+        })
+    {
+        let Some(id) = r.org_ingredient_id.clone() else {
+            continue;
+        };
         match out.iter_mut().find(|l| l.0 == id) {
             Some(l) => l.3 += r.quantity,
             None => out.push((id, r.ingredient_name.clone(), r.unit.clone(), r.quantity)),
@@ -160,7 +177,11 @@ fn sizes_with_recipe(item: &crate::menu::MenuItemView) -> Vec<String> {
     item.sizes
         .iter()
         .map(|s| s.label.clone())
-        .filter(|l| item.recipes.iter().any(|r| r.size_label.as_deref() == Some(l.as_str())))
+        .filter(|l| {
+            item.recipes
+                .iter()
+                .any(|r| r.size_label.as_deref() == Some(l.as_str()))
+        })
         .collect()
 }
 
@@ -170,11 +191,15 @@ fn sizes_with_recipe(item: &crate::menu::MenuItemView) -> Vec<String> {
 /// Only the PICKER filters: the rows still value a menu item's waste, whose
 /// recipe may keep an archived ingredient.
 fn offered_in_waste_picker(row: &serde_json::Value) -> bool {
-    row.get("archived_at").is_none_or(serde_json::Value::is_null)
+    row.get("archived_at")
+        .is_none_or(serde_json::Value::is_null)
 }
 
 fn invalid(field: &str, detail: String) -> CoreError {
-    CoreError::Validation { field: field.into(), detail }
+    CoreError::Validation {
+        field: field.into(),
+        detail,
+    }
 }
 
 /// Resolved pieces of a waste, for preview, approval and recording.
@@ -274,10 +299,20 @@ impl MadarCore {
             "ingredient" => {
                 let row = rows
                     .iter()
-                    .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(input.subject_id.as_str()))
+                    .find(|r| {
+                        r.get("id").and_then(|v| v.as_str()) == Some(input.subject_id.as_str())
+                    })
                     .ok_or_else(|| invalid("subject", tr("waste.pick_something")))?;
-                let name = row.get("name").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-                let base = row.get("unit").and_then(|v| v.as_str()).unwrap_or("pcs").to_string();
+                let name = row
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let base = row
+                    .get("unit")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("pcs")
+                    .to_string();
                 let qty = convert(input.quantity, &input.unit, &base)
                     .ok_or_else(|| invalid("unit", tr("waste.unit_mismatch")))?;
                 // Nothing left once in the ingredient's unit is nothing to waste
@@ -285,10 +320,15 @@ impl MadarCore {
                 if madar_money::waste::check_converted(qty).is_err() {
                     return Err(invalid("quantity", tr("waste.qty_required")));
                 }
-                let (value_minor, value_partial) = value_of(&[(qty, cost_of(&input.subject_id))])
-                    .map_err(|BadValue| invalid("quantity", tr("waste.bad_value")))?;
+                let (value_minor, value_partial) =
+                    value_of(&[(qty, cost_of(&input.subject_id))])
+                        .map_err(|BadValue| invalid("quantity", tr("waste.bad_value")))?;
                 Ok(Planned {
-                    lines: vec![WasteLineView { name: name.clone(), quantity: qty, unit: base }],
+                    lines: vec![WasteLineView {
+                        name: name.clone(),
+                        quantity: qty,
+                        unit: base,
+                    }],
                     subject_name: name,
                     value_minor,
                     value_partial,
@@ -312,13 +352,17 @@ impl MadarCore {
                     .iter()
                     .map(|(id, _, _, q)| (q * input.quantity, cost_of(id)))
                     .collect();
-                let (value_minor, value_partial) =
-                    value_of(&priced).map_err(|BadValue| invalid("quantity", tr("waste.bad_value")))?;
+                let (value_minor, value_partial) = value_of(&priced)
+                    .map_err(|BadValue| invalid("quantity", tr("waste.bad_value")))?;
                 Ok(Planned {
                     subject_name: item.name.clone(),
                     lines: recipe
                         .into_iter()
-                        .map(|(_, name, unit, q)| WasteLineView { name, quantity: q * input.quantity, unit })
+                        .map(|(_, name, unit, q)| WasteLineView {
+                            name,
+                            quantity: q * input.quantity,
+                            unit,
+                        })
                         .collect(),
                     value_minor,
                     value_partial,
@@ -359,7 +403,10 @@ impl MadarCore {
             .and_then(|s| s.authz.clone());
         match grants {
             Some(g) => crate::approvals::decision_view(
-                &decide(&crate::approvals::effective_from(&g), &Self::waste_request(value_minor)),
+                &decide(
+                    &crate::approvals::effective_from(&g),
+                    &Self::waste_request(value_minor),
+                ),
                 &locale,
             ),
             None => self.decide_act(CAP.into(), None, None, None),
@@ -367,7 +414,11 @@ impl MadarCore {
     }
 
     /// A manager approves this waste with their PIN on this device.
-    pub fn approve_waste(&self, approver_pin: String, input: WasteInput) -> Result<ApprovalView, CoreError> {
+    pub fn approve_waste(
+        &self,
+        approver_pin: String,
+        input: WasteInput,
+    ) -> Result<ApprovalView, CoreError> {
         let p = self.plan_waste(&input)?;
         self.approve_request(approver_pin, &Self::waste_request(p.value_minor))
     }
@@ -381,7 +432,10 @@ impl MadarCore {
     ) -> Result<WasteRecordedView, CoreError> {
         let locale = self.current_locale();
         if !REASONS.contains(&input.reason.as_str()) {
-            return Err(invalid("reason", crate::i18n::tr(&locale, "waste.reason_required")));
+            return Err(invalid(
+                "reason",
+                crate::i18n::tr(&locale, "waste.reason_required"),
+            ));
         }
         let p = self.plan_waste(&input)?;
         let decision = self.decide_waste(p.value_minor);
@@ -399,16 +453,34 @@ impl MadarCore {
                     Some(a)
                 }
                 _ => {
-                    return Err(CoreError::Forbidden { resource: "approval".into(), action: decision.reason })
+                    return Err(CoreError::Forbidden {
+                        resource: "approval".into(),
+                        action: decision.reason,
+                    })
                 }
             },
-            _ => return Err(CoreError::Forbidden { resource: "waste".into(), action: decision.reason }),
+            _ => {
+                return Err(CoreError::Forbidden {
+                    resource: "waste".into(),
+                    action: decision.reason,
+                })
+            }
         };
         let branch = self.session_branch_id()?;
         let id = uuid::Uuid::new_v4().to_string();
         let now = self.corrected_now().rfc3339();
-        let till_id = self.current_till().ok().flatten().filter(|t| t.is_open).map(|t| t.id);
-        let note = input.note.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
+        let till_id = self
+            .current_till()
+            .ok()
+            .flatten()
+            .filter(|t| t.is_open)
+            .map(|t| t.id);
+        let note = input
+            .note
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_string);
         let request = serde_json::json!({
             "id": id,
             "branch_id": branch,
@@ -459,15 +531,19 @@ pub(crate) fn replay_envelope(
     delta_ms: i64,
 ) -> Result<serde_json::Value, String> {
     let mut p: serde_json::Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
-    let mut request = p.get_mut("request").map(serde_json::Value::take).ok_or("no request")?;
+    let mut request = p
+        .get_mut("request")
+        .map(serde_json::Value::take)
+        .ok_or("no request")?;
     if delta_ms != 0 {
         if let Some(at) = request
             .get("occurred_at")
             .and_then(|v| v.as_str())
             .and_then(madar_time::wire::parse_rfc3339)
         {
-            request["occurred_at"] =
-                serde_json::json!((at + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own());
+            request["occurred_at"] = serde_json::json!((at
+                + madar_time::Duration::milliseconds(delta_ms))
+            .rfc3339_own());
         }
     }
     let mut env = serde_json::json!({ "op": OP, "teller_id": teller_id, "request": request });
@@ -494,7 +570,12 @@ mod tests {
     }
 
     fn size(label: &str, active: bool) -> ItemSizeView {
-        ItemSizeView { id: label.into(), label: label.into(), price_minor: 0, is_active: active }
+        ItemSizeView {
+            id: label.into(),
+            label: label.into(),
+            price_minor: 0,
+            is_active: active,
+        }
     }
 
     fn item(sizes: Vec<ItemSizeView>, recipes: Vec<RecipeLineView>) -> MenuItemView {
@@ -522,7 +603,9 @@ mod tests {
     fn an_archived_ingredient_is_not_offered_but_an_old_feed_row_is() {
         use serde_json::json;
         assert!(offered_in_waste_picker(&json!({"id": "a", "name": "Milk"})));
-        assert!(offered_in_waste_picker(&json!({"id": "a", "name": "Milk", "archived_at": null})));
+        assert!(offered_in_waste_picker(
+            &json!({"id": "a", "name": "Milk", "archived_at": null})
+        ));
         assert!(!offered_in_waste_picker(
             &json!({"id": "a", "name": "Milk", "archived_at": "2026-10-18T09:00:00Z"})
         ));
@@ -540,8 +623,14 @@ mod tests {
     #[test]
     fn the_value_is_rounded_once_and_partial_without_a_cost() {
         // 18 g × 2 + 200 ml × 0.1, three times = 168 (a sub-piastre cost still counts).
-        assert_eq!(value_of(&[(54.0, Some(2.0)), (600.0, Some(0.1))]), Ok((Some(168), false)));
-        assert_eq!(value_of(&[(10.0, Some(0.333)), (5.0, None)]), Ok((Some(3), true)));
+        assert_eq!(
+            value_of(&[(54.0, Some(2.0)), (600.0, Some(0.1))]),
+            Ok((Some(168), false))
+        );
+        assert_eq!(
+            value_of(&[(10.0, Some(0.333)), (5.0, None)]),
+            Ok((Some(3), true))
+        );
         assert_eq!(value_of(&[(5.0, None)]), Ok((None, true)));
     }
 
@@ -552,7 +641,10 @@ mod tests {
         // `max_value` ceiling — a big waste recorded with no approval at all.
         assert_eq!(value_of(&[(10.0, Some(-5.0))]), Err(BadValue));
         // It must not be rescued by a positive line either.
-        assert_eq!(value_of(&[(10.0, Some(-5.0)), (10.0, Some(99.0))]), Err(BadValue));
+        assert_eq!(
+            value_of(&[(10.0, Some(-5.0)), (10.0, Some(99.0))]),
+            Err(BadValue)
+        );
         assert_eq!(value_of(&[(-1.0, Some(5.0))]), Err(BadValue));
         assert_eq!(value_of(&[(f64::NAN, Some(1.0))]), Err(BadValue));
         assert_eq!(value_of(&[(1.0, Some(f64::INFINITY))]), Err(BadValue));
@@ -573,7 +665,10 @@ mod tests {
             eff.caps.insert(Cap::InventoryWasteRecord);
             eff.limits.insert(
                 Cap::InventoryWasteRecord.id(),
-                Limits { max_value: limit, ..Limits::UNLIMITED },
+                Limits {
+                    max_value: limit,
+                    ..Limits::UNLIMITED
+                },
             );
             eff
         };
@@ -581,7 +676,10 @@ mod tests {
         let d = |v| madar_authz::decide(&eff, &MadarCore::waste_request(v));
         // The cap still works normally.
         assert_eq!(d(Some(400_00)), Decision::Allow, "under the cap is allowed");
-        assert!(matches!(d(Some(600_00)), Decision::NeedsApproval(_)), "over the cap asks");
+        assert!(
+            matches!(d(Some(600_00)), Decision::NeedsApproval(_)),
+            "over the cap asks"
+        );
         // A value nobody could work out must never slip under the cap.
         assert!(
             matches!(d(None), Decision::NeedsApproval(_)),
@@ -611,7 +709,10 @@ mod tests {
         assert_eq!(large.len(), 2);
         assert_eq!(large[0].3, 20.0, "two lines of one ingredient merge");
         // No size: the first size (menu order) with a recipe.
-        assert_eq!(recipe_for(&it, None), vec![("b".into(), "Beans".into(), "g".into(), 14.0)]);
+        assert_eq!(
+            recipe_for(&it, None),
+            vec![("b".into(), "Beans".into(), "g".into(), 14.0)]
+        );
         assert_eq!(sizes_with_recipe(&it), vec!["Small", "Large"]);
     }
 
@@ -628,6 +729,9 @@ mod tests {
         assert_eq!(env["request"]["occurred_at"], "2026-09-17T08:01:00+00:00");
         assert_eq!(env["approval"]["value_minor"], 900);
         let bare = serde_json::json!({ "request": { "id": "w" }, "approval": null }).to_string();
-        assert!(replay_envelope(&bare, "t", 0).unwrap().get("approval").is_none());
+        assert!(replay_envelope(&bare, "t", 0)
+            .unwrap()
+            .get("approval")
+            .is_none());
     }
 }

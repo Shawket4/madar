@@ -85,9 +85,13 @@ class _OpenTillScreenState extends ConsumerState<OpenTillScreen> {
     }
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
-    // Narrow slices: the heartbeat chrome repaints alone every 15s.
-    final online = ref.watch(openTillProvider.select((s) => s.online));
-    final authPaused = ref.watch(openTillProvider.select((s) => s.authPaused));
+    // Narrow slices of the one connection state.
+    final offline = ref.watch(
+      tillConnectionProvider.select((c) => c.isOffline),
+    );
+    final authPaused = ref.watch(
+      tillConnectionProvider.select((c) => c.authPaused),
+    );
     // The page shell, so the banners pinned at top: 0 below sit under the
     // status bar rather than behind the clock. `embedded` means the tab
     // shell is above us and has already paid that inset.
@@ -153,7 +157,7 @@ class _OpenTillScreenState extends ConsumerState<OpenTillScreen> {
                   child: Column(
                     spacing: Space.sm,
                     children: [
-                      if (!online)
+                      if (offline)
                         NoticeBanner(
                           text: t('chrome.offline_banner'),
                           icon: 'wifi.slash',

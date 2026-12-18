@@ -47,7 +47,10 @@ class TillSyncNotifier extends Notifier<TillSyncState> {
       // Opening or closing a till moves the route; the sync it started is
       // then the one to show.
       ..listen(shellProvider, (_, _) => unawaited(read()))
-      ..listen(connectivityPulseProvider, (_, _) => unawaited(read()));
+      ..listen(
+        tillConnectionProvider.select((c) => c.isOnline),
+        (_, _) => unawaited(read()),
+      );
     unawaited(Future<void>.microtask(read));
     return const TillSyncState();
   }
@@ -117,7 +120,22 @@ class TillSyncStrip extends ConsumerWidget {
     String t(String key) => bridge.tr(key: key);
     final view = ref.watch(tillSyncProvider.select((s) => s.view));
     final retrying = ref.watch(tillSyncProvider.select((s) => s.retrying));
+    final online = ref.watch(tillConnectionProvider.select((c) => c.isOnline));
+    final fresh =
+        ref.watch(
+          tillConnectionProvider.select((c) => c.sync?.freshness.state),
+        ) ==
+        'fresh';
+    final pending = ref.watch(tillConnectionProvider.select((c) => c.pending));
     if (view == null) return const SizedBox.shrink();
+    // "Offline since 10:02" is superseded once the till is back and the
+    // reconnect pull has caught the data up.
+    if (view.state == 'stale' &&
+        view.staleReason == 'offline' &&
+        online &&
+        fresh) {
+      return const SizedBox.shrink();
+    }
     if (headerOnly &&
         !tillSyncShowsInHeader(view, (now ?? DateTime.now).call())) {
       return const SizedBox.shrink();
@@ -147,7 +165,6 @@ class TillSyncStrip extends ConsumerWidget {
       text = t('sync.done');
       tone = MadarTone.success;
     }
-    final pending = view.pendingOutbox;
 
     return Semantics(
       liveRegion: true,

@@ -23,7 +23,7 @@ mod derive;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::CoreResult;
 use crate::store::Store;
@@ -71,7 +71,8 @@ pub struct SavedAnswer {
 
 /// Paths whose answers are never saved: sign-in and identity, the public
 /// pages (guest tokens), the till sync and stream, a device's own grants.
-const NEVER_SAVED_PREFIXES: &[&str] = &["/auth/", "/public/", "/sync/", "/realtime/", "/devices/me/"];
+const NEVER_SAVED_PREFIXES: &[&str] =
+    &["/auth/", "/public/", "/sync/", "/realtime/", "/devices/me/"];
 
 /// Whether `req`'s answer may be saved: a GET, not an export (`X-Madar-Export`
 /// is counted and rate-limited, never answered from a cache), not a secret
@@ -80,7 +81,10 @@ const NEVER_SAVED_PREFIXES: &[&str] = &["/auth/", "/public/", "/sync/", "/realti
 pub fn keepable(req: &CacheRequest) -> bool {
     let path = req.path.as_str();
     req.method.eq_ignore_ascii_case("GET")
-        && !req.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("x-madar-export"))
+        && !req
+            .headers
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("x-madar-export"))
         && !NEVER_SAVED_PREFIXES.iter().any(|p| path.starts_with(p))
         && path != "/users/pin-suggestion"
         && !matches!(
@@ -151,7 +155,12 @@ impl ApiCache {
     /// Over `store` (the dashboard core's own), creating its table.
     pub fn open(store: Arc<Store>, fresh_ms: i64) -> CoreResult<ApiCache> {
         store.with_conn(|c| Ok(c.execute_batch(TABLE)?))?;
-        Ok(ApiCache { store, max_bytes: DEFAULT_MAX_BYTES, fresh_ms, state: Mutex::default() })
+        Ok(ApiCache {
+            store,
+            max_bytes: DEFAULT_MAX_BYTES,
+            fresh_ms,
+            state: Mutex::default(),
+        })
     }
 
     /// In memory: tests and the dashboard's mock mode.
@@ -169,7 +178,10 @@ impl ApiCache {
         self.store
             .with_conn(|c| Ok(c.execute("DELETE FROM api_cache WHERE user_id <> ?1", [user])?))?;
         if s.owner.as_deref() != Some(user) {
-            *s = State { owner: Some(user.to_string()), ..State::default() };
+            *s = State {
+                owner: Some(user.to_string()),
+                ..State::default()
+            };
         }
         Ok(())
     }
@@ -178,7 +190,8 @@ impl ApiCache {
     pub fn wipe(&self) -> CoreResult<()> {
         let mut s = self.state();
         *s = State::default();
-        self.store.with_conn(|c| Ok(c.execute("DELETE FROM api_cache", [])?))?;
+        self.store
+            .with_conn(|c| Ok(c.execute("DELETE FROM api_cache", [])?))?;
         Ok(())
     }
 
@@ -211,7 +224,14 @@ impl ApiCache {
         if derive::is_source(&req.path) {
             let fresh = self.fresh_ms;
             s.live.retain(|_, v| at_ms - v.at_ms < fresh);
-            s.live.insert(key.clone(), Live { query: req.query.clone(), body: body.to_vec(), at_ms });
+            s.live.insert(
+                key.clone(),
+                Live {
+                    query: req.query.clone(),
+                    body: body.to_vec(),
+                    at_ms,
+                },
+            );
         }
         self.store.with_conn(|c| {
             c.execute(
@@ -231,7 +251,13 @@ impl ApiCache {
     /// request was answered so in the last `fresh_ms` (asked again, it is a
     /// refetch, which goes to the server). `zone`: the zone [`zone_branch`]
     /// names, when known for certain.
-    pub fn recent(&self, scope: &CacheScope, req: &CacheRequest, now_ms: i64, zone: Option<&str>) -> Option<Vec<u8>> {
+    pub fn recent(
+        &self,
+        scope: &CacheScope,
+        req: &CacheRequest,
+        now_ms: i64,
+        zone: Option<&str>,
+    ) -> Option<Vec<u8>> {
         if !keepable(req) {
             return None;
         }
@@ -249,14 +275,25 @@ impl ApiCache {
             .live
             .iter()
             .filter(|(k, _)| k.0 == source && **k != key)
-            .find_map(|(_, v)| if d.covers(&v.query, &want) { d.derive(&v.body, &want) } else { None })?;
+            .find_map(|(_, v)| {
+                if d.covers(&v.query, &want) {
+                    d.derive(&v.body, &want)
+                } else {
+                    None
+                }
+            })?;
         s.derived_at.insert(key, now_ms);
         Some(out)
     }
 
     /// Offline: the saved answer to `req`, or one derived from a saved wider
     /// range, whichever was saved later.
-    pub fn saved(&self, scope: &CacheScope, req: &CacheRequest, zone: Option<&str>) -> CoreResult<Option<SavedAnswer>> {
+    pub fn saved(
+        &self,
+        scope: &CacheScope,
+        req: &CacheRequest,
+        zone: Option<&str>,
+    ) -> CoreResult<Option<SavedAnswer>> {
         if !keepable(req) {
             return Ok(None);
         }
@@ -311,7 +348,12 @@ fn read(c: &Connection, key: &(String, String)) -> CoreResult<Option<SavedAnswer
         .query_row(
             "SELECT body, saved_at FROM api_cache WHERE prefix = ?1 AND query = ?2",
             params![key.0, key.1],
-            |r| Ok(SavedAnswer { body: r.get(0)?, saved_at_ms: r.get(1)? }),
+            |r| {
+                Ok(SavedAnswer {
+                    body: r.get(0)?,
+                    saved_at_ms: r.get(1)?,
+                })
+            },
         )
         .optional()?;
     if hit.is_some() {
@@ -327,14 +369,22 @@ fn read(c: &Connection, key: &(String, String)) -> CoreResult<Option<SavedAnswer
 /// Past `max` bytes, the least recently used answers go (never `keep`, the
 /// one just saved) until 90 % of it is left.
 fn evict(c: &Connection, max: i64, keep: &(String, String)) -> CoreResult<()> {
-    let mut total: i64 = c.query_row("SELECT COALESCE(SUM(size), 0) FROM api_cache", [], |r| r.get(0))?;
+    let mut total: i64 = c.query_row("SELECT COALESCE(SUM(size), 0) FROM api_cache", [], |r| {
+        r.get(0)
+    })?;
     if total <= max {
         return Ok(());
     }
     let target = max * 9 / 10;
     let oldest = c
         .prepare("SELECT prefix, query, size FROM api_cache ORDER BY used")?
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?)))?
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     for (p, q, size) in oldest {
         if total <= target {
@@ -343,7 +393,10 @@ fn evict(c: &Connection, max: i64, keep: &(String, String)) -> CoreResult<()> {
         if p == keep.0 && q == keep.1 {
             continue;
         }
-        c.execute("DELETE FROM api_cache WHERE prefix = ?1 AND query = ?2", params![p, q])?;
+        c.execute(
+            "DELETE FROM api_cache WHERE prefix = ?1 AND query = ?2",
+            params![p, q],
+        )?;
         total -= size;
     }
     Ok(())

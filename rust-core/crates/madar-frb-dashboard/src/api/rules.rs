@@ -9,9 +9,9 @@
 //! views cross as their own JSON (the shape the backend serves), and its
 //! answers come back as JSON: `{"Ok": …}` or `{"Err": …}`.
 
+use flutter_rust_bridge::frb;
 use madar_time::ext::{DateExt, InstantExt};
 use madar_time::{wire, Date};
-use flutter_rust_bridge::frb;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{de::DeserializeOwned, Serialize};
@@ -387,18 +387,20 @@ pub fn extras_per_unit(addons: Vec<LineAddon>, optionals: Vec<i64>) -> i64 {
     let addons: Vec<madar_money::line::Addon> = addons
         .into_iter()
         .map(|a| madar_money::line::Addon {
-            price_modifier: a.price_modifier,
+            price_modifier: madar_money::Minor::new(a.price_modifier),
             quantity: a.quantity,
         })
         .collect();
-    madar_money::line::extras_per_unit(&addons, &optionals)
+    let optionals: Vec<madar_money::Minor> =
+        optionals.into_iter().map(madar_money::Minor::new).collect();
+    madar_money::line::extras_per_unit(&addons, &optionals).get()
 }
 
 /// A line as charged, before any reward: one unit's charged price ×
 /// quantity.
 #[frb(sync)]
 pub fn charged_subtotal(charged_per_unit: i64, quantity: i64) -> i64 {
-    madar_money::line::charged_subtotal(charged_per_unit, quantity)
+    madar_money::line::charged_subtotal(madar_money::Minor::new(charged_per_unit), quantity).get()
 }
 
 // ── Recipe cost (madar-money `cost`) ──────────────────────────────────
@@ -779,7 +781,9 @@ pub fn item_order(items_json: String, categories_json: String, locale: String) -
     let Ok(items) = serde_json::from_str::<Vec<madar_catalog::order::Item>>(&items_json) else {
         return Vec::new();
     };
-    let Ok(categories) = serde_json::from_str::<Vec<madar_catalog::order::Category>>(&categories_json) else {
+    let Ok(categories) =
+        serde_json::from_str::<Vec<madar_catalog::order::Category>>(&categories_json)
+    else {
         return Vec::new();
     };
     madar_catalog::order::item_order(&items, &categories, &locale)
@@ -841,8 +845,12 @@ pub fn combined_listed(combined_json: String, branch: Option<String>, locale: St
     else {
         return "[]".into();
     };
-    serde_json::to_string(&madar_catalog::combined::listed(&all, branch.as_deref(), &locale))
-        .unwrap_or_else(|_| "[]".into())
+    serde_json::to_string(&madar_catalog::combined::listed(
+        &all,
+        branch.as_deref(),
+        &locale,
+    ))
+    .unwrap_or_else(|_| "[]".into())
 }
 
 /// What the tills of `branch` (none: a branch with no setup of its own) show

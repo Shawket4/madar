@@ -213,7 +213,6 @@ impl MadarCore {
 }
 
 impl MadarCore {
-
     /// [`Self::fetch_shift_orders_all_pages`] as the server's models (the ledger
     /// stores them as rows for a till the device does not hold completely).
     pub(crate) async fn fetch_shift_order_models(

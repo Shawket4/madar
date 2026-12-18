@@ -162,7 +162,9 @@ pub(crate) fn order_view(
 /// Flatten a wire double-option timestamp into an RFC 3339 string, written
 /// as the old typed field's `to_rfc3339()` wrote it (`+00:00`).
 fn stamp(t: &Option<Option<String>>) -> Option<String> {
-    t.as_ref().and_then(|i| i.as_deref()).map(|d| d.rfc3339_own())
+    t.as_ref()
+        .and_then(|i| i.as_deref())
+        .map(|d| d.rfc3339_own())
 }
 
 /// When the shop said it would be ready: the moment it was accepted, plus the
@@ -321,11 +323,22 @@ pub(crate) fn settings_view(s: &models::BranchDeliverySettings) -> DeliverySetti
 /// row: the server's defaults (channels off, overrides auto, 20 minutes).
 pub(crate) fn settings_view_from_value(v: Option<&serde_json::Value>) -> DeliverySettingsView {
     let v = v.filter(|v| v.is_object());
-    let b = |k: &str| v.and_then(|v| v.get(k)).and_then(serde_json::Value::as_bool).unwrap_or(false);
-    let st = |k: &str| {
-        v.and_then(|v| v.get(k)).and_then(serde_json::Value::as_str).unwrap_or("auto").to_string()
+    let b = |k: &str| {
+        v.and_then(|v| v.get(k))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
     };
-    let n = |k: &str, d: i64| v.and_then(|v| v.get(k)).and_then(serde_json::Value::as_i64).unwrap_or(d);
+    let st = |k: &str| {
+        v.and_then(|v| v.get(k))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("auto")
+            .to_string()
+    };
+    let n = |k: &str, d: i64| {
+        v.and_then(|v| v.get(k))
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(d)
+    };
     DeliverySettingsView {
         in_mall_enabled: b("in_mall_enabled"),
         in_mall_override: st("in_mall_override"),
@@ -400,8 +413,8 @@ mod tests {
             uid(3), // org_id
             true,   // otp_verified
             status.into(),
-            10000, // subtotal
-            11500, // total
+            10000,            // subtotal
+            11500,            // total
             ts().rfc3339_z(), // updated_at
         )
     }
@@ -434,17 +447,29 @@ mod tests {
     fn order_view_carries_the_linked_customer_beside_the_snapshot() {
         let mut o = order("received", "outside", cart_with_lines(1));
         let old = order_view(&o, "en", 0);
-        assert_eq!((old.customer_id.clone(), old.contact_override), (None, false));
+        assert_eq!(
+            (old.customer_id.clone(), old.contact_override),
+            (None, false)
+        );
         o.customer_id = Some(Some(uid(7)));
         o.contact_override = Some(true);
         let v = order_view(&o, "en", 0);
         assert_eq!(v.customer_id, Some(uid(7).to_string()));
         assert!(v.contact_override);
-        assert_eq!((v.customer_name.as_str(), v.customer_phone.as_str()), ("Carol", "01000000000"));
+        assert_eq!(
+            (v.customer_name.as_str(), v.customer_phone.as_str()),
+            ("Carol", "01000000000")
+        );
         // A view cached before the fields existed still reads.
         let mut cached = serde_json::to_value(&old).unwrap();
-        cached.as_object_mut().unwrap().retain(|k, _| k != "customer_id" && k != "contact_override");
-        assert_eq!(serde_json::from_value::<DeliveryOrderView>(cached).unwrap(), old);
+        cached
+            .as_object_mut()
+            .unwrap()
+            .retain(|k, _| k != "customer_id" && k != "contact_override");
+        assert_eq!(
+            serde_json::from_value::<DeliveryOrderView>(cached).unwrap(),
+            old
+        );
     }
 
     #[test]
@@ -780,7 +805,10 @@ mod tests {
         .await;
         let core = testkit::online_core(&stub.base, "").await;
         core.set_locale("ar".into());
-        match core.delivery_set_prep_time("00000000-0000-0000-0000-000000000001".into(), 15).await {
+        match core
+            .delivery_set_prep_time("00000000-0000-0000-0000-000000000001".into(), 15)
+            .await
+        {
             Err(crate::CoreError::Server { code, detail, .. }) => {
                 assert_eq!(code, "DELIVERY_PAST_PREPARING");
                 assert_eq!(detail, crate::i18n::tr("ar", "err.delivery_past_preparing"));

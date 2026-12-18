@@ -131,7 +131,9 @@ impl MadarBridge {
         &self,
         input: StaffDrinkInput,
     ) -> Result<StaffDrinkPreviewView, MadarError> {
-        self.inner.preview_staff_drink(input).map_err(MadarError::from)
+        self.inner
+            .preview_staff_drink(input)
+            .map_err(MadarError::from)
     }
 
     /// Today's drinks, oldest first.
@@ -142,7 +144,9 @@ impl MadarBridge {
 
     /// A manager unlocks this act with their PIN.
     pub fn approve_staff_drink(&self, approver_pin: String) -> Result<ApprovalView, MadarError> {
-        self.inner.approve_staff_drink(approver_pin).map_err(MadarError::from)
+        self.inner
+            .approve_staff_drink(approver_pin)
+            .map_err(MadarError::from)
     }
 
     /// MARK a counter-cart line as a staff drink (note REQUIRED). Nothing is
@@ -155,7 +159,9 @@ impl MadarBridge {
         note: String,
         approval: Option<ApprovalView>,
     ) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.mark_staff_drink(table_id, line_key, note, approval).map_err(MadarError::from)
+        self.inner
+            .mark_staff_drink(table_id, line_key, note, approval)
+            .map_err(MadarError::from)
     }
 
     /// Change a marked line's note (still required).
@@ -165,7 +171,9 @@ impl MadarBridge {
         line_key: String,
         note: String,
     ) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.edit_staff_drink_note(table_id, line_key, note).map_err(MadarError::from)
+        self.inner
+            .edit_staff_drink_note(table_id, line_key, note)
+            .map_err(MadarError::from)
     }
 
     /// Take the mark off: the line rings at its normal price again.
@@ -174,7 +182,9 @@ impl MadarBridge {
         table_id: Option<String>,
         line_key: String,
     ) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.unmark_staff_drink(table_id, line_key).map_err(MadarError::from)
+        self.inner
+            .unmark_staff_drink(table_id, line_key)
+            .map_err(MadarError::from)
     }
 
     /// The cart's staff drinks as the Charge sheet states them. Local.
@@ -210,6 +220,9 @@ impl MadarBridge {
         input: StaffDrinkInput,
         approval: Option<ApprovalView>,
     ) -> Result<StaffDrinkRecordedView, MadarError> {
-        self.inner.record_staff_drink(input, approval).await.map_err(MadarError::from)
+        self.inner
+            .record_staff_drink(input, approval)
+            .await
+            .map_err(MadarError::from)
     }
 }

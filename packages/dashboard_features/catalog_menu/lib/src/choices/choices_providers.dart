@@ -1,6 +1,6 @@
-/// The choice editor's reads and its controller: the feature probe, the
-/// list, one choice, the templates, the debounced preview and the editor
-/// state (draft, step, problems, saving).
+/// The choice editor's reads and its controller: the list, one choice, the
+/// templates, the debounced preview and the editor state (draft, step,
+/// problems, saving).
 ///
 /// Reads watch their API path (`MenuPaths.choices`…) like the area's other
 /// providers. A save is ONE `createChoice` or `putChoice` carrying the whole
@@ -18,22 +18,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/menu_queries.dart';
 import 'choice_draft.dart';
 import 'choice_wire.dart';
-
-/// Whether this backend has the choice API: `GET /choice-templates` answers
-/// (200 or any refusal that is not a missing route). A 404 / 405 = an older
-/// backend, and the old editor stays. Kept for the session.
-final choicesApiAvailableProvider = FutureProvider<bool>((ref) async {
-  ref.keepAlive();
-  try {
-    await ref.watch(apiProvider).menu.listChoiceTemplates();
-    return true;
-  } on ApiException catch (e) {
-    if (isRouteMissing(e)) return false;
-    // The route exists (401, 403, 422…): the new editor.
-    if (e.status < 500 && e.status != 0) return true;
-    rethrow;
-  }
-});
 
 /// `GET /choices?org_id[&item_id]`: every shared choice, plus [itemId]'s
 /// private ones.

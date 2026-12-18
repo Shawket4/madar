@@ -77,7 +77,14 @@ impl MadarBridge {
         percent_bps: Option<i64>,
     ) -> Result<ApprovalView, MadarError> {
         self.inner
-            .approve_discount(approver_pin, table_id, kind, preset_id, amount_minor, percent_bps)
+            .approve_discount(
+                approver_pin,
+                table_id,
+                kind,
+                preset_id,
+                amount_minor,
+                percent_bps,
+            )
             .map_err(MadarError::from)
     }
 
@@ -92,7 +99,14 @@ impl MadarBridge {
         approval: Option<ApprovalView>,
     ) -> Result<(), MadarError> {
         self.inner
-            .apply_discount(table_id, kind, preset_id, amount_minor, percent_bps, approval)
+            .apply_discount(
+                table_id,
+                kind,
+                preset_id,
+                amount_minor,
+                percent_bps,
+                approval,
+            )
             .map_err(MadarError::from)
     }
 
@@ -128,7 +142,13 @@ impl MadarBridge {
         discount_value: Option<f64>,
     ) -> Result<ApprovalView, MadarError> {
         self.inner
-            .approve_bill_discount(approver_pin, ticket_id, discount_id, discount_type, discount_value)
+            .approve_bill_discount(
+                approver_pin,
+                ticket_id,
+                discount_id,
+                discount_type,
+                discount_value,
+            )
             .map_err(MadarError::from)
     }
 
@@ -160,7 +180,8 @@ impl MadarBridge {
         age_minutes: Option<i64>,
         own: Option<bool>,
     ) -> ActDecisionView {
-        self.inner.decide_act(cap_key, amount_minor, age_minutes, own)
+        self.inner
+            .decide_act(cap_key, amount_minor, age_minutes, own)
     }
 
     /// A manager approves the act with their own PIN on this device.
@@ -237,7 +258,9 @@ impl MadarBridge {
 
     /// A manager approves throwing away a refused money record with their PIN.
     pub fn approve_discard(&self, approver_pin: String) -> Result<ApprovalView, MadarError> {
-        self.inner.approve_discard(approver_pin).map_err(MadarError::from)
+        self.inner
+            .approve_discard(approver_pin)
+            .map_err(MadarError::from)
     }
 
     /// A manager approves an act on one sale with their PIN.
@@ -298,7 +321,15 @@ impl MadarBridge {
         approval: Option<ApprovalView>,
     ) -> Result<(), MadarError> {
         self.inner
-            .refund_order_lines_approved(order_id, amount_minor, method, reason, note, lines, approval)
+            .refund_order_lines_approved(
+                order_id,
+                amount_minor,
+                method,
+                reason,
+                note,
+                lines,
+                approval,
+            )
             .await
             .map_err(MadarError::from)
     }

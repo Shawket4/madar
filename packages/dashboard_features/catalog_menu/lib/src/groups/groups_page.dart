@@ -28,7 +28,6 @@ import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import '../choices/choice_editor_dialog.dart';
-import '../choices/choice_entry.dart';
 import 'group_editor_dialog.dart';
 import 'group_model.dart';
 import 'group_usage_dialog.dart';
@@ -108,12 +107,12 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final refetch = _listRefetcher(orgId);
-      final modern = canEdit && await choicesApiAvailable(ref);
-      if (!mounted) return;
-      if (modern) {
+      if (canEdit) {
         await showChoiceEditorDialog(context, choiceId: group?.id);
         refetch();
       } else {
+        // The choice editor has no read-only mode: a person who may not edit
+        // still reads the group in the old editor, read-only.
         await showGroupEditorDialog(
           context,
           orgId: orgId,
@@ -127,12 +126,9 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
                   context,
                   orgId: orgId,
                   group: group!,
-                  readOnly: !canEdit,
+                  readOnly: true,
                 ),
-          // The web's `onSaved`: the page's list refetches, even when the
-          // editor was closed while the save ran.
-          onSaved: (_) => refetch(),
-          readOnly: !canEdit,
+          readOnly: true,
         );
       }
       if (!mounted) return;

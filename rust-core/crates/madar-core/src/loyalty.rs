@@ -22,8 +22,8 @@
 //! later refuses is a stuck row with the server's reason (see
 //! `AWARD_REFUSAL_CODES`), never a silent drop.
 
-use madar_time::ext::*;
 use crate::time_compat::OwnOffset;
+use madar_time::ext::*;
 use serde::{Deserialize, Serialize};
 
 /// A member as the scan screen shows them.
@@ -314,9 +314,18 @@ fn track_awards(r: &madar_api::models::AwardResult, locale: &str) -> Vec<Loyalty
 /// `LOYALTY_WINDOW_BEFORE_SALE`) have no words of their own: a till with a sane
 /// clock cannot cause them, and the server's sentence is shown as it always was.
 pub const AWARD_REFUSAL_CODES: [(&str, &str); 6] = [
-    ("LOYALTY_CARD_NOT_MEMBER", "sync.err_loyalty_card_not_member"),
-    ("LOYALTY_SALE_NOT_ON_SERVER", "sync.err_loyalty_sale_not_on_server"),
-    ("LOYALTY_SALE_OTHER_SHOP", "sync.err_loyalty_sale_other_shop"),
+    (
+        "LOYALTY_CARD_NOT_MEMBER",
+        "sync.err_loyalty_card_not_member",
+    ),
+    (
+        "LOYALTY_SALE_NOT_ON_SERVER",
+        "sync.err_loyalty_sale_not_on_server",
+    ),
+    (
+        "LOYALTY_SALE_OTHER_SHOP",
+        "sync.err_loyalty_sale_other_shop",
+    ),
     ("LOYALTY_SALE_VOIDED", "sync.err_loyalty_sale_voided"),
     ("LOYALTY_WINDOW_CLOSED", "sync.err_loyalty_window_closed"),
     ("LOYALTY_PROGRAM_OFF", "sync.err_loyalty_program_off"),
@@ -517,9 +526,13 @@ pub struct LoyaltyProgrammeView {
 /// mode, program_name, program_name_ar) or a legacy fill stored whole. `None`
 /// (no programme at the branch, nothing known yet) is the wire default:
 /// disabled.
-pub(crate) fn settings_from_value(v: Option<&serde_json::Value>) -> madar_api::models::LoyaltySettings {
+pub(crate) fn settings_from_value(
+    v: Option<&serde_json::Value>,
+) -> madar_api::models::LoyaltySettings {
     let mut s = madar_api::models::LoyaltySettings::default();
-    let Some(v) = v.filter(|v| v.is_object()) else { return s };
+    let Some(v) = v.filter(|v| v.is_object()) else {
+        return s;
+    };
     if let Some(e) = v.get("enabled").and_then(serde_json::Value::as_bool) {
         s.enabled = e;
     }
@@ -529,7 +542,11 @@ pub(crate) fn settings_from_value(v: Option<&serde_json::Value>) -> madar_api::m
     if let Some(n) = v.get("program_name").and_then(serde_json::Value::as_str) {
         s.program_name = n.to_string();
     }
-    s.program_name_ar = Some(v.get("program_name_ar").and_then(serde_json::Value::as_str).map(str::to_string));
+    s.program_name_ar = Some(
+        v.get("program_name_ar")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+    );
     s
 }
 
@@ -695,7 +712,12 @@ pub fn gift_programme(scan: &LoyaltyScanView) -> madar_loyalty::GiftProgramme {
     madar_loyalty::GiftProgramme {
         reward_items: g
             .and_then(|g| g.reward_item_ids.clone())
-            .unwrap_or_else(|| scan.rewards.iter().map(|r| r.menu_item_id.clone()).collect()),
+            .unwrap_or_else(|| {
+                scan.rewards
+                    .iter()
+                    .map(|r| r.menu_item_id.clone())
+                    .collect()
+            }),
         any_item: g.and_then(|g| g.any_item).unwrap_or(scan.any_item),
         open: g.is_some_and(|g| g.open),
     }
@@ -703,12 +725,18 @@ pub fn gift_programme(scan: &LoyaltyScanView) -> madar_loyalty::GiftProgramme {
 
 /// The lines that may be the gift, `covered` (lines a reward takes) set
 /// aside: madar-shared's `gift_eligible`, the server's rule.
-pub fn gift_eligible_lines(lines: &[RewardLineInput], scan: &LoyaltyScanView, covered: &[usize]) -> Vec<u32> {
+pub fn gift_eligible_lines(
+    lines: &[RewardLineInput],
+    scan: &LoyaltyScanView,
+    covered: &[usize],
+) -> Vec<u32> {
     let programme = gift_programme(scan);
     lines
         .iter()
         .enumerate()
-        .filter(|(i, l)| madar_loyalty::gift_eligible(&plan_line(l), covered.contains(i), &programme))
+        .filter(|(i, l)| {
+            madar_loyalty::gift_eligible(&plan_line(l), covered.contains(i), &programme)
+        })
         .map(|(i, _)| i as u32)
         .collect()
 }
@@ -759,7 +787,8 @@ pub fn gift_board(
     let line = asked.filter(|a| eligible.contains(a));
     GiftBoardView {
         open: true,
-        headline: crate::i18n::tr(locale, "loyalty.gift_headline").replace("{date}", &g.until_label),
+        headline: crate::i18n::tr(locale, "loyalty.gift_headline")
+            .replace("{date}", &g.until_label),
         note: eligible
             .is_empty()
             .then(|| crate::i18n::tr(locale, "loyalty.gift_nothing")),
@@ -802,15 +831,33 @@ pub fn cover_label(units: i64, track_name: Option<&str>, gift: bool, locale: &st
 /// Tracks 2-4's names from the branch's synced loyalty settings (the feed's
 /// `loyalty.tracks`), in the till's language; empty for a one-track card or
 /// an older server.
-pub(crate) fn feed_track_names(store: &crate::store::Store, branch_id: &str, locale: &str) -> Vec<(u32, String)> {
+pub(crate) fn feed_track_names(
+    store: &crate::store::Store,
+    branch_id: &str,
+    locale: &str,
+) -> Vec<(u32, String)> {
     crate::sync_pull::branch_setting(store, branch_id, "loyalty")
-        .and_then(|v| v.get("tracks").and_then(serde_json::Value::as_array).cloned())
+        .and_then(|v| {
+            v.get("tracks")
+                .and_then(serde_json::Value::as_array)
+                .cloned()
+        })
         .unwrap_or_default()
         .iter()
         .filter_map(|t| {
             let pos = t.get("position")?.as_u64()? as u32;
-            let s = |k: &str| t.get(k).and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
-            (pos > 1).then(|| (pos, crate::menu::pick_lang(&s("name_en"), &s("name_ar"), locale)))
+            let s = |k: &str| {
+                t.get(k)
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            (pos > 1).then(|| {
+                (
+                    pos,
+                    crate::menu::pick_lang(&s("name_en"), &s("name_ar"), locale),
+                )
+            })
         })
         .collect()
 }
@@ -1054,7 +1101,10 @@ pub fn covered_minor(line_total_minor: i64, qty: i64, units: i64) -> i64 {
     if qty <= 0 {
         return 0;
     }
-    madar_money::loyalty::covered_minor(line_total_minor / qty, line_total_minor, units)
+    let total = crate::tax::Minor::new(line_total_minor);
+    // `qty > 0`: `div_trunc` is never `None` here.
+    let per_unit = total.div_trunc(qty).unwrap_or(crate::tax::Minor::ZERO);
+    madar_money::loyalty::covered_minor(per_unit, total, units).get()
 }
 
 /// Apply the rules to the asked picks and describe every line.
@@ -1215,11 +1265,16 @@ pub fn toggle_reward_on_track(
 ) -> Vec<RewardPick> {
     let board = reward_board(lines, scan, picks, locale);
     let mut next = board.picks.clone();
-    let ok = board.lines.get(line as usize).is_some_and(|s| {
-        s.units == 0 && s.can_add && s.track_choices.contains(&track)
-    });
+    let ok = board
+        .lines
+        .get(line as usize)
+        .is_some_and(|s| s.units == 0 && s.can_add && s.track_choices.contains(&track));
     if ok {
-        next.push(RewardPick { line, units: 1, track });
+        next.push(RewardPick {
+            line,
+            units: 1,
+            track,
+        });
     }
     next
 }
@@ -1280,14 +1335,18 @@ fn tracks_board(
             track: Some(p.track.max(1) as u8),
         })
         .collect();
-    let plan = plan_tracks(&plan_lines, &progs, &asks, cap, madar_loyalty::Mode::Till)
-        .unwrap_or_default();
+    let plan =
+        plan_tracks(&plan_lines, &progs, &asks, cap, madar_loyalty::Mode::Till).unwrap_or_default();
     // The surviving picks, in the order they were asked.
     let mut picks: Vec<RewardPick> = Vec::new();
     for p in asked {
         if let Some((t, u)) = plan.cover(p.line as usize) {
             if !picks.iter().any(|x| x.line == p.line) {
-                picks.push(RewardPick { line: p.line, units: u as i32, track: u32::from(t) });
+                picks.push(RewardPick {
+                    line: p.line,
+                    units: u as i32,
+                    track: u32::from(t),
+                });
             }
         }
     }
@@ -1312,7 +1371,11 @@ fn tracks_board(
         if t == 1 {
             format!("{u} {}", balance_label(&scan.member.mode, locale))
         } else {
-            format!("{u} {} · {}", tr("loyalty.unit_stamps"), name_of(u32::from(t)))
+            format!(
+                "{u} {} · {}",
+                tr("loyalty.unit_stamps"),
+                name_of(u32::from(t))
+            )
         }
     };
     let reason: Option<String> = plan.trimmed.map(|t| match t {
@@ -1339,7 +1402,10 @@ fn tracks_board(
             let cover = plan.cover(i);
             let units = cover.map_or(0, |(_, u)| u as i32);
             let (unit, choices): (Option<(u8, i64)>, Vec<u32>) = match cover {
-                Some((t, _)) => (offers.iter().find(|o| o.0 == t).map(|o| (o.0, o.1)), Vec::new()),
+                Some((t, _)) => (
+                    offers.iter().find(|o| o.0 == t).map(|o| (o.0, o.1)),
+                    Vec::new(),
+                ),
                 None => {
                     let c: Vec<u32> = offers
                         .iter()
@@ -1385,7 +1451,11 @@ fn tracks_board(
                 covered_minor: covered_minor(line.line_total_minor, line.qty as i64, units as i64),
                 cost_label,
                 track: cover.map_or(0, |(t, _)| u32::from(t)),
-                track_choices: if units == 0 && can_add { choices } else { Vec::new() },
+                track_choices: if units == 0 && can_add {
+                    choices
+                } else {
+                    Vec::new()
+                },
             }
         })
         .collect::<Vec<_>>();
@@ -1485,7 +1555,13 @@ mod tests {
             assert_eq!(classify_scan_input(raw).kind, "phone", "{raw}");
         }
         // …and leaves in the one canonical form, however it was typed.
-        for raw in ["01000000001", "+20 100 000 0001", "(010) 0000-0001", "٠١٠٠٠٠٠٠٠٠١", "201000000001"] {
+        for raw in [
+            "01000000001",
+            "+20 100 000 0001",
+            "(010) 0000-0001",
+            "٠١٠٠٠٠٠٠٠٠١",
+            "201000000001",
+        ] {
             assert_eq!(classify_scan_input(raw).value, "201000000001", "{raw}");
         }
         // Too short to route an OTP to is not a phone number yet.
@@ -1569,7 +1645,10 @@ mod tests {
     /// The six server codes, with the words each must say. English is the
     /// owner's wording; Arabic must be real Arabic, not the key.
     const EXPECTED_EN: [(&str, &str); 6] = [
-        ("LOYALTY_CARD_NOT_MEMBER", "That card belongs to another shop"),
+        (
+            "LOYALTY_CARD_NOT_MEMBER",
+            "That card belongs to another shop",
+        ),
         (
             "LOYALTY_SALE_NOT_ON_SERVER",
             "That sale hasn't reached the server yet; try again after it syncs",
@@ -1607,8 +1686,12 @@ mod tests {
 
     #[test]
     fn an_older_server_without_a_code_falls_back_to_todays_wording() {
-        assert!(award_refusal_words("en", r#"{"error":"Conflict: That sale was voided"}"#).is_none());
-        assert!(award_refusal_words("en", r#"{"error":"x","code":"LOYALTY_WINDOW_FUTURE"}"#).is_none());
+        assert!(
+            award_refusal_words("en", r#"{"error":"Conflict: That sale was voided"}"#).is_none()
+        );
+        assert!(
+            award_refusal_words("en", r#"{"error":"x","code":"LOYALTY_WINDOW_FUTURE"}"#).is_none()
+        );
         assert!(award_refusal_words("en", "<html>nope</html>").is_none());
     }
 
@@ -1718,7 +1801,11 @@ mod tests {
     }
 
     fn pick(line: u32, units: i32) -> RewardPick {
-        RewardPick { line, units, track: 1 }
+        RewardPick {
+            line,
+            units,
+            track: 1,
+        }
     }
 
     /// C7: a combo's items earn stamps (the server's), but no reward is taken
@@ -1862,8 +1949,7 @@ mod tests {
     #[test]
     fn the_board_trims_as_the_shared_planner_does() {
         use madar_loyalty::plan::vectors::PlanVector;
-        let vectors: Vec<PlanVector> =
-            serde_json::from_str(madar_loyalty::vectors::PLAN).unwrap();
+        let vectors: Vec<PlanVector> = serde_json::from_str(madar_loyalty::vectors::PLAN).unwrap();
         let mut checked = 0;
         for v in vectors
             .iter()
@@ -1915,7 +2001,12 @@ mod tests {
             assert_eq!(b.picks, want, "{}", v.name);
             assert_eq!(b.cost, v.till.cost, "{}", v.name);
             assert_eq!(i64::from(b.units_claimed), v.till.units, "{}", v.name);
-            assert_eq!(b.adjusted_reason.is_some(), v.till.trimmed.is_some(), "{}", v.name);
+            assert_eq!(
+                b.adjusted_reason.is_some(),
+                v.till.trimmed.is_some(),
+                "{}",
+                v.name
+            );
             checked += 1;
         }
         assert!(checked >= 20, "checked {checked}");
@@ -1923,7 +2014,13 @@ mod tests {
 
     // ── stamp tracks ─────────────────────────────────────────────────────────
 
-    fn api_track(pos: u32, en: &str, ar: &str, size: i32, balance: i32) -> madar_api::models::MemberTrack {
+    fn api_track(
+        pos: u32,
+        en: &str,
+        ar: &str,
+        size: i32,
+        balance: i32,
+    ) -> madar_api::models::MemberTrack {
         let card = madar_loyalty::card::card(balance, size);
         madar_api::models::MemberTrack::new(
             balance,
@@ -1967,7 +2064,10 @@ mod tests {
             rewards: vec![api_reward(LATTE, 5)],
             max_rewards_per_order: Some(cap),
             track_rewards: Some(Some(vec![
-                madar_api::models::TrackRewards::new(2, vec![api_reward(SANDWICH, 6), api_reward(CAKE, 6)]),
+                madar_api::models::TrackRewards::new(
+                    2,
+                    vec![api_reward(SANDWICH, 6), api_reward(CAKE, 6)],
+                ),
                 madar_api::models::TrackRewards::new(3, vec![api_reward(CAKE, 4)]),
             ])),
             ..Default::default()
@@ -1976,14 +2076,18 @@ mod tests {
     }
 
     fn basket() -> Vec<RewardLineInput> {
-        [line(LATTE, 1, 5_000), line(SANDWICH, 1, 8_000), line(CAKE, 1, 6_000)]
-            .into_iter()
-            .enumerate()
-            .map(|(i, mut l)| {
-                l.cart_index = Some(i as u32);
-                l
-            })
-            .collect()
+        [
+            line(LATTE, 1, 5_000),
+            line(SANDWICH, 1, 8_000),
+            line(CAKE, 1, 6_000),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, mut l)| {
+            l.cart_index = Some(i as u32);
+            l
+        })
+        .collect()
     }
 
     #[test]
@@ -1991,7 +2095,10 @@ mod tests {
         let mut m = member("Ali", 3, 5);
         assert!(member_view(&m, "en").tracks.is_empty(), "older server");
         m.tracks = Some(Some(vec![api_track(1, "", "", 5, 3)]));
-        assert!(member_view(&m, "en").tracks.is_empty(), "one track = today's card");
+        assert!(
+            member_view(&m, "en").tracks.is_empty(),
+            "one track = today's card"
+        );
         let s = scan(10, None, false);
         assert!(s.track_rewards.is_empty());
     }
@@ -2000,11 +2107,21 @@ mod tests {
     fn a_member_shows_each_track_in_the_tills_language() {
         let en = three_tracks("en", None);
         let names: Vec<_> = en.member.tracks.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, ["orders", "Sandwiches", "Cakes"], "track 1 unnamed reads as its unit");
+        assert_eq!(
+            names,
+            ["orders", "Sandwiches", "Cakes"],
+            "track 1 unnamed reads as its unit"
+        );
         let ar = three_tracks("ar", None);
         assert_eq!(ar.member.tracks[1].name, "ساندويتشات");
         // size 6, balance 7: one ready, one towards the next.
-        assert_eq!((en.member.tracks[1].rewards_ready, en.member.tracks[1].balance), (1, 7));
+        assert_eq!(
+            (
+                en.member.tracks[1].rewards_ready,
+                en.member.tracks[1].balance
+            ),
+            (1, 7)
+        );
         assert_eq!(en.track_rewards.len(), 2);
         assert_eq!(en.track_rewards[0].rewards[0].cost_label, "6 stamps");
         assert_eq!(en.rewards.len(), 1, "rewards stays track 1's");
@@ -2018,14 +2135,38 @@ mod tests {
         assert_eq!(b.lines[0].cost_label, "5 orders");
         assert_eq!(b.lines[1].track_choices, vec![2]);
         assert_eq!(b.lines[1].cost_label, "6 stamps · Sandwiches");
-        assert_eq!(b.lines[2].track_choices, vec![2, 3], "the cake: two cards could pay");
-        assert_eq!(b.lines[2].cost_label, "6 stamps · Sandwiches / 4 stamps · Cakes");
+        assert_eq!(
+            b.lines[2].track_choices,
+            vec![2, 3],
+            "the cake: two cards could pay"
+        );
+        assert_eq!(
+            b.lines[2].cost_label,
+            "6 stamps · Sandwiches / 4 stamps · Cakes"
+        );
         // One choice: the tap uses it. Two: the tap does nothing, the till asks.
         let one = toggle_reward(&basket(), &s, &[], 1, "en");
-        assert_eq!(one, vec![RewardPick { line: 1, units: 1, track: 2 }]);
-        assert!(toggle_reward(&basket(), &s, &[], 2, "en").is_empty(), "nothing preselected");
+        assert_eq!(
+            one,
+            vec![RewardPick {
+                line: 1,
+                units: 1,
+                track: 2
+            }]
+        );
+        assert!(
+            toggle_reward(&basket(), &s, &[], 2, "en").is_empty(),
+            "nothing preselected"
+        );
         let asked = toggle_reward_on_track(&basket(), &s, &[], 2, 3, "en");
-        assert_eq!(asked, vec![RewardPick { line: 2, units: 1, track: 3 }]);
+        assert_eq!(
+            asked,
+            vec![RewardPick {
+                line: 2,
+                units: 1,
+                track: 3
+            }]
+        );
         // Once the sandwich spent Sandwiches down to 1, only Cakes can pay.
         let b = reward_board(&basket(), &s, &one, "en");
         assert_eq!(b.lines[2].track_choices, vec![3]);
@@ -2037,23 +2178,42 @@ mod tests {
     fn a_mixed_basket_spends_each_tracks_own_balance() {
         let s = three_tracks("en", None);
         let picks = [
-            RewardPick { line: 0, units: 1, track: 1 },
-            RewardPick { line: 1, units: 1, track: 2 },
-            RewardPick { line: 2, units: 1, track: 3 },
+            RewardPick {
+                line: 0,
+                units: 1,
+                track: 1,
+            },
+            RewardPick {
+                line: 1,
+                units: 1,
+                track: 2,
+            },
+            RewardPick {
+                line: 2,
+                units: 1,
+                track: 3,
+            },
         ];
         let b = reward_board(&basket(), &s, &picks, "en");
         assert_eq!(b.picks, picks.to_vec());
         assert_eq!(b.covered_minor, 19_000, "5,000 + 8,000 + 6,000");
         assert_eq!(b.cost, 15, "5 + 6 + 4");
         assert_eq!(b.balance_after, 0, "track 1: 5 - 5");
-        let after: Vec<_> = b.tracks_after.iter().map(|t| (t.position, t.balance_after)).collect();
+        let after: Vec<_> = b
+            .tracks_after
+            .iter()
+            .map(|t| (t.position, t.balance_after))
+            .collect();
         assert_eq!(after, [(1, 0), (2, 1), (3, 0)]);
         assert_eq!(b.lines[2].track, 3);
         assert_eq!(b.lines[2].cost_label, "4 stamps · Cakes");
         assert!(b.adjusted_reason.is_none());
         // The redemptions name tracks 2-4 only; track 1 says nothing.
         let r = redemptions_from_picks(&basket(), &b.picks);
-        assert_eq!(r.iter().map(|x| x.track).collect::<Vec<_>>(), [None, Some(2), Some(3)]);
+        assert_eq!(
+            r.iter().map(|x| x.track).collect::<Vec<_>>(),
+            [None, Some(2), Some(3)]
+        );
         assert_eq!(picks_from_redemptions(&basket(), &r), picks.to_vec());
     }
 
@@ -2061,23 +2221,59 @@ mod tests {
     fn the_shared_cap_and_a_short_track_trim_and_say_why() {
         let capped = three_tracks("en", Some(2));
         let picks = [
-            RewardPick { line: 0, units: 1, track: 1 },
-            RewardPick { line: 1, units: 1, track: 2 },
-            RewardPick { line: 2, units: 1, track: 3 },
+            RewardPick {
+                line: 0,
+                units: 1,
+                track: 1,
+            },
+            RewardPick {
+                line: 1,
+                units: 1,
+                track: 2,
+            },
+            RewardPick {
+                line: 2,
+                units: 1,
+                track: 3,
+            },
         ];
         let b = reward_board(&basket(), &capped, &picks, "en");
         assert_eq!(b.picks, picks[..2].to_vec(), "one cap across all tracks");
-        assert_eq!(b.adjusted_reason.as_deref(), Some("Up to 2 rewards per order here"));
+        assert_eq!(
+            b.adjusted_reason.as_deref(),
+            Some("Up to 2 rewards per order here")
+        );
         // Sandwich and cake both on Sandwiches: 12 against a balance of 7.
         let s = three_tracks("en", None);
         let short = reward_board(
             &basket(),
             &s,
-            &[RewardPick { line: 1, units: 1, track: 2 }, RewardPick { line: 2, units: 1, track: 2 }],
+            &[
+                RewardPick {
+                    line: 1,
+                    units: 1,
+                    track: 2,
+                },
+                RewardPick {
+                    line: 2,
+                    units: 1,
+                    track: 2,
+                },
+            ],
             "en",
         );
-        assert_eq!(short.picks, vec![RewardPick { line: 1, units: 1, track: 2 }]);
-        assert_eq!(short.adjusted_reason.as_deref(), Some("Not enough on the card for another"));
+        assert_eq!(
+            short.picks,
+            vec![RewardPick {
+                line: 1,
+                units: 1,
+                track: 2
+            }]
+        );
+        assert_eq!(
+            short.adjusted_reason.as_deref(),
+            Some("Not enough on the card for another")
+        );
         // The cake can still go on Cakes, and only there.
         assert_eq!(short.lines[2].track_choices, vec![3]);
     }
@@ -2085,16 +2281,25 @@ mod tests {
     #[test]
     fn an_award_names_what_each_track_earned() {
         let mut m = member("Sara", 3, 5);
-        m.tracks = Some(Some(vec![api_track(1, "", "", 5, 3), api_track(2, "Sandwiches", "ساندويتشات", 6, 2)]));
+        m.tracks = Some(Some(vec![
+            api_track(1, "", "", 5, 3),
+            api_track(2, "Sandwiches", "ساندويتشات", 6, 2),
+        ]));
         let mut r = madar_api::models::AwardResult::new(false, m, Default::default(), 1);
         r.tracks = Some(Some(vec![madar_api::models::TrackAward::new(2, 2)]));
         let out = award_outcome("en", &r);
-        let got: Vec<_> = out.tracks.iter().map(|t| (t.name.as_str(), t.awarded, t.balance, t.size)).collect();
+        let got: Vec<_> = out
+            .tracks
+            .iter()
+            .map(|t| (t.name.as_str(), t.awarded, t.balance, t.size))
+            .collect();
         assert_eq!(got, [("orders", 1, 3, 5), ("Sandwiches", 2, 2, 6)]);
-        assert_eq!(out.detail, "Sara — 3 orders · 3 / 5", "the detail stays track 1's");
+        assert_eq!(
+            out.detail, "Sara — 3 orders · 3 / 5",
+            "the detail stays track 1's"
+        );
         assert!(award_outcome("en", &result(1, false)).tracks.is_empty());
     }
-
 
     /// madar-loyalty's track vectors (the planner the server judges a sale
     /// with) through this till's board: the same picks, cost, units and
@@ -2106,8 +2311,10 @@ mod tests {
         let mut checked = 0;
         for c in v["cases"].as_array().unwrap() {
             let name = c["name"].as_str().unwrap();
-            let lines: Vec<madar_loyalty::Line> = serde_json::from_value(c["lines"].clone()).unwrap();
-            let progs: Vec<TrackProgramme> = serde_json::from_value(c["programmes"].clone()).unwrap();
+            let lines: Vec<madar_loyalty::Line> =
+                serde_json::from_value(c["lines"].clone()).unwrap();
+            let progs: Vec<TrackProgramme> =
+                serde_json::from_value(c["programmes"].clone()).unwrap();
             let asks: Vec<TrackAsk> = serde_json::from_value(c["asks"].clone()).unwrap();
             let Ok(want) = serde_json::from_value::<TracksPlan>(c["till"]["Ok"].clone()) else {
                 continue;
@@ -2126,7 +2333,11 @@ mod tests {
                     in_deal: false,
                 })
                 .collect();
-            let p1 = progs.iter().find(|p| p.track == 1).map(|p| p.programme.clone()).unwrap_or_default();
+            let p1 = progs
+                .iter()
+                .find(|p| p.track == 1)
+                .map(|p| p.programme.clone())
+                .unwrap_or_default();
             let mut sc = scan(0, c["max_per_order"].as_i64(), p1.any_item);
             sc.member.balance = p1.balance;
             sc.any_item_cost = p1.any_item_cost;
@@ -2151,7 +2362,10 @@ mod tests {
                     position: u32::from(t),
                     name: format!("t{t}"),
                     size: 1,
-                    balance: progs.iter().find(|p| p.track == t).map_or(0, |p| p.programme.balance),
+                    balance: progs
+                        .iter()
+                        .find(|p| p.track == t)
+                        .map_or(0, |p| p.programme.balance),
                     rewards_ready: 0,
                     colour: None,
                 })
@@ -2173,7 +2387,11 @@ mod tests {
                 })
                 .collect();
             let b = reward_board(&input, &sc, &asked, "en");
-            let mut got: Vec<(usize, i64, u8)> = b.picks.iter().map(|p| (p.line as usize, i64::from(p.units), p.track as u8)).collect();
+            let mut got: Vec<(usize, i64, u8)> = b
+                .picks
+                .iter()
+                .map(|p| (p.line as usize, i64::from(p.units), p.track as u8))
+                .collect();
             let mut exp: Vec<(usize, i64, u8)> = want
                 .tracks
                 .iter()
@@ -2182,9 +2400,17 @@ mod tests {
             got.sort_unstable();
             exp.sort_unstable();
             assert_eq!(got, exp, "{name}");
-            assert_eq!(b.cost, want.tracks.iter().map(|t| t.plan.cost).sum::<i64>(), "{name}");
+            assert_eq!(
+                b.cost,
+                want.tracks.iter().map(|t| t.plan.cost).sum::<i64>(),
+                "{name}"
+            );
             assert_eq!(i64::from(b.units_claimed), want.units, "{name}");
-            assert_eq!(b.adjusted_reason.is_some(), want.trimmed.is_some(), "{name}");
+            assert_eq!(
+                b.adjusted_reason.is_some(),
+                want.trimmed.is_some(),
+                "{name}"
+            );
             if asks.is_empty() {
                 let choices: Vec<Vec<u32>> = serde_json::from_value(c["choices"].clone()).unwrap();
                 let mine: Vec<Vec<u32>> = b.lines.iter().map(|l| l.track_choices.clone()).collect();
@@ -2194,7 +2420,6 @@ mod tests {
         }
         assert!(checked >= 8, "checked {checked}");
     }
-
 
     // ── the birthday gift ────────────────────────────────────────────────────
 
@@ -2209,9 +2434,15 @@ mod tests {
         let g = gift_view(&api_gift("open", "2026-11-22T00:00:00+02:00"), now, "en");
         assert!(g.open);
         assert_eq!(g.until_label, "21 Nov");
-        assert_eq!(gift_view(&api_gift("open", "2026-11-21T23:59:59+02:00"), now, "ar").until_label, "21 نوفمبر");
+        assert_eq!(
+            gift_view(&api_gift("open", "2026-11-21T23:59:59+02:00"), now, "ar").until_label,
+            "21 نوفمبر"
+        );
         assert!(!gift_view(&api_gift("claimed", "2026-11-22T00:00:00+02:00"), now, "en").open);
-        assert!(!gift_view(&api_gift("open", "2026-11-10T11:59:00+02:00"), now, "en").open, "past its window");
+        assert!(
+            !gift_view(&api_gift("open", "2026-11-10T11:59:00+02:00"), now, "en").open,
+            "past its window"
+        );
     }
 
     fn with_gift(any_item: bool) -> LoyaltyScanView {
@@ -2234,7 +2465,13 @@ mod tests {
         combo.in_combo = true;
         let mut dealt = line("latte", 1, 5_000);
         dealt.in_deal = true;
-        let lines = [line("latte", 2, 10_000), line("cake", 1, 9_000), staff, combo, dealt];
+        let lines = [
+            line("latte", 2, 10_000),
+            line("cake", 1, 9_000),
+            staff,
+            combo,
+            dealt,
+        ];
         // Catalogue only: the latte; the cake is not a reward here.
         let b = gift_board(&lines, &with_gift(false), &[], None, "en");
         assert!(b.open);
@@ -2253,9 +2490,15 @@ mod tests {
         let taken = gift_board(&lines, &rich, &[pick(0, 1)], Some(0), "en");
         assert!(taken.eligible.is_empty());
         assert_eq!(taken.line, None, "the reward won the line");
-        assert_eq!(taken.note.as_deref(), Some("Nothing on this sale can be the gift"));
+        assert_eq!(
+            taken.note.as_deref(),
+            Some("Nothing on this sale can be the gift")
+        );
         // One unit of a two-latte line.
-        assert_eq!(gift_board(&lines, &with_gift(false), &[], Some(0), "en").covered_minor, 5_000);
+        assert_eq!(
+            gift_board(&lines, &with_gift(false), &[], Some(0), "en").covered_minor,
+            5_000
+        );
     }
 
     #[test]
@@ -2271,7 +2514,10 @@ mod tests {
     fn the_gift_and_a_track_reward_are_named_on_the_receipt() {
         assert_eq!(cover_label(1, None, true, "en"), "Birthday gift");
         assert_eq!(cover_label(1, None, true, "ar"), "هدية عيد الميلاد");
-        assert_eq!(cover_label(2, Some("Cakes"), false, "en"), "Reward ×2 · Cakes");
+        assert_eq!(
+            cover_label(2, Some("Cakes"), false, "en"),
+            "Reward ×2 · Cakes"
+        );
         assert_eq!(cover_label(1, None, false, "en"), "Reward");
         let r = gift_redemption(&[line("latte", 1, 5_000)], 0).unwrap();
         assert!(r.gift && r.units == 1 && r.track.is_none());
@@ -2279,7 +2525,6 @@ mod tests {
         // A gift in the asked list is not a reward pick.
         assert!(picks_from_redemptions(&[line("latte", 1, 5_000)], &[r]).is_empty());
     }
-
 
     /// The real backend's answers (tool/old_client_api_check/loyalty_tracks)
     /// read by THIS build: three tracks, and an open birthday gift.
@@ -2291,8 +2536,17 @@ mod tests {
         .unwrap();
         let v = scan_view(&three, "en");
         assert_eq!(v.member.tracks.len(), 3);
-        assert_eq!(v.member.tracks[0].balance, v.member.balance, "track 1 is the card");
-        assert_eq!(v.track_rewards.iter().map(|t| t.position).collect::<Vec<_>>(), [2, 3]);
+        assert_eq!(
+            v.member.tracks[0].balance, v.member.balance,
+            "track 1 is the card"
+        );
+        assert_eq!(
+            v.track_rewards
+                .iter()
+                .map(|t| t.position)
+                .collect::<Vec<_>>(),
+            [2, 3]
+        );
         let gift: madar_api::models::ScanResult = serde_json::from_str(include_str!(
             "../../../../tool/old_client_api_check/loyalty_tracks/gift_scan_result.json"
         ))
@@ -2308,30 +2562,49 @@ mod tests {
         assert!(scan_view(&gift, "en").member.tracks.is_empty());
     }
 
-
     /// The lookup's whole catalogue (api v1.24.0+) decides the gift's lines,
     /// whatever the balance; an older server's `rewards` (what the balance
     /// affords) is the fallback.
     #[test]
     fn the_gift_reads_the_whole_catalogue_from_the_lookup() {
-        let lines = [line("latte", 1, 5_000), line("cake", 1, 9_000), line("tea", 1, 2_000)];
+        let lines = [
+            line("latte", 1, 5_000),
+            line("cake", 1, 9_000),
+            line("tea", 1, 2_000),
+        ];
         // Balance 2: `rewards` lists nothing the member can afford.
         let mut s = with_gift(false);
         s.rewards.clear();
-        assert!(gift_board(&lines, &s, &[], None, "en").eligible.is_empty(), "older server");
+        assert!(
+            gift_board(&lines, &s, &[], None, "en").eligible.is_empty(),
+            "older server"
+        );
         let g = s.birthday_gift.as_mut().unwrap();
         g.reward_item_ids = Some(vec!["latte".into(), "cake".into()]);
         g.any_item = Some(false);
         assert_eq!(gift_board(&lines, &s, &[], None, "en").eligible, vec![0, 1]);
         s.birthday_gift.as_mut().unwrap().any_item = Some(true);
-        assert_eq!(gift_board(&lines, &s, &[], None, "en").eligible, vec![0, 1, 2]);
+        assert_eq!(
+            gift_board(&lines, &s, &[], None, "en").eligible,
+            vec![0, 1, 2]
+        );
         // The check before Charge says the same.
         assert_eq!(gift_check(&lines, &s, Some(2), &[]), Ok(()));
         s.birthday_gift.as_mut().unwrap().any_item = Some(false);
-        assert_eq!(gift_check(&lines, &s, Some(2), &[]), Err("loyalty.gift_not_eligible"));
-        assert_eq!(gift_check(&lines, &s, Some(0), &[0]), Err("loyalty.gift_not_eligible"), "a reward's line");
+        assert_eq!(
+            gift_check(&lines, &s, Some(2), &[]),
+            Err("loyalty.gift_not_eligible")
+        );
+        assert_eq!(
+            gift_check(&lines, &s, Some(0), &[0]),
+            Err("loyalty.gift_not_eligible"),
+            "a reward's line"
+        );
         s.birthday_gift.as_mut().unwrap().open = false;
-        assert_eq!(gift_check(&lines, &s, Some(0), &[]), Err("loyalty.gift_gone"));
+        assert_eq!(
+            gift_check(&lines, &s, Some(0), &[]),
+            Err("loyalty.gift_gone")
+        );
     }
 
     /// madar-shared's gift vectors (the rule the server claims with) through
@@ -2342,8 +2615,10 @@ mod tests {
         let mut checked = 0;
         for c in v["cases"].as_array().unwrap() {
             let name = c["name"].as_str().unwrap_or("case");
-            let lines: Vec<madar_loyalty::Line> = serde_json::from_value(c["lines"].clone()).unwrap();
-            let p: madar_loyalty::GiftProgramme = serde_json::from_value(c["programme"].clone()).unwrap();
+            let lines: Vec<madar_loyalty::Line> =
+                serde_json::from_value(c["lines"].clone()).unwrap();
+            let p: madar_loyalty::GiftProgramme =
+                serde_json::from_value(c["programme"].clone()).unwrap();
             let chosen: Option<usize> = serde_json::from_value(c["chosen"].clone()).unwrap();
             let rewarded: Vec<usize> = serde_json::from_value(c["rewarded"].clone()).unwrap();
             let input: Vec<RewardLineInput> = lines
@@ -2373,7 +2648,11 @@ mod tests {
                 .filter(|(_, e)| e.as_bool() == Some(true))
                 .map(|(i, _)| i as u32)
                 .collect();
-            assert_eq!(gift_eligible_lines(&input, &sc, &rewarded), want, "{name}: eligible");
+            assert_eq!(
+                gift_eligible_lines(&input, &sc, &rewarded),
+                want,
+                "{name}: eligible"
+            );
             let got = gift_check(&input, &sc, chosen, &rewarded);
             let want = match c["result"]["refused"].as_str() {
                 None => Ok(()),
@@ -2386,16 +2665,17 @@ mod tests {
         assert!(checked >= 5, "checked {checked}");
     }
 
-
     #[test]
     fn a_press_is_never_stamped_before_its_sale() {
         let sale = "2026-10-24T10:00:00.700+00:00";
         // The corrected clock reads a second slow: the sale's own time.
         let slow = madar_time::wire::parse_instant("2026-10-24T10:00:00.200+00:00").unwrap();
-        assert_eq!(award_pressed_at(slow, sale).rfc3339(), "2026-10-24T10:00:00.700+00:00");
+        assert_eq!(
+            award_pressed_at(slow, sale).rfc3339(),
+            "2026-10-24T10:00:00.700+00:00"
+        );
         let later = madar_time::wire::parse_instant("2026-10-24T10:05:00+00:00").unwrap();
         assert_eq!(award_pressed_at(later, sale), later);
         assert_eq!(award_pressed_at(later, "not a date"), later);
     }
-
 }

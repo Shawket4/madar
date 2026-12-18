@@ -19,6 +19,8 @@
 /// Money in integer minor-units (piastres).
 pub type MoneyMinor = i64;
 
+use crate::tax::Minor;
+
 /// Discount basis (mirrors the cart's discount handling).
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Enum))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +124,7 @@ pub struct PricedBreakdown {
 
 /// Matches the cart's `clamp(0, 999999)` change ceiling (madar-shared's).
 #[cfg(test)]
-const CHANGE_CAP: MoneyMinor = madar_money::bill::CHANGE_CAP;
+const CHANGE_CAP: MoneyMinor = madar_money::bill::CHANGE_CAP.get();
 
 /// A rate (or a discount value) arrives as `f64` because that is what the FFI
 /// and the JSON carry. Converting through the decimal string keeps `0.145` as
@@ -137,7 +139,7 @@ fn addons_of(addons: &[AddonSel]) -> Vec<madar_money::line::Addon> {
     addons
         .iter()
         .map(|a| madar_money::line::Addon {
-            price_modifier: a.price_modifier,
+            price_modifier: Minor::new(a.price_modifier),
             quantity: a.quantity,
         })
         .collect()
@@ -149,15 +151,15 @@ fn addons_of(addons: &[AddonSel]) -> Vec<madar_money::line::Addon> {
 fn shape_of(line: &CartLine) -> madar_money::line::LineShape {
     madar_money::line::LineShape {
         quantity: line.quantity,
-        unit_price: line.unit_price,
+        unit_price: Minor::new(line.unit_price),
         addons: addons_of(&line.addons),
-        optionals: line.optionals.iter().map(|o| o.price).collect(),
+        optionals: line.optionals.iter().map(|o| Minor::new(o.price)).collect(),
     }
 }
 
 /// What a line comes to before any reward: madar-shared's `line_total`, the
 /// server's arithmetic.
-fn line_total(line: &CartLine) -> MoneyMinor {
+fn line_total(line: &CartLine) -> Minor {
     madar_money::line::line_total(&shape_of(line))
 }
 
@@ -165,19 +167,21 @@ fn line_total(line: &CartLine) -> MoneyMinor {
 /// reward's units or the staff comp that come off it (never both).
 fn bill_line_of(l: &CartLine) -> madar_money::bill::BillLine {
     let gross = line_total(l);
-    let charged = gross - l.deal_minor.clamp(0, gross.max(0));
+    let charged =
+        gross.saturating_sub(Minor::new(l.deal_minor).clamp(Minor::ZERO, gross.max(Minor::ZERO)));
     madar_money::bill::BillLine {
         charged,
         per_unit: if l.quantity > 0 {
-            charged / l.quantity
+            // `quantity > 0`: `div_trunc` is never `None` here.
+            charged.div_trunc(l.quantity).unwrap_or(Minor::ZERO)
         } else {
-            0
+            Minor::ZERO
         },
         reward_units: l.reward_units,
         staff_comp: if l.reward_units != 0 {
-            0
+            Minor::ZERO
         } else {
-            l.staff_comp_minor.clamp(0, charged.max(0))
+            Minor::new(l.staff_comp_minor).clamp(Minor::ZERO, charged.max(Minor::ZERO))
         },
     }
 }
@@ -190,7 +194,7 @@ fn bill_line_of(l: &CartLine) -> madar_money::bill::BillLine {
 pub fn line_nets(lines: &[CartLine]) -> Vec<MoneyMinor> {
     lines
         .iter()
-        .map(|l| madar_money::bill::net_line(&bill_line_of(l)).net)
+        .map(|l| madar_money::bill::net_line(&bill_line_of(l)).net.get())
         .collect()
 }
 
@@ -206,7 +210,8 @@ pub fn price_cart(input: PriceCartInput) -> PricedBreakdown {
     // service charge and tax never see them), then the discount on what is
     // left, then the engine. What THIS till decides is only which lines may
     // carry a reward or a comp: never both on one line.
-    let bill_lines: Vec<madar_money::bill::BillLine> = input.lines.iter().map(bill_line_of).collect();
+    let bill_lines: Vec<madar_money::bill::BillLine> =
+        input.lines.iter().map(bill_line_of).collect();
 
     // Discount, clamped to [0, subtotal] whatever its kind (doc 05 F8: a >100%
     // percentage must not drive the total negative; fixed is capped likewise).
@@ -247,18 +252,22 @@ pub fn price_cart(input: PriceCartInput) -> PricedBreakdown {
     let total = b.total;
 
     // The change the teller hands back: madar-shared's `bill::change_due`.
-    let change_given = madar_money::bill::change_due(input.amount_tendered, total, input.cash_tip);
+    let change_given = madar_money::bill::change_due(
+        input.amount_tendered.map(Minor::new),
+        total,
+        Minor::new(input.cash_tip),
+    );
 
     PricedBreakdown {
-        subtotal_minor: b.subtotal,
-        reward_covered_minor: bill.reward_covered,
-        staff_comp_minor: bill.staff_comp,
-        discount_minor: b.discount,
-        taxable_minor: b.subtotal - b.discount,
-        tax_minor: b.tax,
-        service_charge_minor: b.service_charge,
-        total_minor: total,
-        change_given_minor: change_given,
+        subtotal_minor: b.subtotal.get(),
+        reward_covered_minor: bill.reward_covered.get(),
+        staff_comp_minor: bill.staff_comp.get(),
+        discount_minor: b.discount.get(),
+        taxable_minor: b.subtotal.saturating_sub(b.discount).get(),
+        tax_minor: b.tax.get(),
+        service_charge_minor: b.service_charge.get(),
+        total_minor: total.get(),
+        change_given_minor: change_given.get(),
     }
 }
 
@@ -282,7 +291,12 @@ mod tests {
     #[test]
     fn a_percentage_over_a_hundred_takes_the_whole_bill_and_no_more() {
         // 150% of 1000 is 1500; the bill is 1000, so the discount is 1000.
-        let b = price_cart(cart(vec![line(1000, 1)], DiscountKind::Percentage, 1.5, 0.14));
+        let b = price_cart(cart(
+            vec![line(1000, 1)],
+            DiscountKind::Percentage,
+            1.5,
+            0.14,
+        ));
         assert_eq!(b.discount_minor, 1000);
         assert_eq!(b.total_minor, 0);
         assert_eq!(b.tax_minor, 0);
@@ -290,7 +304,12 @@ mod tests {
 
     #[test]
     fn a_negative_percentage_is_no_discount_rather_than_a_surcharge() {
-        let b = price_cart(cart(vec![line(1000, 1)], DiscountKind::Percentage, -0.20, 0.0));
+        let b = price_cart(cart(
+            vec![line(1000, 1)],
+            DiscountKind::Percentage,
+            -0.20,
+            0.0,
+        ));
         assert_eq!(b.discount_minor, 0);
         assert_eq!(b.total_minor, 1000);
     }
@@ -334,7 +353,10 @@ mod tests {
             reward_units: 0,
             staff_comp_minor: 0,
             deal_minor: 0,
-            addons: vec![AddonSel { price_modifier: 250, quantity: 2 }],
+            addons: vec![AddonSel {
+                price_modifier: 250,
+                quantity: 2,
+            }],
             optionals: vec![],
         };
         let b = price_cart(cart(vec![l], DiscountKind::Fixed, 9999.0, 0.14));
@@ -360,7 +382,12 @@ mod tests {
     fn a_half_piastre_rounds_the_decimal_way_and_never_past_the_bill() {
         // 105 x 10% = 10.5 -> 11 (half away from zero), which is what the
         // server's Decimal does; a binary float would give 10.
-        let b = price_cart(cart(vec![line(105, 1)], DiscountKind::Percentage, 0.10, 0.0));
+        let b = price_cart(cart(
+            vec![line(105, 1)],
+            DiscountKind::Percentage,
+            0.10,
+            0.0,
+        ));
         assert_eq!(b.discount_minor, 11);
         assert_eq!(b.total_minor, 94);
         // And at the boundary the rounding can never overshoot the subtotal.
@@ -608,7 +635,7 @@ mod tests {
             PricedBreakdown {
                 subtotal_minor: 0,
                 reward_covered_minor: 0,
-            staff_comp_minor: 0,
+                staff_comp_minor: 0,
                 discount_minor: 0,
                 taxable_minor: 0,
                 tax_minor: 0,
@@ -1012,8 +1039,8 @@ mod proptests {
             service_charge_rate: decimal_rate(input.service_charge_rate),
             service_charge_taxable: input.service_charge_taxable,
         };
-        let b = crate::tax::compute(subtotal, discount, &policy);
-        let total = b.total;
+        let b = crate::tax::compute(Minor::new(subtotal), Minor::new(discount), &policy);
+        let total = b.total.get();
         let change_given = match input.amount_tendered {
             None => 0,
             Some(t) => (t - total - input.cash_tip).clamp(0, CHANGE_CAP),
@@ -1024,8 +1051,8 @@ mod proptests {
             staff_comp_minor: 0,
             discount_minor: discount,
             taxable_minor: taxable,
-            tax_minor: b.tax,
-            service_charge_minor: b.service_charge,
+            tax_minor: b.tax.get(),
+            service_charge_minor: b.service_charge.get(),
             total_minor: total,
             change_given_minor: change_given,
         }

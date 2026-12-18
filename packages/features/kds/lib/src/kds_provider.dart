@@ -46,7 +46,6 @@ class KdsState {
     this.bumpingAllIds = const {},
     this.queuedBumps = 0,
     this.deadBumps = const [],
-    this.online = true,
     this.clockSkewMinutes = 0,
   });
 
@@ -78,9 +77,6 @@ class KdsState {
   /// Kitchen taps the server refused (`dead`) — Retry or Discard.
   final List<OutboxItemView> deadBumps;
 
-  /// The core's view of reachability, from `syncStatus()`.
-  final bool online;
-
   /// Server-minus-device clock skew, so a ticket's age is the SERVER's age.
   final int clockSkewMinutes;
 
@@ -102,11 +98,13 @@ class KdsState {
   int get openCount =>
       tickets.where((t) => t.items.any((l) => !l.bumped)).length;
 
-  /// The pill's state, from the kitchen's own outbox rows plus the core's
-  /// reachability. Refused work outranks everything: it needs a person.
-  OutboxState get outboxState {
+  /// The pill's state, from the kitchen's own outbox rows plus the till's
+  /// connection. Refused work outranks everything: it needs a person. A
+  /// reach not yet known is "checking", never "offline".
+  OutboxState outboxStateFor(TillConnection connection) {
     if (deadBumps.isNotEmpty) return OutboxState.stuck;
-    if (!online) return OutboxState.offline;
+    if (connection.isOffline) return OutboxState.offline;
+    if (!connection.isOnline) return OutboxState.checking;
     if (queuedBumps > 0) return OutboxState.queued;
     return OutboxState.synced;
   }
@@ -134,7 +132,6 @@ class KdsState {
     Set<String>? bumpingAllIds,
     int? queuedBumps,
     List<OutboxItemView>? deadBumps,
-    bool? online,
     int? clockSkewMinutes,
   }) {
     return KdsState(
@@ -146,7 +143,6 @@ class KdsState {
       bumpingAllIds: bumpingAllIds ?? this.bumpingAllIds,
       queuedBumps: queuedBumps ?? this.queuedBumps,
       deadBumps: deadBumps ?? this.deadBumps,
-      online: online ?? this.online,
       clockSkewMinutes: clockSkewMinutes ?? this.clockSkewMinutes,
     );
   }
@@ -168,8 +164,11 @@ class KdsNotifier extends Notifier<KdsState> {
     ref.listen(kdsRevisionProvider, (_, _) => unawaited(load()));
     // Every `kitchen.*` realtime event the shell surfaces.
     ref.listen(kitchenTickProvider, (_, _) => unawaited(load()));
-    // Reachability changed under us — the pill must follow.
-    ref.listen(connectivityPulseProvider, (_, _) => unawaited(loadOutbox()));
+    // The queue's counts or the reach moved under us — the pill must follow.
+    ref.listen(
+      tillConnectionProvider.select((c) => (c.pending, c.dead, c.isOnline)),
+      (_, _) => unawaited(loadOutbox()),
+    );
     return const KdsState();
   }
 
@@ -183,10 +182,10 @@ class KdsNotifier extends Notifier<KdsState> {
         tickets: tickets,
         loaded: true,
         loadFailed: false,
-        clockSkewMinutes: _skew(),
+        clockSkewMinutes: ref.read(tillConnectionProvider).clockSkewMinutes,
       );
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       if (!state.loaded) state = state.copyWith(loadFailed: true);
     } on Object {
       // Keep the previous tickets.
@@ -205,15 +204,13 @@ class KdsNotifier extends Notifier<KdsState> {
     }
   }
 
-  /// Re-read the kitchen's slice of the outbox and the core's reachability.
-  /// Both are cheap local reads that always succeed offline.
+  /// Re-read the kitchen's slice of the outbox: a cheap local read that
+  /// always succeeds offline.
   Future<void> loadOutbox() async {
     try {
-      final status = _bridge.syncStatus();
       final rows = await _bridge.listOutbox();
       final kitchen = rows.where((r) => kKitchenOpTypes.contains(r.opType));
       state = state.copyWith(
-        online: status.online,
         queuedBumps: kitchen.where((r) => r.status != 'dead').length,
         deadBumps: kitchen.where((r) => r.status == 'dead').toList(),
       );
@@ -324,20 +321,12 @@ class KdsNotifier extends Notifier<KdsState> {
     if (e is MadarError_Unauthenticated && _bridge.currentSession() != null) {
       ref.read(reauthRequestProvider.notifier).request();
     }
-    ref.read(connectivityRefreshProvider.notifier).reportError(e);
+    ref.read(tillConnectionProvider.notifier).reportError(e);
     showToast(
       _bridge.humanMessage(e),
       tone: ChipTone.danger,
       icon: 'xmark.circle',
     );
-  }
-
-  int _skew() {
-    try {
-      return _bridge.clockSkewMinutes();
-    } on Object {
-      return 0;
-    }
   }
 }
 

@@ -23,6 +23,7 @@
 use std::collections::BTreeMap;
 
 use madar_money::serve;
+use madar_money::Minor;
 use serde_json::{json, Value};
 
 use crate::error::CoreError;
@@ -84,7 +85,7 @@ fn basis_lines(basis: &Value) -> Vec<serve::BasisLine> {
                 key: b.get("key")?.as_str()?.to_string(),
                 unit: b.get("unit").and_then(Value::as_str).map(str::to_string),
                 quantity: b.get("quantity").and_then(Value::as_i64).unwrap_or(0),
-                value: b.get("value").and_then(Value::as_i64).unwrap_or(0),
+                value: Minor::new(b.get("value").and_then(Value::as_i64).unwrap_or(0)),
             })
         })
         .collect()
@@ -92,7 +93,10 @@ fn basis_lines(basis: &Value) -> Vec<serve::BasisLine> {
 
 /// The sheet's answer as the wire's pick, checked against the lines it was
 /// made over. PURE.
-pub(crate) fn pick_wire(pick: &ServePickInput, lines: &[ServeLine]) -> Result<serve::PickWire, CoreError> {
+pub(crate) fn pick_wire(
+    pick: &ServePickInput,
+    lines: &[ServeLine],
+) -> Result<serve::PickWire, CoreError> {
     let refuse = |detail: &str| CoreError::Validation {
         field: "serve".into(),
         detail: detail.into(),
@@ -100,7 +104,12 @@ pub(crate) fn pick_wire(pick: &ServePickInput, lines: &[ServeLine]) -> Result<se
     if pick.charger {
         return Ok(serve::Pick::Charger.wire());
     }
-    if let Some(p) = pick.person.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+    if let Some(p) = pick
+        .person
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
         return Ok(serve::Pick::Person(p.to_string()).wire());
     }
     let Some(draft) = &pick.split else {
@@ -110,7 +119,7 @@ pub(crate) fn pick_wire(pick: &ServePickInput, lines: &[ServeLine]) -> Result<se
         .iter()
         .map(|l| serve::Line {
             quantity: l.qty,
-            value: l.value_minor,
+            value: Minor::new(l.value_minor),
             served_by: draft
                 .lines
                 .iter()
@@ -158,7 +167,11 @@ pub(crate) struct LocalPick {
 /// The pick that stands on `unit` (its bill `token`) from this device's
 /// taps: the last hand over or close all, unless an undo came after it.
 /// `None` when no tap here covers the unit at all.
-pub(crate) fn standing(taps: &[LocalPick], unit: &str, token: Option<&str>) -> Option<Option<serve::Pick>> {
+pub(crate) fn standing(
+    taps: &[LocalPick],
+    unit: &str,
+    token: Option<&str>,
+) -> Option<Option<serve::Pick>> {
     let mut covering: Vec<&LocalPick> = taps
         .iter()
         .filter(|t| match (&t.unit_id, &t.track_token) {
@@ -201,7 +214,10 @@ pub(crate) fn credit(
                     v
                 })
                 .collect();
-            (serve::lead(&people).map(|p| p.person.clone()), Some(Value::Array(shares)))
+            (
+                serve::lead(&people).map(|p| p.person.clone()),
+                Some(Value::Array(shares)),
+            )
         }
     }
 }
@@ -285,7 +301,11 @@ impl MadarCore {
 
     /// The bill's round units by round number, for a settle's basis.
     pub(crate) fn round_units_of_ticket(&self, ticket_id: &str) -> BTreeMap<i32, String> {
-        let server = self.store.id_map_get("open_ticket", ticket_id).ok().flatten();
+        let server = self
+            .store
+            .id_map_get("open_ticket", ticket_id)
+            .ok()
+            .flatten();
         self.flow_units()
             .into_iter()
             .filter(|u| {
@@ -329,7 +349,8 @@ impl MadarCore {
                 Some(k) => k,
                 None => return Ok(()),
             };
-            let Some(raw) = crate::ledger::local::stored_raw(tx, crate::ledger::T_ORDER, &key)? else {
+            let Some(raw) = crate::ledger::local::stored_raw(tx, crate::ledger::T_ORDER, &key)?
+            else {
                 return Ok(());
             };
             let Some(basis) = raw.get("serve_basis").filter(|b| b.is_array()).cloned() else {
@@ -338,7 +359,10 @@ impl MadarCore {
             let mut picks: BTreeMap<String, serve::Pick> = BTreeMap::new();
             let mut any = false;
             for unit in basis_lines(&basis).iter().filter_map(|b| b.unit.clone()) {
-                let token = units.iter().find(|u| u.id == unit).and_then(|u| u.track_token.clone());
+                let token = units
+                    .iter()
+                    .find(|u| u.id == unit)
+                    .and_then(|u| u.track_token.clone());
                 if let Some(stand) = standing(taps, &unit, token.as_deref()) {
                     any = true;
                     if let Some(p) = stand {
@@ -349,7 +373,7 @@ impl MadarCore {
             if !any {
                 return Ok(());
             }
-            let n = |k: &str| raw.get(k).and_then(Value::as_i64).unwrap_or(0);
+            let n = |k: &str| Minor::new(raw.get(k).and_then(Value::as_i64).unwrap_or(0));
             let figures = serve::Figures {
                 subtotal: n("subtotal"),
                 discount: n("discount_amount"),
@@ -359,7 +383,11 @@ impl MadarCore {
                 total: n("total_amount"),
                 tip: n("tip_amount"),
             };
-            let charger = raw.get("teller_id").and_then(Value::as_str).unwrap_or_default().to_string();
+            let charger = raw
+                .get("teller_id")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string();
             let allowed = |p: &str| eligible.iter().any(|e| e.user_id == p);
             let name_of = |p: &str| crate::teller_pick::name_from_rows(tx, p);
             let (sold_by, shares) = credit(&basis, &picks, &charger, &figures, &allowed, &name_of);
@@ -463,7 +491,10 @@ mod tests {
             person: Some(" p ".into()),
             ..Default::default()
         };
-        assert_eq!(pick_wire(&one, &lines).unwrap().person.as_deref(), Some("p"));
+        assert_eq!(
+            pick_wire(&one, &lines).unwrap().person.as_deref(),
+            Some("p")
+        );
         // Nobody named: refused.
         assert!(pick_wire(&ServePickInput::default(), &lines).is_err());
         // A split that leaves a unit without a person: refused.
@@ -514,10 +545,19 @@ mod tests {
             }),
             ..Default::default()
         };
-        assert_eq!(pick_wire(&all_p, &lines).unwrap().person.as_deref(), Some("p"));
+        assert_eq!(
+            pick_wire(&all_p, &lines).unwrap().person.as_deref(),
+            Some("p")
+        );
     }
 
-    fn tap(at: i64, id: &str, unit: Option<&str>, token: Option<&str>, pick: Option<serve::Pick>) -> LocalPick {
+    fn tap(
+        at: i64,
+        id: &str,
+        unit: Option<&str>,
+        token: Option<&str>,
+        pick: Option<serve::Pick>,
+    ) -> LocalPick {
         LocalPick {
             at,
             id: id.into(),
@@ -532,12 +572,22 @@ mod tests {
         let p = || Some(serve::Pick::Person("p".into()));
         let q = || Some(serve::Pick::Person("q".into()));
         assert_eq!(standing(&[], "u", None), None, "no tap here");
-        let taps = [tap(2, "b", Some("u"), None, q()), tap(1, "a", Some("u"), None, p())];
+        let taps = [
+            tap(2, "b", Some("u"), None, q()),
+            tap(1, "a", Some("u"), None, p()),
+        ];
         assert_eq!(standing(&taps, "u", None), Some(q()));
-        let taps = [tap(1, "a", Some("u"), None, p()), tap(2, "b", Some("u"), None, None)];
+        let taps = [
+            tap(1, "a", Some("u"), None, p()),
+            tap(2, "b", Some("u"), None, None),
+        ];
         assert_eq!(standing(&taps, "u", None), Some(None), "undone");
         let taps = [tap(1, "c", None, Some("t"), p())];
-        assert_eq!(standing(&taps, "u", Some("t")), Some(p()), "the bill's close all");
+        assert_eq!(
+            standing(&taps, "u", Some("t")),
+            Some(p()),
+            "the bill's close all"
+        );
         assert_eq!(standing(&taps, "u", Some("x")), None, "another bill's");
     }
 
@@ -553,7 +603,10 @@ mod tests {
         ]);
         let lines = basis_serve_lines(&basis, &items);
         assert_eq!(
-            lines.iter().map(|l| (l.key.as_str(), l.name.as_str(), l.size_label.as_deref())).collect::<Vec<_>>(),
+            lines
+                .iter()
+                .map(|l| (l.key.as_str(), l.name.as_str(), l.size_label.as_deref()))
+                .collect::<Vec<_>>(),
             vec![("0", "Latte", Some("Large")), ("1", "Own", None)]
         );
     }
@@ -565,8 +618,8 @@ mod tests {
             {"key": "b", "unit": "r2", "quantity": 2, "value": 600}
         ]);
         let figures = serve::Figures {
-            subtotal: 1100,
-            total: 1100,
+            subtotal: Minor::new(1100),
+            total: Minor::new(1100),
             ..Default::default()
         };
         let any = |_: &str| true;
@@ -583,7 +636,10 @@ mod tests {
             ("r1".to_string(), serve::Pick::Person("p".into())),
             ("r2".to_string(), serve::Pick::Person("p".into())),
         ]);
-        assert_eq!(credit(&basis, &picks, "c", &figures, &any, &name), (Some("p".into()), None));
+        assert_eq!(
+            credit(&basis, &picks, "c", &figures, &any, &name),
+            (Some("p".into()), None)
+        );
     }
 }
 
@@ -591,8 +647,8 @@ mod tests {
 mod core_tests {
     use super::*;
     use crate::checkout::{CheckoutCommand, CheckoutInput};
-    use crate::testkit::{self, BRANCH, TELLER};
     use crate::teller_pick::{serve_ask_of, ServeAsk};
+    use crate::testkit::{self, BRANCH, TELLER};
 
     const MONA: &str = "00000000-0000-0000-0000-00000000a001";
     const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
@@ -658,7 +714,10 @@ mod core_tests {
         }
     }
 
-    async fn ring(core: &MadarCore, sold_by: Option<&str>) -> Result<crate::checkout::ReceiptView, CoreError> {
+    async fn ring(
+        core: &MadarCore,
+        sold_by: Option<&str>,
+    ) -> Result<crate::checkout::ReceiptView, CoreError> {
         core.cart_add(None, uuid::Uuid::new_v4().to_string(), "Latte".into(), 500)
             .unwrap();
         core.checkout(None, input(sold_by)).await
@@ -667,7 +726,13 @@ mod core_tests {
     fn row(core: &MadarCore, okey: &str) -> Value {
         let raw: String = core
             .store
-            .with_conn(|c| Ok(c.query_row("SELECT raw FROM ledger_orders WHERE okey=?1", [okey], |r| r.get(0))?))
+            .with_conn(|c| {
+                Ok(
+                    c.query_row("SELECT raw FROM ledger_orders WHERE okey=?1", [okey], |r| {
+                        r.get(0)
+                    })?,
+                )
+            })
             .unwrap();
         serde_json::from_str(&raw).unwrap()
     }
@@ -691,15 +756,29 @@ mod core_tests {
 
     #[test]
     fn the_rule_is_the_new_key_else_the_old_switch() {
-        assert_eq!(serve_ask_of(Some("at_handover"), Some(true), true), ServeAsk::AtHandover);
+        assert_eq!(
+            serve_ask_of(Some("at_handover"), Some(true), true),
+            ServeAsk::AtHandover
+        );
         assert_eq!(
             serve_ask_of(Some("at_handover"), Some(true), false),
             ServeAsk::AtCharge,
             "no handover to ask at"
         );
-        assert_eq!(serve_ask_of(Some("at_charge"), Some(true), true), ServeAsk::AtCharge);
-        assert_eq!(serve_ask_of(Some("off"), Some(true), true), ServeAsk::Off, "the rule wins");
-        assert_eq!(serve_ask_of(None, Some(true), true), ServeAsk::AtCharge, "an older server");
+        assert_eq!(
+            serve_ask_of(Some("at_charge"), Some(true), true),
+            ServeAsk::AtCharge
+        );
+        assert_eq!(
+            serve_ask_of(Some("off"), Some(true), true),
+            ServeAsk::Off,
+            "the rule wins"
+        );
+        assert_eq!(
+            serve_ask_of(None, Some(true), true),
+            ServeAsk::AtCharge,
+            "an older server"
+        );
         assert_eq!(serve_ask_of(None, None, true), ServeAsk::Off);
         assert_eq!(serve_ask_of(Some("sometimes"), None, true), ServeAsk::Off);
     }
@@ -708,13 +787,25 @@ mod core_tests {
     async fn at_the_handover_a_counter_sale_names_nobody_and_carries_its_basis() {
         let core = shop("at_handover", true).await;
         let pick = core.teller_pick();
-        assert!(!pick.required, "the Charge sheet does not ask for a counter sale");
+        assert!(
+            !pick.required,
+            "the Charge sheet does not ask for a counter sale"
+        );
         assert!(pick.required_online && pick.at_handover);
-        assert!(!pick.primary.is_empty(), "the people are still listed for the handover");
+        assert!(
+            !pick.primary.is_empty(),
+            "the people are still listed for the handover"
+        );
 
         let r = ring(&core, None).await.expect("no person needed at Charge");
         let okey = r.local_order_id.clone();
-        let op = core.store.pending().unwrap().into_iter().find(|o| o.id == okey).unwrap();
+        let op = core
+            .store
+            .pending()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.id == okey)
+            .unwrap();
         let cmd: CheckoutCommand = serde_json::from_str(&op.payload).unwrap();
         assert_eq!(cmd.request.serve_at_handover, Some(Some(true)));
         assert_eq!(cmd.request.sold_by, None);
@@ -725,11 +816,17 @@ mod core_tests {
         assert!(v.get("sold_by").is_none());
 
         let units = core.order_flow_units(false);
-        let u = units.iter().find(|u| u.id == unit).expect("the sale's unit");
+        let u = units
+            .iter()
+            .find(|u| u.id == unit)
+            .expect("the sale's unit");
         assert!(u.needs_serve_pick);
         assert_eq!(u.charger_name.as_deref(), Some("Sara"));
         let lines = core.serve_lines_flow_unit(unit.clone());
-        assert_eq!((lines.len(), lines[0].name.as_str(), lines[0].qty), (1, "Latte", 1));
+        assert_eq!(
+            (lines.len(), lines[0].name.as_str(), lines[0].qty),
+            (1, "Latte", 1)
+        );
     }
 
     #[tokio::test]
@@ -743,18 +840,37 @@ mod core_tests {
             .order_flow_hand_over_pick(unit.clone(), ServePickInput::default())
             .await
             .unwrap_err();
-        assert!(matches!(err, CoreError::Validation { ref field, .. } if field == "serve"), "{err:?}");
+        assert!(
+            matches!(err, CoreError::Validation { ref field, .. } if field == "serve"),
+            "{err:?}"
+        );
         assert!(taps(&core).is_empty());
 
-        core.order_flow_hand_over_pick(unit.clone(), person(MONA)).await.unwrap();
+        core.order_flow_hand_over_pick(unit.clone(), person(MONA))
+            .await
+            .unwrap();
         let t = taps(&core);
         assert_eq!(t.len(), 1);
         assert_eq!(t[0]["serve"]["person"], json!(MONA));
-        let envelope = crate::order_flow::replay_envelope(&serde_json::from_value(t[0].clone()).unwrap(), TELLER, 0);
-        assert_eq!(envelope["request"]["serve"]["person"], json!(MONA), "the replay carries it");
+        let envelope = crate::order_flow::replay_envelope(
+            &serde_json::from_value(t[0].clone()).unwrap(),
+            TELLER,
+            0,
+        );
+        assert_eq!(
+            envelope["request"]["serve"]["person"],
+            json!(MONA),
+            "the replay carries it"
+        );
         let v = row(&core, &okey);
-        assert_eq!((v["sold_by"].as_str(), v["sold_by_name"].as_str()), (Some(MONA), Some("Mona")));
-        assert!(!core.order_flow_units(false).iter().any(|u| u.id == unit), "handed over");
+        assert_eq!(
+            (v["sold_by"].as_str(), v["sold_by_name"].as_str()),
+            (Some(MONA), Some("Mona"))
+        );
+        assert!(
+            !core.order_flow_units(false).iter().any(|u| u.id == unit),
+            "handed over"
+        );
 
         // Undone: nobody again. "Who charged": the signed-in person.
         core.order_flow_reopen(unit.clone()).await.unwrap();
@@ -786,8 +902,14 @@ mod core_tests {
     #[tokio::test]
     async fn an_online_order_is_still_asked_at_charge() {
         let core = shop("at_handover", true).await;
-        assert!(core.resolve_sold_by(None, true).is_err(), "online: asked at Charge");
-        assert!(core.resolve_sold_by(None, false).unwrap().is_none(), "a counter sale: not");
+        assert!(
+            core.resolve_sold_by(None, true).is_err(),
+            "online: asked at Charge"
+        );
+        assert!(
+            core.resolve_sold_by(None, false).unwrap().is_none(),
+            "a counter sale: not"
+        );
         let core = shop("off", true).await;
         assert!(core.resolve_sold_by(None, true).unwrap().is_none());
     }
@@ -798,7 +920,10 @@ mod core_tests {
         let till = crate::till::current(&core.store).unwrap().unwrap().id;
         core.cart_add(None, uuid::Uuid::new_v4().to_string(), "Latte".into(), 500)
             .unwrap();
-        let fired = core.fire_ticket(None, None, None, None, None, None).await.unwrap();
+        let fired = core
+            .fire_ticket(None, None, None, None, None, None)
+            .await
+            .unwrap();
         let round = core
             .order_flow_open_of_ticket(&fired.ticket_id)
             .into_iter()
@@ -807,7 +932,9 @@ mod core_tests {
         assert!(round.needs_serve_pick && round.charger_name.is_none());
         let lines = core.serve_lines_flow_unit(round.id.clone());
         assert_eq!(lines.len(), 1, "the round's line");
-        core.order_flow_hand_over_pick(round.id.clone(), person(MONA)).await.unwrap();
+        core.order_flow_hand_over_pick(round.id.clone(), person(MONA))
+            .await
+            .unwrap();
 
         core.settle_ticket(
             fired.ticket_id.clone(),
@@ -840,6 +967,10 @@ mod core_tests {
         assert_eq!(cmd["request"]["serve_at_handover"], json!(true));
         let v = row(&core, &fired.ticket_id);
         assert_eq!(v["serve_basis"][0]["unit"], json!(round.id));
-        assert_eq!(v["sold_by"].as_str(), Some(MONA), "the round handed over here before the settle");
+        assert_eq!(
+            v["sold_by"].as_str(),
+            Some(MONA),
+            "the round handed over here before the settle"
+        );
     }
 }

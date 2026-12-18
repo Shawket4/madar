@@ -97,7 +97,11 @@ impl MadarCore {
     }
 
     async fn fetch_authz_keys(&self) -> Option<String> {
-        let keys = self.api.get_with_headers("/auth/authz-keys", &[]).await.ok()?;
+        let keys = self
+            .api
+            .get_with_headers("/auth/authz-keys", &[])
+            .await
+            .ok()?;
         let _ = self.store.kv_put(K_AUTHZ_KEYS, &keys);
         Some(keys)
     }
@@ -106,22 +110,36 @@ impl MadarCore {
     /// device bound the old way has no credential, an older backend has no
     /// endpoint, and either way the feed's teller rows stand in.
     pub(crate) async fn refresh_authz_snapshot(&self) {
-        let Some(token) = self.device_credential() else { return };
-        let Some(branch) = crate::device::load(&self.store).branch_id else { return };
+        let Some(token) = self.device_credential() else {
+            return;
+        };
+        let Some(branch) = crate::device::load(&self.store).branch_id else {
+            return;
+        };
         let device = self.lan_device_id();
         let Ok(text) = self
             .api
             .get_with_headers(
                 "/devices/me/authz-snapshot",
-                &[("X-Madar-Device", &device), ("X-Madar-Device-Token", &token)],
+                &[
+                    ("X-Madar-Device", &device),
+                    ("X-Madar-Device-Token", &token),
+                ],
             )
             .await
         else {
             return;
         };
-        let Ok(signed) = serde_json::from_str::<SignedSnapshot>(&text) else { return };
+        let Ok(signed) = serde_json::from_str::<SignedSnapshot>(&text) else {
+            return;
+        };
         let now = madar_time::OffsetDateTime::now_utc().unix_timestamp();
-        let mut keys = self.store.kv_get(K_AUTHZ_KEYS).ok().flatten().unwrap_or_default();
+        let mut keys = self
+            .store
+            .kv_get(K_AUTHZ_KEYS)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
         let mut result = verify(&signed, &keys, &device, &branch, now);
         if result == Err(SnapshotProblem::UnknownKey) {
             if let Some(fresh) = self.fetch_authz_keys().await {
@@ -141,12 +159,22 @@ impl MadarCore {
     /// a sign-in refusal, bounded, and only by an activated device; the answer
     /// words a message and decides nothing.
     pub(crate) async fn device_moved_elsewhere(&self) -> bool {
-        let Some(token) = self.device_credential() else { return false };
-        let Some(bound) = crate::device::load(&self.store).branch_id else { return false };
+        let Some(token) = self.device_credential() else {
+            return false;
+        };
+        let Some(bound) = crate::device::load(&self.store).branch_id else {
+            return false;
+        };
         let device = self.lan_device_id();
-        let headers = [("X-Madar-Device", device.as_str()), ("X-Madar-Device-Token", token.as_str())];
-        let ask = self.api.get_with_headers("/devices/me/authz-snapshot", &headers);
-        let Ok(Ok(text)) = tokio::time::timeout(std::time::Duration::from_secs(5), ask).await else {
+        let headers = [
+            ("X-Madar-Device", device.as_str()),
+            ("X-Madar-Device-Token", token.as_str()),
+        ];
+        let ask = self
+            .api
+            .get_with_headers("/devices/me/authz-snapshot", &headers);
+        let Ok(Ok(text)) = tokio::time::timeout(std::time::Duration::from_secs(5), ask).await
+        else {
             return false;
         };
         serde_json::from_str::<SignedSnapshot>(&text)
@@ -215,11 +243,19 @@ mod tests {
             said(core.sign_in_refusal(wrong_branch()).await),
             ("PIN_WRONG_BRANCH".into(), tr("login.wrong_branch"))
         );
-        assert!(stub.requests("/devices/").is_empty(), "no credential, no question");
+        assert!(
+            stub.requests("/devices/").is_empty(),
+            "no credential, no question"
+        );
 
         // Activated, and the server has it where it is bound: still the person.
-        core.store.kv_put(crate::K_DEVICE_CREDENTIAL, "cred").unwrap();
-        assert_eq!(said(core.sign_in_refusal(wrong_branch()).await).1, tr("login.wrong_branch"));
+        core.store
+            .kv_put(crate::K_DEVICE_CREDENTIAL, "cred")
+            .unwrap();
+        assert_eq!(
+            said(core.sign_in_refusal(wrong_branch()).await).1,
+            tr("login.wrong_branch")
+        );
 
         // The dashboard moved it: the tablet is what is wrong.
         *server_branch.lock().unwrap() = "00000000-0000-0000-0000-0000000000b2".into();
@@ -236,11 +272,20 @@ mod tests {
         assert_eq!(said(core.sign_in_refusal(old).await).0, "DEVICE_MOVED");
 
         // A paused business.
-        let paused = CoreError::Forbidden { resource: "ORG_SUSPENDED".into(), action: "suspended".into() };
-        assert_eq!(said(core.sign_in_refusal(paused).await).1, tr("login.org_suspended"));
+        let paused = CoreError::Forbidden {
+            resource: "ORG_SUSPENDED".into(),
+            action: "suspended".into(),
+        };
+        assert_eq!(
+            said(core.sign_in_refusal(paused).await).1,
+            tr("login.org_suspended")
+        );
 
         // Any other sentence of ours is shown as the server said it.
-        let other = CoreError::Forbidden { resource: "api".into(), action: "Account locked".into() };
+        let other = CoreError::Forbidden {
+            resource: "api".into(),
+            action: "Account locked".into(),
+        };
         assert_eq!(
             said(core.sign_in_refusal(other).await),
             ("LOGIN_REFUSED".into(), "Account locked".into())
@@ -248,7 +293,8 @@ mod tests {
 
         // Not a refusal: untouched.
         assert!(matches!(
-            core.sign_in_refusal(CoreError::Offline { detail: "x".into() }).await,
+            core.sign_in_refusal(CoreError::Offline { detail: "x".into() })
+                .await,
             CoreError::Offline { .. }
         ));
     }
@@ -301,21 +347,38 @@ mod tests {
     #[test]
     fn only_an_untouched_snapshot_for_this_device_and_branch_verifies() {
         let key = SigningKey::from_bytes(&[7u8; 32]);
-        let keys = serde_json::json!([{"kid": "k1", "public_key": hex(key.verifying_key().as_bytes())}]).to_string();
+        let keys =
+            serde_json::json!([{"kid": "k1", "public_key": hex(key.verifying_key().as_bytes())}])
+                .to_string();
         let s = signed(&key, body());
         assert_eq!(verify(&s, &keys, "d", "b", 100), Ok(()));
-        assert_eq!(verify(&s, &keys, "other", "b", 100), Err(SnapshotProblem::WrongDevice));
-        assert_eq!(verify(&s, &keys, "d", "other", 100), Err(SnapshotProblem::WrongBranch));
-        assert_eq!(verify(&s, "[]", "d", "b", 100), Err(SnapshotProblem::UnknownKey));
+        assert_eq!(
+            verify(&s, &keys, "other", "b", 100),
+            Err(SnapshotProblem::WrongDevice)
+        );
+        assert_eq!(
+            verify(&s, &keys, "d", "other", 100),
+            Err(SnapshotProblem::WrongBranch)
+        );
+        assert_eq!(
+            verify(&s, "[]", "d", "b", 100),
+            Err(SnapshotProblem::UnknownKey)
+        );
 
         // Granting yourself something after the fact breaks the signature.
         let mut forged = s.clone();
         forged.body.users[0].eff.caps.insert(Cap::TillForceClose);
-        assert_eq!(verify(&forged, &keys, "d", "b", 100), Err(SnapshotProblem::BadSignature));
+        assert_eq!(
+            verify(&forged, &keys, "d", "b", 100),
+            Err(SnapshotProblem::BadSignature)
+        );
 
         // Someone else's key signing a generous body is not trusted.
         let rogue = signed(&SigningKey::from_bytes(&[9u8; 32]), body());
-        assert_eq!(verify(&rogue, &keys, "d", "b", 100), Err(SnapshotProblem::BadSignature));
+        assert_eq!(
+            verify(&rogue, &keys, "d", "b", 100),
+            Err(SnapshotProblem::BadSignature)
+        );
 
         let g = grants_for(&s.body, "u").unwrap();
         assert!(g.capabilities.contains(&Cap::PosSignIn.key().to_string()));

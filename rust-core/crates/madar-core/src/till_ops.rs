@@ -2,10 +2,10 @@
 //! LAN verification and an unverified fallback, cash, close with per-method
 //! reconciliation, force-close, reports, lists, and the device identity.
 
-use madar_time::ext::*;
 use crate::time_compat::OwnOffset;
 use madar_api::apis::{devices_api, tills_api};
 use madar_api::models;
+use madar_time::ext::*;
 
 use crate::error::CoreError;
 use crate::till::{self, TillRecord, TillView};
@@ -30,9 +30,11 @@ struct SessionParts {
 
 impl MadarCore {
     fn session_parts(&self) -> Result<SessionParts, CoreError> {
-        let s = self.current_session().ok_or_else(|| CoreError::Unauthenticated {
-            detail: "not signed in".into(),
-        })?;
+        let s = self
+            .current_session()
+            .ok_or_else(|| CoreError::Unauthenticated {
+                detail: "not signed in".into(),
+            })?;
         let branch_id = s.branch_id.clone().ok_or_else(|| CoreError::Validation {
             field: "branch_id".into(),
             detail: "session has no branch".into(),
@@ -70,12 +72,14 @@ impl MadarCore {
     fn lan_person_sighting(&self, person: &str) -> (Option<till::LanTillSighting>, bool) {
         match self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             Some(relay) => (
-                relay.person_open_till(person).map(|(p, t)| till::LanTillSighting {
-                    till_id: t.till_id,
-                    device_id: p.device_id,
-                    device_code: p.device_code,
-                    opened_at: t.opened_at,
-                }),
+                relay
+                    .person_open_till(person)
+                    .map(|(p, t)| till::LanTillSighting {
+                        till_id: t.till_id,
+                        device_id: p.device_id,
+                        device_code: p.device_code,
+                        opened_at: t.opened_at,
+                    }),
                 relay.has_live_teller_peer(),
             ),
             None => (None, false),
@@ -188,7 +192,11 @@ impl MadarCore {
         // Open somewhere else, as far as the last pull and this device's own
         // rows know. No network: the synced rows are already here.
         let elsewhere = session.branch_id.as_deref().and_then(|b| {
-            till::elsewhere_from_rows(&till::branch_records(&self.store, b), &session.user_id, &self.lan_device_id())
+            till::elsewhere_from_rows(
+                &till::branch_records(&self.store, b),
+                &session.user_id,
+                &self.lan_device_id(),
+            )
         });
         if let Some(e) = elsewhere {
             return till::TillLockView {
@@ -268,10 +276,13 @@ impl MadarCore {
     /// unlocked offline that holds no token yet (it was never refused).
     pub(crate) fn refuse_sale_while_signed_out(&self) -> Result<(), CoreError> {
         let online = self.current_session().map(|s| s.online).unwrap_or(false);
-        let refused = self.auth_paused.load(std::sync::atomic::Ordering::Relaxed) && self.api.has_bearer();
+        let refused =
+            self.auth_paused.load(std::sync::atomic::Ordering::Relaxed) && self.api.has_bearer();
         if online && refused {
             // The detail the app words as "Your session ended — sign in again."
-            return Err(CoreError::Unauthenticated { detail: "token expired".into() });
+            return Err(CoreError::Unauthenticated {
+                detail: "token expired".into(),
+            });
         }
         Ok(())
     }
@@ -346,10 +357,12 @@ impl MadarCore {
             return Ok(Some(e));
         }
         let (sighting, peers) = self.lan_person_sighting(&sp.user_id);
-        Ok(match till::decide_open(None, &dev, sighting.as_ref(), peers) {
-            till::OpenDecision::Blocked(e) => Some(e),
-            _ => None,
-        })
+        Ok(
+            match till::decide_open(None, &dev, sighting.as_ref(), peers) {
+                till::OpenDecision::Blocked(e) => Some(e),
+                _ => None,
+            },
+        )
     }
 
     /// Open the signed-in person's till (contract §4.5). Blocked → no enqueue.
@@ -386,7 +399,8 @@ impl MadarCore {
         } else {
             self.lan_person_sighting(&sp.user_id)
         };
-        let verification = match till::decide_open(server.as_ref(), &dev, sighting.as_ref(), peers) {
+        let verification = match till::decide_open(server.as_ref(), &dev, sighting.as_ref(), peers)
+        {
             till::OpenDecision::Blocked(e) => {
                 return Ok(till::OpenTillOutcome {
                     till: None,
@@ -472,7 +486,11 @@ impl MadarCore {
                 tx.execute(
                     "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
                      ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-                    rusqlite::params![till::device_till_key(&local.teller_id), local.id, madar_time::OffsetDateTime::now_utc().rfc3339()],
+                    rusqlite::params![
+                        till::device_till_key(&local.teller_id),
+                        local.id,
+                        madar_time::OffsetDateTime::now_utc().rfc3339()
+                    ],
                 )?;
             }
             touched.extend(crate::changes::tables_for_op("open_till"));
@@ -542,11 +560,20 @@ impl MadarCore {
         };
         let open_pending = pending(&["open_till", "open_shift"]);
         let close_pending = pending(&["close_till", "close_shift"]);
-        let decision =
-            till::reconcile_rows(&rows, &sp.user_id, &self.lan_device_id(), local.as_ref(), open_pending, close_pending);
+        let decision = till::reconcile_rows(
+            &rows,
+            &sp.user_id,
+            &self.lan_device_id(),
+            local.as_ref(),
+            open_pending,
+            close_pending,
+        );
         match decision {
             till::TillReconcile::Adopt(t) => {
-                let moved = local.as_ref().map(|l| l.id != t.id || !l.is_open).unwrap_or(true);
+                let moved = local
+                    .as_ref()
+                    .map(|l| l.id != t.id || !l.is_open)
+                    .unwrap_or(true);
                 if moved {
                     till::save(&self.store, &t)?;
                     self.lan_sync_open_tills();
@@ -569,20 +596,26 @@ impl MadarCore {
         let sp = self.session_parts()?;
         // Computed from the synced rows, like the close preview's: no network.
         let bills: Vec<till::LocalBill> = self
-                .bill_source()
-                .into_iter()
-                .filter(|t| t.status == "open")
-                .map(|t| till::LocalBill {
-                    opened_at: t.opened_at.rfc3339_own(),
-                    amount_minor: t.subtotal as i64,
-                })
-                .collect();
+            .bill_source()
+            .into_iter()
+            .filter(|t| t.status == "open")
+            .map(|t| till::LocalBill {
+                opened_at: t.opened_at.rfc3339_own(),
+                amount_minor: t.subtotal as i64,
+            })
+            .collect();
         let seated = self
             .floor_layout()
             .map(|l| l.tables.iter().filter(|t| t.status == "seated").count() as i64)
             .unwrap_or(0);
         let hours = crate::sync_pull::old_bill_hours(&self.store, &sp.branch_id);
-        Ok(till::local_open_bills_notice(&bills, seated, hours, None, madar_time::OffsetDateTime::now_utc()))
+        Ok(till::local_open_bills_notice(
+            &bills,
+            seated,
+            hours,
+            None,
+            madar_time::OffsetDateTime::now_utc(),
+        ))
     }
 
     fn open_till_or_err(&self) -> Result<TillView, CoreError> {
@@ -601,8 +634,15 @@ impl MadarCore {
         kind: Option<String>,
         corrects: Option<String>,
     ) -> Result<till::CashMovementView, CoreError> {
-        self.record_cash_movement_tagged(amount_minor, note, kind, corrects, None, till::PayOutLabel::default())
-            .await
+        self.record_cash_movement_tagged(
+            amount_minor,
+            note,
+            kind,
+            corrects,
+            None,
+            till::PayOutLabel::default(),
+        )
+        .await
     }
 
     /// [`Self::record_cash_movement`], optionally tagging a pay-out as an
@@ -676,13 +716,22 @@ impl MadarCore {
             request,
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
-        let teller_name = self.current_session().map(|s| s.display_name).unwrap_or_default();
+        let teller_name = self
+            .current_session()
+            .map(|s| s.display_name)
+            .unwrap_or_default();
         let wire_kind = cmd
             .request
             .kind
             .flatten()
             .map(|k| k.to_string())
-            .unwrap_or_else(|| if amount_minor < 0 { "pay_out".into() } else { "pay_in".into() });
+            .unwrap_or_else(|| {
+                if amount_minor < 0 {
+                    "pay_out".into()
+                } else {
+                    "pay_in".into()
+                }
+            });
         let row = serde_json::json!({
             "id": client_ref.to_string(),
             "client_ref": client_ref.to_string(),
@@ -724,7 +773,10 @@ impl MadarCore {
             kind: till_views::movement_kind(kind.as_deref(), amount_minor),
             amount_minor,
             note,
-            moved_by_name: self.current_session().map(|s| s.display_name).unwrap_or_default(),
+            moved_by_name: self
+                .current_session()
+                .map(|s| s.display_name)
+                .unwrap_or_default(),
             created_at: created_at.rfc3339_own(),
             payout_type: view_type,
             payout_item_name: view_item,
@@ -739,7 +791,8 @@ impl MadarCore {
         cash_note: Option<String>,
         reconciliation: Vec<till::ReconciliationInput>,
     ) -> Result<till::CloseTillOutcomeView, CoreError> {
-        self.close_till_confirmed(closing_cash_minor, cash_note, reconciliation, true).await
+        self.close_till_confirmed(closing_cash_minor, cash_note, reconciliation, true)
+            .await
     }
 
     /// [`Self::close_till`] after the held-orders warning (`close_preflight`,
@@ -766,7 +819,10 @@ impl MadarCore {
         let blind_note = crate::i18n::tr(&self.current_locale(), "spot.blind_count_note");
         let reconciliation = till::resolve_blind_counts(
             reconciliation,
-            preview.as_ref().map(|p| p.methods.as_slice()).unwrap_or(&[]),
+            preview
+                .as_ref()
+                .map(|p| p.methods.as_slice())
+                .unwrap_or(&[]),
             &blind_note,
         );
         let inputs = till::reconciliation_wire(&reconciliation)?;
@@ -775,7 +831,11 @@ impl MadarCore {
         // after it opened could read earlier than its own open — which the server
         // refuses (400), dead-lettering the close. Found by the integration run.
         let closed_at = madar_time::wire::parse_rfc3339(&t.opened_at)
-            .map(|opened| opened.to_offset(madar_time::UtcOffset::UTC).max(self.corrected_now()))
+            .map(|opened| {
+                opened
+                    .to_offset(madar_time::UtcOffset::UTC)
+                    .max(self.corrected_now())
+            })
             .unwrap_or_else(|| self.corrected_now());
         let dev = self.lan_device_id();
         let cash_note = cash_note.filter(|n| !n.trim().is_empty());
@@ -824,7 +884,10 @@ impl MadarCore {
         self.send_soon(Vec::new()).await;
         self.lan_sync_open_tills();
         let queued = self.store.live_seq_of(&close_id)?.is_some();
-        let methods = preview.as_ref().map(|p| p.methods.clone()).unwrap_or_default();
+        let methods = preview
+            .as_ref()
+            .map(|p| p.methods.clone())
+            .unwrap_or_default();
         let label = self.method_label_fn();
         let reconciliation = match self
             .store
@@ -832,7 +895,12 @@ impl MadarCore {
             .and_then(|raw| serde_json::from_str::<models::CloseTillResponse>(&raw).ok())
         {
             Some(r) if !queued => till::reconciliation_lines_from_api(&r.reconciliation, &label),
-            _ => till::local_reconciliation_lines(&methods, &inputs, closing_cash_minor, cash_note.as_deref()),
+            _ => till::local_reconciliation_lines(
+                &methods,
+                &inputs,
+                closing_cash_minor,
+                cash_note.as_deref(),
+            ),
         };
         Ok(till::CloseTillOutcomeView {
             queued,
@@ -982,8 +1050,10 @@ impl MadarCore {
         let dev = self.lan_device_id();
         let mut out: Vec<till::BranchOpenTillView> = Vec::new();
         // The synced till rows: every till open at the branch as of the last pull.
-        let mut rows: Vec<TillRecord> =
-            till::branch_records(&self.store, &sp.branch_id).into_iter().filter(|t| t.status == "open").collect();
+        let mut rows: Vec<TillRecord> = till::branch_records(&self.store, &sp.branch_id)
+            .into_iter()
+            .filter(|t| t.status == "open")
+            .collect();
         rows.retain(|t| t.branch_id.is_empty() || t.branch_id == sp.branch_id);
         for t in rows {
             out.push(till::BranchOpenTillView {
@@ -997,7 +1067,12 @@ impl MadarCore {
                 source: "server".into(),
             });
         }
-        let mut add = |till_id: String, teller_id: String, name: String, code: Option<String>, at: String, here: bool| {
+        let mut add = |till_id: String,
+                       teller_id: String,
+                       name: String,
+                       code: Option<String>,
+                       at: String,
+                       here: bool| {
             match out.iter_mut().find(|o| o.till_id == till_id) {
                 Some(o) => {
                     if o.source == "server" {
@@ -1018,11 +1093,25 @@ impl MadarCore {
         };
         if let Some(relay) = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             for (p, t) in relay.branch_open_tills() {
-                add(t.till_id, t.person_id, t.person_name, p.device_code, t.opened_at, false);
+                add(
+                    t.till_id,
+                    t.person_id,
+                    t.person_name,
+                    p.device_code,
+                    t.opened_at,
+                    false,
+                );
             }
         }
         for t in till::open_on_device(&self.store) {
-            add(t.id, t.teller_id, t.teller_name, t.device_code, t.opened_at, true);
+            add(
+                t.id,
+                t.teller_id,
+                t.teller_name,
+                t.device_code,
+                t.opened_at,
+                true,
+            );
         }
         out.sort_by(|a, b| b.opened_at.cmp(&a.opened_at));
         Ok(out)
@@ -1030,14 +1119,28 @@ impl MadarCore {
 
     /// Methods offered at Charge: branch ∩ this user ∩ this device (from the
     /// synced `payment_availability` rows; no rows = no restriction).
-    pub fn available_payment_methods(&self) -> Result<Vec<crate::menu::PaymentMethodView>, CoreError> {
+    pub fn available_payment_methods(
+        &self,
+    ) -> Result<Vec<crate::menu::PaymentMethodView>, CoreError> {
         let all = self.list_payment_methods()?;
         let ids: Vec<String> = all.iter().map(|m| m.id.clone()).collect();
-        let branch = self.current_session().and_then(|s| s.branch_id).unwrap_or_default();
-        let user = self.current_session().map(|s| s.user_id).unwrap_or_default();
+        let branch = self
+            .current_session()
+            .and_then(|s| s.branch_id)
+            .unwrap_or_default();
+        let user = self
+            .current_session()
+            .map(|s| s.user_id)
+            .unwrap_or_default();
         let dev = self.lan_device_id();
-        let list = |scope: &str, owner: &str| crate::sync_pull::availability_list(&self.store, &branch, scope, owner);
-        let (b, u, d) = (list("branch", &branch), list("user", &user), list("device", &dev));
+        let list = |scope: &str, owner: &str| {
+            crate::sync_pull::availability_list(&self.store, &branch, scope, owner)
+        };
+        let (b, u, d) = (
+            list("branch", &branch),
+            list("user", &user),
+            list("device", &dev),
+        );
         let keep = till::effective_method_ids(&ids, b.as_deref(), u.as_deref(), d.as_deref());
         Ok(all.into_iter().filter(|m| keep.contains(&m.id)).collect())
     }
@@ -1050,10 +1153,16 @@ impl MadarCore {
         &self,
         ids: impl IntoIterator<Item = &'a str>,
     ) -> Result<(), CoreError> {
-        let active: std::collections::HashSet<String> =
-            self.list_payment_methods()?.into_iter().map(|m| m.id).collect();
-        let offered: std::collections::HashSet<String> =
-            self.available_payment_methods()?.into_iter().map(|m| m.id).collect();
+        let active: std::collections::HashSet<String> = self
+            .list_payment_methods()?
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        let offered: std::collections::HashSet<String> = self
+            .available_payment_methods()?
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
         match ids
             .into_iter()
             .filter(|id| !id.is_empty())
@@ -1084,13 +1193,18 @@ impl MadarCore {
                 .filter(|sp| sp.online)
                 .and_then(|sp| uuid::Uuid::parse_str(&sp.branch_id).ok()),
         );
-        if self.scheduler.manual.load(std::sync::atomic::Ordering::SeqCst) {
+        if self
+            .scheduler
+            .manual
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             return;
         }
         if let (Ok(handle), (Some(id), Some(branch_id)), Some(me)) =
             (tokio::runtime::Handle::try_current(), ids, self.self_arc())
         {
-            let mut request = models::RegisterDeviceRequest::new(branch_id, clean, id, models::DeviceKind::Pos);
+            let mut request =
+                models::RegisterDeviceRequest::new(branch_id, clean, id, models::DeviceKind::Pos);
             request.platform = Some(Some(std::env::consts::OS.to_string()));
             request.app_version = Some(Some(net::app_version(self.config.app_version.as_deref())));
             handle.spawn(async move {
@@ -1116,9 +1230,15 @@ impl MadarCore {
                 ..Default::default()
             };
         }
-        if self.scheduler.manual.load(std::sync::atomic::Ordering::SeqCst) {
+        if self
+            .scheduler
+            .manual
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             // Manual scheduling: the harness decides when the drain and pull run.
-            self.scheduler.nudges_wanted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.scheduler
+                .nudges_wanted
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             return;
         }
         if let Some(me) = self.self_arc() {
@@ -1213,7 +1333,13 @@ mod signed_out_tests {
     }
 
     async fn ring(core: &MadarCore) -> Result<(), CoreError> {
-        core.cart_add(None, uuid::Uuid::new_v4().to_string(), "Latte".into(), 5_000).unwrap();
+        core.cart_add(
+            None,
+            uuid::Uuid::new_v4().to_string(),
+            "Latte".into(),
+            5_000,
+        )
+        .unwrap();
         core.checkout(
             None,
             CheckoutInput {
@@ -1257,7 +1383,10 @@ mod signed_out_tests {
             Err(CoreError::Unauthenticated { detail }) => assert_eq!(detail, "token expired"),
             other => panic!("expected the sign-in refusal, got {other:?}"),
         }
-        assert!(core.sync_status().auth_paused, "the state the sign-in prompt is raised on");
+        assert!(
+            core.sync_status().auth_paused,
+            "the state the sign-in prompt is raised on"
+        );
 
         // Signed in again: it sells.
         core.auth_paused.store(false, Relaxed);
@@ -1275,21 +1404,33 @@ mod signed_out_tests {
     #[tokio::test]
     async fn a_refused_pull_raises_the_sign_in_prompt() {
         let stub = Stub::start(|req| {
-            req.path
-                .starts_with("/sync/pull")
-                .then(|| StubResponse::json(401, json!({ "error": "Session revoked", "code": "SESSION_REVOKED" })))
+            req.path.starts_with("/sync/pull").then(|| {
+                StubResponse::json(
+                    401,
+                    json!({ "error": "Session revoked", "code": "SESSION_REVOKED" }),
+                )
+            })
         })
         .await;
         let core = testkit::online_core(&stub.base, "").await;
         core.set_online(true);
         assert!(!core.sync_status().auth_paused);
-        assert!(matches!(core.pull(false).await, Err(CoreError::Unauthenticated { .. })));
-        assert!(core.sync_status().auth_paused, "the refused pull parks the till for sign-in");
+        assert!(matches!(
+            core.pull(false).await,
+            Err(CoreError::Unauthenticated { .. })
+        ));
+        assert!(
+            core.sync_status().auth_paused,
+            "the refused pull parks the till for sign-in"
+        );
 
         // A pull that only failed to connect decides nothing.
         let away = testkit::online_core("http://127.0.0.1:1", "").await;
         away.set_online(true);
         let _ = away.pull(false).await;
-        assert!(!away.auth_paused.load(Relaxed), "no signal is not a signed-out till");
+        assert!(
+            !away.auth_paused.load(Relaxed),
+            "no signal is not a signed-out till"
+        );
     }
 }

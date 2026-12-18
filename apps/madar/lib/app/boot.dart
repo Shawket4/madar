@@ -225,9 +225,9 @@ List<Override> readyScopeOverrides(BootData boot) {
 /// relay — the natives' post-login lifecycle. Idempotent: the core no-ops
 /// while a subscription is alive; we only re-attach after sign-out tore
 /// ours down. Realtime events fan out through the app_core providers:
-/// ticks bump the per-board counters, connection changes drive
-/// [realtimeConnectedProvider], and core-raised alerts land in
-/// [alertProvider] for the chrome's toast + chime.
+/// ticks bump the per-board counters, connection changes feed the till's one
+/// connection state ([tillConnectionProvider]), and core-raised alerts land
+/// in [alertProvider] for the chrome's toast + chime.
 class RealtimeArmer {
   RealtimeArmer({required MadarCore core, required Ref ref})
     : _core = core,
@@ -250,10 +250,14 @@ class RealtimeArmer {
     reread: () => applyTableChanges(_ref, boardTables),
   );
 
+  TillConnectionNotifier get _connection =>
+      _ref.read(tillConnectionProvider.notifier);
+
   void _suspend() {
     final rt = _realtime;
     _realtime = null;
     rt?.stop();
+    if (rt != null) _connection.realtimeDisarmed();
     unawaited(_events?.cancel());
     unawaited(_alerts?.cancel());
     _events = null;
@@ -296,6 +300,7 @@ class RealtimeArmer {
     // re-reading while it is down (see TableChangeWatcher).
     _tables.start();
     if (_core.bridge.currentSession() == null) {
+      if (_realtime != null) _connection.realtimeDisarmed();
       _realtime = null;
       _lan.stop();
       unawaited(_bonjour.stop());
@@ -307,6 +312,7 @@ class RealtimeArmer {
     if (_realtime != null) return;
     try {
       final rt = _realtime = await _core.startRealtime();
+      _connection.realtimeArmed();
       _events = rt.events.listen(_onEvent);
       _alerts = rt.alerts.listen(
         (cmd) => _ref.read(alertProvider.notifier).emit(cmd),
@@ -325,7 +331,7 @@ class RealtimeArmer {
       case RealtimeMessage_Event():
         break;
       case RealtimeMessage_ConnectionChanged(:final connected):
-        _ref.read(realtimeConnectedProvider.notifier).update(connected);
+        _connection.realtimeEdge(connected: connected);
     }
   }
 

@@ -462,5 +462,8 @@ fn every_coded_refusal_key_has_both_languages() {
             }
         }
     }
-    assert!(missing.is_empty(), "coded refusal words missing: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "coded refusal words missing: {missing:?}"
+    );
 }

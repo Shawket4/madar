@@ -86,7 +86,11 @@ mod tests {
             assert!(stored.get(gone).is_none(), "{gone}");
         }
         assert_eq!(stored["order_ref"], sent["order_ref"]);
-        assert_eq!(stored["delivery"], serde_json::Value::Null, "already double in 7.25");
+        assert_eq!(
+            stored["delivery"],
+            serde_json::Value::Null,
+            "already double in 7.25"
+        );
         assert!(stored.as_object().unwrap().contains_key("delivery"));
         assert!(stored["items"][0].get("size_label").is_none());
         assert_eq!(stored["items"][0]["notes"], "no ice");

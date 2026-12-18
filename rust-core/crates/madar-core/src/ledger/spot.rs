@@ -18,14 +18,23 @@ use crate::store::{enqueue_on, NewOutboxOp};
 pub(crate) const T_SPOT: &str = "spot_report_view";
 
 fn upsert(conn: &Connection, v: &Value, origin: &str) -> CoreResult<()> {
-    let (Some(id), Some(till)) = (s(v, "id"), s(v, "till_id")) else { return Ok(()) };
+    let (Some(id), Some(till)) = (s(v, "id"), s(v, "till_id")) else {
+        return Ok(());
+    };
     conn.prepare_cached(
         "INSERT INTO ledger_spot_views(id, till_id, viewed_at, raw, origin, local_updated_at)
          VALUES(?1,?2,?3,?4,?5,?6)
          ON CONFLICT(id) DO UPDATE SET till_id=excluded.till_id, viewed_at=excluded.viewed_at,
            raw=excluded.raw, origin=excluded.origin, local_updated_at=excluded.local_updated_at",
     )?
-    .execute(params![id, till, s(v, "viewed_at").unwrap_or(""), v.to_string(), origin, now_ms()])?;
+    .execute(params![
+        id,
+        till,
+        s(v, "viewed_at").unwrap_or(""),
+        v.to_string(),
+        origin,
+        now_ms()
+    ])?;
     Ok(())
 }
 
@@ -39,7 +48,9 @@ pub(crate) fn commit(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResu
 /// A stored row's raw JSON.
 pub(crate) fn raw(conn: &Connection, id: &str) -> CoreResult<Option<Value>> {
     Ok(conn
-        .query_row("SELECT raw FROM ledger_spot_views WHERE id=?1", [id], |r| r.get::<_, String>(0))
+        .query_row("SELECT raw FROM ledger_spot_views WHERE id=?1", [id], |r| {
+            r.get::<_, String>(0)
+        })
         .optional()?
         .and_then(|r| serde_json::from_str(&r).ok()))
 }
@@ -47,7 +58,9 @@ pub(crate) fn raw(conn: &Connection, id: &str) -> CoreResult<Option<Value>> {
 /// The views a server till row carries (`spot_views`), as server rows. A row
 /// this device still has a live op on keeps its local version.
 pub(crate) fn from_till_row(conn: &Connection, till: &Value) -> CoreResult<()> {
-    let Some(list) = till.get("spot_views").and_then(Value::as_array) else { return Ok(()) };
+    let Some(list) = till.get("spot_views").and_then(Value::as_array) else {
+        return Ok(());
+    };
     let till_id = s(till, "id").unwrap_or("");
     for v in list {
         let mut v = v.clone();
@@ -56,9 +69,8 @@ pub(crate) fn from_till_row(conn: &Connection, till: &Value) -> CoreResult<()> {
                 m.insert("till_id".into(), Value::from(till_id));
             }
         }
-        let held = s(&v, "id").is_some_and(|id| {
-            super::is_protected(conn, T_SPOT, id).unwrap_or(false)
-        });
+        let held =
+            s(&v, "id").is_some_and(|id| super::is_protected(conn, T_SPOT, id).unwrap_or(false));
         if !held {
             upsert(conn, &v, "server")?;
         }
@@ -87,7 +99,9 @@ pub(crate) fn for_till(conn: &Connection, till_id: &str) -> CoreResult<Vec<SpotR
            FROM ledger_spot_views c WHERE c.till_id=?1",
     )?;
     let mut out: Vec<SpotRow> = st
-        .query_map(params![till_id, T_SPOT], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+        .query_map(params![till_id, T_SPOT], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))
+        })?
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .map(|(raw, queued)| {

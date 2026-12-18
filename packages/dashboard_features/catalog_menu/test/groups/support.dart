@@ -6,9 +6,14 @@
 // Espresso, Americano, Cortado), Sweetness (nothing, exactly 1; Turkish
 // coffee), Toppings (adds with per-size amounts, up to 2; Frappé, Iced
 // Mocha) and Serving cup (inactive, used nowhere).
+import 'package:dashboard_api/dashboard_api.dart' show GroupOut;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/dashboard_catalog_menu.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/groups/group_editor_dialog.dart';
+import 'package:dashboard_catalog_menu/src/groups/group_usage_dialog.dart';
+import 'package:dashboard_catalog_menu/src/groups/groups_page.dart';
+import 'package:dashboard_catalog_menu/src/shared/menu_providers.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -78,6 +83,60 @@ Future<DashHarness> pumpGroups(
   server: seeded?.server,
   db: seeded?.db,
 );
+
+/// The groups page with the OLD group editor open on [groupId] (null = a new
+/// group), as the page opens it for a read-only viewer and the add-on dialog
+/// opens it for a new group. An editor reaches the choice editor from the
+/// page now, so these tests call [showGroupEditorDialog] the way the page's
+/// read-only path does: `readOnly` follows the persona's edit capability and
+/// a save refetches the list.
+Future<DashHarness> pumpOldEditor(
+  WidgetTester tester,
+  String? groupId, {
+  Persona? persona = Persona.owner,
+  DashSize size = DashSize.desktop,
+  String locale = 'en',
+  bool dark = false,
+  ({MockServer server, MockDb db})? seeded,
+}) async {
+  final h = await pumpGroups(
+    tester,
+    persona: persona,
+    size: size,
+    locale: locale,
+    dark: dark,
+    seeded: seeded,
+  );
+  final orgId = h.container.read(orgIdProvider)!;
+  final key = (orgId: orgId, includeInactive: true);
+  final canEdit = h.container.read(authzProvider).can(Cap.menuItemsEdit);
+  GroupOut? group;
+  if (groupId != null) {
+    final all = h.container.read(modifierGroupsProvider(key)).value!;
+    group = all.firstWhere((g) => g.id == groupId);
+  }
+  final context = tester.element(find.byType(GroupsPage));
+  void refetch() => h.container.invalidate(modifierGroupsProvider(key));
+  // The dialog's future resolves on close; the test drives it from here.
+  showGroupEditorDialog(
+    context,
+    orgId: orgId,
+    group: group,
+    usedOn: null,
+    onManageItems: group == null
+        ? null
+        : () => showGroupUsageDialog(
+            context,
+            orgId: orgId,
+            group: group!,
+            readOnly: !canEdit,
+          ),
+    onSaved: (_) => refetch(),
+    readOnly: !canEdit,
+  ).ignore();
+  await h.settle();
+  return h;
+}
 
 /// The row of group [id].
 Finder rowOf(String id) => find.byKey(ValueKey(id));

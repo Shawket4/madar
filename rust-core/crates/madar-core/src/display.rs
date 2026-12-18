@@ -178,8 +178,7 @@ pub(crate) const EN_MONTHS_LONG: [&str; 12] = [
 
 /// Weekday column headings for a calendar, Sunday first (chrono's
 /// `num_days_from_sunday`); a caller rotates them to [`crate::timefmt::WEEK_START`].
-pub(crate) const EN_WEEKDAYS_SHORT: [&str; 7] =
-    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+pub(crate) const EN_WEEKDAYS_SHORT: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /// [`EN_WEEKDAYS_SHORT`] in the everyday Egyptian short form.
 pub(crate) const AR_WEEKDAYS_SHORT: [&str; 7] =

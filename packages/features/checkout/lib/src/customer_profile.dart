@@ -63,7 +63,7 @@ final ProviderFamily<CustomerBalanceView?, String> customerBalanceProvider =
       ref
         ..watch(customersTickProvider)
         // Offline or back online: "as of" comes and goes with it.
-        ..watch(connectivityProvider.select((c) => c.reachable));
+        ..watch(tillConnectionProvider.select((c) => c.isOnline));
       try {
         ref.watch(localeProvider);
       } on Object {

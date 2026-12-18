@@ -223,7 +223,10 @@ fn context(when: &When<'_>, apps: &[StoredApp]) -> DealContext {
 }
 
 fn key_at(cands: &[cart::DealCandidate], index: usize) -> Option<String> {
-    cands.iter().find(|c| c.index == index).map(|c| c.key.clone())
+    cands
+        .iter()
+        .find(|c| c.index == index)
+        .map(|c| c.key.clone())
 }
 
 /// What the cart qualifies for now, best first (the top [`SHOWN`]).
@@ -482,7 +485,9 @@ impl crate::MadarCore {
         table_id: Option<&str>,
         lines: Vec<cart::CartLineView>,
     ) -> CoreResult<Vec<cart::CartLineView>> {
-        if load_apps(&self.store, table_id).is_empty() && lines.iter().all(|l| l.deal_cut_minor == 0) {
+        if load_apps(&self.store, table_id).is_empty()
+            && lines.iter().all(|l| l.deal_cut_minor == 0)
+        {
             return Ok(lines);
         }
         self.settle_deals(table_id);
@@ -491,10 +496,17 @@ impl crate::MadarCore {
 
     /// Re-check the applied deals of a context (see [`settle`]).
     pub(crate) fn settle_deals(&self, table_id: Option<&str>) -> Vec<String> {
-        let Ok(catalog) = self.catalog() else { return Vec::new() };
+        let Ok(catalog) = self.catalog() else {
+            return Vec::new();
+        };
         let (branch, now, pos_on) = self.deal_when(&catalog);
-        let when = When { branch_id: branch.as_deref(), now: &now, pos_on };
-        let dropped = settle(&self.store, table_id, &catalog.deals, &catalog.items, &when).unwrap_or_default();
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
+        let dropped = settle(&self.store, table_id, &catalog.deals, &catalog.items, &when)
+            .unwrap_or_default();
         if !dropped.is_empty() {
             let said: Vec<String> = dropped
                 .iter()
@@ -508,7 +520,9 @@ impl crate::MadarCore {
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default();
             kept.extend(said);
-            let _ = self.store.kv_put(K_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
+            let _ = self
+                .store
+                .kv_put(K_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
         }
         dropped
     }
@@ -557,11 +571,24 @@ impl crate::MadarCore {
     /// The deals the cart qualifies for now, best first (C8: never applied
     /// until the teller taps one). Empty when the POS switch is off.
     pub fn cart_deal_suggestions(&self, table_id: Option<String>) -> Vec<DealSuggestion> {
-        let Ok(catalog) = self.catalog() else { return Vec::new() };
+        let Ok(catalog) = self.catalog() else {
+            return Vec::new();
+        };
         let (branch, now, pos_on) = self.deal_when(&catalog);
-        let when = When { branch_id: branch.as_deref(), now: &now, pos_on };
-        suggest(&self.store, table_id.as_deref(), &catalog.deals, &catalog.items, &when, &catalog.locale)
-            .unwrap_or_default()
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
+        suggest(
+            &self.store,
+            table_id.as_deref(),
+            &catalog.deals,
+            &catalog.items,
+            &when,
+            &catalog.locale,
+        )
+        .unwrap_or_default()
     }
 
     /// The deals applied on the cart.
@@ -571,7 +598,9 @@ impl crate::MadarCore {
 
     /// May the signed-in person apply a deal here (the Apply button)?
     pub fn can_apply_deals(&self) -> bool {
-        self.decide_act(CAP_APPLY.to_string(), None, None, None).outcome == "allow"
+        self.decide_act(CAP_APPLY.to_string(), None, None, None)
+            .outcome
+            == "allow"
     }
 
     /// Apply the suggested deal `deal_id` (the teller's tap). Needs
@@ -592,7 +621,11 @@ impl crate::MadarCore {
         }
         let catalog = self.catalog()?;
         let (branch, now, pos_on) = self.deal_when(&catalog);
-        let when = When { branch_id: branch.as_deref(), now: &now, pos_on };
+        let when = When {
+            branch_id: branch.as_deref(),
+            now: &now,
+            pos_on,
+        };
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         apply(
             &self.store,

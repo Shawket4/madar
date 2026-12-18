@@ -21,7 +21,9 @@ impl SeenRequest {
     pub fn header(&self, name: &str) -> Option<String> {
         let want = format!("{}:", name.to_ascii_lowercase());
         self.head.lines().find_map(|l| {
-            l.to_ascii_lowercase().starts_with(&want).then(|| l[want.len()..].trim().to_string())
+            l.to_ascii_lowercase()
+                .starts_with(&want)
+                .then(|| l[want.len()..].trim().to_string())
         })
     }
 
@@ -45,14 +47,32 @@ pub(crate) struct StubResponse {
 
 impl StubResponse {
     pub fn json(status: u16, v: serde_json::Value) -> Self {
-        Self { status, body: v.to_string(), headers: Vec::new(), delay_ms: 0, serve_auth: false }
+        Self {
+            status,
+            body: v.to_string(),
+            headers: Vec::new(),
+            delay_ms: 0,
+            serve_auth: false,
+        }
     }
     pub fn text(status: u16, body: &str) -> Self {
-        Self { status, body: body.to_string(), headers: Vec::new(), delay_ms: 0, serve_auth: false }
+        Self {
+            status,
+            body: body.to_string(),
+            headers: Vec::new(),
+            delay_ms: 0,
+            serve_auth: false,
+        }
     }
     /// Close the connection without answering (reads as "offline" to the core).
     pub fn hangup() -> Self {
-        Self { status: 0, body: String::new(), headers: Vec::new(), delay_ms: 0, serve_auth: false }
+        Self {
+            status: 0,
+            body: String::new(),
+            headers: Vec::new(),
+            delay_ms: 0,
+            serve_auth: false,
+        }
     }
     /// Served on an `/auth/` sign-in path as well (see [`Self::serve_auth`]).
     pub fn on_auth(mut self) -> Self {
@@ -80,7 +100,9 @@ pub(crate) struct Stub {
 }
 
 impl Stub {
-    pub async fn start(handler: impl Fn(&SeenRequest) -> Option<StubResponse> + Send + Sync + 'static) -> Stub {
+    pub async fn start(
+        handler: impl Fn(&SeenRequest) -> Option<StubResponse> + Send + Sync + 'static,
+    ) -> Stub {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
@@ -89,7 +111,9 @@ impl Stub {
         let handler: Arc<Handler> = Arc::new(handler);
         tokio::spawn(async move {
             loop {
-                let Ok((mut sock, _)) = listener.accept().await else { return };
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    return;
+                };
                 let sink = sink.clone();
                 let handler = handler.clone();
                 tokio::spawn(async move {
@@ -129,7 +153,9 @@ impl Stub {
                     // Sign-in always reads as offline, so a test core unlocks with
                     // the cached bundle whatever else the stub serves.
                     // The staff app's sign-in and refresh are the handler's.
-                    let resp = if req.path.starts_with("/auth/") && !req.path.starts_with("/auth/staff/") {
+                    let resp = if req.path.starts_with("/auth/")
+                        && !req.path.starts_with("/auth/staff/")
+                    {
                         match handler(&req) {
                             Some(r) if r.serve_auth => r,
                             _ => StubResponse::hangup(),
@@ -143,7 +169,11 @@ impl Stub {
                     if resp.status == 0 {
                         return;
                     }
-                    let extra: String = resp.headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
+                    let extra: String = resp
+                        .headers
+                        .iter()
+                        .map(|(k, v)| format!("{k}: {v}\r\n"))
+                        .collect();
                     let out = format!(
                         "HTTP/1.1 {} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\n{extra}connection: close\r\n\r\n{}",
                         resp.status,
@@ -154,7 +184,10 @@ impl Stub {
                 });
             }
         });
-        Stub { base: format!("http://{addr}"), seen }
+        Stub {
+            base: format!("http://{addr}"),
+            seen,
+        }
     }
 
     pub fn requests(&self, path_prefix: &str) -> Vec<SeenRequest> {
@@ -186,7 +219,10 @@ pub(crate) async fn offline_core(base: &str, db_path: &str) -> Arc<MadarCore> {
     })
     .unwrap();
     let salt = SaltString::encode_b64(b"madar-test-salt").unwrap();
-    let phc = Argon2::default().hash_password(b"1234", &salt).unwrap().to_string();
+    let phc = Argon2::default()
+        .hash_password(b"1234", &salt)
+        .unwrap()
+        .to_string();
     core.store
         .kv_put(
             session::BUNDLE_KEY,

@@ -8,7 +8,6 @@
 use crate::time_compat::OwnOffset;
 use serde::{Deserialize, Serialize};
 
-
 /// One booking as the floor staff see it.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -52,7 +51,6 @@ impl From<madar_api::models::BookingView> for BookingView {
         }
     }
 }
-
 
 /// Outbox payloads (the `/sync/replay` bodies minus the actor, which the drain adds).
 #[derive(Serialize, Deserialize, Clone, Debug)]

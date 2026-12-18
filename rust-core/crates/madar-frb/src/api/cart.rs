@@ -6,12 +6,14 @@ use flutter_rust_bridge::frb;
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
-pub use madar_core::deals::{AppliedDealView, DealSuggestion};
-pub use madar_core::cart::{
-    AddonSelection, CartAddonView, CartLineView, CartOptionalView, CartPartView, CartStaffDrinkView, CartStaffSummary, CartTotals, CartMeta, DraftSwitchView, DraftView, GroupViolationView, HeldParkInput,
-    ItemAddonView, LinePreviewView, LinePriceRowView, LineSummaryPartView, ModifierGroupKind, ModifierGroupView, ModifierOptionView,
-};
 pub use madar_core::cart::CartDoseView;
+pub use madar_core::cart::{
+    AddonSelection, CartAddonView, CartLineView, CartMeta, CartOptionalView, CartPartView,
+    CartStaffDrinkView, CartStaffSummary, CartTotals, DraftSwitchView, DraftView,
+    GroupViolationView, HeldParkInput, ItemAddonView, LinePreviewView, LinePriceRowView,
+    LineSummaryPartView, ModifierGroupKind, ModifierGroupView, ModifierOptionView,
+};
+pub use madar_core::deals::{AppliedDealView, DealSuggestion};
 pub use madar_core::dose::{DoseNamedStopView, DoseSelection, DoseStopView, ItemDoseView};
 pub use madar_core::recipe::ComputedRecipeLineView;
 
@@ -401,7 +403,16 @@ impl MadarBridge {
         notes: Option<String>,
     ) -> Result<Vec<CartLineView>, MadarError> {
         self.inner
-            .cart_add_configured_dosed(table_id, item_id, size_label, addons, doses, optional_field_ids, qty, notes)
+            .cart_add_configured_dosed(
+                table_id,
+                item_id,
+                size_label,
+                addons,
+                doses,
+                optional_field_ids,
+                qty,
+                notes,
+            )
             .map_err(MadarError::from)
     }
 
@@ -460,12 +471,23 @@ impl MadarBridge {
         qty: i64,
     ) -> Result<LinePreviewView, MadarError> {
         self.inner
-            .preview_configured_line_dosed(item_id, size_label, addons, doses, optional_field_ids, qty)
+            .preview_configured_line_dosed(
+                item_id,
+                size_label,
+                addons,
+                doses,
+                optional_field_ids,
+                qty,
+            )
             .map_err(MadarError::from)
     }
 
     /// The bill's subtotal so far plus this round's.
-    pub fn cart_bill_so_far_minor(&self, table_id: Option<String>, ticket_subtotal_minor: i64) -> Result<i64, MadarError> {
+    pub fn cart_bill_so_far_minor(
+        &self,
+        table_id: Option<String>,
+        ticket_subtotal_minor: i64,
+    ) -> Result<i64, MadarError> {
         self.inner
             .cart_bill_so_far_minor(table_id, ticket_subtotal_minor)
             .map_err(MadarError::from)
@@ -551,21 +573,37 @@ impl MadarBridge {
     }
 
     /// Set a line's absolute quantity (by its key); `qty <= 0` removes the line.
-    pub fn cart_set_qty(&self, table_id: Option<String>, item_id: String, qty: i64) -> Result<Vec<CartLineView>, MadarError> {
+    pub fn cart_set_qty(
+        &self,
+        table_id: Option<String>,
+        item_id: String,
+        qty: i64,
+    ) -> Result<Vec<CartLineView>, MadarError> {
         self.inner
             .cart_set_qty(table_id, item_id, qty)
             .map_err(MadarError::from)
     }
 
     /// Remove a line entirely (stashed for undo — see `cart_restore_removed`).
-    pub fn cart_remove(&self, table_id: Option<String>, item_id: String) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.cart_remove(table_id, item_id).map_err(MadarError::from)
+    pub fn cart_remove(
+        &self,
+        table_id: Option<String>,
+        item_id: String,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_remove(table_id, item_id)
+            .map_err(MadarError::from)
     }
 
     /// Undo the last `cart_remove` — re-inserts the swiped-away line. No-op if
     /// nothing was removed (or it was already restored / the cart was cleared).
-    pub fn cart_restore_removed(&self, table_id: Option<String>) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.cart_restore_removed(table_id).map_err(MadarError::from)
+    pub fn cart_restore_removed(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_restore_removed(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Empty the ACTIVE context's cart (other tables / takeaway untouched).
@@ -580,8 +618,14 @@ impl MadarBridge {
     }
 
     /// Replace one context's cart meta (reset when that cart is spent).
-    pub fn cart_set_meta(&self, table_id: Option<String>, meta: CartMeta) -> Result<(), MadarError> {
-        self.inner.cart_set_meta(table_id, meta).map_err(MadarError::from)
+    pub fn cart_set_meta(
+        &self,
+        table_id: Option<String>,
+        meta: CartMeta,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .cart_set_meta(table_id, meta)
+            .map_err(MadarError::from)
     }
 
     /// Put a customer on one context's cart (or, with no `customer_id`, take
@@ -592,7 +636,9 @@ impl MadarBridge {
         customer_id: Option<String>,
         customer_name: Option<String>,
     ) -> Result<CartMeta, MadarError> {
-        self.inner.cart_set_customer(table_id, customer_id, customer_name).map_err(MadarError::from)
+        self.inner
+            .cart_set_customer(table_id, customer_id, customer_name)
+            .map_err(MadarError::from)
     }
 
     /// Table ids whose cart currently holds unsent lines.
@@ -649,7 +695,9 @@ impl MadarBridge {
         table_id: Option<String>,
         id: String,
     ) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.restore_draft(table_id, id).map_err(MadarError::from)
+        self.inner
+            .restore_draft(table_id, id)
+            .map_err(MadarError::from)
     }
 
     /// Resume a parked order in one call: park `from_table_id`'s cart (if
@@ -716,7 +764,11 @@ impl MadarBridge {
     }
 
     /// Apply a discount (by id) to the cart — reflected in `cart_totals`.
-    pub fn cart_set_discount(&self, table_id: Option<String>, discount_id: String) -> Result<(), MadarError> {
+    pub fn cart_set_discount(
+        &self,
+        table_id: Option<String>,
+        discount_id: String,
+    ) -> Result<(), MadarError> {
         self.inner
             .cart_set_discount(table_id, discount_id)
             .map_err(MadarError::from)
@@ -724,12 +776,20 @@ impl MadarBridge {
 
     /// Remove the cart discount.
     pub fn cart_clear_discount(&self, table_id: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_clear_discount(table_id).map_err(MadarError::from)
+        self.inner
+            .cart_clear_discount(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Set or clear (None / blank) the note for the whole order in hand.
-    pub fn cart_set_note(&self, table_id: Option<String>, note: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_set_note(table_id, note).map_err(MadarError::from)
+    pub fn cart_set_note(
+        &self,
+        table_id: Option<String>,
+        note: Option<String>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .cart_set_note(table_id, note)
+            .map_err(MadarError::from)
     }
 
     /// The cart's order note, or `None`.
@@ -768,7 +828,9 @@ impl MadarBridge {
         &self,
         table_id: Option<String>,
     ) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.cart_clear_line_modes(table_id).map_err(MadarError::from)
+        self.inner
+            .cart_clear_line_modes(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Clear one line's kitchen note — call once that line's chit has
@@ -785,19 +847,32 @@ impl MadarBridge {
 
     /// Set or clear (None / blank) the CART-level kitchen note (the
     /// whole-cart kitchen print's own note). Local only.
-    pub fn cart_set_kitchen_note(&self, table_id: Option<String>, note: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_set_kitchen_note(table_id, note).map_err(MadarError::from)
+    pub fn cart_set_kitchen_note(
+        &self,
+        table_id: Option<String>,
+        note: Option<String>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .cart_set_kitchen_note(table_id, note)
+            .map_err(MadarError::from)
     }
 
     /// The cart's kitchen-only note, or `None`.
-    pub fn cart_kitchen_note(&self, table_id: Option<String>) -> Result<Option<String>, MadarError> {
-        self.inner.cart_kitchen_note(table_id).map_err(MadarError::from)
+    pub fn cart_kitchen_note(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Option<String>, MadarError> {
+        self.inner
+            .cart_kitchen_note(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Clear the cart-level kitchen note — call once the whole-cart chit has
     /// actually printed.
     pub fn cart_clear_kitchen_note(&self, table_id: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_clear_kitchen_note(table_id).map_err(MadarError::from)
+        self.inner
+            .cart_clear_kitchen_note(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Clear EVERY kitchen note in this cart (cart-level + every line's own)
@@ -811,7 +886,9 @@ impl MadarBridge {
 
     /// The selected discount id (for the tender UI), or `None`.
     pub fn cart_discount_id(&self, table_id: Option<String>) -> Result<Option<String>, MadarError> {
-        self.inner.cart_discount_id(table_id).map_err(MadarError::from)
+        self.inner
+            .cart_discount_id(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Priced cart summary at the session's org tax rate (0 when signed out),

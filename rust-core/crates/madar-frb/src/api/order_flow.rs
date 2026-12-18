@@ -10,9 +10,9 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 use flutter_rust_bridge::frb;
 
+use crate::api::orders::{ServeDraft, ServeLine};
 pub use madar_core::order_flow::{FlowReceiptQr, FlowSettings, FlowUnitView};
 pub use madar_core::serve_pick::ServePickInput;
-use crate::api::orders::{ServeDraft, ServeLine};
 
 /// What the handover sheet answered, on a branch that asks "Who's serving?"
 /// at the handover: exactly one of the three.
@@ -135,17 +135,26 @@ impl MadarBridge {
     /// Hand a unit over (one tap). Queued and shown at once; it never waits
     /// on the network.
     pub async fn order_flow_hand_over(&self, unit_id: String) -> Result<(), MadarError> {
-        self.inner.order_flow_hand_over(unit_id).await.map_err(MadarError::from)
+        self.inner
+            .order_flow_hand_over(unit_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Undo a hand over. Queued and shown at once.
     pub async fn order_flow_reopen(&self, unit_id: String) -> Result<(), MadarError> {
-        self.inner.order_flow_reopen(unit_id).await.map_err(MadarError::from)
+        self.inner
+            .order_flow_reopen(unit_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Hand over every round of one bill in one tap. Queued and shown at once.
     pub async fn order_flow_close_all(&self, track_token: String) -> Result<(), MadarError> {
-        self.inner.order_flow_close_all(track_token).await.map_err(MadarError::from)
+        self.inner
+            .order_flow_close_all(track_token)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Hand a unit over naming who served it (a unit with

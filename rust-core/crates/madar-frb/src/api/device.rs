@@ -115,7 +115,6 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
-
     /// Bind the device's kitchen station (a KDS device). `None` clears it.
     pub fn set_device_station(&self, station_id: Option<String>) -> Result<(), MadarError> {
         self.inner
@@ -296,8 +295,15 @@ impl MadarBridge {
         station_id: Option<String>,
         device_code: Option<String>,
     ) -> bool {
-        self.inner
-            .lan_note_peer(device_id, branch_id, host, port, role, station_id, device_code)
+        self.inner.lan_note_peer(
+            device_id,
+            branch_id,
+            host,
+            port,
+            role,
+            station_id,
+            device_code,
+        )
     }
 
     /// Whether the LAN relay is currently running.
@@ -324,7 +330,10 @@ impl MadarBridge {
 
     /// Bind this device with a dashboard activation code (no manager login).
     pub async fn activate_device(&self, code: String) -> Result<BranchView, MadarError> {
-        self.inner.activate_device(code).await.map_err(MadarError::from)
+        self.inner
+            .activate_device(code)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// List the org's active branches — for the device-setup picker. Requires a

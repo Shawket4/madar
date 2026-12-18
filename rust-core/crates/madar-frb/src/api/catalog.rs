@@ -8,11 +8,11 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
 pub use madar_core::catstyle::CatStyleView;
+pub use madar_core::combined::{CategoryRowEntryView, CombinedCategoryView, CombinedSectionView};
 pub use madar_core::combos::{
     ComboChoiceDetail, ComboDetail, ComboDraft, ComboPickInput, ComboPickNeed, ComboQuoteView,
     ComboSizeOption, ComboSlotDetail, MealOffer,
 };
-pub use madar_core::combined::{CategoryRowEntryView, CombinedCategoryView, CombinedSectionView};
 pub use madar_core::last_config::LastItemConfig;
 pub use madar_core::menu::{
     AddonIngredientView, AddonItemView, AddonSlotView, CategoryView, DiscountView, ItemSizeView,
@@ -399,7 +399,9 @@ impl MadarBridge {
     /// rows only: it answers offline. Empty from a server older than the
     /// feature.
     pub fn list_combined_categories(&self) -> Result<Vec<CombinedCategoryView>, MadarError> {
-        self.inner.list_combined_categories().map_err(MadarError::from)
+        self.inner
+            .list_combined_categories()
+            .map_err(MadarError::from)
     }
 
     /// The Sell screen's category row: the combined categories first, then

@@ -89,12 +89,16 @@ pub(crate) const PEER_REFUSED_TYPES: &[&str] = &[
 /// payment-method list means every method, no settings row means the
 /// defaults, and (round 3) no device row lifts a till's plan block. A peer's
 /// tombstone of these is refused; of the others it spreads.
-pub(crate) const PEER_TOMB_REFUSED: &[&str] = &["branch_settings", "payment_availability", "device"];
+pub(crate) const PEER_TOMB_REFUSED: &[&str] =
+    &["branch_settings", "payment_availability", "device"];
 
 /// Fields of a peer's row only the cloud may say (review S9): a customer's
 /// loyalty balances. Dropped from the row before it is stored; the ones this
 /// device holds stay (review round 2).
-pub(crate) const PEER_STRIPPED_FIELDS: &[(&str, &str)] = &[("customer", "points_balance"), ("customer", "visits_balance")];
+pub(crate) const PEER_STRIPPED_FIELDS: &[(&str, &str)] = &[
+    ("customer", "points_balance"),
+    ("customer", "visits_balance"),
+];
 
 /// How far ahead of a just-caught-up cursor a peer row may claim to be before
 /// it is taken for forged (sweep CORE-U3).
@@ -106,7 +110,8 @@ pub(crate) const FORGED_SEQ_SLACK: i64 = 10_000;
 /// what every device has pruned or will prune; taking it would bring a closed
 /// fire back as a ghost (sweep CORE-W2-1, CORE-U1).
 pub(crate) fn fresh_enough(sent_at_ms: i64, now_ms: i64) -> bool {
-    now_ms.saturating_sub(sent_at_ms) <= LOG_WINDOW_MS && sent_at_ms.saturating_sub(now_ms) <= LOG_WINDOW_MS
+    now_ms.saturating_sub(sent_at_ms) <= LOG_WINDOW_MS
+        && sent_at_ms.saturating_sub(now_ms) <= LOG_WINDOW_MS
 }
 
 /// The LAN key of a cloud event a till relays: its content, not the SSE id the
@@ -130,7 +135,12 @@ pub(crate) fn is_cloud_relay(key: &str, replay_op: Option<&str>) -> bool {
 /// A relayed cloud event is filed by its content ([`cloud_key`]); an older
 /// till's id-based key is kept beside it as an alias, with no effect, so the
 /// two devices' digests still agree.
-pub(crate) fn accept(conn: &Connection, branch: &str, e: &LogEntry, now_ms: i64) -> CoreResult<Option<LogEntry>> {
+pub(crate) fn accept(
+    conn: &Connection,
+    branch: &str,
+    e: &LogEntry,
+    now_ms: i64,
+) -> CoreResult<Option<LogEntry>> {
     if !is_cloud_relay(&e.key, e.replay_op.as_deref()) {
         return Ok(log_insert(conn, branch, e, now_ms)?.then(|| e.clone()));
     }
@@ -138,7 +148,10 @@ pub(crate) fn accept(conn: &Connection, branch: &str, e: &LogEntry, now_ms: i64)
     if content != e.key {
         log_insert(conn, branch, e, now_ms)?;
     }
-    let filed = LogEntry { key: content, ..e.clone() };
+    let filed = LogEntry {
+        key: content,
+        ..e.clone()
+    };
     Ok(log_insert(conn, branch, &filed, now_ms)?.then_some(filed))
 }
 /// Most events kept (newest win).
@@ -243,14 +256,20 @@ pub(crate) fn op_key(envelope: &Value) -> Option<String> {
     // A staff drink's identity is its client-minted row id: the same drink
     // heard twice (live now, catch-up later) is one event, and one count.
     if op == "record_staff_drink" {
-        let id = envelope.get("request").and_then(|r| r.get("id")).and_then(Value::as_str)?;
+        let id = envelope
+            .get("request")
+            .and_then(|r| r.get("id"))
+            .and_then(Value::as_str)?;
         return Some(format!("{op}:{id}"));
     }
     // A customer's create is one per customer (its client-minted id), an edit
     // one per edit: without these every create keyed as one event, and a
     // peer that had heard one customer dropped the next as already heard.
     if op == "create_customer" {
-        let id = envelope.get("request").and_then(|r| r.get("id")).and_then(Value::as_str)?;
+        let id = envelope
+            .get("request")
+            .and_then(|r| r.get("id"))
+            .and_then(Value::as_str)?;
         return Some(format!("{op}:{id}"));
     }
     if op == "update_customer" {
@@ -289,7 +308,11 @@ fn bucket_of(hash: i64) -> usize {
 
 /// An event's version: a line toggle's tap time, else 0 (immutable).
 fn version_of(key: &str, sent_at_ms: i64) -> i64 {
-    if key.starts_with(LINE_KEY) { sent_at_ms } else { 0 }
+    if key.starts_with(LINE_KEY) {
+        sent_at_ms
+    } else {
+        0
+    }
 }
 
 /// The version to stamp on a line toggle this device is about to publish:
@@ -336,7 +359,12 @@ pub(crate) const LINE_KEY: &str = "kline:";
 /// Record an event; `true` when it was not known (process it). A line toggle
 /// replaces an OLDER tap of the same line (and is processed); an equal or older
 /// one is not.
-pub(crate) fn log_insert(conn: &Connection, branch: &str, e: &LogEntry, now_ms: i64) -> CoreResult<bool> {
+pub(crate) fn log_insert(
+    conn: &Connection,
+    branch: &str,
+    e: &LogEntry,
+    now_ms: i64,
+) -> CoreResult<bool> {
     let conflict = if e.key.starts_with(LINE_KEY) {
         "ON CONFLICT(key) DO UPDATE SET topic=excluded.topic, event_type=excluded.event_type, data=excluded.data,
            replay_op=excluded.replay_op, origin=excluded.origin, sent_at_ms=excluded.sent_at_ms,
@@ -357,7 +385,10 @@ pub(crate) fn log_insert(conn: &Connection, branch: &str, e: &LogEntry, now_ms: 
 }
 
 pub(crate) fn log_has(conn: &Connection, key: &str) -> CoreResult<bool> {
-    Ok(conn.query_row("SELECT 1 FROM lan_log WHERE key=?1", [key], |_| Ok(())).optional()?.is_some())
+    Ok(conn
+        .query_row("SELECT 1 FROM lan_log WHERE key=?1", [key], |_| Ok(()))
+        .optional()?
+        .is_some())
 }
 
 /// Age and count bounds.
@@ -376,7 +407,10 @@ pub(crate) fn prune(conn: &Connection, now_ms: i64) -> CoreResult<u32> {
         "DELETE FROM lan_log WHERE key NOT IN (SELECT key FROM lan_log ORDER BY received_at_ms DESC LIMIT ?1)",
         [LOG_CAP],
     )? as u32;
-    n += conn.execute("DELETE FROM sync_tombstones WHERE recorded_at < ?1", [now_ms - TOMBSTONE_WINDOW_MS])? as u32;
+    n += conn.execute(
+        "DELETE FROM sync_tombstones WHERE recorded_at < ?1",
+        [now_ms - TOMBSTONE_WINDOW_MS],
+    )? as u32;
     Ok(n)
 }
 
@@ -404,9 +438,20 @@ fn my_buckets(conn: &Connection, branch: &str) -> CoreResult<Vec<String>> {
     }
 }
 
-fn keys_in_buckets(conn: &Connection, branch: &str, buckets: &BTreeSet<usize>) -> CoreResult<Vec<(String, i64)>> {
-    let mut st = conn.prepare_cached("SELECT key, hash, ver FROM lan_log WHERE branch_id=?1 ORDER BY key")?;
-    let rows = st.query_map([branch], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)))?;
+fn keys_in_buckets(
+    conn: &Connection,
+    branch: &str,
+    buckets: &BTreeSet<usize>,
+) -> CoreResult<Vec<(String, i64)>> {
+    let mut st =
+        conn.prepare_cached("SELECT key, hash, ver FROM lan_log WHERE branch_id=?1 ORDER BY key")?;
+    let rows = st.query_map([branch], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, i64>(1)?,
+            r.get::<_, i64>(2)?,
+        ))
+    })?;
     let mut out = Vec::new();
     for row in rows {
         let (k, h, v) = row?;
@@ -420,7 +465,12 @@ fn keys_in_buckets(conn: &Connection, branch: &str, buckets: &BTreeSet<usize>) -
 /// What we hand a peer: never a refused-stale marker, and never an event so
 /// near the window's end that an old peer may already have let it go
 /// (review S1).
-fn entries_for(conn: &Connection, branch: &str, keys: &[String], now_ms: i64) -> CoreResult<Vec<LogEntry>> {
+fn entries_for(
+    conn: &Connection,
+    branch: &str,
+    keys: &[String],
+    now_ms: i64,
+) -> CoreResult<Vec<LogEntry>> {
     let mut out = Vec::new();
     let mut st = conn.prepare_cached(
         "SELECT key, topic, event_type, data, replay_op, origin, sent_at_ms FROM lan_log
@@ -454,12 +504,15 @@ fn offer_frames(entries: Vec<LogEntry>) -> Vec<SyncBody> {
     let mut cur: Vec<LogEntry> = Vec::new();
     let mut bytes = 0usize;
     for e in entries {
-        let size = e.data.len() + e.replay_op.as_ref().map(String::len).unwrap_or(0) + e.key.len() + 128;
+        let size =
+            e.data.len() + e.replay_op.as_ref().map(String::len).unwrap_or(0) + e.key.len() + 128;
         if size > MAX_ITEM_BYTES {
             continue;
         }
         if bytes + size > FRAME_BUDGET && !cur.is_empty() {
-            frames.push(SyncBody::Offer { entries: std::mem::take(&mut cur) });
+            frames.push(SyncBody::Offer {
+                entries: std::mem::take(&mut cur),
+            });
             bytes = 0;
         }
         bytes += size;
@@ -477,7 +530,11 @@ fn offer_frames(entries: Vec<LogEntry>) -> Vec<SyncBody> {
 pub(crate) fn complete_through(conn: &Connection, branch: &str) -> CoreResult<i64> {
     let cursor = crate::ledger::cursor_of(conn, branch)?;
     let peer: i64 = conn
-        .query_row("SELECT v FROM kv WHERE k=?1", [format!("{K_COMPLETE}{branch}")], |r| r.get::<_, String>(0))
+        .query_row(
+            "SELECT v FROM kv WHERE k=?1",
+            [format!("{K_COMPLETE}{branch}")],
+            |r| r.get::<_, String>(0),
+        )
         .optional()?
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
@@ -503,11 +560,16 @@ const RETRY_MAX_MS: i64 = 5 * 60_000;
 /// any peer, so asking again only re-sends the range. A row held for a reason
 /// that can change (this device's own queued op) is not.
 fn refused_by_rule(why: Refused) -> bool {
-    matches!(why, Refused::CloudOnly | Refused::UnknownType | Refused::Malformed | Refused::ForeignBranch)
+    matches!(
+        why,
+        Refused::CloudOnly | Refused::UnknownType | Refused::Malformed | Refused::ForeignBranch
+    )
 }
 
 fn kv_get(conn: &Connection, k: &str) -> CoreResult<Option<String>> {
-    Ok(conn.query_row("SELECT v FROM kv WHERE k=?1", [k], |r| r.get(0)).optional()?)
+    Ok(conn
+        .query_row("SELECT v FROM kv WHERE k=?1", [k], |r| r.get(0))
+        .optional()?)
 }
 
 fn kv_set(conn: &Connection, k: &str, v: &str) -> CoreResult<()> {
@@ -530,7 +592,12 @@ pub(crate) fn reset_after_pull(conn: &Connection, branch: &str) -> CoreResult<()
 }
 
 /// Rows (and tombstones) with an effective seq in `(since, until]`, one page.
-pub(crate) fn rows_page(conn: &Connection, branch: &str, since: i64, until: i64) -> CoreResult<(Vec<PeerRow>, Vec<Tombstone>, i64, bool)> {
+pub(crate) fn rows_page(
+    conn: &Connection,
+    branch: &str,
+    since: i64,
+    until: i64,
+) -> CoreResult<(Vec<PeerRow>, Vec<Tombstone>, i64, bool)> {
     let limit = ROWS_PER_PAGE as i64 + 1;
     // (seq, kind, type, id, data) — 0 row, 1 tombstone
     let mut items: Vec<(i64, u8, String, String, String)> = Vec::new();
@@ -541,15 +608,27 @@ pub(crate) fn rows_page(conn: &Connection, branch: &str, since: i64, until: i64)
                 AND CASE WHEN seq > 0 THEN seq ELSE peer_seq END <= ?3
               ORDER BY e LIMIT ?4",
         )?;
-        for r in st.query_map(params![branch, since, until, limit], |r| Ok((r.get(0)?, 0u8, r.get(1)?, r.get(2)?, r.get(3)?)))? {
+        for r in st.query_map(params![branch, since, until, limit], |r| {
+            Ok((r.get(0)?, 0u8, r.get(1)?, r.get(2)?, r.get(3)?))
+        })? {
             items.push(r?);
         }
     }
     for (table, kcol, ty, branch_filter) in [
         ("ledger_tills", "id", "till", "branch_id=?1"),
         ("ledger_orders", "okey", "order", "branch_id=?1"),
-        ("ledger_cash", "ckey", "cash_movement", "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)"),
-        ("ledger_refunds", "rkey", "refund", "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)"),
+        (
+            "ledger_cash",
+            "ckey",
+            "cash_movement",
+            "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        ),
+        (
+            "ledger_refunds",
+            "rkey",
+            "refund",
+            "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        ),
     ] {
         // The server's version of the row (`srv_raw` while a local op holds
         // it), or a peer's newer one at the seq the peer claimed (round 2:
@@ -563,7 +642,13 @@ pub(crate) fn rows_page(conn: &Connection, branch: &str, since: i64, until: i64)
         );
         let mut st = conn.prepare_cached(&sql)?;
         for r in st.query_map(params![branch, since, until, limit], |r| {
-            Ok((r.get::<_, i64>(0)?, 0u8, ty.to_string(), r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                0u8,
+                ty.to_string(),
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
         })? {
             items.push(r?);
         }
@@ -572,21 +657,30 @@ pub(crate) fn rows_page(conn: &Connection, branch: &str, since: i64, until: i64)
         let mut st = conn.prepare_cached(
             "SELECT seq, type, id FROM sync_tombstones WHERE branch_id=?1 AND seq > ?2 AND seq <= ?3 ORDER BY seq LIMIT ?4",
         )?;
-        for r in st.query_map(params![branch, since, until, limit], |r| Ok((r.get(0)?, 1u8, r.get(1)?, r.get(2)?, String::new())))? {
+        for r in st.query_map(params![branch, since, until, limit], |r| {
+            Ok((r.get(0)?, 1u8, r.get(1)?, r.get(2)?, String::new()))
+        })? {
             items.push(r?);
         }
     }
     items.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
     let done = items.len() <= ROWS_PER_PAGE;
     items.truncate(ROWS_PER_PAGE);
-    let next_since = if done { until } else { items.last().map(|i| i.0).unwrap_or(until) };
+    let next_since = if done {
+        until
+    } else {
+        items.last().map(|i| i.0).unwrap_or(until)
+    };
     let mut rows = Vec::new();
     let mut tombs = Vec::new();
     for (seq, kind, ty, id, data) in items {
         if kind == 0 {
             // A ledger row's feed id is its server id, carried in the JSON.
             let id = if crate::ledger::is_ledger_type(&ty) {
-                serde_json::from_str::<Value>(&data).ok().and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string)).unwrap_or(id)
+                serde_json::from_str::<Value>(&data)
+                    .ok()
+                    .and_then(|v| v.get("id").and_then(Value::as_str).map(str::to_string))
+                    .unwrap_or(id)
             } else {
                 id
             };
@@ -631,10 +725,17 @@ pub(crate) enum Refused {
 /// needs: a sale (`orders:create`) or a void (`orders:delete`), a refund, a cash
 /// movement, a till opened.
 pub(crate) fn author_and_cell(ty: &str, v: &Value) -> Option<(String, &'static str)> {
-    let s = |k: &str| v.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(str::to_string);
+    let s = |k: &str| {
+        v.get(k)
+            .and_then(Value::as_str)
+            .filter(|x| !x.is_empty())
+            .map(str::to_string)
+    };
     match ty {
         crate::ledger::T_ORDER if v.get("status").and_then(Value::as_str) == Some("voided") => {
-            s("voided_by").or_else(|| s("teller_id")).map(|a| (a, "orders:delete"))
+            s("voided_by")
+                .or_else(|| s("teller_id"))
+                .map(|a| (a, "orders:delete"))
         }
         crate::ledger::T_ORDER => s("teller_id").map(|a| (a, "orders:create")),
         crate::ledger::T_REFUND => s("issued_by").map(|a| (a, "refunds:create")),
@@ -648,8 +749,16 @@ pub(crate) fn author_and_cell(ty: &str, v: &Value) -> Option<(String, &'static s
 /// by THIS device's synced grants, holds the act. When they do not (or are not
 /// known here), the row is still kept — the money moved on the other till —
 /// and recorded in `lan_authz_flags` for review, never dropped.
-fn flag_unauthorized_author(conn: &Connection, branch: &str, ty: &str, id: &str, v: &Value) -> CoreResult<()> {
-    let Some((author, cell)) = author_and_cell(ty, v) else { return Ok(()) };
+fn flag_unauthorized_author(
+    conn: &Connection,
+    branch: &str,
+    ty: &str,
+    id: &str,
+    v: &Value,
+) -> CoreResult<()> {
+    let Some((author, cell)) = author_and_cell(ty, v) else {
+        return Ok(());
+    };
     let teller: Option<String> = conn
         .query_row(
             "SELECT data FROM sync_rows WHERE branch_id=?1 AND type='teller' AND id=?2",
@@ -658,7 +767,11 @@ fn flag_unauthorized_author(conn: &Connection, branch: &str, ty: &str, id: &str,
         )
         .optional()?;
     let any_tellers = conn
-        .query_row("SELECT 1 FROM sync_rows WHERE branch_id=?1 AND type='teller' LIMIT 1", [branch], |_| Ok(()))
+        .query_row(
+            "SELECT 1 FROM sync_rows WHERE branch_id=?1 AND type='teller' LIMIT 1",
+            [branch],
+            |_| Ok(()),
+        )
         .optional()?
         .is_some();
     let reason = match teller.and_then(|d| serde_json::from_str::<Value>(&d).ok()) {
@@ -689,14 +802,24 @@ fn flag_unauthorized_author(conn: &Connection, branch: &str, ty: &str, id: &str,
 /// it (`srv_seq` / `srv_data`, a ledger row's `srv_raw` / `srv_seq`): the next
 /// pull confirms the peer's, or [`purge_unconfirmed`] puts the cloud's back
 /// (review round 2, B2; S10's forged seq is rolled back, never kept).
-pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> CoreResult<Result<(), Refused>> {
+pub(crate) fn apply_peer_row(
+    conn: &Connection,
+    branch: &str,
+    row: &PeerRow,
+) -> CoreResult<Result<(), Refused>> {
     if !crate::sync_pull::SYNCED_TYPES.contains(&row.ty.as_str()) {
         return Ok(Err(Refused::UnknownType));
     }
-    if row.seq <= 0 || row.id.is_empty() || row.id.len() > MAX_KEY_BYTES || row.data.len() > MAX_ITEM_BYTES {
+    if row.seq <= 0
+        || row.id.is_empty()
+        || row.id.len() > MAX_KEY_BYTES
+        || row.data.len() > MAX_ITEM_BYTES
+    {
         return Ok(Err(Refused::Malformed));
     }
-    let Ok(v) = serde_json::from_str::<Value>(&row.data) else { return Ok(Err(Refused::Malformed)) };
+    let Ok(v) = serde_json::from_str::<Value>(&row.data) else {
+        return Ok(Err(Refused::Malformed));
+    };
     if !v.is_object() || v.get("id").and_then(Value::as_str) != Some(row.id.as_str()) {
         return Ok(Err(Refused::Malformed));
     }
@@ -709,13 +832,20 @@ pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> 
     }
     if crate::ledger::is_ledger_type(&row.ty) {
         if let Some(till) = v.get("till_id").and_then(Value::as_str) {
-            let till_branch: Option<String> =
-                conn.query_row("SELECT branch_id FROM ledger_tills WHERE id=?1", [till], |r| r.get(0)).optional()?;
+            let till_branch: Option<String> = conn
+                .query_row(
+                    "SELECT branch_id FROM ledger_tills WHERE id=?1",
+                    [till],
+                    |r| r.get(0),
+                )
+                .optional()?;
             if till_branch.is_some_and(|b| b != branch) {
                 return Ok(Err(Refused::ForeignBranch));
             }
         }
-        let Some(key) = crate::ledger::key_of(&row.ty, &v) else { return Ok(Err(Refused::Malformed)) };
+        let Some(key) = crate::ledger::key_of(&row.ty, &v) else {
+            return Ok(Err(Refused::Malformed));
+        };
         let key = crate::ledger::resolve_key(conn, &row.ty, &v, &key)?;
         if crate::ledger::is_protected(conn, &row.ty, &key)? {
             return Ok(Err(Refused::Protected));
@@ -734,11 +864,19 @@ pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> 
                 return Ok(Err(Refused::NotNewer));
             }
         }
-        let cloud = crate::ledger::stored(conn, &row.ty, &key)?.and_then(|p| match p.origin.as_str() {
-            "server" => Some(p.raw),
-            _ => p.srv_raw,
-        });
-        crate::ledger::write_row(conn, &row.ty, &key, &v, crate::ledger::Origin::Peer(row.seq), cloud.as_ref())?;
+        let cloud =
+            crate::ledger::stored(conn, &row.ty, &key)?.and_then(|p| match p.origin.as_str() {
+                "server" => Some(p.raw),
+                _ => p.srv_raw,
+            });
+        crate::ledger::write_row(
+            conn,
+            &row.ty,
+            &key,
+            &v,
+            crate::ledger::Origin::Peer(row.seq),
+            cloud.as_ref(),
+        )?;
         flag_unauthorized_author(conn, branch, &row.ty, &row.id, &v)?;
         return Ok(Ok(()));
     }
@@ -761,13 +899,21 @@ pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> 
         )
         .optional()?;
     if let Some((seq, peer_seq, _)) = &local {
-        let effective = if *seq > 0 { *seq } else { peer_seq.unwrap_or(0) };
+        let effective = if *seq > 0 {
+            *seq
+        } else {
+            peer_seq.unwrap_or(0)
+        };
         if row.seq <= effective {
             return Ok(Err(Refused::NotNewer));
         }
     }
     let tomb: Option<i64> = conn
-        .query_row("SELECT seq FROM sync_tombstones WHERE branch_id=?1 AND type=?2 AND id=?3", params![branch, row.ty, row.id], |r| r.get(0))
+        .query_row(
+            "SELECT seq FROM sync_tombstones WHERE branch_id=?1 AND type=?2 AND id=?3",
+            params![branch, row.ty, row.id],
+            |r| r.get(0),
+        )
         .optional()?;
     if tomb.is_some_and(|t| t >= row.seq) {
         return Ok(Err(Refused::NotNewer));
@@ -776,7 +922,9 @@ pub(crate) fn apply_peer_row(conn: &Connection, branch: &str, row: &PeerRow) -> 
     // A row only the cloud may grant spreads only when everything it changes
     // takes something away (coordinator, round 2). One this device never
     // held grants by existing.
-    if PEER_REFUSED_TYPES.contains(&row.ty.as_str()) && !local_v.as_ref().is_some_and(|l| restrictive_only(l, &v)) {
+    if PEER_REFUSED_TYPES.contains(&row.ty.as_str())
+        && !local_v.as_ref().is_some_and(|l| restrictive_only(l, &v))
+    {
         return Ok(Err(Refused::CloudOnly));
     }
     let mut data = v;
@@ -824,11 +972,17 @@ pub(crate) fn restrictive_only(mine: &Value, theirs: &Value) -> bool {
         let named = |list: &[&str]| key.is_some_and(|k| list.contains(&k));
         match (a, b) {
             (Value::Object(x), Value::Object(y)) => {
-                x.len() == y.len() && x.iter().all(|(k, av)| y.get(k).is_some_and(|bv| walk(Some(k), key, av, bv)))
+                x.len() == y.len()
+                    && x.iter()
+                        .all(|(k, av)| y.get(k).is_some_and(|bv| walk(Some(k), key, av, bv)))
             }
-            (Value::Bool(true), Value::Bool(false)) => named(TOWARD_FALSE) || parent == Some(CHANNEL_SWITCHES),
+            (Value::Bool(true), Value::Bool(false)) => {
+                named(TOWARD_FALSE) || parent == Some(CHANNEL_SWITCHES)
+            }
             (Value::Bool(false), Value::Bool(true)) => named(TOWARD_TRUE),
-            (Value::Array(x), Value::Array(y)) if named(SUBSET_ONLY) => y.iter().all(|v| x.contains(v)),
+            (Value::Array(x), Value::Array(y)) if named(SUBSET_ONLY) => {
+                y.iter().all(|v| x.contains(v))
+            }
             (Value::Array(x), Value::Array(y)) => {
                 x.len() == y.len() && x.iter().zip(y).all(|(av, bv)| walk(None, key, av, bv))
             }
@@ -839,7 +993,11 @@ pub(crate) fn restrictive_only(mine: &Value, theirs: &Value) -> bool {
 }
 
 /// Apply one peer tombstone (never over a newer or held row).
-pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombstone) -> CoreResult<Result<bool, Refused>> {
+pub(crate) fn apply_peer_tombstone(
+    conn: &Connection,
+    branch: &str,
+    t: &Tombstone,
+) -> CoreResult<Result<bool, Refused>> {
     if !crate::sync_pull::SYNCED_TYPES.contains(&t.ty.as_str()) {
         return Ok(Err(Refused::UnknownType));
     }
@@ -873,8 +1031,15 @@ pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombston
             )
             .optional()?;
         if let Some((key, srv, peer, origin)) = key {
-            let effective = if origin == "peer" { peer.unwrap_or(0).max(srv) } else { srv };
-            if origin != "local" && effective < t.seq && !crate::ledger::is_protected(conn, &t.ty, &key)? {
+            let effective = if origin == "peer" {
+                peer.unwrap_or(0).max(srv)
+            } else {
+                srv
+            };
+            if origin != "local"
+                && effective < t.seq
+                && !crate::ledger::is_protected(conn, &t.ty, &key)?
+            {
                 changed = crate::ledger::delete_row(conn, &t.ty, &key)? > 0;
             }
         }
@@ -889,7 +1054,10 @@ pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombston
         if let Some((seq, peer)) = local {
             let effective = if seq > 0 { seq } else { peer.unwrap_or(0) };
             if effective < t.seq {
-                changed = conn.execute("DELETE FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3", params![branch, t.ty, t.id])? > 0;
+                changed = conn.execute(
+                    "DELETE FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+                    params![branch, t.ty, t.id],
+                )? > 0;
             }
         }
     }
@@ -902,7 +1070,13 @@ pub(crate) fn apply_peer_tombstone(conn: &Connection, branch: &str, t: &Tombston
 }
 
 /// A delete the CLOUD feed applied (kept for peers).
-pub(crate) fn record_tombstone(conn: &Connection, branch: &str, ty: &str, id: &str, seq: i64) -> CoreResult<()> {
+pub(crate) fn record_tombstone(
+    conn: &Connection,
+    branch: &str,
+    ty: &str,
+    id: &str,
+    seq: i64,
+) -> CoreResult<()> {
     conn.execute(
         "INSERT INTO sync_tombstones(branch_id, type, id, seq, peer, recorded_at) VALUES(?1,?2,?3,?4,0,?5)
          ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=MAX(seq, excluded.seq), peer=0, recorded_at=excluded.recorded_at",
@@ -938,8 +1112,18 @@ pub(crate) fn purge_unconfirmed(conn: &Connection, branch: &str, cursor: i64) ->
     )? as u32;
     for (table, kcol, ty, branch_filter) in [
         ("ledger_orders", "okey", "order", "branch_id=?1"),
-        ("ledger_cash", "ckey", "cash_movement", "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)"),
-        ("ledger_refunds", "rkey", "refund", "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)"),
+        (
+            "ledger_cash",
+            "ckey",
+            "cash_movement",
+            "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        ),
+        (
+            "ledger_refunds",
+            "rkey",
+            "refund",
+            "till_id IN (SELECT id FROM ledger_tills WHERE branch_id=?1)",
+        ),
         ("ledger_tills", "id", "till", "branch_id=?1"),
     ] {
         let unconfirmed = format!(
@@ -952,8 +1136,17 @@ pub(crate) fn purge_unconfirmed(conn: &Connection, branch: &str, cursor: i64) ->
             .query_map(params![branch, cursor, forged], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<Result<_, _>>()?;
         for (key, raw, seq) in held {
-            let Ok(server) = serde_json::from_str::<Value>(&raw) else { continue };
-            crate::ledger::write_row(conn, ty, &key, &server, crate::ledger::Origin::Feed(seq), None)?;
+            let Ok(server) = serde_json::from_str::<Value>(&raw) else {
+                continue;
+            };
+            crate::ledger::write_row(
+                conn,
+                ty,
+                &key,
+                &server,
+                crate::ledger::Origin::Feed(seq),
+                None,
+            )?;
             n += 1;
         }
         n += conn.execute(
@@ -982,7 +1175,12 @@ pub(crate) struct Outcome {
 /// Handle one catch-up message from a peer, in one transaction. Accepted events
 /// are logged here; the caller runs their side effects (overlay, mirror backup,
 /// listener) — exactly once, because only newly logged events are returned.
-pub(crate) fn handle(store: &Store, branch: &str, body: &SyncBody, now_ms: i64) -> CoreResult<Outcome> {
+pub(crate) fn handle(
+    store: &Store,
+    branch: &str,
+    body: &SyncBody,
+    now_ms: i64,
+) -> CoreResult<Outcome> {
     store.with_tx_touch(|tx, touched| {
         let mut out = Outcome::default();
         match body {
@@ -1179,13 +1377,22 @@ fn valid_entry(e: &LogEntry) -> bool {
     if e.key.is_empty() || e.key.len() > MAX_KEY_BYTES || e.data.len() > MAX_ITEM_BYTES {
         return false;
     }
-    if e.replay_op.as_ref().is_some_and(|r| r.len() > MAX_ITEM_BYTES) {
+    if e.replay_op
+        .as_ref()
+        .is_some_and(|r| r.len() > MAX_ITEM_BYTES)
+    {
         return false;
     }
     // A write's identity is DERIVED from its envelope: a peer cannot file an op
     // under another op's key (which would suppress the real one here).
     match &e.replay_op {
-        Some(r) => serde_json::from_str::<Value>(r).ok().and_then(|v| op_key(&v)).as_deref() == Some(e.key.as_str()),
+        Some(r) => {
+            serde_json::from_str::<Value>(r)
+                .ok()
+                .and_then(|v| op_key(&v))
+                .as_deref()
+                == Some(e.key.as_str())
+        }
         None => true,
     }
 }
@@ -1265,7 +1472,10 @@ mod customer_tests {
             })
             .unwrap();
         let (rows, _, _, _) = served.with_conn(|c| rows_page(c, "B", 0, 100)).unwrap();
-        assert_eq!(rows.iter().map(|r| r.ty.as_str()).collect::<Vec<_>>(), vec!["customer"]);
+        assert_eq!(
+            rows.iter().map(|r| r.ty.as_str()).collect::<Vec<_>>(),
+            vec!["customer"]
+        );
 
         caught_up
             .with_conn(|c| {
@@ -1278,11 +1488,23 @@ mod customer_tests {
         let held = crate::sync_pull::rows_of_type(&caught_up, "B", "customer");
         assert_eq!(held, vec![mona]);
         // …and it is FOUND there, by the phone typed the other way round.
-        assert_eq!(crate::customers::search_rows(&held, "+20 100 123 4567").len(), 1);
+        assert_eq!(
+            crate::customers::search_rows(&held, "+20 100 123 4567").len(),
+            1
+        );
 
         // The customer erased (or merged away) upstream leaves the peer too.
-        let gone = Tombstone { ty: "customer".into(), id: "c-1".into(), seq: 9 };
-        assert_eq!(caught_up.with_conn(|c| apply_peer_tombstone(c, "B", &gone)).unwrap(), Ok(true));
+        let gone = Tombstone {
+            ty: "customer".into(),
+            id: "c-1".into(),
+            seq: 9,
+        };
+        assert_eq!(
+            caught_up
+                .with_conn(|c| apply_peer_tombstone(c, "B", &gone))
+                .unwrap(),
+            Ok(true)
+        );
         assert!(crate::sync_pull::rows_of_type(&caught_up, "B", "customer").is_empty());
     }
 
@@ -1300,7 +1522,9 @@ mod authz_tests {
     use super::*;
 
     fn teller(store: &Store, id: &str, perms: &[&str]) {
-        let data = serde_json::json!({"id": id, "name": id, "role": "teller", "permissions": perms}).to_string();
+        let data =
+            serde_json::json!({"id": id, "name": id, "role": "teller", "permissions": perms})
+                .to_string();
         store
             .with_conn(|c| {
                 c.execute(
@@ -1315,8 +1539,11 @@ mod authz_tests {
     fn flags(store: &Store) -> Vec<(String, String, String)> {
         store
             .with_conn(|c| {
-                let mut st = c.prepare("SELECT author, cell, reason FROM lan_authz_flags ORDER BY author")?;
-                let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<Vec<_>, _>>()?;
+                let mut st =
+                    c.prepare("SELECT author, cell, reason FROM lan_authz_flags ORDER BY author")?;
+                let v = st
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok(v)
             })
             .unwrap()
@@ -1327,21 +1554,29 @@ mod authz_tests {
         let store = Store::open("").unwrap();
         teller(&store, "sara", &["orders:create"]);
         teller(&store, "mona", &["orders:create", "orders:delete"]);
-        let void = |by: &str| {
-            serde_json::json!({"id": format!("o-{by}"), "status": "voided", "voided_by": by, "teller_id": by})
-        };
+        let void = |by: &str| serde_json::json!({"id": format!("o-{by}"), "status": "voided", "voided_by": by, "teller_id": by});
         store
             .with_conn(|c| {
                 flag_unauthorized_author(c, "B", crate::ledger::T_ORDER, "o-sara", &void("sara"))?;
                 flag_unauthorized_author(c, "B", crate::ledger::T_ORDER, "o-mona", &void("mona"))?;
-                flag_unauthorized_author(c, "B", crate::ledger::T_REFUND, "r1", &serde_json::json!({"id": "r1", "issued_by": "ghost"}))?;
+                flag_unauthorized_author(
+                    c,
+                    "B",
+                    crate::ledger::T_REFUND,
+                    "r1",
+                    &serde_json::json!({"id": "r1", "issued_by": "ghost"}),
+                )?;
                 Ok(())
             })
             .unwrap();
         assert_eq!(
             flags(&store),
             vec![
-                ("ghost".into(), "refunds:create".into(), "unknown_author".into()),
+                (
+                    "ghost".into(),
+                    "refunds:create".into(),
+                    "unknown_author".into()
+                ),
                 ("sara".into(), "orders:delete".into(), "not_granted".into()),
             ]
         );
@@ -1351,7 +1586,15 @@ mod authz_tests {
     fn no_staff_rows_means_no_basis_to_flag() {
         let store = Store::open("").unwrap();
         store
-            .with_conn(|c| flag_unauthorized_author(c, "B", crate::ledger::T_CASH, "c1", &serde_json::json!({"id": "c1", "moved_by": "x"})))
+            .with_conn(|c| {
+                flag_unauthorized_author(
+                    c,
+                    "B",
+                    crate::ledger::T_CASH,
+                    "c1",
+                    &serde_json::json!({"id": "c1", "moved_by": "x"}),
+                )
+            })
             .unwrap();
         assert!(flags(&store).is_empty());
     }
@@ -1412,7 +1655,11 @@ mod sweep_kitchen_tests {
         let later = T0 + LOG_WINDOW_MS + 3_600_000 + 1;
         a.with_conn(|c| prune(c, later)).unwrap();
         assert!(!a.with_conn(|c| log_has(c, "m-1")).unwrap(), "A pruned it");
-        assert_eq!(exchange(&a, &b, later), 0, "B's copy is refused: it is older than the window");
+        assert_eq!(
+            exchange(&a, &b, later),
+            0,
+            "B's copy is refused: it is older than the window"
+        );
         assert!(!a.with_conn(|c| log_has(c, "m-1")).unwrap());
     }
 
@@ -1421,8 +1668,10 @@ mod sweep_kitchen_tests {
     #[test]
     fn an_event_is_aged_by_when_it_was_sent_not_when_it_arrived() {
         let s = Store::open("").unwrap();
-        s.with_conn(|c| log_insert(c, "B", &fire("late", T0), T0 + 30 * 3_600_000)).unwrap();
-        s.with_conn(|c| prune(c, T0 + LOG_WINDOW_MS + 3_600_000 + 1)).unwrap();
+        s.with_conn(|c| log_insert(c, "B", &fire("late", T0), T0 + 30 * 3_600_000))
+            .unwrap();
+        s.with_conn(|c| prune(c, T0 + LOG_WINDOW_MS + 3_600_000 + 1))
+            .unwrap();
         assert!(!s.with_conn(|c| log_has(c, "late")).unwrap());
     }
 
@@ -1462,10 +1711,24 @@ mod sweep_kitchen_tests {
         };
         s.with_conn(|c| {
             for ty in PEER_REFUSED_TYPES {
-                assert!(crate::sync_pull::SYNCED_TYPES.contains(ty), "{ty} is a real synced type");
-                assert_eq!(apply_peer_row(c, "B", &row(ty, "x"))?, Err(Refused::CloudOnly), "{ty}");
+                assert!(
+                    crate::sync_pull::SYNCED_TYPES.contains(ty),
+                    "{ty} is a real synced type"
+                );
+                assert_eq!(
+                    apply_peer_row(c, "B", &row(ty, "x"))?,
+                    Err(Refused::CloudOnly),
+                    "{ty}"
+                );
             }
-            for ty in ["category", "open_ticket", "kitchen_ticket", "booking", "floor_table", "customer"] {
+            for ty in [
+                "category",
+                "open_ticket",
+                "kitchen_ticket",
+                "booking",
+                "floor_table",
+                "customer",
+            ] {
                 assert_eq!(apply_peer_row(c, "B", &row(ty, "y"))?, Ok(()), "{ty}");
             }
             Ok(())
@@ -1474,8 +1737,15 @@ mod sweep_kitchen_tests {
         // Review S9 (coordinator): prices and the money rules come from the
         // server only (the price-bearing menu rows too).
         for ty in [
-            "teller", "device", "branch_settings", "payment_method", "payment_availability", "discount", "deal_rule",
-            "menu_item", "addon_item",
+            "teller",
+            "device",
+            "branch_settings",
+            "payment_method",
+            "payment_availability",
+            "discount",
+            "deal_rule",
+            "menu_item",
+            "addon_item",
         ] {
             assert!(PEER_REFUSED_TYPES.contains(&ty), "{ty}");
         }
@@ -1511,14 +1781,20 @@ mod sweep_kitchen_tests {
 
     /// What an OLD device's prune does: by when it received an event.
     fn old_prune(c: &Connection, now: i64) {
-        c.execute("DELETE FROM lan_log WHERE received_at_ms < ?1", [now - LOG_WINDOW_MS]).unwrap();
+        c.execute(
+            "DELETE FROM lan_log WHERE received_at_ms < ?1",
+            [now - LOG_WINDOW_MS],
+        )
+        .unwrap();
     }
 
     fn offered_keys(frames: &[SyncBody]) -> Vec<String> {
         frames
             .iter()
             .filter_map(|f| match f {
-                SyncBody::Offer { entries } => Some(entries.iter().map(|e| e.key.clone()).collect::<Vec<_>>()),
+                SyncBody::Offer { entries } => {
+                    Some(entries.iter().map(|e| e.key.clone()).collect::<Vec<_>>())
+                }
                 _ => None,
             })
             .flatten()
@@ -1542,8 +1818,13 @@ mod sweep_kitchen_tests {
         .unwrap();
         let now = T0 + LOG_WINDOW_MS - 30 * 60_000;
         // It asks for what the new device has; the new device must not hand it over.
-        let want = SyncBody::Want { keys: vec!["m-aged".into()] };
-        assert!(offered_keys(&handle(&new, "B", &want, now).unwrap().replies).is_empty(), "never offered once aged");
+        let want = SyncBody::Want {
+            keys: vec!["m-aged".into()],
+        };
+        assert!(
+            offered_keys(&handle(&new, "B", &want, now).unwrap().replies).is_empty(),
+            "never offered once aged"
+        );
         // And the new device lets it go at the same window as an old one.
         new.with_conn(|c| prune(c, T0 + LOG_WINDOW_MS + 1)).unwrap();
         assert!(!new.with_conn(|c| log_has(c, "m-aged")).unwrap());
@@ -1557,7 +1838,8 @@ mod sweep_kitchen_tests {
         let (new, old) = (Store::open("").unwrap(), Store::open("").unwrap());
         let e = fire("m-late", T0);
         new.with_conn(|c| log_insert(c, "B", &e, T0)).unwrap();
-        old.with_conn(|c| log_insert(c, "B", &e, T0 + 5 * 3_600_000)).unwrap();
+        old.with_conn(|c| log_insert(c, "B", &e, T0 + 5 * 3_600_000))
+            .unwrap();
         let now = T0 + LOG_WINDOW_MS + 30 * 60_000;
         new.with_conn(|c| prune(c, now)).unwrap();
         old.with_conn(|c| {
@@ -1565,25 +1847,40 @@ mod sweep_kitchen_tests {
             Ok(())
         })
         .unwrap();
-        assert!(old.with_conn(|c| log_has(c, "m-late")).unwrap(), "the old device still holds it");
-        assert!(!new.with_conn(|c| log_has(c, "m-late")).unwrap(), "the new device let it go at the same window");
+        assert!(
+            old.with_conn(|c| log_has(c, "m-late")).unwrap(),
+            "the old device still holds it"
+        );
+        assert!(
+            !new.with_conn(|c| log_has(c, "m-late")).unwrap(),
+            "the new device let it go at the same window"
+        );
         // The old device offers it (its code has no age check).
-        let offer = SyncBody::Offer { entries: vec![e.clone()] };
+        let offer = SyncBody::Offer {
+            entries: vec![e.clone()],
+        };
         let out = handle(&new, "B", &offer, now).unwrap();
         assert!(out.accepted.is_empty(), "refused: older than the window");
         // Next digest: the new device does not ask for it again…
         let old_have = SyncBody::Have {
             buckets: (0..BUCKETS as u8).collect(),
-            keys: old.with_conn(|c| keys_in_buckets(c, "B", &(0..BUCKETS).collect())).unwrap(),
+            keys: old
+                .with_conn(|c| keys_in_buckets(c, "B", &(0..BUCKETS).collect()))
+                .unwrap(),
         };
         let replies = handle(&new, "B", &old_have, now).unwrap().replies;
         assert!(
-            !replies.iter().any(|r| matches!(r, SyncBody::Want { keys } if keys.iter().any(|k| k == "m-late"))),
+            !replies.iter().any(
+                |r| matches!(r, SyncBody::Want { keys } if keys.iter().any(|k| k == "m-late"))
+            ),
             "not wanted again: {replies:?}"
         );
         assert!(offered_keys(&replies).is_empty());
         // …and the two digests agree, so the exchange stops.
-        assert_eq!(new.with_conn(|c| digest(c, "B")).unwrap(), old.with_conn(|c| digest(c, "B")).unwrap());
+        assert_eq!(
+            new.with_conn(|c| digest(c, "B")).unwrap(),
+            old.with_conn(|c| digest(c, "B")).unwrap()
+        );
     }
 
     /// S8, refined in review round 2: a removal is restrictive (a teller, a
@@ -1630,7 +1927,10 @@ mod sweep_kitchen_tests {
         .unwrap();
         let held = crate::sync_pull::rows_of_type(&s, "B", "customer");
         assert_eq!(held[0]["name"], "Omar");
-        assert!(held[0]["points_balance"].is_null() && held[0]["visits_balance"].is_null(), "{held:?}");
+        assert!(
+            held[0]["points_balance"].is_null() && held[0]["visits_balance"].is_null(),
+            "{held:?}"
+        );
     }
 
     // ── Review round 2 ───────────────────────────────────────────────────────
@@ -1644,14 +1944,26 @@ mod sweep_kitchen_tests {
     }
 
     fn peer_row(ty: &str, id: &str, seq: i64, v: Value) -> PeerRow {
-        PeerRow { ty: ty.into(), id: id.into(), seq, data: v.to_string() }
+        PeerRow {
+            ty: ty.into(),
+            id: id.into(),
+            seq,
+            data: v.to_string(),
+        }
     }
 
     /// `(seq, data)` as this device holds the row.
     fn held(c: &Connection, ty: &str, id: &str) -> Option<(i64, Value)> {
-        c.query_row("SELECT seq, data FROM sync_rows WHERE branch_id='B' AND type=?1 AND id=?2", params![ty, id], |r| {
-            Ok((r.get::<_, i64>(0)?, serde_json::from_str(&r.get::<_, String>(1)?).unwrap()))
-        })
+        c.query_row(
+            "SELECT seq, data FROM sync_rows WHERE branch_id='B' AND type=?1 AND id=?2",
+            params![ty, id],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    serde_json::from_str(&r.get::<_, String>(1)?).unwrap(),
+                ))
+            },
+        )
         .optional()
         .unwrap()
     }
@@ -1674,10 +1986,18 @@ mod sweep_kitchen_tests {
 
     /// The order as this device holds it: `(raw.status, srv_seq, origin)`.
     fn held_order(c: &Connection, okey: &str) -> (String, i64, String) {
-        c.query_row("SELECT raw, srv_seq, origin FROM ledger_orders WHERE okey=?1", [okey], |r| {
-            let raw: Value = serde_json::from_str(&r.get::<_, String>(0)?).unwrap();
-            Ok((raw["status"].as_str().unwrap_or("").to_string(), r.get(1)?, r.get(2)?))
-        })
+        c.query_row(
+            "SELECT raw, srv_seq, origin FROM ledger_orders WHERE okey=?1",
+            [okey],
+            |r| {
+                let raw: Value = serde_json::from_str(&r.get::<_, String>(0)?).unwrap();
+                Ok((
+                    raw["status"].as_str().unwrap_or("").to_string(),
+                    r.get(1)?,
+                    r.get(2)?,
+                ))
+            },
+        )
         .unwrap()
     }
 
@@ -1707,20 +2027,41 @@ mod sweep_kitchen_tests {
     #[test]
     fn a_peers_newer_cloud_version_updates_a_row_this_device_holds() {
         let s = Store::open("").unwrap();
-        let types = ["open_ticket", "floor_table", "table_occupancy", "kitchen_ticket", "booking", "delivery"];
+        let types = [
+            "open_ticket",
+            "floor_table",
+            "table_occupancy",
+            "kitchen_ticket",
+            "booking",
+            "delivery",
+        ];
         s.with_conn(|c| {
             for ty in types {
-                cloud_row(c, ty, "r1", 50, serde_json::json!({ "id": "r1", "v": "old" }));
+                cloud_row(
+                    c,
+                    ty,
+                    "r1",
+                    50,
+                    serde_json::json!({ "id": "r1", "v": "old" }),
+                );
                 let newer = peer_row(ty, "r1", 80, serde_json::json!({ "id": "r1", "v": "new" }));
                 assert_eq!(apply_peer_row(c, "B", &newer)?, Ok(()), "{ty}");
                 assert_eq!(held(c, ty, "r1").unwrap().1["v"], "new", "{ty}");
                 // The same copy again is not newer.
-                assert_eq!(apply_peer_row(c, "B", &newer)?, Err(Refused::NotNewer), "{ty}");
+                assert_eq!(
+                    apply_peer_row(c, "B", &newer)?,
+                    Err(Refused::NotNewer),
+                    "{ty}"
+                );
             }
             // The pull went past seq 80 and did not bring it: the server's back.
             purge_unconfirmed(c, "B", 100)?;
             for ty in types {
-                assert_eq!(held(c, ty, "r1"), Some((50, serde_json::json!({ "id": "r1", "v": "old" }))), "{ty}");
+                assert_eq!(
+                    held(c, ty, "r1"),
+                    Some((50, serde_json::json!({ "id": "r1", "v": "old" }))),
+                    "{ty}"
+                );
             }
             Ok(())
         })
@@ -1734,19 +2075,49 @@ mod sweep_kitchen_tests {
     fn a_forged_peer_version_of_a_cloud_row_is_rolled_back_by_the_next_pull() {
         let s = Store::open("").unwrap();
         s.with_conn(|c| {
-            cloud_row(c, "open_ticket", "t1", 50, serde_json::json!({ "id": "t1", "v": "cloud" }));
-            let copy = |seq: i64, v: &str| peer_row("open_ticket", "t1", seq, serde_json::json!({ "id": "t1", "v": v }));
+            cloud_row(
+                c,
+                "open_ticket",
+                "t1",
+                50,
+                serde_json::json!({ "id": "t1", "v": "cloud" }),
+            );
+            let copy = |seq: i64, v: &str| {
+                peer_row(
+                    "open_ticket",
+                    "t1",
+                    seq,
+                    serde_json::json!({ "id": "t1", "v": v }),
+                )
+            };
             assert_eq!(apply_peer_row(c, "B", &copy(70, "peer"))?, Ok(()));
-            assert_eq!(apply_peer_row(c, "B", &copy(1_000_000_000, "forged"))?, Ok(()));
+            assert_eq!(
+                apply_peer_row(c, "B", &copy(1_000_000_000, "forged"))?,
+                Ok(())
+            );
             assert_eq!(held(c, "open_ticket", "t1").unwrap().1["v"], "forged");
             // A pull that caught up to 60: the forged one is far past the feed.
             purge_unconfirmed(c, "B", 60)?;
-            assert_eq!(held(c, "open_ticket", "t1"), Some((50, serde_json::json!({ "id": "t1", "v": "cloud" }))));
+            assert_eq!(
+                held(c, "open_ticket", "t1"),
+                Some((50, serde_json::json!({ "id": "t1", "v": "cloud" })))
+            );
             // A feed row confirms a peer copy the usual way.
             assert_eq!(apply_peer_row(c, "B", &copy(80, "peer"))?, Ok(()));
-            crate::sync_pull::upsert_row(c, "B", "open_ticket", "t1", 80, &serde_json::json!({ "id": "t1", "v": "peer" }), false)?;
+            crate::sync_pull::upsert_row(
+                c,
+                "B",
+                "open_ticket",
+                "t1",
+                80,
+                &serde_json::json!({ "id": "t1", "v": "peer" }),
+                false,
+            )?;
             purge_unconfirmed(c, "B", 100)?;
-            assert_eq!(held(c, "open_ticket", "t1"), Some((80, serde_json::json!({ "id": "t1", "v": "peer" }))));
+            assert_eq!(
+                held(c, "open_ticket", "t1"),
+                Some((80, serde_json::json!({ "id": "t1", "v": "peer" })))
+            );
             Ok(())
         })
         .unwrap();
@@ -1802,10 +2173,29 @@ mod sweep_kitchen_tests {
         tablet
             .with_conn(|c| {
                 for (n, (ty, id)) in rows.iter().enumerate() {
-                    cloud_row(c, ty, id, 10 + n as i64, serde_json::json!({ "id": id, "v": "an hour ago" }));
+                    cloud_row(
+                        c,
+                        ty,
+                        id,
+                        10 + n as i64,
+                        serde_json::json!({ "id": id, "v": "an hour ago" }),
+                    );
                 }
-                cloud_row(c, "kitchen_ticket", "kt-done", 17, serde_json::json!({ "id": "kt-done" }));
-                crate::ledger::write_row(c, crate::ledger::T_ORDER, "o-1", &order("o-1", "completed", 5_000), crate::ledger::Origin::Feed(18), None)?;
+                cloud_row(
+                    c,
+                    "kitchen_ticket",
+                    "kt-done",
+                    17,
+                    serde_json::json!({ "id": "kt-done" }),
+                );
+                crate::ledger::write_row(
+                    c,
+                    crate::ledger::T_ORDER,
+                    "o-1",
+                    &order("o-1", "completed", 5_000),
+                    crate::ledger::Origin::Feed(18),
+                    None,
+                )?;
                 set_cursor(c, 20);
                 Ok(())
             })
@@ -1848,9 +2238,20 @@ mod sweep_kitchen_tests {
                 for (ty, id) in rows {
                     assert_eq!(held(c, ty, id).unwrap().1["v"], "now", "{ty}");
                 }
-                assert!(held(c, "kitchen_ticket", "kt-done").is_none(), "the closed ticket left the board");
-                assert_eq!(held_order(c, "o-1").0, "voided", "the void reached the tablet's till figures");
-                let refunds: i64 = c.query_row("SELECT COUNT(*) FROM ledger_refunds WHERE rkey='r-1'", [], |r| r.get(0))?;
+                assert!(
+                    held(c, "kitchen_ticket", "kt-done").is_none(),
+                    "the closed ticket left the board"
+                );
+                assert_eq!(
+                    held_order(c, "o-1").0,
+                    "voided",
+                    "the void reached the tablet's till figures"
+                );
+                let refunds: i64 = c.query_row(
+                    "SELECT COUNT(*) FROM ledger_refunds WHERE rkey='r-1'",
+                    [],
+                    |r| r.get(0),
+                )?;
                 assert_eq!(refunds, 1, "the refund landed");
                 assert_eq!(complete_through(c, "B")?, 40);
                 Ok(())
@@ -1879,7 +2280,13 @@ mod sweep_kitchen_tests {
                 cloud_row(c, "open_ticket", "t1", 1, serde_json::json!({ "id": "t1" }));
                 cloud_row(c, "menu_item", "m1", 3, latte(4_000));
                 cloud_row(c, "open_ticket", "t2", 4, serde_json::json!({ "id": "t2" }));
-                cloud_row(c, "open_ticket", "t5", 5, serde_json::json!({ "id": "t5", "v": "new" }));
+                cloud_row(
+                    c,
+                    "open_ticket",
+                    "t5",
+                    5,
+                    serde_json::json!({ "id": "t5", "v": "new" }),
+                );
                 set_cursor(c, 10);
                 Ok(())
             })
@@ -1887,8 +2294,16 @@ mod sweep_kitchen_tests {
         catch_up(&tablet, &till_a, T0);
         tablet
             .with_conn(|c| {
-                assert_eq!(held(c, "menu_item", "m1").unwrap().1["sizes"][0]["price"], 5_000, "the price stays");
-                assert_eq!(complete_through(c, "B")?, 10, "skipped past the row refused by rule");
+                assert_eq!(
+                    held(c, "menu_item", "m1").unwrap().1["sizes"][0]["price"],
+                    5_000,
+                    "the price stays"
+                );
+                assert_eq!(
+                    complete_through(c, "B")?,
+                    10,
+                    "skipped past the row refused by rule"
+                );
                 Ok(())
             })
             .unwrap();
@@ -1897,7 +2312,13 @@ mod sweep_kitchen_tests {
         let held_tablet = Store::open("").unwrap();
         held_tablet
             .with_conn(|c| {
-                cloud_row(c, "open_ticket", "t5", 2, serde_json::json!({ "id": "t5", "v": "mine" }));
+                cloud_row(
+                    c,
+                    "open_ticket",
+                    "t5",
+                    2,
+                    serde_json::json!({ "id": "t5", "v": "mine" }),
+                );
                 Ok(())
             })
             .unwrap();
@@ -1914,7 +2335,11 @@ mod sweep_kitchen_tests {
             })
             .unwrap();
         catch_up(&held_tablet, &till_a, T0);
-        assert_eq!(held_tablet.with_conn(|c| complete_through(c, "B")).unwrap(), 4, "not past the held row");
+        assert_eq!(
+            held_tablet.with_conn(|c| complete_through(c, "B")).unwrap(),
+            4,
+            "not past the held row"
+        );
         let asks = |now: i64| {
             let digest = till_a.with_conn(|c| digest(c, "B")).unwrap();
             handle(&held_tablet, "B", &digest, now)
@@ -1933,9 +2358,22 @@ mod sweep_kitchen_tests {
     fn a_peer_cannot_lift_a_till_out_of_its_plan_by_removing_its_row() {
         let s = Store::open("").unwrap();
         s.with_conn(|c| {
-            cloud_row(c, "device", "d1", 10, serde_json::json!({ "id": "d1", "kind": "pos", "plan_inactive": true }));
-            let gone = Tombstone { ty: "device".into(), id: "d1".into(), seq: 20 };
-            assert_eq!(apply_peer_tombstone(c, "B", &gone)?, Err(Refused::CloudOnly));
+            cloud_row(
+                c,
+                "device",
+                "d1",
+                10,
+                serde_json::json!({ "id": "d1", "kind": "pos", "plan_inactive": true }),
+            );
+            let gone = Tombstone {
+                ty: "device".into(),
+                id: "d1".into(),
+                seq: 20,
+            };
+            assert_eq!(
+                apply_peer_tombstone(c, "B", &gone)?,
+                Err(Refused::CloudOnly)
+            );
             assert!(held(c, "device", "d1").is_some());
             Ok(())
         })
@@ -1948,15 +2386,48 @@ mod sweep_kitchen_tests {
     #[test]
     fn complete_through_is_capped_at_what_a_peer_advertised_and_reset_by_a_pull() {
         let tablet = Store::open("").unwrap();
-        let advertised = |n: i64| SyncBody::Digest { complete_through: n, log_count: 0, buckets: vec![String::new(); BUCKETS] };
-        let rows = |until: i64| SyncBody::Rows { from: 0, since: 0, until, rows: vec![], tombstones: vec![], next_since: until, done: true };
+        let advertised = |n: i64| SyncBody::Digest {
+            complete_through: n,
+            log_count: 0,
+            buckets: vec![String::new(); BUCKETS],
+        };
+        let rows = |until: i64| SyncBody::Rows {
+            from: 0,
+            since: 0,
+            until,
+            rows: vec![],
+            tombstones: vec![],
+            next_since: until,
+            done: true,
+        };
         handle(&tablet, "B", &advertised(10), T0).unwrap();
         handle(&tablet, "B", &rows(1_000_000_000), T0).unwrap();
-        assert_eq!(tablet.with_conn(|c| complete_through(c, "B")).unwrap(), 10, "capped at the advertised 10");
+        assert_eq!(
+            tablet.with_conn(|c| complete_through(c, "B")).unwrap(),
+            10,
+            "capped at the advertised 10"
+        );
         // A forged digest and a forged range move it far ahead…
         handle(&tablet, "B", &advertised(1_000_000_000), T0 + 60_000).unwrap();
-        handle(&tablet, "B", &SyncBody::Rows { from: 10, since: 10, until: 1_000_000_000, rows: vec![], tombstones: vec![], next_since: 0, done: true }, T0 + 60_000).unwrap();
-        assert_eq!(tablet.with_conn(|c| complete_through(c, "B")).unwrap(), 1_000_000_000);
+        handle(
+            &tablet,
+            "B",
+            &SyncBody::Rows {
+                from: 10,
+                since: 10,
+                until: 1_000_000_000,
+                rows: vec![],
+                tombstones: vec![],
+                next_since: 0,
+                done: true,
+            },
+            T0 + 60_000,
+        )
+        .unwrap();
+        assert_eq!(
+            tablet.with_conn(|c| complete_through(c, "B")).unwrap(),
+            1_000_000_000
+        );
         // …until the next pull: the cloud cursor is the horizon again.
         tablet
             .with_conn(|c| {
@@ -1975,7 +2446,9 @@ mod sweep_kitchen_tests {
     #[test]
     fn a_restrictive_change_to_a_cloud_only_row_spreads_and_a_granting_one_does_not() {
         let s = Store::open("").unwrap();
-        let apply = |c: &Connection, ty: &str, id: &str, seq: i64, v: Value| apply_peer_row(c, "B", &peer_row(ty, id, seq, v)).unwrap();
+        let apply = |c: &Connection, ty: &str, id: &str, seq: i64, v: Value| {
+            apply_peer_row(c, "B", &peer_row(ty, id, seq, v)).unwrap()
+        };
         s.with_conn(|c| {
             // A sold-out toggle spreads; a price or a re-enable does not.
             let latte = |price: i64, size: bool, milk: bool| {

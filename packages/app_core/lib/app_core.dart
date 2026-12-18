@@ -8,6 +8,8 @@ library;
 export 'package:design_system/design_system.dart' show ThemeChoice;
 
 export 'src/app_toast.dart';
+export 'src/connection/connection_provider.dart';
+export 'src/connection/till_connection.dart';
 export 'src/diagnostics.dart';
 export 'src/generated/capabilities.dart';
 export 'src/generated/plans.dart';

@@ -324,7 +324,13 @@ impl ReceiptView {
     /// The lines at their normal prices: the subtotal plus what the deals
     /// took off (the row the deal rows print under).
     pub fn gross_subtotal_minor(&self) -> i64 {
-        self.subtotal_minor + self.deals.iter().map(|d| d.discount_minor).sum::<i64>()
+        crate::tax::Minor::new(self.subtotal_minor)
+            .saturating_add(crate::tax::Minor::saturating_sum(
+                self.deals
+                    .iter()
+                    .map(|d| crate::tax::Minor::new(d.discount_minor)),
+            ))
+            .get()
     }
 }
 
@@ -424,7 +430,10 @@ pub struct CheckoutRedemption {
 pub(crate) fn split_gift(
     asked: &[CheckoutRedemption],
 ) -> (Option<&CheckoutRedemption>, Vec<&CheckoutRedemption>) {
-    (asked.iter().find(|r| r.gift), asked.iter().filter(|r| !r.gift).collect())
+    (
+        asked.iter().find(|r| r.gift),
+        asked.iter().filter(|r| !r.gift).collect(),
+    )
 }
 
 /// Everything the FFI needs to commit a checkout: the queued command + the
@@ -624,7 +633,10 @@ pub(crate) fn lines_to_wire_items(
                 .iter()
                 .filter_map(|o| {
                     let id = uuid::Uuid::parse_str(&o.optional_field_id).ok()?;
-                    Some(wire_i32(o.price_minor, "optional price").map(|p| models::ChargedOptional::new(id, p)))
+                    Some(
+                        wire_i32(o.price_minor, "optional price")
+                            .map(|p| models::ChargedOptional::new(id, p)),
+                    )
                 })
                 .collect::<CoreResult<_>>()?;
             let mut item = models::OrderItemInput::new(wire_i32(l.qty, "quantity")?);
@@ -644,7 +656,8 @@ pub(crate) fn lines_to_wire_items(
 
 /// A line's own way on the wire; absent when it goes the cart's.
 fn line_service_mode(l: &cart::CartLineView) -> Option<Option<String>> {
-    l.dine_in.map(|d| Some(if d { "dine_in" } else { "takeaway" }.to_string()))
+    l.dine_in
+        .map(|d| Some(if d { "dine_in" } else { "takeaway" }.to_string()))
 }
 
 use rust_decimal::prelude::ToPrimitive;
@@ -748,9 +761,14 @@ pub(crate) fn prepare(
     // the staff comp out): the weight of a line when the sale is split across
     // the people who served it (`serve_split`).
     let serve_lines = crate::serve_split::cart_serve_lines(&lines, |i, _| {
-        priced_lines
-            .get(i)
-            .map_or(0, |of_line| pricing::line_nets(of_line).into_iter().sum())
+        priced_lines.get(i).map_or(0, |of_line| {
+            crate::tax::Minor::saturating_sum(
+                pricing::line_nets(of_line)
+                    .into_iter()
+                    .map(crate::tax::Minor::new),
+            )
+            .get()
+        })
     });
     let priced = pricing::price_cart(PriceCartInput {
         lines: priced_lines.into_iter().flatten().collect(),
@@ -777,12 +795,13 @@ pub(crate) fn prepare(
     // by the shared engine, so it cannot be what drives the bill under. Only a
     // price can, and a price the till cannot fix is not a sale it may ring.
     if crate::tax::negative_part(&crate::tax::Breakdown {
-        subtotal: priced.subtotal_minor,
-        discount: priced.discount_minor,
-        service_charge: priced.service_charge_minor,
-        tax: priced.tax_minor,
-        total: priced.total_minor,
-        net: priced.total_minor - priced.tax_minor,
+        subtotal: crate::tax::Minor::new(priced.subtotal_minor),
+        discount: crate::tax::Minor::new(priced.discount_minor),
+        service_charge: crate::tax::Minor::new(priced.service_charge_minor),
+        tax: crate::tax::Minor::new(priced.tax_minor),
+        total: crate::tax::Minor::new(priced.total_minor),
+        net: crate::tax::Minor::new(priced.total_minor)
+            .saturating_sub(crate::tax::Minor::new(priced.tax_minor)),
     })
     .is_some()
     {
@@ -801,7 +820,7 @@ pub(crate) fn prepare(
         .splits
         .iter()
         .map(|l| madar_money::bill::Leg {
-            amount: l.amount_minor,
+            amount: crate::tax::Minor::new(l.amount_minor),
             is_cash: false,
         })
         .collect();
@@ -825,7 +844,8 @@ pub(crate) fn prepare(
     // `overspent` is the caller's to set — it holds the pool's count. Only
     // this path adds the field: a ticket's lines never carry one.
     for s in &staff_lines {
-        let (Some(item), Ok(id)) = (items.get_mut(s.item_index), uuid::Uuid::parse_str(&s.id)) else {
+        let (Some(item), Ok(id)) = (items.get_mut(s.item_index), uuid::Uuid::parse_str(&s.id))
+        else {
             continue;
         };
         let mut sd = models::StaffDrinkLine::new(id, s.note.trim().to_string());
@@ -852,10 +872,15 @@ pub(crate) fn prepare(
     // Split legs must cover the bill exactly, or the server refuses the sale
     // after it has left the till (a queued one dead-letters).
     if is_split {
-        if let Err(legs) = madar_money::bill::legs_cover(&legs, priced.total_minor) {
+        if let Err(legs) =
+            madar_money::bill::legs_cover(&legs, crate::tax::Minor::new(priced.total_minor))
+        {
             return Err(CoreError::Validation {
                 field: "splits".into(),
-                detail: format!("split payments ({legs}) must sum to the total ({})", priced.total_minor),
+                detail: format!(
+                    "split payments ({legs}) must sum to the total ({})",
+                    priced.total_minor
+                ),
             });
         }
     }
@@ -932,11 +957,13 @@ pub(crate) fn prepare(
                     .ok()
                     .flatten()?
                     .name;
-                Some(wire_i32(s.amount_minor, "splits").map(|amount| models::PaymentSplitInput {
-                    amount,
-                    method: name,
-                    reference: None,
-                }))
+                Some(
+                    wire_i32(s.amount_minor, "splits").map(|amount| models::PaymentSplitInput {
+                        amount,
+                        method: name,
+                        reference: None,
+                    }),
+                )
             })
             .collect::<CoreResult<_>>()?;
         if !legs.is_empty() {
@@ -961,8 +988,10 @@ pub(crate) fn prepare(
         // the session.
         request.discount_kind = cart::discount_act(store, ctx)?.map(Some);
         if discount_kind == DiscountKind::Percentage {
-            request.discount_percent_bps =
-                Some(Some(wire_i32(crate::discounts::bps_of_rate(discount_value), "discount_percent_bps")?));
+            request.discount_percent_bps = Some(Some(wire_i32(
+                crate::discounts::bps_of_rate(discount_value),
+                "discount_percent_bps",
+            )?));
         }
     }
 
@@ -974,7 +1003,11 @@ pub(crate) fn prepare(
         None => (None, None),
     };
     request.order_ref = mint_ref.clone().map(Some);
-    let track_names = if input.loyalty_redemptions.iter().any(|r| r.track.is_some_and(|t| t > 1)) {
+    let track_names = if input
+        .loyalty_redemptions
+        .iter()
+        .any(|r| r.track.is_some_and(|t| t > 1))
+    {
         crate::loyalty::feed_track_names(store, branch_id, locale)
     } else {
         Vec::new()
@@ -997,9 +1030,14 @@ pub(crate) fn prepare(
                 if units > 0 {
                     line.line_total_minor -=
                         crate::loyalty::covered_minor(l.line_total_minor, l.qty, units);
-                    let asked = input.loyalty_redemptions.iter().find(|r| r.item_index as usize == i);
+                    let asked = input
+                        .loyalty_redemptions
+                        .iter()
+                        .find(|r| r.item_index as usize == i);
                     let track = asked.and_then(|r| r.track).filter(|t| *t > 1);
-                    let name = track.and_then(|t| track_names.iter().find(|(p, _)| *p == t)).map(|(_, n)| n.as_str());
+                    let name = track
+                        .and_then(|t| track_names.iter().find(|(p, _)| *p == t))
+                        .map(|(_, n)| n.as_str());
                     line.reward_label = Some(crate::loyalty::cover_label(
                         units,
                         name,
@@ -1026,11 +1064,15 @@ pub(crate) fn prepare(
         delivery_fee_minor: 0,
         total_minor: priced.total_minor,
         tip_minor,
-        amount_tendered_minor: if is_cash && !is_split { amount_tendered_minor } else { 0 },
+        amount_tendered_minor: if is_cash && !is_split {
+            amount_tendered_minor
+        } else {
+            0
+        },
         change_minor: priced.change_given_minor,
         is_cash,
         customer_name: input.customer_name.clone().filter(|s| !s.trim().is_empty()),
-        teller_name: None, // the FFI fills this from the session
+        teller_name: None,    // the FFI fills this from the session
         served_by_name: None, // and this from the person picked
         is_delivery: false,
         delivery_channel: None,
@@ -1048,7 +1090,10 @@ pub(crate) fn prepare(
         staff_notice: None,
         deals: crate::deals::load_apps(store, ctx)
             .into_iter()
-            .map(|a| ReceiptDealView { name: a.name, discount_minor: a.discount })
+            .map(|a| ReceiptDealView {
+                name: a.name,
+                discount_minor: a.discount,
+            })
             .collect(),
         payments: input
             .splits
@@ -1065,7 +1110,12 @@ pub(crate) fn prepare(
 
     Ok(Prepared {
         order_id,
-        command: CheckoutCommand { request, device: None, started_by: None, approval: None },
+        command: CheckoutCommand {
+            request,
+            device: None,
+            started_by: None,
+            approval: None,
+        },
         receipt,
         event_at: now_rfc3339,
         staff_lines,
@@ -1197,7 +1247,9 @@ fn receipt_line_from_cart(l: &cart::CartLineView) -> ReceiptLineView {
 
 /// A note as the receipt prints it: trimmed, a blank one dropped.
 pub(crate) fn note_text(note: Option<&str>) -> Option<String> {
-    note.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
+    note.map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
 }
 
 /// A line that goes its OWN way (dine in / pickup) says so in front of its
@@ -1212,7 +1264,14 @@ pub(crate) fn note_with_mode(
     let Some(dine_in) = line.filter(|d| *d != order_dine_in) else {
         return note;
     };
-    let word = crate::i18n::tr(locale, if dine_in { "charge.dine_in" } else { "charge.pickup" });
+    let word = crate::i18n::tr(
+        locale,
+        if dine_in {
+            "charge.dine_in"
+        } else {
+            "charge.pickup"
+        },
+    );
     Some(match note {
         Some(n) => format!("{word} — {n}"),
         None => word,
@@ -1225,11 +1284,19 @@ mod line_mode_tests {
 
     #[test]
     fn a_line_going_its_own_way_says_so_in_front_of_its_note() {
-        let n = |note: Option<&str>, line, order| note_with_mode(note.map(str::to_string), line, order, "en");
+        let n = |note: Option<&str>, line, order| {
+            note_with_mode(note.map(str::to_string), line, order, "en")
+        };
         assert_eq!(n(None, None, false), None);
-        assert_eq!(n(Some("no sugar"), Some(false), false).as_deref(), Some("no sugar"));
+        assert_eq!(
+            n(Some("no sugar"), Some(false), false).as_deref(),
+            Some("no sugar")
+        );
         assert_eq!(n(None, Some(true), false).as_deref(), Some("Dine in"));
-        assert_eq!(n(Some("no sugar"), Some(true), false).as_deref(), Some("Dine in — no sugar"));
+        assert_eq!(
+            n(Some("no sugar"), Some(true), false).as_deref(),
+            Some("Dine in — no sugar")
+        );
         assert_eq!(n(None, Some(false), true).as_deref(), Some("Pickup"));
         assert_eq!(n(None, Some(true), true), None);
     }
@@ -1251,9 +1318,10 @@ fn combo_wire_item(l: &cart::CartLineView) -> CoreResult<models::OrderItemInput>
     item.service_mode = line_service_mode(l);
     let mut picks = Vec::with_capacity(l.parts.len());
     for p in &l.parts {
-        let (Ok(item_id), Ok(slot_id)) =
-            (uuid::Uuid::parse_str(&p.item_id), uuid::Uuid::parse_str(&p.slot_id))
-        else {
+        let (Ok(item_id), Ok(slot_id)) = (
+            uuid::Uuid::parse_str(&p.item_id),
+            uuid::Uuid::parse_str(&p.slot_id),
+        ) else {
             continue;
         };
         {
@@ -1318,7 +1386,10 @@ pub(crate) fn wire_line_total(it: &models::OrderItemInput) -> i64 {
 
 /// The applied deals as the order carries them (§3.1): by line index, with
 /// the till's discount (kept on replay).
-fn wire_deals(store: &Store, ctx: cart::Ctx<'_>) -> CoreResult<Option<Vec<models::DealApplicationInput>>> {
+fn wire_deals(
+    store: &Store,
+    ctx: cart::Ctx<'_>,
+) -> CoreResult<Option<Vec<models::DealApplicationInput>>> {
     let apps = crate::deals::wire_apps(store, ctx)?;
     if apps.is_empty() {
         return Ok(None);
@@ -1595,16 +1666,25 @@ pub fn tender_summary(
     due_priced: bool,
     adds_on_top: bool,
 ) -> TenderSummaryView {
-    let tip = tip_minor.max(0);
-    let due_cash = due_minor + if tip_is_cash { tip } else { 0 };
-    let allocated: i64 = split_amounts.iter().copied().filter(|a| *a > 0).sum();
+    use crate::tax::Minor;
+    let due = Minor::new(due_minor);
+    let tendered = Minor::new(tendered_minor);
+    let tip = Minor::new(tip_minor).max(Minor::ZERO);
+    let due_cash = due.saturating_add(if tip_is_cash { tip } else { Minor::ZERO });
+    let allocated = Minor::saturating_sum(
+        split_amounts
+            .iter()
+            .copied()
+            .filter(|a| *a > 0)
+            .map(Minor::new),
+    );
     TenderSummaryView {
-        charge_total_minor: due_minor + tip,
-        due_cash_minor: due_cash,
-        change_minor: (tendered_minor - due_cash).max(0),
-        short_minor: (due_cash - tendered_minor).max(0),
-        split_allocated_minor: allocated,
-        split_remaining_minor: due_minor - allocated,
+        charge_total_minor: due.saturating_add(tip).get(),
+        due_cash_minor: due_cash.get(),
+        change_minor: tendered.saturating_sub(due_cash).max(Minor::ZERO).get(),
+        short_minor: due_cash.saturating_sub(tendered).max(Minor::ZERO).get(),
+        split_allocated_minor: allocated.get(),
+        split_remaining_minor: due.saturating_sub(allocated).get(),
         due_label_key: if due_priced {
             "order.total"
         } else {
@@ -1620,12 +1700,17 @@ pub fn tender_summary(
 /// its own amount plus whatever every leg together still leaves, never
 /// below zero.
 pub fn split_rest_here(due_minor: i64, legs: &[CheckoutSplit], target: &str) -> i64 {
-    let allocated: i64 = legs.iter().map(|l| l.amount_minor.max(0)).sum();
+    use crate::tax::Minor;
+    let allocated = Minor::saturating_sum(legs.iter().map(|l| Minor::new(l.amount_minor.max(0))));
     let own = legs
         .iter()
         .find(|l| l.payment_method_id == target)
         .map_or(0, |l| l.amount_minor.max(0));
-    (own + due_minor - allocated).max(0)
+    Minor::new(own)
+        .saturating_add(Minor::new(due_minor))
+        .saturating_sub(allocated)
+        .max(Minor::ZERO)
+        .get()
 }
 
 /// A typed leg auto-fills the split: when exactly one OTHER method is still
@@ -1675,7 +1760,10 @@ mod tests {
 
     #[test]
     fn wire_i32_takes_i32_max_and_refuses_one_past_it() {
-        assert_eq!(wire_i32(i64::from(i32::MAX), "total_amount").unwrap(), i32::MAX);
+        assert_eq!(
+            wire_i32(i64::from(i32::MAX), "total_amount").unwrap(),
+            i32::MAX
+        );
         assert_eq!(wire_i32(-5, "x").unwrap(), -5);
         for field in ["total_amount", "splits"] {
             let err = wire_i32(i64::from(i32::MAX) + 1, field).unwrap_err();
@@ -1811,8 +1899,8 @@ mod tests {
             notes: None,
             splits: vec![],
             loyalty_customer_id: None,
-        dine_in: false,
-        customer_id: None,
+            dine_in: false,
+            customer_id: None,
             loyalty_redemptions: vec![],
         }
     }
@@ -2004,7 +2092,12 @@ mod tests {
                 uuid::Uuid::new_v4(),
             );
             req.total_amount = Some(Some(total));
-            let cmd = CheckoutCommand { request: req, device: None, started_by: None, approval: None };
+            let cmd = CheckoutCommand {
+                request: req,
+                device: None,
+                started_by: None,
+                approval: None,
+            };
             store
                 .enqueue(&crate::store::NewOutboxOp {
                     id: id.into(),
@@ -2028,7 +2121,12 @@ mod tests {
         let store = Store::open("").unwrap();
         seed_methods(&store); // "Cash" is_cash=true, "Card" is_cash=false
         let push = |id: &str, req: models::CreateOrderRequest| {
-            let cmd = CheckoutCommand { request: req, device: None, started_by: None, approval: None };
+            let cmd = CheckoutCommand {
+                request: req,
+                device: None,
+                started_by: None,
+                approval: None,
+            };
             store
                 .enqueue(&crate::store::NewOutboxOp {
                     id: id.into(),
@@ -2140,8 +2238,6 @@ mod tests {
             "per-shift isolation — OTHER keeps its own base"
         );
     }
-
-
 
     #[test]
     fn device_number_is_the_ref_sequence_across_tills_and_people() {
@@ -2256,15 +2352,29 @@ mod tests {
             let mut input = mk_input(CASH, 0);
             input.splits = legs
                 .iter()
-                .map(|(m, a)| CheckoutSplit { payment_method_id: (*m).into(), amount_minor: *a })
+                .map(|(m, a)| CheckoutSplit {
+                    payment_method_id: (*m).into(),
+                    amount_minor: *a,
+                })
                 .collect();
-            prepare(&store, None, "en", BRANCH, SHIFT, &input, &tax_policy_at(0.14),
-                "2026-06-20T12:00:00+00:00".into())
+            prepare(
+                &store,
+                None,
+                "en",
+                BRANCH,
+                SHIFT,
+                &input,
+                &tax_policy_at(0.14),
+                "2026-06-20T12:00:00+00:00".into(),
+            )
         };
         let p = run(&[(CASH, 1280), (CARD, 1000)]).expect("legs cover 2280");
         let r = &p.command.request;
         assert_eq!((r.amount_tendered, r.change_given), (None, None));
-        assert_eq!((p.receipt.amount_tendered_minor, p.receipt.change_minor), (0, 0));
+        assert_eq!(
+            (p.receipt.amount_tendered_minor, p.receipt.change_minor),
+            (0, 0)
+        );
         let legs: Vec<i64> = p.receipt.payments.iter().map(|l| l.amount_minor).collect();
         assert_eq!(legs, vec![1280, 1000]);
         assert_eq!(legs.iter().sum::<i64>(), p.receipt.total_minor);
@@ -2414,10 +2524,14 @@ mod tests {
             serde_json::to_value(&one.command.request.loyalty_redemptions).unwrap(),
             serde_json::json!([{ "item_index": 0, "units": 1 }])
         );
-        assert!(!serde_json::to_string(&one.command).unwrap().contains("\"track\""));
+        assert!(!serde_json::to_string(&one.command)
+            .unwrap()
+            .contains("\"track\""));
         // Track 1 named explicitly is still track 1 on the wire.
         input.loyalty_redemptions = vec![red(Some(1))];
-        assert!(!serde_json::to_string(&run(&input).command).unwrap().contains("\"track\""));
+        assert!(!serde_json::to_string(&run(&input).command)
+            .unwrap()
+            .contains("\"track\""));
         input.loyalty_redemptions = vec![red(Some(2))];
         assert_eq!(
             serde_json::to_value(&run(&input).command.request.loyalty_redemptions).unwrap(),
@@ -2460,8 +2574,15 @@ mod tests {
             serde_json::to_value(&r.loyalty_birthday_gift).unwrap(),
             serde_json::json!({ "item_index": 0 })
         );
-        assert_eq!(r.subtotal, Some(Some(3000)), "one latte free of two, the cake");
-        assert_eq!(p.receipt.lines[0].reward_label.as_deref(), Some("Birthday gift"));
+        assert_eq!(
+            r.subtotal,
+            Some(Some(3000)),
+            "one latte free of two, the cake"
+        );
+        assert_eq!(
+            p.receipt.lines[0].reward_label.as_deref(),
+            Some("Birthday gift")
+        );
         assert_eq!(p.receipt.lines[0].line_total_minor, 1000);
         // No gift: the field is not there at all.
         input.loyalty_redemptions.clear();
@@ -2476,7 +2597,9 @@ mod tests {
             "2026-06-20T12:00:00+00:00".into(),
         )
         .unwrap();
-        assert!(!serde_json::to_string(&none.command).unwrap().contains("birthday_gift"));
+        assert!(!serde_json::to_string(&none.command)
+            .unwrap()
+            .contains("birthday_gift"));
     }
 
     /// Three lattes (two free) and a cake, 10% off, 14% on top. The till must
@@ -2685,37 +2808,77 @@ mod tests {
             seed_discounts(&store);
             cart::add(&store, None, ITEM, "Latte", 1000).unwrap();
             set(&store);
-            let p = prepare(&store, None, "en", BRANCH, SHIFT, &mk_input(CASH, 2000), &tax_policy_at(0.14),
-                "2026-06-20T12:00:00+00:00".into())
+            let p = prepare(
+                &store,
+                None,
+                "en",
+                BRANCH,
+                SHIFT,
+                &mk_input(CASH, 2000),
+                &tax_policy_at(0.14),
+                "2026-06-20T12:00:00+00:00".into(),
+            )
             .unwrap();
             // Exactly what the checkout queues as the op's payload.
             serde_json::to_string(&p.command).unwrap()
         };
-        let preset_pct = payload(&|s| cart::set_discount(s, None, "00000000-0000-0000-0000-0000000000d1").unwrap());
-        let preset_fixed = payload(&|s| cart::set_discount(s, None, "00000000-0000-0000-0000-0000000000d2").unwrap());
+        let preset_pct = payload(&|s| {
+            cart::set_discount(s, None, "00000000-0000-0000-0000-0000000000d1").unwrap()
+        });
+        let preset_fixed = payload(&|s| {
+            cart::set_discount(s, None, "00000000-0000-0000-0000-0000000000d2").unwrap()
+        });
         let manual = |kind: &str, amount: Option<i64>, bps: Option<i64>| {
-            let m = cart::ManualDiscount { kind: kind.into(), amount_minor: amount, percent_bps: bps };
+            let m = cart::ManualDiscount {
+                kind: kind.into(),
+                amount_minor: amount,
+                percent_bps: bps,
+            };
             payload(&move |s| cart::set_manual_discount(s, None, &m).unwrap())
         };
         let manual_pct = manual("manual_percent", None, Some(1250));
         let manual_amt = manual("manual_amount", Some(300), None);
-        assert!(preset_pct.contains("\"discount_kind\":\"preset\""), "{preset_pct}");
+        assert!(
+            preset_pct.contains("\"discount_kind\":\"preset\""),
+            "{preset_pct}"
+        );
 
-        assert_eq!(capability_for_op("create_order", &preset_pct), Some("orders.discount.preset"));
-        assert_eq!(capability_for_op("create_order", &preset_fixed), Some("orders.discount.preset"));
-        assert_eq!(capability_for_op("create_order", &manual_pct), Some("orders.discount.manual_percent"));
-        assert_eq!(capability_for_op("create_order", &manual_amt), Some("orders.discount.manual_amount"));
+        assert_eq!(
+            capability_for_op("create_order", &preset_pct),
+            Some("orders.discount.preset")
+        );
+        assert_eq!(
+            capability_for_op("create_order", &preset_fixed),
+            Some("orders.discount.preset")
+        );
+        assert_eq!(
+            capability_for_op("create_order", &manual_pct),
+            Some("orders.discount.manual_percent")
+        );
+        assert_eq!(
+            capability_for_op("create_order", &manual_amt),
+            Some("orders.discount.manual_amount")
+        );
 
         // An older till sent no `discount_kind`: the server's `ask_from`
         // fallback — a preset id means preset, else a percentage type means
         // manual percent, else manual amount.
         let without_kind = |p: &str| {
             let mut v: serde_json::Value = serde_json::from_str(p).unwrap();
-            v["request"].as_object_mut().unwrap().remove("discount_kind");
+            v["request"]
+                .as_object_mut()
+                .unwrap()
+                .remove("discount_kind");
             v.to_string()
         };
-        assert_eq!(capability_for_op("create_order", &without_kind(&preset_pct)), Some("orders.discount.preset"));
-        assert_eq!(capability_for_op("create_order", &without_kind(&preset_fixed)), Some("orders.discount.preset"));
+        assert_eq!(
+            capability_for_op("create_order", &without_kind(&preset_pct)),
+            Some("orders.discount.preset")
+        );
+        assert_eq!(
+            capability_for_op("create_order", &without_kind(&preset_fixed)),
+            Some("orders.discount.preset")
+        );
         assert_eq!(
             capability_for_op("create_order", &without_kind(&manual_pct)),
             Some("orders.discount.manual_percent")
@@ -2737,9 +2900,14 @@ mod tests {
     fn a_queued_settles_real_payload_names_its_discount_capability() {
         use crate::till_review::capability_for_op;
         let settle = |f: &dyn Fn(&mut models::SettleOpenTicketRequest)| {
-            let mut request = models::SettleOpenTicketRequest::new("cash".into(), uuid::Uuid::nil());
+            let mut request =
+                models::SettleOpenTicketRequest::new("cash".into(), uuid::Uuid::nil());
             f(&mut request);
-            let cmd = crate::tickets::SettleTicketCommand { ticket_id: "tk-1".into(), request, approval: None };
+            let cmd = crate::tickets::SettleTicketCommand {
+                ticket_id: "tk-1".into(),
+                request,
+                approval: None,
+            };
             serde_json::to_string(&cmd).unwrap()
         };
         let preset = uuid::Uuid::parse_str("00000000-0000-0000-0000-0000000000d1").unwrap();
@@ -2751,21 +2919,36 @@ mod tests {
             r.discount_percent_bps = Some(Some(1000));
             r.discount_amount = Some(Some(500));
         });
-        assert_eq!(capability_for_op("settle_open_ticket", &with_kind), Some("orders.discount.preset"));
+        assert_eq!(
+            capability_for_op("settle_open_ticket", &with_kind),
+            Some("orders.discount.preset")
+        );
         // A waiter's ad-hoc percentage, settled by a build that sent no kind.
         let adhoc_pct = settle(&|r| {
             r.discount_type = Some(Some("percentage".into()));
             r.discount_value = Some(Some(0.15));
         });
-        assert_eq!(capability_for_op("settle_open_ticket", &adhoc_pct), Some("orders.discount.manual_percent"));
+        assert_eq!(
+            capability_for_op("settle_open_ticket", &adhoc_pct),
+            Some("orders.discount.manual_percent")
+        );
         let adhoc_fixed = settle(&|r| {
             r.discount_type = Some(Some("fixed".into()));
             r.discount_value = Some(Some(200.0));
         });
-        assert_eq!(capability_for_op("settle_open_ticket", &adhoc_fixed), Some("orders.discount.manual_amount"));
+        assert_eq!(
+            capability_for_op("settle_open_ticket", &adhoc_fixed),
+            Some("orders.discount.manual_amount")
+        );
         let preset_no_kind = settle(&|r| r.discount_id = Some(Some(preset)));
-        assert_eq!(capability_for_op("settle_open_ticket", &preset_no_kind), Some("orders.discount.preset"));
-        assert_eq!(capability_for_op("settle_open_ticket", &settle(&|_| ())), None);
+        assert_eq!(
+            capability_for_op("settle_open_ticket", &preset_no_kind),
+            Some("orders.discount.preset")
+        );
+        assert_eq!(
+            capability_for_op("settle_open_ticket", &settle(&|_| ())),
+            None
+        );
     }
 
     #[test]
@@ -2800,7 +2983,13 @@ mod tests {
                 id: "o1".into(),
                 op_type: "create_order".into(),
                 idempotency_key: "o1".into(),
-                payload: serde_json::to_string(&CheckoutCommand { request: req, device: None, started_by: None, approval: None }).unwrap(),
+                payload: serde_json::to_string(&CheckoutCommand {
+                    request: req,
+                    device: None,
+                    started_by: None,
+                    approval: None,
+                })
+                .unwrap(),
                 event_at: "2026-06-20T12:00:00+00:00".into(),
                 ..Default::default()
             })
@@ -2853,7 +3042,13 @@ mod tests {
                     id: id.into(),
                     op_type: "create_order".into(),
                     idempotency_key: id.into(),
-                    payload: serde_json::to_string(&CheckoutCommand { request: req, device: None, started_by: None, approval: None }).unwrap(),
+                    payload: serde_json::to_string(&CheckoutCommand {
+                        request: req,
+                        device: None,
+                        started_by: None,
+                        approval: None,
+                    })
+                    .unwrap(),
                     event_at: "2026-06-20T12:00:00+00:00".into(),
                     till_id: Some(shift.into()),
                     ..Default::default()
@@ -2916,7 +3111,13 @@ mod tests {
                 id: "o1".into(),
                 op_type: "create_order".into(),
                 idempotency_key: "o1".into(),
-                payload: serde_json::to_string(&CheckoutCommand { request: req, device: None, started_by: None, approval: None }).unwrap(),
+                payload: serde_json::to_string(&CheckoutCommand {
+                    request: req,
+                    device: None,
+                    started_by: None,
+                    approval: None,
+                })
+                .unwrap(),
                 event_at: "2026-06-20T12:00:00+00:00".into(),
                 ..Default::default()
             })
@@ -3222,12 +3423,19 @@ mod tests {
             .chain(r.addons.iter().map(|m| m.name.clone()))
             .chain(r.optionals.iter().map(|m| m.name.clone()))
             .collect();
-        let words: Vec<String> = cart::line_words(&line).into_iter().map(|w| w.text).collect();
+        let words: Vec<String> = cart::line_words(&line)
+            .into_iter()
+            .map(|w| w.text)
+            .collect();
         assert_eq!(words, ["Large", "Oat", "Extra shot ×2", "Less ice"]);
         assert_eq!(printed, words);
     }
 
-    fn plain_line(optionals: Vec<cart::CartOptionalView>, kind: &str, parts: Vec<cart::CartPartView>) -> cart::CartLineView {
+    fn plain_line(
+        optionals: Vec<cart::CartOptionalView>,
+        kind: &str,
+        parts: Vec<cart::CartPartView>,
+    ) -> cart::CartLineView {
         cart::CartLineView {
             key: "k".into(),
             item_id: "11111111-1111-1111-1111-111111111111".into(),
@@ -3263,7 +3471,8 @@ mod tests {
             surcharge_minor: 500,
             ..Default::default()
         };
-        let items = lines_to_wire_items(&[plain_line(vec![], crate::menu::KIND_COMBO, vec![part])]).unwrap();
+        let items = lines_to_wire_items(&[plain_line(vec![], crate::menu::KIND_COMBO, vec![part])])
+            .unwrap();
         let pick = &items[0].combo.clone().flatten().unwrap().picks[0];
         assert_eq!(pick.surcharge.flatten(), Some(1000));
         assert_eq!(pick.share.flatten(), Some(3000));

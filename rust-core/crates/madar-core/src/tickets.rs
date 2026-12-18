@@ -383,22 +383,27 @@ pub(crate) fn reprice_with(
     // settle refuses it), the discount rule resolved on it, then the engine.
     let channel = crate::tax::SaleChannel::DineIn;
     let out = madar_money::bill::price_open_bill(
-        subtotal,
+        crate::tax::Minor::new(subtotal),
         discount,
         &policy.for_sale(channel, waive_service),
     );
     let waived = if waive_service {
-        madar_money::bill::price_open_bill(subtotal, discount, &policy.for_sale(channel, false))
-            .service_charge
+        madar_money::bill::price_open_bill(
+            crate::tax::Minor::new(subtotal),
+            discount,
+            &policy.for_sale(channel, false),
+        )
+        .service_charge
+        .get()
     } else {
         0
     };
     TicketBillView {
-        subtotal_minor: out.subtotal,
-        discount_minor: out.discount,
-        service_charge_minor: out.service_charge,
-        tax_minor: out.tax,
-        total_minor: out.total,
+        subtotal_minor: out.subtotal.get(),
+        discount_minor: out.discount.get(),
+        service_charge_minor: out.service_charge.get(),
+        tax_minor: out.tax.get(),
+        total_minor: out.total.get(),
         tax_rate: b.tax_rate,
         service_charge_rate: b.service_charge_rate,
         tax_inclusive: b.tax_inclusive,
@@ -515,13 +520,28 @@ mod tests {
         let b = server_bill(Some(true));
         let got = super::reprice_with(&b, 2000, Some("percentage"), Some(0.10), false);
         assert_eq!(
-            (got.discount_minor, got.service_charge_minor, got.tax_minor, got.total_minor),
+            (
+                got.discount_minor,
+                got.service_charge_minor,
+                got.tax_minor,
+                got.total_minor
+            ),
             (200, 180, 277, 2257)
         );
         let fixed = super::reprice_with(&b, 2000, Some("fixed"), Some(500.0), false);
-        assert_eq!((fixed.discount_minor, fixed.service_charge_minor, fixed.total_minor), (500, 150, 1881));
+        assert_eq!(
+            (
+                fixed.discount_minor,
+                fixed.service_charge_minor,
+                fixed.total_minor
+            ),
+            (500, 150, 1881)
+        );
         let none = super::reprice_with(&b, 2000, None, None, false);
-        assert_eq!(none.total_minor, b.total_minor, "clearing it restores the bill");
+        assert_eq!(
+            none.total_minor, b.total_minor,
+            "clearing it restores the bill"
+        );
     }
 
     /// The waiver prices a table's bill with no service charge and says what it
@@ -532,13 +552,25 @@ mod tests {
         let b = server_bill(Some(true));
         let waived = super::reprice_with(&b, 2000, None, None, true);
         assert_eq!(
-            (waived.service_charge_minor, waived.tax_minor, waived.total_minor, waived.service_charge_waived_minor),
+            (
+                waived.service_charge_minor,
+                waived.tax_minor,
+                waived.total_minor,
+                waived.service_charge_waived_minor
+            ),
             (0, 280, 2280, 200)
         );
         // Frozen as untaxed, with a session that says taxed (`bill_view_with`'s
         // fallback is false above, so pass Some(false) explicitly here).
         let untaxed = super::reprice_with(&server_bill(Some(false)), 2000, None, None, false);
-        assert_eq!((untaxed.service_charge_minor, untaxed.tax_minor, untaxed.total_minor), (200, 280, 2480));
+        assert_eq!(
+            (
+                untaxed.service_charge_minor,
+                untaxed.tax_minor,
+                untaxed.total_minor
+            ),
+            (200, 280, 2480)
+        );
         // An older server's bill falls back to the session's flag.
         assert!(!server_bill(None).service_charge_taxable);
     }
@@ -612,7 +644,11 @@ mod tests {
             Some(tid),
             Some(rid),
         );
-        assert_eq!(r.customer_id, Some(Some(rid)), "the chosen customer rides the fire");
+        assert_eq!(
+            r.customer_id,
+            Some(Some(rid)),
+            "the chosen customer rides the fire"
+        );
         assert_eq!(r.branch_id, bid);
         assert_eq!(
             r.booking_id,
@@ -766,7 +802,9 @@ mod tests {
                     line: Some(serde_json::json!({ "name": "Calamari", "qty": 1 })),
                     line_total: a,
                     menu_item_id: None,
-                    round_fired_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
+                    round_fired_at: madar_time::wire::rfc3339_z(
+                        madar_time::OffsetDateTime::now_utc(),
+                    ),
                     round_number: 1,
                     voided: false,
                 },
@@ -777,7 +815,9 @@ mod tests {
                     line: Some(serde_json::json!({ "name": "Burger", "qty": 1 })),
                     line_total: b,
                     menu_item_id: None,
-                    round_fired_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
+                    round_fired_at: madar_time::wire::rfc3339_z(
+                        madar_time::OffsetDateTime::now_utc(),
+                    ),
                     round_number: 1,
                     voided: false,
                 },
@@ -842,7 +882,10 @@ mod tests {
             b.total = 7000;
         }
         let bill = to_view_with(&v, false, &ids(&[0xB]), false).bill.unwrap();
-        assert_eq!(bill.subtotal_minor, 4000, "the 70.00 the server billed, less the 30.00 line");
+        assert_eq!(
+            bill.subtotal_minor, 4000,
+            "the 70.00 the server billed, less the 30.00 line"
+        );
         assert_eq!(bill.total_minor, 4000);
     }
 

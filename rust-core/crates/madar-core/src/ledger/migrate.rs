@@ -23,11 +23,14 @@ use super::{key_of, s, stored, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_T
 use crate::error::CoreResult;
 
 fn kv(tx: &Connection, k: &str) -> CoreResult<Option<String>> {
-    Ok(tx.query_row("SELECT v FROM kv WHERE k=?1", [k], |r| r.get(0)).optional()?)
+    Ok(tx
+        .query_row("SELECT v FROM kv WHERE k=?1", [k], |r| r.get(0))
+        .optional()?)
 }
 
 fn kv_prefix(tx: &Connection, prefix: &str) -> CoreResult<Vec<(String, String)>> {
-    let mut st = tx.prepare("SELECT k, v FROM kv WHERE substr(k, 1, length(?1)) = ?1 ORDER BY k")?;
+    let mut st =
+        tx.prepare("SELECT k, v FROM kv WHERE substr(k, 1, length(?1)) = ?1 ORDER BY k")?;
     let v = st
         .query_map([prefix], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<Result<Vec<_>, _>>()?;
@@ -71,7 +74,12 @@ pub(crate) fn backfill(tx: &Transaction<'_>) -> CoreResult<()> {
 fn teller_names(tx: &Connection) -> CoreResult<HashMap<String, String>> {
     let mut out = HashMap::new();
     if let Some(raw) = kv(tx, crate::session::BUNDLE_KEY)? {
-        for t in parse(&raw).get("tellers").and_then(Value::as_array).cloned().unwrap_or_default() {
+        for t in parse(&raw)
+            .get("tellers")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+        {
             if let (Some(id), Some(name)) = (s(&t, "user_id"), s(&t, "name")) {
                 out.insert(id.to_string(), name.to_string());
             }
@@ -86,7 +94,9 @@ fn from_sync_rows(tx: &Connection) -> CoreResult<()> {
     // server windows 48 h back from its own clock).
     let mut windows: HashMap<String, madar_time::OffsetDateTime> = HashMap::new();
     for (k, v) in kv_prefix(tx, crate::sync_pull::K_LAST_FULL)? {
-        let branch = k.trim_start_matches(crate::sync_pull::K_LAST_FULL).to_string();
+        let branch = k
+            .trim_start_matches(crate::sync_pull::K_LAST_FULL)
+            .to_string();
         if let Some(at) = madar_time::wire::parse_rfc3339(&v) {
             let from = at.to_offset(madar_time::UtcOffset::UTC) - madar_time::Duration::hours(48);
             tx.execute(
@@ -99,7 +109,8 @@ fn from_sync_rows(tx: &Connection) -> CoreResult<()> {
     }
     for ty in [T_TILL, T_ORDER, T_CASH, T_REFUND] {
         let rows: Vec<(String, i64, String)> = {
-            let mut st = tx.prepare("SELECT branch_id, seq, data FROM sync_rows WHERE type=?1 ORDER BY seq")?;
+            let mut st = tx
+                .prepare("SELECT branch_id, seq, data FROM sync_rows WHERE type=?1 ORDER BY seq")?;
             let v = st
                 .query_map([ty], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -114,7 +125,8 @@ fn from_sync_rows(tx: &Connection) -> CoreResult<()> {
                 let opened = s(&v, "opened_at")
                     .and_then(madar_time::wire::parse_rfc3339)
                     .map(|d| d.to_offset(madar_time::UtcOffset::UTC));
-                let inside = matches!((opened, windows.get(&branch)), (Some(o), Some(w)) if o >= *w);
+                let inside =
+                    matches!((opened, windows.get(&branch)), (Some(o), Some(w)) if o >= *w);
                 if open || inside {
                     tx.execute("UPDATE ledger_tills SET complete=1 WHERE id=?1", [&key])?;
                 }
@@ -141,7 +153,18 @@ fn till_records(tx: &Connection) -> CoreResult<()> {
             )
             .optional()?
             .is_some();
-        write_row(tx, T_TILL, id, &v, if queued_open { Origin::Local } else { Origin::Fetch }, None)?;
+        write_row(
+            tx,
+            T_TILL,
+            id,
+            &v,
+            if queued_open {
+                Origin::Local
+            } else {
+                Origin::Fetch
+            },
+            None,
+        )?;
         if queued_open {
             tx.execute("UPDATE ledger_tills SET complete=1 WHERE id=?1", [id])?;
         }
@@ -153,7 +176,11 @@ fn till_records(tx: &Connection) -> CoreResult<()> {
 fn history_caches(tx: &Connection, device_branch: &str) -> CoreResult<()> {
     let branch_of_till = |tx: &Connection, till: &str| -> CoreResult<String> {
         Ok(tx
-            .query_row("SELECT branch_id FROM ledger_tills WHERE id=?1", [till], |r| r.get::<_, String>(0))
+            .query_row(
+                "SELECT branch_id FROM ledger_tills WHERE id=?1",
+                [till],
+                |r| r.get::<_, String>(0),
+            )
             .optional()?
             .filter(|b| !b.is_empty())
             .unwrap_or_else(|| device_branch.to_string()))
@@ -230,7 +257,9 @@ fn history_caches(tx: &Connection, device_branch: &str) -> CoreResult<()> {
     // Full order records (`cache:order:<id>`, OrderFull) → detail + row.
     for (k, raw) in kv_prefix(tx, "cache:order:")? {
         let id = k.trim_start_matches("cache:order:").to_string();
-        let Some(full) = list_of(&raw).into_iter().next() else { continue };
+        let Some(full) = list_of(&raw).into_iter().next() else {
+            continue;
+        };
         tx.execute(
             "INSERT INTO order_details(order_id, raw, fetched_at) VALUES(?1, ?2, ?3) ON CONFLICT(order_id) DO NOTHING",
             params![id, full.to_string(), super::now_ms()],
@@ -258,15 +287,23 @@ fn history_caches(tx: &Connection, device_branch: &str) -> CoreResult<()> {
     for (k, raw) in kv_prefix(tx, "cache:refunds:")? {
         let till_hint = k.strip_prefix("cache:refunds:shift:").map(str::to_string);
         for view in list_of(&raw) {
-            for r in view.get("refunds").and_then(Value::as_array).cloned().unwrap_or_default() {
+            for r in view
+                .get("refunds")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+            {
                 let Some(id) = s(&r, "id") else { continue };
                 let probe = json!({"id": id, "client_ref": r.get("client_ref")});
                 if r.get("queued").and_then(Value::as_bool) == Some(true)
-                    || stored(tx, T_REFUND, &super::resolve_key(tx, T_REFUND, &probe, id)?)?.is_some()
+                    || stored(tx, T_REFUND, &super::resolve_key(tx, T_REFUND, &probe, id)?)?
+                        .is_some()
                 {
                     continue;
                 }
-                let Some(till) = till_hint.clone() else { continue };
+                let Some(till) = till_hint.clone() else {
+                    continue;
+                };
                 let row = json!({
                     "id": id, "client_ref": r.get("client_ref"), "order_id": r.get("order_id"), "till_id": till, "amount": r.get("amount_minor"),
                     "method": r.get("method"), "is_cash": r.get("is_cash"), "reason": r.get("reason"),
@@ -284,22 +321,35 @@ fn history_caches(tx: &Connection, device_branch: &str) -> CoreResult<()> {
 }
 
 /// 4. Every live outbox op as the row it stands for.
-fn outbox_ops(tx: &Connection, device_branch: &str, methods: &[Method], names: &HashMap<String, String>) -> CoreResult<()> {
+fn outbox_ops(
+    tx: &Connection,
+    device_branch: &str,
+    methods: &[Method],
+    names: &HashMap<String, String>,
+) -> CoreResult<()> {
     let ops: Vec<crate::store::OutboxItem> = {
         let mut st = tx.prepare(&format!(
             "SELECT {} FROM outbox WHERE status IN ('pending','inflight','dead') ORDER BY seq",
             crate::store::OUTBOX_COLS
         ))?;
-        let v = st.query_map([], crate::store::map_outbox_item)?.collect::<Result<Vec<_>, _>>()?;
+        let v = st
+            .query_map([], crate::store::map_outbox_item)?
+            .collect::<Result<Vec<_>, _>>()?;
         v
     };
-    let name_of = |uid: &Option<String>| uid.as_deref().and_then(|u| names.get(u).cloned()).unwrap_or_default();
+    let name_of = |uid: &Option<String>| {
+        uid.as_deref()
+            .and_then(|u| names.get(u).cloned())
+            .unwrap_or_default()
+    };
     for op in ops {
         let payload = parse(&op.payload);
         let (ty, key): (Option<&str>, Option<String>) = match op.op_type.as_str() {
             "open_till" | "open_shift" => {
                 let req = &payload["request"];
-                let id = s(req, "id").map(str::to_string).unwrap_or_else(|| op.id.clone());
+                let id = s(req, "id")
+                    .map(str::to_string)
+                    .unwrap_or_else(|| op.id.clone());
                 if stored(tx, T_TILL, &id)?.is_none() {
                     let reason = s(req, "edit_reason").map(str::to_string);
                     let verification = s(&payload, "verification").map(str::to_string);
@@ -318,13 +368,18 @@ fn outbox_ops(tx: &Connection, device_branch: &str, methods: &[Method], names: &
                 (Some(T_TILL), Some(id))
             }
             "close_till" | "close_shift" => {
-                let id = s(&payload, "till_id").or(s(&payload, "shift_id")).map(str::to_string).or(op.till_id.clone());
+                let id = s(&payload, "till_id")
+                    .or(s(&payload, "shift_id"))
+                    .map(str::to_string)
+                    .or(op.till_id.clone());
                 (Some(T_TILL), id)
             }
             "create_order" => {
                 let key = op.id.clone();
                 if super::order_key_for(tx, &key)?.is_none() {
-                    if let Ok(cmd) = serde_json::from_str::<crate::checkout::CheckoutCommand>(&op.payload) {
+                    if let Ok(cmd) =
+                        serde_json::from_str::<crate::checkout::CheckoutCommand>(&op.payload)
+                    {
                         let row = super::local::order_json(
                             &cmd,
                             &key,
@@ -369,12 +424,24 @@ fn outbox_ops(tx: &Connection, device_branch: &str, methods: &[Method], names: &
                         let legs: Vec<(String, i64)> = req
                             .get("payment_splits")
                             .and_then(Value::as_array)
-                            .map(|a| a.iter().map(|l| (s(l, "method").unwrap_or("").to_string(), super::i(l, "amount"))).collect())
+                            .map(|a| {
+                                a.iter()
+                                    .map(|l| {
+                                        (
+                                            s(l, "method").unwrap_or("").to_string(),
+                                            super::i(l, "amount"),
+                                        )
+                                    })
+                                    .collect()
+                            })
                             .unwrap_or_default();
                         let row = super::local::settle_json(
                             t,
                             device_branch,
-                            s(req, "till_id").or(s(req, "shift_id")).or(op.till_id.as_deref()).unwrap_or(""),
+                            s(req, "till_id")
+                                .or(s(req, "shift_id"))
+                                .or(op.till_id.as_deref())
+                                .unwrap_or(""),
                             &super::local::Ringer {
                                 teller_id: op.user_id.as_deref().unwrap_or(""),
                                 teller_name: &name_of(&op.user_id),
@@ -397,7 +464,9 @@ fn outbox_ops(tx: &Connection, device_branch: &str, methods: &[Method], names: &
             }
             "refund_order" => {
                 let req = &payload["request"];
-                let key = s(req, "client_ref").map(str::to_string).unwrap_or_else(|| op.idempotency_key.clone());
+                let key = s(req, "client_ref")
+                    .map(str::to_string)
+                    .unwrap_or_else(|| op.idempotency_key.clone());
                 if stored(tx, T_REFUND, &key)?.is_none() {
                     let method = s(req, "method").unwrap_or("").to_string();
                     let row = json!({
@@ -414,7 +483,9 @@ fn outbox_ops(tx: &Connection, device_branch: &str, methods: &[Method], names: &
             }
             "cash_movement" => {
                 let req = &payload["request"];
-                let key = s(req, "client_ref").map(str::to_string).unwrap_or_else(|| op.id.clone());
+                let key = s(req, "client_ref")
+                    .map(str::to_string)
+                    .unwrap_or_else(|| op.id.clone());
                 if stored(tx, T_CASH, &key)?.is_none() {
                     let amount = req.get("amount").and_then(Value::as_i64).unwrap_or(0);
                     let row = json!({

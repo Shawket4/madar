@@ -1,11 +1,12 @@
 /// Sync state — the Riverpod spine behind the Sync section (the full Sync
 /// screen, the section inside Settings, and the waiter's Me tab all render
-/// the same [SyncState]): the durable outbox rows, the one-shot health
-/// snapshot (`syncStatus`), whether a drawer is open (the stranded-sales
-/// recovery needs one), and the busy flags of the two manual pushes. Every
-/// drain / retry / discard / recover refreshes the shell so its chrome (the
-/// outbox pill) re-reads.
+/// the same [SyncState]): the durable outbox rows and the busy flags of the
+/// two manual pushes. Health (online, auth parked, counts) is the till's one
+/// connection state; the rows reload whenever its counts move. Every drain /
+/// retry / discard / recover refreshes the shell so its chrome re-reads.
 library;
+
+import 'dart:async';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart' show ChipTone;
@@ -16,18 +17,18 @@ import 'package:rust_bridge/rust_bridge.dart';
 class SyncState {
   const SyncState({
     this.outbox = const [],
-    this.status,
     this.pushing = false,
     this.recovering = false,
     this.recovered,
+    this.connectionBlocked = 0,
   });
+
+  /// The core's own count of held ops, from the connection state (the rows
+  /// above can lag a beat behind it).
+  final int connectionBlocked;
 
   /// The durable outbox: queued / in-flight / failed commands, oldest first.
   final List<OutboxItemView> outbox;
-
-  /// Health counts + online / auth-paused, as the core last reported them.
-  /// Null until the first load.
-  final SyncStatusView? status;
 
   // Whether a drawer is open (recovery re-points stranded sales onto the
   // CURRENT till, so without one it has nowhere to put them) is the
@@ -70,7 +71,7 @@ class SyncState {
   bool get hasFailed => stuck.isNotEmpty;
 
   /// Ops of any type held behind a refused action.
-  int get blocked => held.isNotEmpty ? held.length : (status?.blocked ?? 0);
+  int get blocked => held.isNotEmpty ? held.length : connectionBlocked;
 
   /// Nothing queued, nothing stuck, nothing stranded.
   bool get isClear => outbox.isEmpty && blocked == 0;
@@ -79,7 +80,7 @@ class SyncState {
   /// [recovered] is replaced whole so a fresh load can clear it.
   SyncState copyWith({
     List<OutboxItemView>? outbox,
-    SyncStatusView? status,
+    int? connectionBlocked,
     bool? pushing,
     bool? recovering,
     int? recovered,
@@ -87,7 +88,7 @@ class SyncState {
   }) {
     return SyncState(
       outbox: outbox ?? this.outbox,
-      status: status ?? this.status,
+      connectionBlocked: connectionBlocked ?? this.connectionBlocked,
       pushing: pushing ?? this.pushing,
       recovering: recovering ?? this.recovering,
       recovered: clearRecovered ? null : (recovered ?? this.recovered),
@@ -100,7 +101,21 @@ class SyncNotifier extends Notifier<SyncState> {
   MadarBridge get _bridge => ref.read(bridgeProvider);
 
   @override
-  SyncState build() => const SyncState();
+  SyncState build() {
+    // The rows follow the connection's counts: a drain moves `pending`, a
+    // refusal moves `dead`, a held op moves `blocked`. Reload when any moves
+    // so the lists and the Sync now count never go stale after a drain.
+    ref.listen(
+      tillConnectionProvider.select((c) => (c.pending, c.dead, c.blocked)),
+      (_, next) {
+        state = state.copyWith(connectionBlocked: next.$3);
+        unawaited(load());
+      },
+    );
+    return SyncState(
+      connectionBlocked: ref.read(tillConnectionProvider).blocked,
+    );
+  }
 
   /// Swallow bridge failures on best-effort calls (the natives'
   /// `runCatching`) — the inspector must render offline. A transport-class
@@ -109,16 +124,15 @@ class SyncNotifier extends Notifier<SyncState> {
     try {
       return await body();
     } on Exception catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       return null;
     }
   }
 
-  /// Re-read the outbox rows and the health snapshot.
+  /// Re-read the outbox rows (health lives in the connection state).
   Future<void> load() async {
     final outbox = await _quiet(_bridge.listOutbox) ?? const <OutboxItemView>[];
-    final status = await _quiet(() async => _bridge.syncStatus());
-    state = state.copyWith(outbox: outbox, status: status);
+    state = state.copyWith(outbox: outbox);
   }
 
   /// Requeue every FAILED (dead) command and try to send now. The core's
@@ -139,13 +153,14 @@ class SyncNotifier extends Notifier<SyncState> {
     if (state.pushing) return;
     state = state.copyWith(pushing: true, clearRecovered: true);
     try {
-      await _quiet(_bridge.refreshConnectivity);
+      await ref.read(tillConnectionProvider.notifier).checkNow();
       await _quiet(_bridge.syncNow);
       await _quiet(_bridge.refreshCatalog);
     } finally {
       state = state.copyWith(pushing: false);
     }
     await load();
+    ref.read(tillConnectionProvider.notifier).sample();
     ref.read(shellProvider.notifier).refresh();
     ref.read(catalogTickProvider.notifier).bump();
   }
@@ -157,12 +172,13 @@ class SyncNotifier extends Notifier<SyncState> {
     if (state.pushing) return;
     state = state.copyWith(pushing: true, clearRecovered: true);
     try {
-      await _quiet(_bridge.refreshConnectivity);
+      await ref.read(tillConnectionProvider.notifier).checkNow();
       await _quiet(_bridge.syncFull);
     } finally {
       state = state.copyWith(pushing: false);
     }
     await load();
+    ref.read(tillConnectionProvider.notifier).sample();
     ref.read(shellProvider.notifier).refresh();
     ref.read(catalogTickProvider.notifier).bump();
   }
@@ -187,7 +203,7 @@ class SyncNotifier extends Notifier<SyncState> {
             icon: 'xmark.circle',
           );
     } on Exception catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
     }
     await load();
     ref.read(shellProvider.notifier).refresh();

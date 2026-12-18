@@ -10,9 +10,9 @@ use crate::api::error::MadarError;
 use flutter_rust_bridge::frb;
 
 pub use madar_core::loyalty::{
-    LoyaltyAwardOutcome, LoyaltyLedgerView, LoyaltyMemberView, LoyaltyProgrammeView,
-    LoyaltyRewardView, LoyaltyScanInput, LoyaltyScanView, LoyaltyTrackAfter, LoyaltyTrackAward,
-    LoyaltyTrackRewardsView, LoyaltyTrackView, LoyaltyGiftView, GiftBoardView,
+    GiftBoardView, LoyaltyAwardOutcome, LoyaltyGiftView, LoyaltyLedgerView, LoyaltyMemberView,
+    LoyaltyProgrammeView, LoyaltyRewardView, LoyaltyScanInput, LoyaltyScanView, LoyaltyTrackAfter,
+    LoyaltyTrackAward, LoyaltyTrackRewardsView, LoyaltyTrackView,
 };
 
 /// The birthday gift as the till shows it.
@@ -302,7 +302,10 @@ impl MadarBridge {
     }
 
     /// Re-read an attached member by id (balance, catalogue, per-order cap).
-    pub async fn loyalty_refresh(&self, customer_id: String) -> Result<LoyaltyScanView, MadarError> {
+    pub async fn loyalty_refresh(
+        &self,
+        customer_id: String,
+    ) -> Result<LoyaltyScanView, MadarError> {
         self.inner
             .loyalty_refresh(customer_id)
             .await
@@ -330,7 +333,13 @@ impl MadarBridge {
         picks: Vec<RewardPick>,
         line: u32,
     ) -> Vec<RewardPick> {
-        madar_core::loyalty::toggle_reward(&lines, &scan, &picks, line, &self.inner.current_locale())
+        madar_core::loyalty::toggle_reward(
+            &lines,
+            &scan,
+            &picks,
+            line,
+            &self.inner.current_locale(),
+        )
     }
 
     /// The birthday gift section: which lines may be the free item (rewards in
@@ -390,14 +399,24 @@ impl MadarBridge {
 
     /// A cart's lines a reward could name.
     #[frb(sync)]
-    pub fn cart_reward_lines(&self, table_id: Option<String>) -> Result<Vec<RewardLineInput>, MadarError> {
-        self.inner.cart_reward_lines(table_id).map_err(MadarError::from)
+    pub fn cart_reward_lines(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<RewardLineInput>, MadarError> {
+        self.inner
+            .cart_reward_lines(table_id)
+            .map_err(MadarError::from)
     }
 
     /// A bill's lines a reward could name.
     #[frb(sync)]
-    pub fn ticket_reward_lines(&self, ticket_id: String) -> Result<Vec<RewardLineInput>, MadarError> {
-        self.inner.ticket_reward_lines(ticket_id).map_err(MadarError::from)
+    pub fn ticket_reward_lines(
+        &self,
+        ticket_id: String,
+    ) -> Result<Vec<RewardLineInput>, MadarError> {
+        self.inner
+            .ticket_reward_lines(ticket_id)
+            .map_err(MadarError::from)
     }
 
     /// Cart totals with rewards applied — the figure Charge collects.
@@ -423,7 +442,13 @@ impl MadarBridge {
         waive_service: bool,
     ) -> Result<Option<crate::api::tickets::TicketBillView>, MadarError> {
         self.inner
-            .bill_with_rewards(ticket_id, redemptions, discount_type, discount_value, waive_service)
+            .bill_with_rewards(
+                ticket_id,
+                redemptions,
+                discount_type,
+                discount_value,
+                waive_service,
+            )
             .map_err(MadarError::from)
     }
 

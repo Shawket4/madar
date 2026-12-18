@@ -612,7 +612,10 @@ impl MadarBridge {
         table_id: Option<String>,
         input: CheckoutInput,
     ) -> Result<ReceiptView, MadarError> {
-        self.inner.checkout(table_id, input).await.map_err(MadarError::from)
+        self.inner
+            .checkout(table_id, input)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// "Who's serving?" for the Charge sheet: whether this branch asks
@@ -628,7 +631,9 @@ impl MadarBridge {
     /// cart's (`table_id`: a table's own cart). Local rows only.
     #[frb(sync)]
     pub fn serve_lines_cart(&self, table_id: Option<String>) -> Result<Vec<ServeLine>, MadarError> {
-        self.inner.serve_lines_cart(table_id).map_err(MadarError::from)
+        self.inner
+            .serve_lines_cart(table_id)
+            .map_err(MadarError::from)
     }
 
     /// "Split by item": a table bill's live lines. Local rows only.
@@ -822,10 +827,7 @@ impl MadarBridge {
 
     /// Every refund issued during a shift — the Z-report's line, and why the
     /// counted drawer is lighter than the sales say.
-    pub async fn list_till_refunds(
-        &self,
-        till_id: String,
-    ) -> Result<TillRefundsView, MadarError> {
+    pub async fn list_till_refunds(&self, till_id: String) -> Result<TillRefundsView, MadarError> {
         self.inner
             .list_till_refunds(till_id)
             .await

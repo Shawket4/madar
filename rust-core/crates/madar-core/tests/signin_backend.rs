@@ -87,7 +87,10 @@ async fn a_code_binds_the_device_wrong_pins_wait_and_the_pin_alone_signs_in() {
 
     let bound = core.activate_device(code.clone()).await.expect("activate");
     assert_eq!(bound.id, fx.branch);
-    assert_eq!(core.device_config().branch_id.as_deref(), Some(fx.branch.as_str()));
+    assert_eq!(
+        core.device_config().branch_id.as_deref(),
+        Some(fx.branch.as_str())
+    );
     // Single use.
     assert!(matches!(
         core.activate_device(code).await,
@@ -104,7 +107,11 @@ async fn a_code_binds_the_device_wrong_pins_wait_and_the_pin_alone_signs_in() {
         }
     }
     match core.sign_in(pin_only(wrong)).await {
-        Err(CoreError::Server { status: 429, code, detail }) => {
+        Err(CoreError::Server {
+            status: 429,
+            code,
+            detail,
+        }) => {
             assert_eq!(code, "PIN_THROTTLED");
             let secs: i64 = detail.parse().expect("seconds");
             assert!((1..=5).contains(&secs), "{secs}");

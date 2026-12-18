@@ -50,7 +50,11 @@ impl MadarBridge {
             .get_or_init(Default::default)
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        if let Some(inner) = cores.get(&key).and_then(Weak::upgrade).filter(|_| !key.is_empty()) {
+        if let Some(inner) = cores
+            .get(&key)
+            .and_then(Weak::upgrade)
+            .filter(|_| !key.is_empty())
+        {
             return Ok(MadarBridge { inner });
         }
         let inner = MadarCore::new(config).map_err(MadarError::from)?;
@@ -186,12 +190,18 @@ mod tests {
         let db = dir.join("staff.db").to_string_lossy().to_string();
         let app = MadarBridge::new(config(&db)).unwrap();
         let service = MadarBridge::new(config(&db)).unwrap();
-        assert!(Arc::ptr_eq(&app.inner, &service.inner), "one core for one store");
+        assert!(
+            Arc::ptr_eq(&app.inner, &service.inner),
+            "one core for one store"
+        );
         let other = MadarBridge::new(config(&dir.join("other.db").to_string_lossy())).unwrap();
         assert!(!Arc::ptr_eq(&app.inner, &other.inner));
         let a = MadarBridge::new(config("")).unwrap();
         let b = MadarBridge::new(config("")).unwrap();
-        assert!(!Arc::ptr_eq(&a.inner, &b.inner), "in-memory stores are never shared");
+        assert!(
+            !Arc::ptr_eq(&a.inner, &b.inner),
+            "in-memory stores are never shared"
+        );
         drop((app, service, other, a, b));
         let _ = std::fs::remove_dir_all(&dir);
     }

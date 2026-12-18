@@ -71,7 +71,9 @@ pub struct FreshnessView {
 fn banner_for(state: &str, reason: Option<&str>) -> Option<String> {
     match (state, reason) {
         ("bootstrapping", _) => Some("sync.freshness_never_synced".into()),
-        ("stale", Some("forbidden" | "decode" | "server_error")) => Some("sync.freshness_stale".into()),
+        ("stale", Some("forbidden" | "decode" | "server_error")) => {
+            Some("sync.freshness_stale".into())
+        }
         ("stale", Some("newer_build")) => Some("sync.store_newer_build".into()),
         _ => None,
     }
@@ -131,7 +133,12 @@ pub(crate) fn record_catalog_outcome(
 }
 
 /// Record one pull attempt's outcome for `branch` (never fails the caller).
-pub(crate) fn record_pull_outcome(store: &Store, branch: &str, outcome: Result<(), &CoreError>, now_ms: i64) {
+pub(crate) fn record_pull_outcome(
+    store: &Store,
+    branch: &str,
+    outcome: Result<(), &CoreError>,
+    now_ms: i64,
+) {
     record_stream_outcome(store, &stream_key(branch), branch, outcome, now_ms);
 }
 
@@ -177,7 +184,12 @@ fn record_stream_outcome(
 /// sells from; a view of freshness that cannot see it is not a view of
 /// freshness.
 #[cfg(test)]
-pub(crate) fn freshness(store: &Store, branch: &str, realtime_live: bool, now_ms: i64) -> FreshnessView {
+pub(crate) fn freshness(
+    store: &Store,
+    branch: &str,
+    realtime_live: bool,
+    now_ms: i64,
+) -> FreshnessView {
     freshness_within(store, branch, realtime_live, FRESH_FOR_MS, now_ms)
 }
 
@@ -196,7 +208,14 @@ pub(crate) fn freshness_within(
         .ok()
         .flatten()
         .is_some();
-    let pull = stream_freshness(store, &stream_key(branch), complete, realtime_live, fresh_for_ms, now_ms);
+    let pull = stream_freshness(
+        store,
+        &stream_key(branch),
+        complete,
+        realtime_live,
+        fresh_for_ms,
+        now_ms,
+    );
     worse_of(pull, catalog_freshness(store, branch, now_ms))
 }
 
@@ -253,7 +272,11 @@ fn worse_of(a: FreshnessView, b: FreshnessView) -> FreshnessView {
         "stale" => 1,
         _ => 2,
     };
-    if rank(&b) > rank(&a) { b } else { a }
+    if rank(&b) > rank(&a) {
+        b
+    } else {
+        a
+    }
 }
 
 fn stream_freshness(
@@ -271,13 +294,33 @@ fn stream_freshness(
     let (state, reason) = if store.future_schema() {
         ("stale", Some("newer_build".to_string()))
     } else if !complete {
-        ("bootstrapping", Some(err_kind.as_deref().map(reason_of).unwrap_or_else(|| "never_synced".into())))
+        (
+            "bootstrapping",
+            Some(
+                err_kind
+                    .as_deref()
+                    .map(reason_of)
+                    .unwrap_or_else(|| "never_synced".into()),
+            ),
+        )
     } else if let Some(k) = err_kind.as_deref() {
         ("stale", Some(reason_of(k)))
-    } else if last_ok.map(|t| now_ms - t <= fresh_for_ms).unwrap_or(false) || (realtime_live && last_ok.is_some()) {
+    } else if last_ok.map(|t| now_ms - t <= fresh_for_ms).unwrap_or(false)
+        || (realtime_live && last_ok.is_some())
+    {
         ("fresh", None)
     } else {
-        ("stale", Some(if last_ok.is_some() { "offline" } else { "never_synced" }.to_string()))
+        (
+            "stale",
+            Some(
+                if last_ok.is_some() {
+                    "offline"
+                } else {
+                    "never_synced"
+                }
+                .to_string(),
+            ),
+        )
     };
     FreshnessView {
         banner: banner_for(state, reason.as_deref()),
@@ -364,7 +407,9 @@ pub(crate) fn cursor_past_retention(
 /// older build after a rollback, must not leave a stale hint acting).
 pub(crate) fn advertised_retention(resp: &PullResponse) -> Option<i64> {
     let v2 = resp.protocol.flatten().is_some_and(|p| p >= 2);
-    resp.ledger_retention_hours.flatten().filter(|h| v2 && *h > 0)
+    resp.ledger_retention_hours
+        .flatten()
+        .filter(|h| v2 && *h > 0)
 }
 
 /// Did the branch's last complete snapshot list `ty`?
@@ -399,7 +444,11 @@ pub(crate) fn availability_list(
         .ok()
         .flatten()?;
     let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
-    if v.get("scope").and_then(|s| s.as_str()).map(|s| s != scope).unwrap_or(false) {
+    if v.get("scope")
+        .and_then(|s| s.as_str())
+        .map(|s| s != scope)
+        .unwrap_or(false)
+    {
         return None;
     }
     Some(
@@ -457,14 +506,26 @@ pub(crate) fn needs_branch_settings_refetch(row: Option<&serde_json::Value>, tri
 
 /// A field of the branch's settings row, when the server sends it (an older
 /// backend's row lacks the newer fields: `None`, not a default).
-pub(crate) fn branch_setting(store: &Store, branch_id: &str, field: &str) -> Option<serde_json::Value> {
-    branch_settings_row(store, branch_id).and_then(|mut v| v.get_mut(field).map(serde_json::Value::take))
+pub(crate) fn branch_setting(
+    store: &Store,
+    branch_id: &str,
+    field: &str,
+) -> Option<serde_json::Value> {
+    branch_settings_row(store, branch_id)
+        .and_then(|mut v| v.get_mut(field).map(serde_json::Value::take))
 }
 
 /// Set one field of the branch's settings row in place (a manager's write the
 /// next pull confirms). `false` when the device holds no row.
-pub(crate) fn patch_branch_setting(store: &Store, branch_id: &str, field: &str, value: &serde_json::Value) -> CoreResult<bool> {
-    let Some(mut row) = branch_settings_row(store, branch_id) else { return Ok(false) };
+pub(crate) fn patch_branch_setting(
+    store: &Store,
+    branch_id: &str,
+    field: &str,
+    value: &serde_json::Value,
+) -> CoreResult<bool> {
+    let Some(mut row) = branch_settings_row(store, branch_id) else {
+        return Ok(false);
+    };
     row[field] = value.clone();
     store.with_conn(|c| {
         c.execute(
@@ -493,7 +554,9 @@ pub(crate) fn fold_answer(
     id: &str,
     answer: &serde_json::Value,
 ) -> CoreResult<bool> {
-    let serde_json::Value::Object(fields) = answer else { return Ok(false) };
+    let serde_json::Value::Object(fields) = answer else {
+        return Ok(false);
+    };
     let folded = store.with_tx_touch(|tx, touched| {
         use rusqlite::OptionalExtension;
         let current: Option<String> = tx
@@ -503,9 +566,13 @@ pub(crate) fn fold_answer(
                 |r| r.get(0),
             )
             .optional()?;
-        let Some(current) = current else { return Ok(false) };
+        let Some(current) = current else {
+            return Ok(false);
+        };
         let mut row: serde_json::Value = serde_json::from_str(&current)?;
-        let Some(obj) = row.as_object_mut() else { return Ok(false) };
+        let Some(obj) = row.as_object_mut() else {
+            return Ok(false);
+        };
         for (k, v) in fields {
             obj.insert(k.clone(), v.clone());
         }
@@ -522,7 +589,11 @@ pub(crate) fn fold_answer(
 /// Has this branch completed a full snapshot? Until it has, the rows cannot
 /// answer "there is none".
 pub(crate) fn branch_snapshotted(store: &Store, branch_id: &str) -> bool {
-    store.kv_get(&format!("{K_LAST_FULL}{branch_id}")).ok().flatten().is_some()
+    store
+        .kv_get(&format!("{K_LAST_FULL}{branch_id}"))
+        .ok()
+        .flatten()
+        .is_some()
 }
 
 /// The branch's standard opening float from its settings row.
@@ -664,7 +735,9 @@ pub(crate) fn upsert_row(
     // A customer with changes of this device's (or a peer's backup) queued:
     // the feed row becomes its base and the queued changes are laid over it
     // again (`customer_sync`, the ledger's `srv_raw`), never dropped.
-    if ty == crate::customer_sync::TYPE && (protected || crate::customer_sync::shadowed(tx, branch, id)?) {
+    if ty == crate::customer_sync::TYPE
+        && (protected || crate::customer_sync::shadowed(tx, branch, id)?)
+    {
         return crate::customer_sync::feed_row(tx, branch, id, seq, data);
     }
     if protected {
@@ -696,12 +769,22 @@ pub(crate) fn upsert_row(
 fn held_over(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Vec<(String, String)>> {
     use rusqlite::OptionalExtension;
     let raw: Option<String> = tx
-        .query_row("SELECT v FROM kv WHERE k=?1", [format!("{K_HEAL}{branch}")], |r| r.get(0))
+        .query_row(
+            "SELECT v FROM kv WHERE k=?1",
+            [format!("{K_HEAL}{branch}")],
+            |r| r.get(0),
+        )
         .optional()?;
-    Ok(raw.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+    Ok(raw
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default())
 }
 
-fn save_held_over(tx: &rusqlite::Connection, branch: &str, rows: &[(String, String)]) -> CoreResult<()> {
+fn save_held_over(
+    tx: &rusqlite::Connection,
+    branch: &str,
+    rows: &[(String, String)],
+) -> CoreResult<()> {
     let k = format!("{K_HEAL}{branch}");
     if rows.is_empty() {
         tx.execute("DELETE FROM kv WHERE k=?1", [k])?;
@@ -724,7 +807,11 @@ fn note_held_over(tx: &rusqlite::Connection, branch: &str, ty: &str, id: &str) -
 /// and the type is re-fetched ONCE, landing the server's version (SYNC-U4).
 /// A row still held stays remembered, so nothing re-fetches over and over
 /// while its op waits (or sits dead).
-fn release_held_over(tx: &rusqlite::Connection, branch: &str, is_prot: &dyn Fn(&str, &str) -> bool) -> CoreResult<()> {
+fn release_held_over(
+    tx: &rusqlite::Connection,
+    branch: &str,
+    is_prot: &dyn Fn(&str, &str) -> bool,
+) -> CoreResult<()> {
     let rows = held_over(tx, branch)?;
     if rows.is_empty() {
         return Ok(());
@@ -777,7 +864,8 @@ fn put_kv(tx: &rusqlite::Connection, k: &str, v: &str) -> CoreResult<()> {
 /// Apply one response page in ONE transaction, cursor included (A1–A4).
 /// `move_cursor=false` for a self-heal refetch. Returns changes applied.
 /// A snapshot's rows by type, as raw slices of the response body.
-pub(crate) type RawRows<'a> = std::collections::HashMap<String, Vec<&'a serde_json::value::RawValue>>;
+pub(crate) type RawRows<'a> =
+    std::collections::HashMap<String, Vec<&'a serde_json::value::RawValue>>;
 
 /// Decode a pull body: everything but `data` into the generated response, and
 /// `data`'s rows left raw (parsed one at a time as they are applied).
@@ -788,10 +876,15 @@ pub(crate) fn decode_pull(body: &str) -> CoreResult<(PullResponse, Option<RawRow
 /// [`decode_pull`], plus the replay ops the server says it takes
 /// (`server_features`; empty from a server that predates the field). Read
 /// apart from the generated model, which does not know the field.
-pub(crate) fn decode_pull_ex(body: &str) -> CoreResult<(PullResponse, Option<RawRows<'_>>, Vec<String>)> {
+pub(crate) fn decode_pull_ex(
+    body: &str,
+) -> CoreResult<(PullResponse, Option<RawRows<'_>>, Vec<String>)> {
     use serde_json::value::RawValue;
-    let decode = |e: serde_json::Error| CoreError::Internal { detail: format!("decode: {e}") };
-    let mut top: std::collections::HashMap<&str, &RawValue> = serde_json::from_str(body).map_err(decode)?;
+    let decode = |e: serde_json::Error| CoreError::Internal {
+        detail: format!("decode: {e}"),
+    };
+    let mut top: std::collections::HashMap<&str, &RawValue> =
+        serde_json::from_str(body).map_err(decode)?;
     let features: Vec<String> = top
         .remove("server_features")
         .and_then(|f| serde_json::from_str(f.get()).ok())
@@ -819,12 +912,19 @@ fn each_row(
     if let Some(raw) = raw {
         for r in raw.get(ty).map(Vec::as_slice).unwrap_or_default() {
             let v: serde_json::Value =
-                serde_json::from_str(r.get()).map_err(|e| CoreError::Internal { detail: format!("decode: {e}") })?;
+                serde_json::from_str(r.get()).map_err(|e| CoreError::Internal {
+                    detail: format!("decode: {e}"),
+                })?;
             f(&v)?;
         }
         return Ok(());
     }
-    if let Some(rows) = resp.data.as_ref().and_then(|d| d.get(ty)).and_then(|v| v.as_array()) {
+    if let Some(rows) = resp
+        .data
+        .as_ref()
+        .and_then(|d| d.get(ty))
+        .and_then(|v| v.as_array())
+    {
         for v in rows {
             f(v)?;
         }
@@ -840,7 +940,16 @@ pub(crate) fn apply_page(
     protected: &Protected,
     move_cursor: bool,
 ) -> CoreResult<u32> {
-    apply_page_with(store, branch, resp, None, protected, move_cursor, None, &mut |_| Ok(()))
+    apply_page_with(
+        store,
+        branch,
+        resp,
+        None,
+        protected,
+        move_cursor,
+        None,
+        &mut |_| Ok(()),
+    )
 }
 
 /// What a PAGED full snapshot has delivered so far (backend `snapshot_cursor`):
@@ -857,7 +966,10 @@ pub(crate) struct SnapshotPaging {
 pub(crate) const LEDGER_PAGE_SIZE: i64 = 5_000;
 
 /// `hook` runs after each row write (tests inject a crash).
-#[allow(clippy::too_many_arguments, reason = "one page's inputs and the seams the tests drive")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one page's inputs and the seams the tests drive"
+)]
 pub(crate) fn apply_page_with(
     store: &Store,
     branch: &str,
@@ -896,7 +1008,13 @@ pub(crate) fn apply_page_with(
             };
             // Tills first: a movement or refund is swept by its till's state.
             let mut ordered: Vec<&String> = types.iter().collect();
-            ordered.sort_by_key(|t| if t.as_str() == crate::ledger::T_TILL { 0 } else { 1 });
+            ordered.sort_by_key(|t| {
+                if t.as_str() == crate::ledger::T_TILL {
+                    0
+                } else {
+                    1
+                }
+            });
             for ty in ordered {
                 if crate::ledger::is_ledger_type(ty) {
                     let mut present = std::collections::HashSet::new();
@@ -927,7 +1045,11 @@ pub(crate) fn apply_page_with(
                 }
                 let mut present = std::collections::HashSet::new();
                 each_row(resp, raw, ty, &mut |r| {
-                    let id = r.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                    let id = r
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
                     if id.is_empty() {
                         return Ok(());
                     }
@@ -945,7 +1067,8 @@ pub(crate) fn apply_page_with(
                     continue;
                 }
                 // delete server-origin rows absent from the snapshot (non-protected)
-                let mut stmt = tx.prepare("SELECT id FROM sync_rows WHERE branch_id=?1 AND type=?2")?;
+                let mut stmt =
+                    tx.prepare("SELECT id FROM sync_rows WHERE branch_id=?1 AND type=?2")?;
                 let existing: Vec<String> = stmt
                     .query_map(rusqlite::params![branch, ty], |r| r.get(0))?
                     .collect::<Result<_, _>>()?;
@@ -981,8 +1104,16 @@ pub(crate) fn apply_page_with(
                 if let Some(next) = next {
                     put_kv(tx, &format!("{K_NEXT}{branch}"), &next.to_string())?;
                 }
-                put_kv(tx, &format!("{K_LAST_FULL}{branch}"), &madar_time::OffsetDateTime::now_utc().rfc3339())?;
-                put_kv(tx, &format!("{K_TYPES}{branch}"), &serde_json::to_string(&covered)?)?;
+                put_kv(
+                    tx,
+                    &format!("{K_LAST_FULL}{branch}"),
+                    &madar_time::OffsetDateTime::now_utc().rfc3339(),
+                )?;
+                put_kv(
+                    tx,
+                    &format!("{K_TYPES}{branch}"),
+                    &serde_json::to_string(&covered)?,
+                )?;
                 if let Some(w) = window {
                     set_stream_window(tx, branch, &w)?;
                 }
@@ -1049,7 +1180,10 @@ pub(crate) fn apply_page_with(
 }
 
 /// The ledger window of the stream's last complete snapshot.
-fn stream_window(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Option<madar_time::OffsetDateTime>> {
+fn stream_window(
+    tx: &rusqlite::Connection,
+    branch: &str,
+) -> CoreResult<Option<madar_time::OffsetDateTime>> {
     use rusqlite::OptionalExtension;
     let w: Option<Option<String>> = tx
         .query_row(
@@ -1061,7 +1195,11 @@ fn stream_window(tx: &rusqlite::Connection, branch: &str) -> CoreResult<Option<m
     Ok(w.flatten().as_deref().and_then(parse_ts))
 }
 
-fn set_stream_window(tx: &rusqlite::Connection, branch: &str, w: &madar_time::OffsetDateTime) -> CoreResult<()> {
+fn set_stream_window(
+    tx: &rusqlite::Connection,
+    branch: &str,
+    w: &madar_time::OffsetDateTime,
+) -> CoreResult<()> {
     tx.execute(
         "INSERT INTO sync_streams(stream, scope_key, window_from) VALUES(?1, ?2, ?3)
          ON CONFLICT(stream) DO UPDATE SET window_from=excluded.window_from",
@@ -1082,9 +1220,12 @@ pub(crate) fn local_checksums(store: &Store, branch: &str, types: &[String]) -> 
     for ty in types.iter().filter(|t| !is_ledger(t)) {
         let rows: Vec<(String, i64)> = store
             .with_conn(|c| {
-                let mut st = c.prepare("SELECT id, seq FROM sync_rows WHERE branch_id=?1 AND type=?2")?;
+                let mut st =
+                    c.prepare("SELECT id, seq FROM sync_rows WHERE branch_id=?1 AND type=?2")?;
                 let v = st
-                    .query_map(rusqlite::params![branch, ty], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .query_map(rusqlite::params![branch, ty], |r| {
+                        Ok((r.get(0)?, r.get(1)?))
+                    })?
                     .collect::<Result<Vec<_>, _>>()?;
                 Ok(v)
             })
@@ -1108,7 +1249,9 @@ pub(crate) fn local_checksums(store: &Store, branch: &str, types: &[String]) -> 
 /// `bool` for `own`) refuses — and one refusal used to drop the WHOLE map, so
 /// every cap an owner set silently read as unlimited on the till. Read each
 /// field on its own; null is unrestricted.
-fn limits_from_row(v: Option<&serde_json::Value>) -> std::collections::BTreeMap<String, madar_authz::Limits> {
+fn limits_from_row(
+    v: Option<&serde_json::Value>,
+) -> std::collections::BTreeMap<String, madar_authz::Limits> {
     let Some(serde_json::Value::Object(m)) = v else {
         return Default::default();
     };
@@ -1129,17 +1272,24 @@ fn limits_from_row(v: Option<&serde_json::Value>) -> std::collections::BTreeMap<
         .collect()
 }
 
-pub(crate) fn grants_from_teller_row(row: &serde_json::Value) -> Option<crate::session::AuthzGrants> {
+pub(crate) fn grants_from_teller_row(
+    row: &serde_json::Value,
+) -> Option<crate::session::AuthzGrants> {
     let keys = |f: &str| -> Option<Vec<String>> {
-        row.get(f)
-            .and_then(|p| p.as_array())
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+        row.get(f).and_then(|p| p.as_array()).map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
     };
     keys("capabilities").map(|capabilities| crate::session::AuthzGrants {
         capabilities,
         ask_manager: keys("ask_manager").unwrap_or_default(),
         limits: limits_from_row(row.get("limits")),
-        owner: row.get("is_owner").and_then(|x| x.as_bool()).unwrap_or(false),
+        owner: row
+            .get("is_owner")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false),
     })
 }
 
@@ -1153,7 +1303,10 @@ mod limits_row_tests {
                 { "max_amount": 500, "max_percent": null, "max_value": null, "max_age_minutes": null, "own": null } }
         });
         let g = super::grants_from_teller_row(&row).unwrap();
-        assert_eq!(g.limits["orders.discount.manual_amount"].max_amount, Some(500));
+        assert_eq!(
+            g.limits["orders.discount.manual_amount"].max_amount,
+            Some(500)
+        );
         assert!(!g.limits["orders.discount.manual_amount"].own);
     }
 }
@@ -1161,7 +1314,8 @@ mod limits_row_tests {
 pub(crate) fn rows_of_type(store: &Store, branch: &str, ty: &str) -> Vec<serde_json::Value> {
     store
         .with_conn(|c| {
-            let mut st = c.prepare("SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 ORDER BY id")?;
+            let mut st =
+                c.prepare("SELECT data FROM sync_rows WHERE branch_id=?1 AND type=?2 ORDER BY id")?;
             let v = st
                 .query_map(rusqlite::params![branch, ty], |r| r.get::<_, String>(0))?
                 .collect::<Result<Vec<_>, _>>()?;
@@ -1255,7 +1409,10 @@ where
 
 impl MadarCore {
     fn set_phase(&self, phase: &str) {
-        self.sync_state.lock().unwrap_or_else(|e| e.into_inner()).phase = phase.into();
+        self.sync_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .phase = phase.into();
     }
 
     /// POST /sync/pull and return the raw body (decoded by [`decode_pull`]).
@@ -1288,9 +1445,10 @@ impl MadarCore {
             request.snapshot_cursor = cursor.map(|c| Some(Box::new(c)));
         }
         let config = self.api.config();
-        let mut rb = config
-            .client
-            .request(reqwest::Method::POST, format!("{}/sync/pull", config.base_path));
+        let mut rb = config.client.request(
+            reqwest::Method::POST,
+            format!("{}/sync/pull", config.base_path),
+        );
         if let Some(since) = since {
             rb = rb.query(&[("since", since.to_string())]);
         }
@@ -1311,11 +1469,13 @@ impl MadarCore {
             .await
             .map_err(|e| crate::net::map_api_error::<()>(ApiError::Reqwest(e)))?;
         if status.is_client_error() || status.is_server_error() {
-            return Err(crate::net::map_api_error::<()>(ApiError::ResponseError(ResponseContent {
-                status,
-                content,
-                entity: None,
-            })));
+            return Err(crate::net::map_api_error::<()>(ApiError::ResponseError(
+                ResponseContent {
+                    status,
+                    content,
+                    entity: None,
+                },
+            )));
         }
         Ok(content)
     }
@@ -1326,7 +1486,12 @@ impl MadarCore {
         let pulled_with = self.api.bearer();
         let res = single_flight(&self.scheduler.pull_flight, || self.pull_inner(full)).await;
         if let Some(branch) = self.sync_branch() {
-            record_pull_outcome(&self.store, &branch, res.as_ref().map(|_| ()), madar_time::OffsetDateTime::now_utc().unix_millis());
+            record_pull_outcome(
+                &self.store,
+                &branch,
+                res.as_ref().map(|_| ()),
+                madar_time::OffsetDateTime::now_utc().unix_millis(),
+            );
         }
         // A pull is a real network round trip: its outcome is connectivity
         // evidence exactly like an outbox send (the backlog must not mask it).
@@ -1351,14 +1516,19 @@ impl MadarCore {
             Err(e)
                 if crate::net::account_ended_code(e)
                     .is_some_and(|code| self.account_ended(code, pulled_with.as_deref())) => {}
-            Err(CoreError::Unauthenticated { .. }) if self.sync_branch().is_some() && self.api.has_bearer() => {
+            Err(CoreError::Unauthenticated { .. })
+                if self.sync_branch().is_some() && self.api.has_bearer() =>
+            {
                 use std::sync::atomic::Ordering::Relaxed;
                 if self.borrowed_token.load(Relaxed) {
                     self.invalidate_borrowed_token();
                 } else {
                     self.auth_paused.store(true, Relaxed);
                 }
-                self.push_diag("warn", "sync paused — session expired; sign in again to resume");
+                self.push_diag(
+                    "warn",
+                    "sync paused — session expired; sign in again to resume",
+                );
             }
             Err(_) => {}
         }
@@ -1379,9 +1549,11 @@ impl MadarCore {
     }
 
     async fn pull_inner(&self, full: bool) -> Result<u32, CoreError> {
-        let branch = self.sync_branch().ok_or_else(|| CoreError::Unauthenticated {
-            detail: "not signed in".into(),
-        })?;
+        let branch = self
+            .sync_branch()
+            .ok_or_else(|| CoreError::Unauthenticated {
+                detail: "not signed in".into(),
+            })?;
         let mut since: Option<i64> = if full {
             None
         } else {
@@ -1452,7 +1624,9 @@ impl MadarCore {
                     match next_cursor {
                         Some(c) => page_cursor = Some(c),
                         None => {
-                            return Err(CoreError::Internal { detail: "sync pull: a full page has more but no cursor".into() });
+                            return Err(CoreError::Internal {
+                                detail: "sync pull: a full page has more but no cursor".into(),
+                            });
                         }
                     }
                 } else {
@@ -1461,16 +1635,33 @@ impl MadarCore {
                 continue;
             }
             // A paged snapshot states its checksums on its first page.
-            let server = if resp.full { first_checksums.clone().unwrap_or_else(|| server_checksums(&resp)) } else { server_checksums(&resp) };
+            let server = if resp.full {
+                first_checksums
+                    .clone()
+                    .unwrap_or_else(|| server_checksums(&resp))
+            } else {
+                server_checksums(&resp)
+            };
             let types: Vec<String> = server.keys().cloned().collect();
             let local = local_checksums(&self.store, &branch, &types);
             let mismatched = mismatched_types(&server, &local);
             let mut stale = None;
             if !mismatched.is_empty() {
-                let fix_body = self.post_pull(None, &branch, Some(mismatched.clone()), None).await?;
+                let fix_body = self
+                    .post_pull(None, &branch, Some(mismatched.clone()), None)
+                    .await?;
                 let (fix, fix_raw) = decode_pull(&fix_body)?;
                 let protected = protected_rows(&self.store);
-                applied += apply_page_with(&self.store, &branch, &fix, fix_raw.as_ref(), &protected, false, None, &mut |_| Ok(()))?;
+                applied += apply_page_with(
+                    &self.store,
+                    &branch,
+                    &fix,
+                    fix_raw.as_ref(),
+                    &protected,
+                    false,
+                    None,
+                    &mut |_| Ok(()),
+                )?;
                 let local = local_checksums(&self.store, &branch, &mismatched);
                 let healed = mismatched_types(&server_checksums(&fix), &local).is_empty();
                 if !healed {
@@ -1500,24 +1691,52 @@ impl MadarCore {
             // clients new enough), and the (id, seq) checksums never notice. Ask
             // for that one type once per run; whatever happens, the pull is fine.
             let cached = branch_settings_row(&self.store, &branch);
-            if needs_branch_settings_refetch(cached.as_ref(), !self.branch_fills.first_settings_refetch()) {
+            if needs_branch_settings_refetch(
+                cached.as_ref(),
+                !self.branch_fills.first_settings_refetch(),
+            ) {
                 let refetched: Result<u32, CoreError> = async {
-                    let body = self.post_pull(None, &branch, Some(vec!["branch_settings".to_string()]), None).await?;
+                    let body = self
+                        .post_pull(
+                            None,
+                            &branch,
+                            Some(vec!["branch_settings".to_string()]),
+                            None,
+                        )
+                        .await?;
                     let (fix, fix_raw) = decode_pull(&body)?;
                     let protected = protected_rows(&self.store);
-                    apply_page_with(&self.store, &branch, &fix, fix_raw.as_ref(), &protected, false, None, &mut |_| Ok(()))
+                    apply_page_with(
+                        &self.store,
+                        &branch,
+                        &fix,
+                        fix_raw.as_ref(),
+                        &protected,
+                        false,
+                        None,
+                        &mut |_| Ok(()),
+                    )
                 }
                 .await;
                 match refetched {
                     Ok(n) => applied += n,
-                    Err(e) => crate::obs::capture_bg_warning("sync.settings_refetch", format!("branch_settings refetch failed: {e}")),
+                    Err(e) => crate::obs::capture_bg_warning(
+                        "sync.settings_refetch",
+                        format!("branch_settings refetch failed: {e}"),
+                    ),
                 }
             }
-            self.store
-                .kv_put(&format!("{K_LAST_OK}{branch}"), &madar_time::OffsetDateTime::now_utc().rfc3339())?;
+            self.store.kv_put(
+                &format!("{K_LAST_OK}{branch}"),
+                &madar_time::OffsetDateTime::now_utc().rfc3339(),
+            )?;
             // Cloud wins: a LAN peer's row the feed should have confirmed by now
             // and did not is not the server's.
-            let cursor = self.store.kv_get(&format!("{K_NEXT}{branch}"))?.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+            let cursor = self
+                .store
+                .kv_get(&format!("{K_NEXT}{branch}"))?
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
             let purged = self.store.with_tx_touch(|tx, touched| {
                 let k = crate::lan_sync::purge_unconfirmed(tx, &branch, cursor)?;
                 crate::lan_sync::reset_after_pull(tx, &branch)?;
@@ -1537,11 +1756,19 @@ impl MadarCore {
             if applied > 0 {
                 self.adopt_feed_permissions(&branch);
             }
-            self.sync_state.lock().unwrap_or_else(|e| e.into_inner()).stale_reason = stale;
+            self.sync_state
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .stale_reason = stale;
             // §11.7: after rows land, fetch the files they reference (non-fatal).
-            let b = bundle
-                .as_ref()
-                .map(|v| (v.url.clone(), v.seq, v.bytes.max(0) as u64, v.sha256.clone()));
+            let b = bundle.as_ref().map(|v| {
+                (
+                    v.url.clone(),
+                    v.seq,
+                    v.bytes.max(0) as u64,
+                    v.sha256.clone(),
+                )
+            });
             let _ = self.sync_assets_after_pull(b).await;
             // Once per branch: the past tills older than the snapshot window.
             self.backfill_till_history(&branch).await;
@@ -1564,7 +1791,14 @@ impl MadarCore {
     /// rolled back to one that does not say it takes an op is heard at once.
     fn remember_server_features(&self, features: &[String]) {
         let v = serde_json::json!(features).to_string();
-        if self.store.kv_get(K_SERVER_FEATURES).ok().flatten().as_deref() != Some(v.as_str()) {
+        if self
+            .store
+            .kv_get(K_SERVER_FEATURES)
+            .ok()
+            .flatten()
+            .as_deref()
+            != Some(v.as_str())
+        {
             let _ = self.store.kv_put(K_SERVER_FEATURES, &v);
         }
     }
@@ -1585,7 +1819,9 @@ impl MadarCore {
         let key = format!("{K_RETENTION_H}{branch}");
         let held = self.store.kv_get(&key).ok().flatten();
         let _ = match advertised_retention(resp) {
-            Some(h) if held.as_deref() != Some(h.to_string().as_str()) => self.store.kv_put(&key, &h.to_string()),
+            Some(h) if held.as_deref() != Some(h.to_string().as_str()) => {
+                self.store.kv_put(&key, &h.to_string())
+            }
             None if held.is_some() => self.store.kv_delete(&key),
             _ => Ok(()),
         };
@@ -1633,21 +1869,32 @@ impl MadarCore {
         let sections = rows_of_type(store, branch, "floor_section");
         let mut tables = rows_of_type(store, branch, "floor_table");
         let label = |v: &serde_json::Value| {
-            v.get("label").and_then(|l| l.as_str()).unwrap_or("").to_lowercase()
+            v.get("label")
+                .and_then(|l| l.as_str())
+                .unwrap_or("")
+                .to_lowercase()
         };
         tables.sort_by_key(label);
-        if let (Ok(s), Ok(t)) = (serde_json::to_string(&sections), serde_json::to_string(&tables)) {
+        if let (Ok(s), Ok(t)) = (
+            serde_json::to_string(&sections),
+            serde_json::to_string(&tables),
+        ) {
             if crate::held::save_floor(store, &s, &t).is_ok() {
                 self.reapply_pending_floor_ops();
             }
         }
 
         // The "wants to move inside" waitlist, from the feed at its cursor.
-        let transfers: Vec<crate::held::TransferWire> = rows_of_type(store, branch, "table_transfer")
-            .into_iter()
-            .filter_map(|v| serde_json::from_value(v).ok())
-            .collect();
-        let next = store.kv_get(&format!("{K_NEXT}{branch}")).ok().flatten().and_then(|v| v.parse().ok());
+        let transfers: Vec<crate::held::TransferWire> =
+            rows_of_type(store, branch, "table_transfer")
+                .into_iter()
+                .filter_map(|v| serde_json::from_value(v).ok())
+                .collect();
+        let next = store
+            .kv_get(&format!("{K_NEXT}{branch}"))
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok());
         let _ = crate::held::transfers_from_feed(store, transfers, &self.pending_held_ids(), next);
 
         // Addons, in the `/addon-items` shape the catalogue reads (a branch-
@@ -1720,17 +1967,26 @@ impl MadarCore {
     /// changed in the dashboard reaches the till with the feed). A row without
     /// `tax_policy` (an older server) changes nothing.
     pub(crate) fn adopt_feed_tax_policy(&self, branch: &str) {
-        let Some(row) = branch_settings_row(&self.store, branch) else { return };
-        let Some(p) = row.get("tax_policy").filter(|p| p.is_object()) else { return };
+        let Some(row) = branch_settings_row(&self.store, branch) else {
+            return;
+        };
+        let Some(p) = row.get("tax_policy").filter(|p| p.is_object()) else {
+            return;
+        };
         let (Some(rate), Some(incl), Some(sc), Some(sct)) = (
             p.get("tax_rate").and_then(serde_json::Value::as_f64),
             p.get("tax_inclusive").and_then(serde_json::Value::as_bool),
-            p.get("service_charge_rate").and_then(serde_json::Value::as_f64),
-            p.get("service_charge_taxable").and_then(serde_json::Value::as_bool),
+            p.get("service_charge_rate")
+                .and_then(serde_json::Value::as_f64),
+            p.get("service_charge_taxable")
+                .and_then(serde_json::Value::as_bool),
         ) else {
             return;
         };
-        let table = row.get("org_require_table_for_orders").and_then(serde_json::Value::as_bool).unwrap_or(false);
+        let table = row
+            .get("org_require_table_for_orders")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
         self.adopt_tax_policy(rate, incl, sc, sct, table);
     }
 
@@ -1738,7 +1994,9 @@ impl MadarCore {
     /// (a grant or a revocation reaches the till with the feed, offline sign-ins
     /// included). A row without `permissions` (an older server) changes nothing.
     pub(crate) fn adopt_feed_permissions(&self, branch: &str) {
-        let Some(user) = self.current_session().map(|s| s.user_id) else { return };
+        let Some(user) = self.current_session().map(|s| s.user_id) else {
+            return;
+        };
         // A person deactivated since they unlocked this till OFFLINE (no
         // token the server could revoke) is no longer listed: their session
         // stops as a revoked one does, asking for a sign-in they cannot make
@@ -1750,8 +2008,14 @@ impl MadarCore {
             .as_ref()
             .is_some_and(|s| s.token.is_none());
         if offline_only && !crate::session::feed_lists_live(&self.store, branch, &user) {
-            if !self.auth_paused.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                self.push_diag("warn", "the signed-in person is no longer active: sign in again");
+            if !self
+                .auth_paused
+                .swap(true, std::sync::atomic::Ordering::Relaxed)
+            {
+                self.push_diag(
+                    "warn",
+                    "the signed-in person is no longer active: sign in again",
+                );
                 self.store.emit_changes([crate::changes::SYNC]);
             }
             return;
@@ -1793,7 +2057,11 @@ impl MadarCore {
             .iter()
             .filter_map(|p| p.as_str())
             .filter_map(|p| p.split_once(':'))
-            .map(|(r, a)| crate::session::PermissionEntry { resource: r.to_string(), action: a.to_string(), granted: true })
+            .map(|(r, a)| crate::session::PermissionEntry {
+                resource: r.to_string(),
+                action: a.to_string(),
+                granted: true,
+            })
             .collect();
         let blob = {
             let mut g = self.session.write().unwrap_or_else(|e| e.into_inner());
@@ -2004,8 +2272,8 @@ mod tests {
     /// AFTER the in-flight request went out cannot be in its response.
     #[tokio::test]
     async fn a_change_announced_after_the_request_went_out_is_not_coalesced_away() {
-        use std::sync::Arc;
         use std::sync::atomic::{AtomicU32, Ordering};
+        use std::sync::Arc;
 
         let flight = Arc::new(PullFlight::default());
         let pulls = Arc::new(AtomicU32::new(0));
@@ -2057,8 +2325,8 @@ mod tests {
     /// of callers still costs exactly one request.
     #[tokio::test]
     async fn callers_with_nothing_newer_to_fetch_still_share_one_request() {
-        use std::sync::Arc;
         use std::sync::atomic::{AtomicU32, Ordering};
+        use std::sync::Arc;
 
         let flight = Arc::new(PullFlight::default());
         let pulls = Arc::new(AtomicU32::new(0));
@@ -2154,7 +2422,11 @@ mod tests {
         store.kv_get(&format!("{K_NEXT}{B}")).unwrap()
     }
 
-    fn delivery_change(seq: i64, id: &str, data: serde_json::Value) -> madar_api::models::PullChange {
+    fn delivery_change(
+        seq: i64,
+        id: &str,
+        data: serde_json::Value,
+    ) -> madar_api::models::PullChange {
         madar_api::models::PullChange {
             seq,
             r#type: "delivery".into(),
@@ -2197,7 +2469,10 @@ mod tests {
         assert_eq!(seq, 5, "the seq stays: the feed's next change still lands");
         assert_eq!(data["status"], "preparing");
         assert_eq!(data["preparing_at"], "2026-09-26T10:02:00Z");
-        assert!(data["confirmed_at"].is_null(), "a field the server cleared is cleared");
+        assert!(
+            data["confirmed_at"].is_null(),
+            "a field the server cleared is cleared"
+        );
         assert_eq!(data["channel"], "pickup", "what the answer left out stays");
         assert!(
             sub.next(std::time::Duration::ZERO)
@@ -2212,7 +2487,14 @@ mod tests {
         apply_page(
             &store,
             B,
-            &incr(7, vec![delivery_change(7, "d1", serde_json::json!({"id": id, "status": "ready"}))]),
+            &incr(
+                7,
+                vec![delivery_change(
+                    7,
+                    "d1",
+                    serde_json::json!({"id": id, "status": "ready"}),
+                )],
+            ),
             &Protected::new(),
             true,
         )
@@ -2221,23 +2503,54 @@ mod tests {
 
         // No row here: nothing is invented (the feed brings it).
         let other = uid("d2");
-        assert!(!fold_answer(&store, B, "delivery", &other, &serde_json::json!({"id": other})).unwrap());
+        assert!(!fold_answer(
+            &store,
+            B,
+            "delivery",
+            &other,
+            &serde_json::json!({"id": other})
+        )
+        .unwrap());
         assert!(row(&store, "delivery", "d2").is_none());
     }
 
     #[test]
     fn pull_applies_page_and_cursor_in_one_tx() {
         let store = Store::open("").unwrap();
-        apply_page(&store, B, &incr(5, vec![change(5, "menu_item", "a", "upsert", 1)]), &Protected::new(), true).unwrap();
-        let page = incr(9, vec![change(7, "menu_item", "a", "upsert", 2), change(9, "menu_item", "b", "upsert", 3)]);
+        apply_page(
+            &store,
+            B,
+            &incr(5, vec![change(5, "menu_item", "a", "upsert", 1)]),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
+        let page = incr(
+            9,
+            vec![
+                change(7, "menu_item", "a", "upsert", 2),
+                change(9, "menu_item", "b", "upsert", 3),
+            ],
+        );
         // crash after the first row write
-        let err = apply_page_with(&store, B, &page, None, &Protected::new(), true, None, &mut |n| {
-            if n >= 1 {
-                Err(CoreError::Internal { detail: "killed".into() })
-            } else {
-                Ok(())
-            }
-        });
+        let err = apply_page_with(
+            &store,
+            B,
+            &page,
+            None,
+            &Protected::new(),
+            true,
+            None,
+            &mut |n| {
+                if n >= 1 {
+                    Err(CoreError::Internal {
+                        detail: "killed".into(),
+                    })
+                } else {
+                    Ok(())
+                }
+            },
+        );
         assert!(err.is_err());
         assert_eq!(cursor(&store).as_deref(), Some("5"), "cursor unchanged");
         assert_eq!(row(&store, "menu_item", "a").unwrap().0, 5, "row unchanged");
@@ -2255,8 +2568,18 @@ mod tests {
         let order = serde_json::json!({"id": "o1", "idempotency_key": uid("k1"), "till_id": uid("t1"), "branch_id": B,
             "status": "completed", "payment_method": "cash", "total_amount": 700, "created_at": "2026-09-14T09:00:00Z",
             "payment_legs": [{"method": "cash", "amount": 700, "is_cash": true}], "items": [{"item_name": "Latte \"hot\" \u{e9} \\ tab\t"}]});
-        let mut page = full(ALL_TYPES, vec![("till", till), ("order", order), ("discount", serde_json::json!({"id": "d1", "v": 1}))], 42);
-        page.ledger_window = Some(Some(Box::new(madar_api::models::LedgerWindow::new("2026-09-12T00:00:00Z".into()))));
+        let mut page = full(
+            ALL_TYPES,
+            vec![
+                ("till", till),
+                ("order", order),
+                ("discount", serde_json::json!({"id": "d1", "v": 1})),
+            ],
+            42,
+        );
+        page.ledger_window = Some(Some(Box::new(madar_api::models::LedgerWindow::new(
+            "2026-09-12T00:00:00Z".into(),
+        ))));
         let body = serde_json::to_string(&page).unwrap();
 
         let a = Store::open("").unwrap();
@@ -2265,13 +2588,29 @@ mod tests {
         let (resp, raw) = decode_pull(&body).unwrap();
         assert!(resp.data.is_none(), "rows are not decoded up front");
         assert_eq!(raw.as_ref().unwrap()["order"].len(), 1);
-        apply_page_with(&b, B, &resp, raw.as_ref(), &Protected::new(), true, None, &mut |_| Ok(())).unwrap();
+        apply_page_with(
+            &b,
+            B,
+            &resp,
+            raw.as_ref(),
+            &Protected::new(),
+            true,
+            None,
+            &mut |_| Ok(()),
+        )
+        .unwrap();
 
         let dump = |s: &Store| -> Vec<String> {
             s.with_conn(|c| {
                 let mut out = Vec::new();
-                for (table, order_by) in [("sync_rows", "type, id"), ("ledger_tills", "id"), ("ledger_orders", "okey"), ("ledger_payments", "okey, idx")] {
-                    let mut st = c.prepare(&format!("SELECT * FROM {table} ORDER BY {order_by}"))?;
+                for (table, order_by) in [
+                    ("sync_rows", "type, id"),
+                    ("ledger_tills", "id"),
+                    ("ledger_orders", "okey"),
+                    ("ledger_payments", "okey, idx"),
+                ] {
+                    let mut st =
+                        c.prepare(&format!("SELECT * FROM {table} ORDER BY {order_by}"))?;
                     let cols = st.column_count();
                     let rows = st.query_map([], |r| {
                         let mut line = Vec::new();
@@ -2284,21 +2623,33 @@ mod tests {
                     for row in rows {
                         let row = row?;
                         // Local write stamps differ between the two runs.
-                        out.push(format!("{table}:{}", row.split('|').filter(|x| !x.starts_with("Integer(17")).collect::<Vec<_>>().join("|")));
+                        out.push(format!(
+                            "{table}:{}",
+                            row.split('|')
+                                .filter(|x| !x.starts_with("Integer(17"))
+                                .collect::<Vec<_>>()
+                                .join("|")
+                        ));
                     }
                 }
                 Ok(out)
             })
             .map(|mut out| {
                 for k in [K_NEXT, K_TYPES] {
-                    out.push(format!("{k}={:?}", s.kv_get(&format!("{k}{B}")).ok().flatten()));
+                    out.push(format!(
+                        "{k}={:?}",
+                        s.kv_get(&format!("{k}{B}")).ok().flatten()
+                    ));
                 }
                 out
             })
             .unwrap()
         };
         let (da, db) = (dump(&a), dump(&b));
-        assert!(da.iter().any(|l| l.starts_with("ledger_orders:")), "the order landed: {da:?}");
+        assert!(
+            da.iter().any(|l| l.starts_with("ledger_orders:")),
+            "the order landed: {da:?}"
+        );
         assert_eq!(da, db);
         let window = |s: &Store| s.with_conn(|c| stream_window(c, B)).unwrap();
         assert!(window(&a).is_some());
@@ -2308,13 +2659,34 @@ mod tests {
     #[test]
     fn upsert_older_seq_ignored() {
         let store = Store::open("").unwrap();
-        apply_page(&store, B, &incr(10, vec![change(10, "discount", "d", "upsert", 2)]), &Protected::new(), true).unwrap();
-        apply_page(&store, B, &incr(10, vec![change(4, "discount", "d", "upsert", 1)]), &Protected::new(), true).unwrap();
+        apply_page(
+            &store,
+            B,
+            &incr(10, vec![change(10, "discount", "d", "upsert", 2)]),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
+        apply_page(
+            &store,
+            B,
+            &incr(10, vec![change(4, "discount", "d", "upsert", 1)]),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
         let (seq, data) = row(&store, "discount", "d").unwrap();
         assert_eq!(seq, 10);
         assert_eq!(data["v"], 2);
         // delete applies at any seq
-        apply_page(&store, B, &incr(11, vec![change(1, "discount", "d", "delete", 0)]), &Protected::new(), true).unwrap();
+        apply_page(
+            &store,
+            B,
+            &incr(11, vec![change(1, "discount", "d", "delete", 0)]),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
         assert!(row(&store, "discount", "d").is_none());
     }
 
@@ -2360,41 +2732,83 @@ mod tests {
             })
             .unwrap();
         // Page 1 carries drink A, page 2 (the last) carries only drink B.
-        let mut p1 = full(&["staff_drink"], vec![("staff_drink", drink("a", "2026-09-23", 5))], 20);
+        let mut p1 = full(
+            &["staff_drink"],
+            vec![("staff_drink", drink("a", "2026-09-23", 5))],
+            20,
+        );
         p1.has_more = true;
-        let p2 = full(&["staff_drink"], vec![("staff_drink", drink("b", "2026-09-23", 6))], 20);
+        let p2 = full(
+            &["staff_drink"],
+            vec![("staff_drink", drink("b", "2026-09-23", 6))],
+            20,
+        );
         let mut paging = SnapshotPaging::default();
         for page in [&p1, &p2] {
-            apply_page_with(&store, B, page, None, &Protected::new(), true, Some(&mut paging), &mut |_| Ok(())).unwrap();
+            apply_page_with(
+                &store,
+                B,
+                page,
+                None,
+                &Protected::new(),
+                true,
+                Some(&mut paging),
+                &mut |_| Ok(()),
+            )
+            .unwrap();
         }
         let local: Vec<String> = store
             .with_conn(|c| {
                 let mut st = c.prepare("SELECT id FROM ledger_staff_drinks ORDER BY id")?;
-                let v = st.query_map([], |r| r.get(0))?.collect::<Result<Vec<String>, _>>()?;
+                let v = st
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<Vec<String>, _>>()?;
                 Ok(v)
             })
             .unwrap();
         let mut want = vec![uid("a"), uid("b"), uid("old")];
         want.sort();
-        assert_eq!(local, want, "a drink only on page 1, and one older than 48 h, both survive");
+        assert_eq!(
+            local, want,
+            "a drink only on page 1, and one older than 48 h, both survive"
+        );
         for id in ["a", "b", "old"] {
-            assert!(row(&store, "staff_drink", id).is_some(), "{id} kept in the feed rows too");
+            assert!(
+                row(&store, "staff_drink", id).is_some(),
+                "{id} kept in the feed rows too"
+            );
         }
         // Never checksummed: a ledger type has no state checksum to heal against.
-        assert!(!local_checksums(&store, B, &["staff_drink".to_string()]).contains_key("staff_drink"));
+        assert!(
+            !local_checksums(&store, B, &["staff_drink".to_string()]).contains_key("staff_drink")
+        );
     }
 
     #[test]
     fn protected_row_survives_full_replace() {
         let store = Store::open("").unwrap();
-        apply_page(&store, B, &incr(3, vec![change(3, "open_ticket", "t1", "upsert", 1)]), &Protected::new(), true).unwrap();
+        apply_page(
+            &store,
+            B,
+            &incr(3, vec![change(3, "open_ticket", "t1", "upsert", 1)]),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
         let mut prot = Protected::new();
         prot.insert(("open_ticket".into(), uid("t1")));
         // snapshot lacks t1 → would delete, but it is protected
         apply_page(&store, B, &full(&["open_ticket"], vec![], 20), &prot, true).unwrap();
         assert!(row(&store, "open_ticket", "t1").is_some());
         // newer upsert of a protected row: data kept, seq advanced
-        apply_page(&store, B, &incr(21, vec![change(21, "open_ticket", "t1", "upsert", 9)]), &prot, true).unwrap();
+        apply_page(
+            &store,
+            B,
+            &incr(21, vec![change(21, "open_ticket", "t1", "upsert", 9)]),
+            &prot,
+            true,
+        )
+        .unwrap();
         let (seq, data) = row(&store, "open_ticket", "t1").unwrap();
         assert_eq!((seq, data["v"].as_i64()), (21, Some(1)));
     }
@@ -2412,14 +2826,38 @@ mod tests {
         // edits over it, so it never keeps stale local data to heal.
         let store = Store::open("").unwrap();
         let ty = vec!["open_ticket".to_string()];
-        let server: Checksums =
-            [("open_ticket".to_string(), TypeChecksum { count: 1, checksum: checksum_of(&[(uid("t1"), 21)]) })].into();
-        apply_page(&store, B, &incr(3, vec![change(3, "open_ticket", "t1", "upsert", 1)]), &Protected::new(), true).unwrap();
+        let server: Checksums = [(
+            "open_ticket".to_string(),
+            TypeChecksum {
+                count: 1,
+                checksum: checksum_of(&[(uid("t1"), 21)]),
+            },
+        )]
+        .into();
+        apply_page(
+            &store,
+            B,
+            &incr(3, vec![change(3, "open_ticket", "t1", "upsert", 1)]),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
         let mut prot = Protected::new();
         prot.insert(("open_ticket".into(), uid("t1")));
         // The server's version (merged elsewhere: v 9) while the op is queued.
-        apply_page(&store, B, &incr(21, vec![change(21, "open_ticket", "t1", "upsert", 9)]), &prot, true).unwrap();
-        assert_eq!(row(&store, "open_ticket", "t1").unwrap().1["v"], 1, "local data kept while protected");
+        apply_page(
+            &store,
+            B,
+            &incr(21, vec![change(21, "open_ticket", "t1", "upsert", 9)]),
+            &prot,
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            row(&store, "open_ticket", "t1").unwrap().1["v"],
+            1,
+            "local data kept while protected"
+        );
         apply_page(&store, B, &incr(22, vec![]), &prot, true).unwrap();
         assert!(
             mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty(),
@@ -2428,11 +2866,25 @@ mod tests {
         // The op leaves the queue; the next pull brings nothing for the row.
         apply_page(&store, B, &incr(23, vec![]), &Protected::new(), true).unwrap();
         let mismatch = mismatched_types(&server, &local_checksums(&store, B, &ty));
-        assert_eq!(mismatch, ty, "the checksum now asks for the server's version");
-        let fix = full(&["open_ticket"], vec![("open_ticket", serde_json::json!({"id": "t1", "seq": 21, "v": 9}))], 23);
+        assert_eq!(
+            mismatch, ty,
+            "the checksum now asks for the server's version"
+        );
+        let fix = full(
+            &["open_ticket"],
+            vec![(
+                "open_ticket",
+                serde_json::json!({"id": "t1", "seq": 21, "v": 9}),
+            )],
+            23,
+        );
         apply_page(&store, B, &fix, &Protected::new(), false).unwrap();
         let (seq, data) = row(&store, "open_ticket", "t1").unwrap();
-        assert_eq!((seq, data["v"].as_i64()), (21, Some(9)), "healed to the server's version");
+        assert_eq!(
+            (seq, data["v"].as_i64()),
+            (21, Some(9)),
+            "healed to the server's version"
+        );
         assert!(mismatched_types(&server, &local_checksums(&store, B, &ty)).is_empty());
         // Healed once: the next pull does not ask again.
         apply_page(&store, B, &incr(24, vec![]), &Protected::new(), true).unwrap();
@@ -2442,8 +2894,25 @@ mod tests {
     #[test]
     fn full_replace_deletes_server_rows_missing_from_snapshot() {
         let store = Store::open("").unwrap();
-        apply_page(&store, B, &incr(3, vec![change(2, "category", "gone", "upsert", 1), change(3, "category", "kept", "upsert", 1)]), &Protected::new(), true).unwrap();
-        let snap = full(&["category"], vec![("category", serde_json::json!({"id":"kept","seq":3,"v":5}))], 30);
+        apply_page(
+            &store,
+            B,
+            &incr(
+                3,
+                vec![
+                    change(2, "category", "gone", "upsert", 1),
+                    change(3, "category", "kept", "upsert", 1),
+                ],
+            ),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
+        let snap = full(
+            &["category"],
+            vec![("category", serde_json::json!({"id":"kept","seq":3,"v":5}))],
+            30,
+        );
         apply_page(&store, B, &snap, &Protected::new(), true).unwrap();
         assert!(row(&store, "category", "gone").is_none());
         assert_eq!(row(&store, "category", "kept").unwrap().1["v"], 5);
@@ -2464,29 +2933,83 @@ mod tests {
         let with_empty = full(ALL_TYPES, vec![], 40);
         apply_page(&store, B, &with_empty, &Protected::new(), true).unwrap();
         assert_eq!(cursor(&store).as_deref(), Some("40"));
-        let with_row = full(ALL_TYPES, vec![("bundle", serde_json::json!({"id":"b1","seq":41,"name":"Combo"}))], 41);
+        let with_row = full(
+            ALL_TYPES,
+            vec![(
+                "bundle",
+                serde_json::json!({"id":"b1","seq":41,"name":"Combo"}),
+            )],
+            41,
+        );
         apply_page(&store, B, &with_row, &Protected::new(), true).unwrap();
         assert_eq!(cursor(&store).as_deref(), Some("41"));
-        let without: Vec<&str> = ALL_TYPES.iter().copied().filter(|t| *t != "bundle").collect();
-        apply_page(&store, B, &full(&without, vec![], 50), &Protected::new(), true).unwrap();
-        assert_eq!(cursor(&store).as_deref(), Some("50"), "no longer waits for bundle");
+        let without: Vec<&str> = ALL_TYPES
+            .iter()
+            .copied()
+            .filter(|t| *t != "bundle")
+            .collect();
+        apply_page(
+            &store,
+            B,
+            &full(&without, vec![], 50),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            cursor(&store).as_deref(),
+            Some("50"),
+            "no longer waits for bundle"
+        );
         assert!(!covers_required(&["bundle".to_string()]));
     }
 
     #[test]
     fn checksum_mismatch_triggers_type_refetch_without_moving_cursor() {
         let store = Store::open("").unwrap();
-        apply_page(&store, B, &incr(7, vec![change(7, "menu_item", "a", "upsert", 1)]), &Protected::new(), true).unwrap();
-        let local = local_checksums(&store, B, &["menu_item".to_string(), "category".to_string()]);
+        apply_page(
+            &store,
+            B,
+            &incr(7, vec![change(7, "menu_item", "a", "upsert", 1)]),
+            &Protected::new(),
+            true,
+        )
+        .unwrap();
+        let local = local_checksums(
+            &store,
+            B,
+            &["menu_item".to_string(), "category".to_string()],
+        );
         let mut resp = incr(7, vec![]);
         let mut sums = std::collections::HashMap::new();
-        sums.insert("menu_item".to_string(), TypeChecksum { count: 2, checksum: "ffff".into() });
+        sums.insert(
+            "menu_item".to_string(),
+            TypeChecksum {
+                count: 2,
+                checksum: "ffff".into(),
+            },
+        );
         sums.insert("category".to_string(), local["category"].clone());
-        sums.insert("order".to_string(), TypeChecksum { count: 99, checksum: "x".into() });
+        sums.insert(
+            "order".to_string(),
+            TypeChecksum {
+                count: 99,
+                checksum: "x".into(),
+            },
+        );
         resp.checksums = Some(sums);
-        assert_eq!(decide_next(&resp, &local), PullNext::Done { refetch: vec!["menu_item".into()] });
+        assert_eq!(
+            decide_next(&resp, &local),
+            PullNext::Done {
+                refetch: vec!["menu_item".into()]
+            }
+        );
         // the self-heal apply (subset full, move_cursor=false) leaves the cursor
-        let fix = full(&["menu_item"], vec![("menu_item", serde_json::json!({"id":"b","seq":8}))], 99);
+        let fix = full(
+            &["menu_item"],
+            vec![("menu_item", serde_json::json!({"id":"b","seq":8}))],
+            99,
+        );
         apply_page(&store, B, &fix, &Protected::new(), false).unwrap();
         assert_eq!(cursor(&store).as_deref(), Some("7"));
         assert!(row(&store, "menu_item", "a").is_none() && row(&store, "menu_item", "b").is_some());
@@ -2497,16 +3020,31 @@ mod tests {
         let old = serde_json::json!({"id": B, "kitchen_routing_effective": "till"});
         let new = serde_json::json!({"id": B, "kitchen_chit_print": "on_tap"});
         assert!(needs_branch_settings_refetch(Some(&old), false));
-        assert!(!needs_branch_settings_refetch(Some(&old), true), "once per run");
-        assert!(!needs_branch_settings_refetch(Some(&new), false), "the key is there");
-        assert!(!needs_branch_settings_refetch(None, false), "no cached row: the pull brings it");
+        assert!(
+            !needs_branch_settings_refetch(Some(&old), true),
+            "once per run"
+        );
+        assert!(
+            !needs_branch_settings_refetch(Some(&new), false),
+            "the key is there"
+        );
+        assert!(
+            !needs_branch_settings_refetch(None, false),
+            "no cached row: the pull brings it"
+        );
     }
 
     #[test]
     fn resync_required_triggers_full() {
-        let resp = PullResponse { resync_required: Some(true), ..Default::default() };
+        let resp = PullResponse {
+            resync_required: Some(true),
+            ..Default::default()
+        };
         assert_eq!(decide_next(&resp, &Default::default()), PullNext::FullFetch);
-        let more = PullResponse { has_more: true, ..Default::default() };
+        let more = PullResponse {
+            has_more: true,
+            ..Default::default()
+        };
         assert_eq!(decide_next(&more, &Default::default()), PullNext::MorePages);
     }
 
@@ -2517,12 +3055,12 @@ mod tests {
         let mk = |c: std::sync::Arc<std::sync::atomic::AtomicU32>| {
             let flight = flight.clone();
             async move {
-            single_flight(&flight, || async move {
-                c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                Ok(1)
-            })
-            .await
+                single_flight(&flight, || async move {
+                    c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    Ok(1)
+                })
+                .await
             }
         };
         let (a, b, c) = tokio::join!(mk(calls.clone()), mk(calls.clone()), mk(calls.clone()));
@@ -2539,13 +3077,18 @@ mod tests {
         let slow_fail = |f: std::sync::Arc<PullFlight>| async move {
             single_flight(&f, || async {
                 tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                Err(CoreError::Offline { detail: "down".into() })
+                Err(CoreError::Offline {
+                    detail: "down".into(),
+                })
             })
             .await
         };
         let (a, b) = tokio::join!(slow_fail(flight.clone()), slow_fail(flight.clone()));
         assert!(matches!(a, Err(CoreError::Offline { .. })));
-        assert!(matches!(b, Err(CoreError::Offline { .. })), "the waiter saw the failure, not Ok(0)");
+        assert!(
+            matches!(b, Err(CoreError::Offline { .. })),
+            "the waiter saw the failure, not Ok(0)"
+        );
         // Another core pulls for itself even while this one is busy.
         let busy = flight.clone();
         let hold = tokio::spawn(async move {
@@ -2571,7 +3114,10 @@ mod tests {
             r#"{"full":false,"resync_required":true,"since":1200,"has_more":false,"server_time":"2026-09-13T10:00:00+00:00"}"#,
         )
         .unwrap();
-        assert_eq!(decide_next(&resync, &Default::default()), PullNext::FullFetch);
+        assert_eq!(
+            decide_next(&resync, &Default::default()),
+            PullNext::FullFetch
+        );
 
         let a = uid("a");
         let incr: PullResponse = serde_json::from_str(&format!(
@@ -2582,7 +3128,10 @@ mod tests {
         ))
         .unwrap();
         let store = Store::open("").unwrap();
-        assert_eq!(apply_page(&store, B, &incr, &Protected::new(), true).unwrap(), 1);
+        assert_eq!(
+            apply_page(&store, B, &incr, &Protected::new(), true).unwrap(),
+            1
+        );
         assert_eq!(cursor(&store).as_deref(), Some("1203"));
         assert_eq!(row(&store, "open_ticket", "a").unwrap().0, 1201);
 
@@ -2595,10 +3144,20 @@ mod tests {
         .unwrap();
         assert!(full.asset_bundle.clone().flatten().is_none());
         apply_page(&store, B, &full, &Protected::new(), true).unwrap();
-        assert!(row(&store, "open_ticket", "a").is_none(), "absent from the snapshot");
-        assert_eq!(cursor(&store).as_deref(), Some("1203"), "a subset snapshot keeps the cursor");
+        assert!(
+            row(&store, "open_ticket", "a").is_none(),
+            "absent from the snapshot"
+        );
+        assert_eq!(
+            cursor(&store).as_deref(),
+            Some("1203"),
+            "a subset snapshot keeps the cursor"
+        );
         let local = local_checksums(&store, B, &["open_ticket".to_string()]);
-        assert_eq!(local["open_ticket"].checksum, "e3b0c44298fc1c14", "empty set hashes like the backend");
+        assert_eq!(
+            local["open_ticket"].checksum, "e3b0c44298fc1c14",
+            "empty set hashes like the backend"
+        );
     }
 
     #[test]
@@ -2615,7 +3174,14 @@ mod tests {
             .with_tx(|tx| {
                 for d in [&inside, &older] {
                     let key = crate::ledger::key_of("order", d).unwrap();
-                    crate::ledger::write_row(tx, "order", &key, d, crate::ledger::Origin::Feed(1), None)?;
+                    crate::ledger::write_row(
+                        tx,
+                        "order",
+                        &key,
+                        d,
+                        crate::ledger::Origin::Feed(1),
+                        None,
+                    )?;
                 }
                 Ok(())
             })
@@ -2623,7 +3189,11 @@ mod tests {
         let ledger_row = |id: &str| -> bool {
             store
                 .with_conn(|c| {
-                    Ok(c.query_row("SELECT COUNT(*) FROM ledger_orders WHERE okey=?1", [uid(id)], |r| r.get::<_, i64>(0))?)
+                    Ok(c.query_row(
+                        "SELECT COUNT(*) FROM ledger_orders WHERE okey=?1",
+                        [uid(id)],
+                        |r| r.get::<_, i64>(0),
+                    )?)
                 })
                 .unwrap()
                 > 0
@@ -2634,13 +3204,20 @@ mod tests {
         })));
         apply_page(&store, B, &snap, &Protected::new(), true).unwrap();
         assert!(!ledger_row("o1"), "inside the window and absent: replaced");
-        assert!(ledger_row("o2"), "older than the window: kept until pruning");
+        assert!(
+            ledger_row("o2"),
+            "older than the window: kept until pruning"
+        );
     }
 
     #[test]
     fn old_bill_hours_reads_the_branch_setting() {
         let store = Store::open("").unwrap();
-        assert_eq!(old_bill_hours(&store, B), 3, "backend default before any sync");
+        assert_eq!(
+            old_bill_hours(&store, B),
+            3,
+            "backend default before any sync"
+        );
         let settings = serde_json::json!({"id": B, "old_bill_hours": 5});
         store
             .with_conn(|c| {
@@ -2673,14 +3250,18 @@ mod protocol_v2_tests {
         let mut body = serde_json::json!({"full": true, "next": next, "has_more": false,
             "server_time": "2026-10-17T10:00:00Z", "types": REQUIRED_TYPES, "data": data,
             "ledger_window": {"from": "2026-10-15T10:00:00Z"}});
-        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
         body
     }
 
     fn incremental(since: i64, next: i64, extra: serde_json::Value) -> serde_json::Value {
         let mut body = serde_json::json!({"full": false, "since": since, "next": next,
             "has_more": false, "server_time": "2026-10-17T10:00:00Z"});
-        body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
         body
     }
 
@@ -2699,30 +3280,64 @@ mod protocol_v2_tests {
             if !r.path.starts_with("/sync/pull") {
                 return None;
             }
-            let since = r.path.split("since=").nth(1).and_then(|v| v.split('&').next()).and_then(|v| v.parse().ok());
-            Some(StubResponse::json(200, match since {
-                Some(s) => incr(s),
-                None => full.clone(),
-            }))
+            let since = r
+                .path
+                .split("since=")
+                .nth(1)
+                .and_then(|v| v.split('&').next())
+                .and_then(|v| v.parse().ok());
+            Some(StubResponse::json(
+                200,
+                match since {
+                    Some(s) => incr(s),
+                    None => full.clone(),
+                },
+            ))
         })
         .await
     }
 
     fn since_of(r: &testkit::SeenRequest) -> Option<String> {
-        r.path.split("since=").nth(1).map(|v| v.split('&').next().unwrap_or("").to_string())
+        r.path
+            .split("since=")
+            .nth(1)
+            .map(|v| v.split('&').next().unwrap_or("").to_string())
     }
 
     #[test]
     fn a_cursor_older_than_the_retention_is_past_it_and_nothing_else_is() {
         let now = crate::time_compat::testing::instant("2026-10-17T12:00:00Z");
         let h = Some(384);
-        assert!(cursor_past_retention(Some(now - Duration::hours(385)), h, now));
-        assert!(!cursor_past_retention(Some(now - Duration::hours(384)), h, now), "at the retention it still holds");
-        assert!(!cursor_past_retention(Some(now - Duration::hours(2)), h, now));
-        assert!(!cursor_past_retention(Some(now - Duration::days(400)), None, now), "no hint (old server): ask incrementally");
-        assert!(!cursor_past_retention(None, h, now), "no last pull: nothing to judge");
-        assert!(!cursor_past_retention(Some(now - Duration::days(400)), Some(0), now), "a nonsense hint is ignored");
-        assert!(!cursor_past_retention(Some(now + Duration::days(3)), h, now), "a clock that ran ahead is not past");
+        assert!(cursor_past_retention(
+            Some(now - Duration::hours(385)),
+            h,
+            now
+        ));
+        assert!(
+            !cursor_past_retention(Some(now - Duration::hours(384)), h, now),
+            "at the retention it still holds"
+        );
+        assert!(!cursor_past_retention(
+            Some(now - Duration::hours(2)),
+            h,
+            now
+        ));
+        assert!(
+            !cursor_past_retention(Some(now - Duration::days(400)), None, now),
+            "no hint (old server): ask incrementally"
+        );
+        assert!(
+            !cursor_past_retention(None, h, now),
+            "no last pull: nothing to judge"
+        );
+        assert!(
+            !cursor_past_retention(Some(now - Duration::days(400)), Some(0), now),
+            "a nonsense hint is ignored"
+        );
+        assert!(
+            !cursor_past_retention(Some(now + Duration::days(3)), h, now),
+            "a clock that ran ahead is not past"
+        );
     }
 
     #[test]
@@ -2731,11 +3346,24 @@ mod protocol_v2_tests {
         assert_eq!(v2_resp.protocol.flatten(), Some(2));
         assert_eq!(advertised_retention(&v2_resp), Some(384));
         // What every server before Phase 6 answers: no protocol, no hint.
-        let (v1_resp, _) = decode_pull(&incremental(1, 2, serde_json::json!({})).to_string()).unwrap();
+        let (v1_resp, _) =
+            decode_pull(&incremental(1, 2, serde_json::json!({})).to_string()).unwrap();
         assert_eq!(v1_resp.protocol.flatten(), None);
         assert_eq!(advertised_retention(&v1_resp), None);
-        let (odd, _) = decode_pull(&incremental(1, 2, serde_json::json!({"protocol": 1, "ledger_retention_hours": 384})).to_string()).unwrap();
-        assert_eq!(advertised_retention(&odd), None, "a v1 answer carries no v2 semantics");
+        let (odd, _) = decode_pull(
+            &incremental(
+                1,
+                2,
+                serde_json::json!({"protocol": 1, "ledger_retention_hours": 384}),
+            )
+            .to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            advertised_retention(&odd),
+            None,
+            "a v1 answer carries no v2 semantics"
+        );
     }
 
     #[test]
@@ -2744,7 +3372,10 @@ mod protocol_v2_tests {
         req.protocol = Some(Some(SYNC_PROTOCOL));
         let wire = serde_json::to_value(&req).unwrap();
         assert_eq!(wire["protocol"], 2);
-        assert!(wire.get("limit").is_none(), "the other optional fields stay off the wire");
+        assert!(
+            wire.get("limit").is_none(),
+            "the other optional fields stay off the wire"
+        );
         // A full v1 snapshot body decodes exactly as before.
         let body = snapshot(9, serde_json::json!({})).to_string();
         let (resp, raw) = decode_pull(&body).unwrap();
@@ -2757,7 +3388,11 @@ mod protocol_v2_tests {
         let flag = with_hint.clone();
         let s = stub(
             move |since| {
-                let extra = if flag.load(std::sync::atomic::Ordering::SeqCst) { v2() } else { serde_json::json!({}) };
+                let extra = if flag.load(std::sync::atomic::Ordering::SeqCst) {
+                    v2()
+                } else {
+                    serde_json::json!({})
+                };
                 incremental(since, since, extra)
             },
             snapshot(9, v2()),
@@ -2768,14 +3403,26 @@ mod protocol_v2_tests {
         core.pull(false).await.unwrap();
         let seen = s.requests("/sync/pull");
         assert_eq!(seen.len(), 2);
-        assert!(seen.iter().all(|r| r.json()["protocol"] == 2), "full and incremental both name v2");
+        assert!(
+            seen.iter().all(|r| r.json()["protocol"] == 2),
+            "full and incremental both name v2"
+        );
         assert_eq!(since_of(&seen[1]).as_deref(), Some("9"));
-        assert_eq!(core.store.kv_get(&format!("{K_RETENTION_H}{B}")).unwrap().as_deref(), Some("384"));
+        assert_eq!(
+            core.store
+                .kv_get(&format!("{K_RETENTION_H}{B}"))
+                .unwrap()
+                .as_deref(),
+            Some("384")
+        );
 
         // The server rolled back to a build without the hint: it is forgotten.
         with_hint.store(false, std::sync::atomic::Ordering::SeqCst);
         core.pull(false).await.unwrap();
-        assert_eq!(core.store.kv_get(&format!("{K_RETENTION_H}{B}")).unwrap(), None);
+        assert_eq!(
+            core.store.kv_get(&format!("{K_RETENTION_H}{B}")).unwrap(),
+            None
+        );
     }
 
     #[tokio::test]
@@ -2789,33 +3436,70 @@ mod protocol_v2_tests {
         core.store.kv_put(&format!("{K_NEXT}{B}"), "7").unwrap();
         core.pull(false).await.unwrap();
         let seen = s.requests("/sync/pull");
-        assert_eq!(seen.len(), 2, "one snapshot, no doomed incremental first: {:?}", seen.iter().map(|r| &r.path).collect::<Vec<_>>());
+        assert_eq!(
+            seen.len(),
+            2,
+            "one snapshot, no doomed incremental first: {:?}",
+            seen.iter().map(|r| &r.path).collect::<Vec<_>>()
+        );
         assert_eq!(since_of(&seen[1]), None, "the resync is a full pull");
-        assert_eq!(core.store.kv_get(&format!("{K_NEXT}{B}")).unwrap().as_deref(), Some("50"));
+        assert_eq!(
+            core.store
+                .kv_get(&format!("{K_NEXT}{B}"))
+                .unwrap()
+                .as_deref(),
+            Some("50")
+        );
         // Fresh again: the next pull is incremental from the snapshot's cursor.
         core.pull(false).await.unwrap();
-        assert_eq!(since_of(&s.requests("/sync/pull")[2]).as_deref(), Some("50"));
+        assert_eq!(
+            since_of(&s.requests("/sync/pull")[2]).as_deref(),
+            Some("50")
+        );
     }
 
     #[tokio::test]
     async fn without_a_hint_an_old_cursor_still_asks_incrementally_and_obeys_resync_required() {
         // An older server: no protocol echo, no hint; it answers resync_required.
         let s = stub(
-            |since| serde_json::json!({"full": false, "resync_required": true, "since": since,
-                "has_more": false, "server_time": "2026-10-17T10:00:00Z"}),
+            |since| {
+                serde_json::json!({"full": false, "resync_required": true, "since": since,
+                "has_more": false, "server_time": "2026-10-17T10:00:00Z"})
+            },
             snapshot(60, serde_json::json!({})),
         )
         .await;
         let core = testkit::online_core(&s.base, "").await;
-        core.store.kv_put(&format!("{K_LAST_FULL}{B}"), "2026-09-01T10:00:00Z").unwrap();
-        core.store.kv_put(&format!("{K_LAST_OK}{B}"), &(OffsetDateTime::now_utc() - Duration::days(40)).rfc3339()).unwrap();
+        core.store
+            .kv_put(&format!("{K_LAST_FULL}{B}"), "2026-09-01T10:00:00Z")
+            .unwrap();
+        core.store
+            .kv_put(
+                &format!("{K_LAST_OK}{B}"),
+                &(OffsetDateTime::now_utc() - Duration::days(40)).rfc3339(),
+            )
+            .unwrap();
         core.store.kv_put(&format!("{K_NEXT}{B}"), "7").unwrap();
         core.pull(false).await.unwrap();
         let seen = s.requests("/sync/pull");
         assert_eq!(seen.len(), 2);
-        assert_eq!(since_of(&seen[0]).as_deref(), Some("7"), "no hint: the server decides");
-        assert_eq!(since_of(&seen[1]), None, "resync_required: the snapshot follows");
-        assert_eq!(core.store.kv_get(&format!("{K_NEXT}{B}")).unwrap().as_deref(), Some("60"));
+        assert_eq!(
+            since_of(&seen[0]).as_deref(),
+            Some("7"),
+            "no hint: the server decides"
+        );
+        assert_eq!(
+            since_of(&seen[1]),
+            None,
+            "resync_required: the snapshot follows"
+        );
+        assert_eq!(
+            core.store
+                .kv_get(&format!("{K_NEXT}{B}"))
+                .unwrap()
+                .as_deref(),
+            Some("60")
+        );
     }
 
     #[test]
@@ -2823,12 +3507,26 @@ mod protocol_v2_tests {
         let store = Store::open("").unwrap();
         let branch = "b1";
         let now = 1_700_000_000_000i64;
-        store.kv_put(&format!("{K_LAST_FULL}{branch}"), "2026-10-17T10:00:00Z").unwrap();
+        store
+            .kv_put(&format!("{K_LAST_FULL}{branch}"), "2026-10-17T10:00:00Z")
+            .unwrap();
         record_pull_outcome(&store, branch, Ok(()), now);
         let four_min = now + 4 * 60_000;
-        assert_eq!(freshness(&store, branch, false, four_min).state, "stale", "a paid till's minute beat");
+        assert_eq!(
+            freshness(&store, branch, false, four_min).state,
+            "stale",
+            "a paid till's minute beat"
+        );
         let free = crate::scheduler::FREE_FRESH_FOR.as_millis() as i64;
-        assert_eq!(freshness_within(&store, branch, false, free, four_min).state, "fresh", "inside the Free idle beat");
-        assert_eq!(freshness_within(&store, branch, false, free, now + free + 1).state, "stale", "a missed Free beat is");
+        assert_eq!(
+            freshness_within(&store, branch, false, free, four_min).state,
+            "fresh",
+            "inside the Free idle beat"
+        );
+        assert_eq!(
+            freshness_within(&store, branch, false, free, now + free + 1).state,
+            "stale",
+            "a missed Free beat is"
+        );
     }
 }

@@ -93,7 +93,6 @@ class HistoryState {
     this.loading = false,
     this.loadingMore = false,
     this.error,
-    this.online = true,
     this.stats,
     this.serverTotal = 0,
     this.hasMore = false,
@@ -124,10 +123,6 @@ class HistoryState {
 
   /// The server's refusal, in the core's words, when a search failed.
   final UiText? error;
-
-  /// Whether the till could reach the server when All last loaded — drives
-  /// the honest notice under All.
-  final bool online;
 
   // Whether a till is open (the header names it, or says there is none) is
   // the shell's — `shellProvider.tillOpen`, the one owner — never kept here.
@@ -201,7 +196,6 @@ class HistoryState {
     bool? loading,
     bool? loadingMore,
     Object? error = _unset,
-    bool? online,
     Object? stats = _unset,
     int? serverTotal,
     bool? hasMore,
@@ -222,7 +216,6 @@ class HistoryState {
       loading: loading ?? this.loading,
       loadingMore: loadingMore ?? this.loadingMore,
       error: error == _unset ? this.error : error as UiText?,
-      online: online ?? this.online,
       loyaltyOffered: loyaltyOffered ?? this.loyaltyOffered,
       stats: stats == _unset ? this.stats : stats as TillStatsView?,
       serverTotal: serverTotal ?? this.serverTotal,
@@ -261,11 +254,19 @@ class HistoryNotifier extends Notifier<HistoryState> {
       // never the one from when it was opened.
       ..listen(drawerTickProvider, (_, _) => _refreshQuietly())
       ..listen(ticketTickProvider, (_, _) => _refreshQuietly())
-      ..listen(connectivityPulseProvider, (_, _) => _refreshQuietly())
-      // Listen to the SIGNAL, not only to the pulse that makes it re-read:
-      // both providers hang off the same pulse, so watching the pulse alone
-      // could read the connectivity state one bump behind.
-      ..listen(connectivityProvider, (_, _) => _refreshQuietly())
+      // The reach moved: in All, the offline notice follows the connection
+      // state itself, and coming back online re-runs the search so the words
+      // and the rows recover together; in This till, re-read quietly.
+      ..listen(tillConnectionProvider.select((c) => c.isOnline), (prev, next) {
+        if (!_alive) return;
+        if (state.scope == OrdersScope.all) {
+          if (next && prev != true && !state.loading) {
+            unawaited(_loadAll(reset: true));
+          }
+          return;
+        }
+        _refreshQuietly();
+      })
       // A till opened or closed (here, on the Till tab, or by a pull) changes
       // what "this till" lists: re-read it from the one owner.
       ..listen(shellProvider.select((s) => s.till?.id), (_, _) {
@@ -304,22 +305,9 @@ class HistoryNotifier extends Notifier<HistoryState> {
   /// A background re-read: only the This till ledger (All is paged by
   /// hand, and re-fetching it would throw away the pages loaded so far).
   void _refreshQuietly() {
-    // The All scope is paged by hand and is NOT re-fetched here — but its
-    // `online` flag still has to follow the core, or it latches. It is only
-    // ever written by `_loadAll`, so a search that ran while the link was down
-    // left "showing cached results — you are offline" on screen for as long as
-    // the teller stayed in this scope, while the top bar (which re-reads the
-    // core on every pulse) said Online and the device really was online. Adopt
-    // the authoritative signal, and re-run the search on the offline→online
-    // edge so the words and the rows recover together.
-    if (_alive && state.scope == OrdersScope.all) {
-      final reachable = ref.read(connectivityProvider).reachable;
-      if (reachable != state.online) {
-        state = _derive(state.copyWith(online: reachable));
-        if (reachable && !state.loading) unawaited(_loadAll(reset: true));
-      }
-      return;
-    }
+    // The All scope is paged by hand and is NOT re-fetched here; its search
+    // re-runs on the reconnect edge (see build).
+    if (state.scope == OrdersScope.all) return;
     if (!_alive || state.scope != OrdersScope.thisTill || state.loading) {
       return;
     }
@@ -390,17 +378,11 @@ class HistoryNotifier extends Notifier<HistoryState> {
     if (!_alive) return;
     final seq = ++_querySeq;
     if (reset) _page = 1;
-    var online = true;
-    try {
-      online = _bridge.syncStatus().online;
-    } on MadarError {
-      online = true; // Let the search itself say no, in the core's words.
-    }
-    if (seq != _querySeq || !_alive) return;
-    if (!online) {
+    // Offline is the one fact that skips the search; unknown still tries it
+    // and lets the search itself say no, in the core's words.
+    if (ref.read(tillConnectionProvider).isOffline) {
       state = _derive(
         state.copyWith(
-          online: false,
           loading: false,
           loadingMore: false,
           error: null,
@@ -411,7 +393,6 @@ class HistoryNotifier extends Notifier<HistoryState> {
       return;
     }
     state = state.copyWith(
-      online: true,
       loading: reset,
       loadingMore: !reset,
       error: null,

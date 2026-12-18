@@ -16,7 +16,10 @@ const FAKE: &str = env!("CARGO_BIN_EXE_madar-fake-app");
 const HELPER: &str = env!("CARGO_BIN_EXE_madar-updater");
 
 fn temp(name: &str) -> PathBuf {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     let d = std::env::temp_dir().join(format!("madar-swap-{name}-{}-{nanos}", std::process::id()));
     fs::create_dir_all(&d).unwrap();
     d
@@ -28,9 +31,19 @@ fn build(dir: &Path, version: &str, behavior: &str, root: &Path) {
     fs::create_dir_all(dir.join("data").join("flutter_assets")).unwrap();
     fs::copy(FAKE, dir.join("madar.exe")).unwrap();
     fs::write(dir.join("madar_frb.dll"), format!("core {version}")).unwrap();
-    fs::write(dir.join("flutter_windows.dll"), format!("flutter {version}")).unwrap();
+    fs::write(
+        dir.join("flutter_windows.dll"),
+        format!("flutter {version}"),
+    )
+    .unwrap();
     fs::write(dir.join("data").join("app.so"), format!("aot {version}")).unwrap();
-    fs::write(dir.join("data").join("flutter_assets").join("AssetManifest.bin"), version).unwrap();
+    fs::write(
+        dir.join("data")
+            .join("flutter_assets")
+            .join("AssetManifest.bin"),
+        version,
+    )
+    .unwrap();
     let cfg = serde_json::json!({ "root": root, "version": version, "behavior": behavior, "stay_secs": 4 });
     fs::write(dir.join("fake.json"), cfg.to_string()).unwrap();
 }
@@ -46,14 +59,35 @@ struct Case {
 /// `<base>/Desktop/Madar` holding `old`, `<base>/LocalAppData/Madar/pos/staged`
 /// holding `new`.
 fn case(base: &Path, old: &str, new: &str, new_behavior: &str, mode: Mode) -> Case {
-    case_at(&base.join("Desktop").join("Madar"), &base.join("LocalAppData").join("Madar").join("pos"), old, new, new_behavior, mode)
+    case_at(
+        &base.join("Desktop").join("Madar"),
+        &base.join("LocalAppData").join("Madar").join("pos"),
+        old,
+        new,
+        new_behavior,
+        mode,
+    )
 }
 
-fn case_at(install: &Path, root: &Path, old: &str, new: &str, new_behavior: &str, mode: Mode) -> Case {
+fn case_at(
+    install: &Path,
+    root: &Path,
+    old: &str,
+    new: &str,
+    new_behavior: &str,
+    mode: Mode,
+) -> Case {
     build(install, old, "ok", root);
     build(&root.join("staged"), new, new_behavior, root);
     Case {
-        args: Args { pid: 0, install: install.to_path_buf(), exe: "madar.exe".into(), root: root.to_path_buf(), expect: new.into(), mode },
+        args: Args {
+            pid: 0,
+            install: install.to_path_buf(),
+            exe: "madar.exe".into(),
+            root: root.to_path_buf(),
+            expect: new.into(),
+            mode,
+        },
     }
 }
 
@@ -77,13 +111,27 @@ fn swaps_in_place_keeps_previous_and_verifies_unseen() {
     let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
     let o = run(&c.args, &fast());
     assert_eq!(o.result, "updated", "{o:?}");
-    assert_eq!(version_of(&c.args.install), "core 0.22.0+40", "the Rust core DLL is the new one");
-    assert_eq!(fs::read_to_string(c.args.install.join("data").join("app.so")).unwrap(), "aot 0.22.0+40");
-    assert_eq!(version_of(&c.args.previous()), "core 0.21.9+30", "the old build is kept as previous");
+    assert_eq!(
+        version_of(&c.args.install),
+        "core 0.22.0+40",
+        "the Rust core DLL is the new one"
+    );
+    assert_eq!(
+        fs::read_to_string(c.args.install.join("data").join("app.so")).unwrap(),
+        "aot 0.22.0+40"
+    );
+    assert_eq!(
+        version_of(&c.args.previous()),
+        "core 0.21.9+30",
+        "the old build is kept as previous"
+    );
     assert!(!c.args.staged().exists());
     assert_eq!(fs::read_to_string(c.args.boot_ok()).unwrap(), "0.22.0+40");
     assert_eq!(result_json(&c.args.root)["result"], "updated");
-    assert!(!c.args.root.join("swap.json").exists(), "no swap left in flight");
+    assert!(
+        !c.args.root.join("swap.json").exists(),
+        "no swap left in flight"
+    );
     let log = fs::read_to_string(c.args.root.join("update.log")).unwrap();
     assert!(log.contains("result updated"), "{log}");
 }
@@ -105,8 +153,14 @@ fn waits_for_the_running_app_to_exit() {
     // with madar_frb.dll loaded): on Windows the folder cannot move until it exits.
     let cfg = serde_json::json!({ "version": "0.21.9+30", "behavior": "stay", "stay_secs": 3 });
     fs::write(c.args.install.join("fake.json"), cfg.to_string()).unwrap();
-    let mut app = Command::new(c.args.install.join("madar.exe")).current_dir(&c.args.install).spawn().unwrap();
-    let args = Args { pid: app.id(), ..c.args.clone() };
+    let mut app = Command::new(c.args.install.join("madar.exe"))
+        .current_dir(&c.args.install)
+        .spawn()
+        .unwrap();
+    let args = Args {
+        pid: app.id(),
+        ..c.args.clone()
+    };
     // Reaped as it exits (on Unix an unreaped child stays visible to `kill -0`).
     let reaper = std::thread::spawn(move || app.wait());
     let t0 = Instant::now();
@@ -114,7 +168,10 @@ fn waits_for_the_running_app_to_exit() {
     let waited = t0.elapsed();
     let _ = reaper.join();
     assert_eq!(o.result, "updated", "{o:?}");
-    assert!(waited >= Duration::from_millis(2500), "it did not wait for the app: {waited:?}");
+    assert!(
+        waited >= Duration::from_millis(2500),
+        "it did not wait for the app: {waited:?}"
+    );
     assert_eq!(version_of(&args.install), "core 0.22.0+40");
 }
 
@@ -124,15 +181,26 @@ fn an_app_that_never_exits_changes_nothing() {
     let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
     let cfg = serde_json::json!({ "version": "0.21.9+30", "behavior": "stay", "stay_secs": 20 });
     fs::write(c.args.install.join("fake.json"), cfg.to_string()).unwrap();
-    let mut app = Command::new(c.args.install.join("madar.exe")).spawn().unwrap();
-    let args = Args { pid: app.id(), ..c.args.clone() };
-    let t = Timeouts { app_exit: Duration::from_secs(2), ..fast() };
+    let mut app = Command::new(c.args.install.join("madar.exe"))
+        .spawn()
+        .unwrap();
+    let args = Args {
+        pid: app.id(),
+        ..c.args.clone()
+    };
+    let t = Timeouts {
+        app_exit: Duration::from_secs(2),
+        ..fast()
+    };
     let o = run(&args, &t);
     let _ = app.kill();
     let _ = app.wait();
     assert_eq!(o.result, "app_still_running");
     assert_eq!(version_of(&args.install), "core 0.21.9+30");
-    assert!(args.staged().join("madar.exe").is_file(), "the staged build waits for the next close");
+    assert!(
+        args.staged().join("madar.exe").is_file(),
+        "the staged build waits for the next close"
+    );
 }
 
 #[test]
@@ -141,8 +209,15 @@ fn a_new_build_that_crashes_is_rolled_back() {
     let c = case(&base, "0.21.9+30", "0.22.0+40", "crash", Mode::Close);
     let o = run(&c.args, &fast());
     assert_eq!(o.result, "reverted", "{o:?}");
-    assert_eq!(version_of(&c.args.install), "core 0.21.9+30", "the old build is back, whole");
-    assert_eq!(fs::read_to_string(c.args.install.join("data").join("app.so")).unwrap(), "aot 0.21.9+30");
+    assert_eq!(
+        version_of(&c.args.install),
+        "core 0.21.9+30",
+        "the old build is back, whole"
+    );
+    assert_eq!(
+        fs::read_to_string(c.args.install.join("data").join("app.so")).unwrap(),
+        "aot 0.21.9+30"
+    );
     assert_eq!(version_of(&c.args.failed()), "core 0.22.0+40");
     assert!(c.args.bad_marker().is_file(), "never offered again");
     assert!(!c.args.root.join("swap.json").exists());
@@ -152,7 +227,10 @@ fn a_new_build_that_crashes_is_rolled_back() {
 fn a_new_build_that_hangs_is_stopped_and_rolled_back() {
     let base = temp("hang");
     let c = case(&base, "0.21.9+30", "0.22.0+40", "hang", Mode::Close);
-    let t = Timeouts { verify: Duration::from_secs(3), ..fast() };
+    let t = Timeouts {
+        verify: Duration::from_secs(3),
+        ..fast()
+    };
     let o = run(&c.args, &t);
     assert_eq!(o.result, "reverted", "{o:?}");
     assert!(o.detail.unwrap().contains("did not start"));
@@ -183,10 +261,20 @@ fn a_file_someone_kept_beside_the_exe_comes_along() {
     let base = temp("carry");
     let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
     fs::write(c.args.install.join("notes.txt"), "printer is COM3").unwrap();
-    fs::write(c.args.install.join("old_plugin.dll"), "gone in the new build").unwrap();
+    fs::write(
+        c.args.install.join("old_plugin.dll"),
+        "gone in the new build",
+    )
+    .unwrap();
     assert_eq!(run(&c.args, &fast()).result, "updated");
-    assert_eq!(fs::read_to_string(c.args.install.join("notes.txt")).unwrap(), "printer is COM3");
-    assert!(!c.args.install.join("old_plugin.dll").exists(), "a DLL the new build dropped stays out");
+    assert_eq!(
+        fs::read_to_string(c.args.install.join("notes.txt")).unwrap(),
+        "printer is COM3"
+    );
+    assert!(
+        !c.args.install.join("old_plugin.dll").exists(),
+        "a DLL the new build dropped stays out"
+    );
 }
 
 #[test]
@@ -258,7 +346,11 @@ fn spaces_and_arabic_in_every_path() {
     let root = base.join("Local App Data").join("مدار").join("pos");
     let c = case_at(&install, &root, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
     let st = run_binary(&c);
-    assert!(st.success(), "{st:?}: {}", fs::read_to_string(root.join("update.log")).unwrap_or_default());
+    assert!(
+        st.success(),
+        "{st:?}: {}",
+        fs::read_to_string(root.join("update.log")).unwrap_or_default()
+    );
     assert_eq!(version_of(&install), "core 0.22.0+40");
     assert_eq!(version_of(&root.join("previous")), "core 0.21.9+30");
 }
@@ -284,21 +376,46 @@ fn files_deeper_than_260_characters_move_with_the_build() {
     fs::create_dir_all(&deep).unwrap();
     fs::write(deep.join("IBMPlexSansArabic-Bold.ttf"), "font").unwrap();
     let st = run_binary(&c);
-    assert!(st.success(), "{st:?}: {}", fs::read_to_string(root.join("update.log")).unwrap_or_default());
+    assert!(
+        st.success(),
+        "{st:?}: {}",
+        fs::read_to_string(root.join("update.log")).unwrap_or_default()
+    );
     assert_eq!(version_of(&install), "core 0.22.0+40");
-    let moved = install.join(deep.strip_prefix(c.args.staged()).unwrap()).join("IBMPlexSansArabic-Bold.ttf");
+    let moved = install
+        .join(deep.strip_prefix(c.args.staged()).unwrap())
+        .join("IBMPlexSansArabic-Bold.ttf");
     assert!(moved.to_string_lossy().len() > 260);
     assert_eq!(fs::read_to_string(moved).unwrap(), "font");
 }
 
 #[test]
 fn bad_arguments_are_refused_without_touching_anything() {
-    let st = Command::new(HELPER).arg("--contract").arg("2").status().unwrap();
+    let st = Command::new(HELPER)
+        .arg("--contract")
+        .arg("2")
+        .status()
+        .unwrap();
     assert_eq!(st.code(), Some(2));
     let st = Command::new(HELPER).arg("--whatever").status().unwrap();
     assert_eq!(st.code(), Some(2));
     let st = Command::new(HELPER)
-        .args(["--contract", "1", "--pid", "0", "--install", "x", "--exe", "..\\evil.exe", "--root", "r", "--expect", "1+1", "--mode", "close"])
+        .args([
+            "--contract",
+            "1",
+            "--pid",
+            "0",
+            "--install",
+            "x",
+            "--exe",
+            "..\\evil.exe",
+            "--root",
+            "r",
+            "--expect",
+            "1+1",
+            "--mode",
+            "close",
+        ])
         .status()
         .unwrap();
     assert_eq!(st.code(), Some(2));
@@ -314,7 +431,11 @@ mod windows {
     /// Open a file the way a loaded DLL is held: readable by others, never
     /// deletable or movable (no FILE_SHARE_DELETE).
     fn hold(path: &Path) -> fs::File {
-        fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(path).unwrap()
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(path)
+            .unwrap()
     }
 
     #[test]
@@ -337,13 +458,22 @@ mod windows {
         let base = temp("held-forever");
         let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
         let f = hold(&c.args.install.join("madar_frb.dll"));
-        let t = Timeouts { rename_tries: 3, ..fast() };
+        let t = Timeouts {
+            rename_tries: 3,
+            ..fast()
+        };
         let o = run(&c.args, &t);
         drop(f);
         assert_eq!(o.result, "busy", "{o:?}");
         assert_eq!(version_of(&c.args.install), "core 0.21.9+30");
-        assert_eq!(fs::read_to_string(c.args.install.join("data").join("app.so")).unwrap(), "aot 0.21.9+30");
-        assert!(c.args.staged().join("madar.exe").is_file(), "staged, for the next close");
+        assert_eq!(
+            fs::read_to_string(c.args.install.join("data").join("app.so")).unwrap(),
+            "aot 0.21.9+30"
+        );
+        assert!(
+            c.args.staged().join("madar.exe").is_file(),
+            "staged, for the next close"
+        );
         assert!(!c.args.previous().exists(), "nothing half-swapped");
     }
 
@@ -356,9 +486,12 @@ mod windows {
     fn a_running_exe_does_not_hold_its_folder_so_the_helper_waits_for_the_app() {
         let base = temp("running");
         let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
-        let cfg = serde_json::json!({ "version": "0.21.9+30", "behavior": "stay", "stay_secs": 30 });
+        let cfg =
+            serde_json::json!({ "version": "0.21.9+30", "behavior": "stay", "stay_secs": 30 });
         fs::write(c.args.install.join("fake.json"), cfg.to_string()).unwrap();
-        let mut app = Command::new(c.args.install.join("madar.exe")).spawn().unwrap();
+        let mut app = Command::new(c.args.install.join("madar.exe"))
+            .spawn()
+            .unwrap();
         std::thread::sleep(Duration::from_millis(500));
         let o = run(&c.args, &fast());
         let still_running = app.try_wait().unwrap().is_none();
@@ -374,11 +507,18 @@ mod windows {
         let base = temp("staged-held");
         let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
         let f = hold(&c.args.staged().join("madar_frb.dll"));
-        let t = Timeouts { rename_tries: 3, ..fast() };
+        let t = Timeouts {
+            rename_tries: 3,
+            ..fast()
+        };
         let o = run(&c.args, &t);
         drop(f);
         assert_eq!(o.result, "failed", "{o:?}");
-        assert_eq!(version_of(&c.args.install), "core 0.21.9+30", "the first rename was undone");
+        assert_eq!(
+            version_of(&c.args.install),
+            "core 0.21.9+30",
+            "the first rename was undone"
+        );
         assert!(!c.args.previous().exists());
         assert!(!c.args.root.join("swap.json").exists());
     }
@@ -398,7 +538,13 @@ mod windows {
     fn access_denied_like_controlled_folder_access_changes_nothing() {
         let base = temp("denied");
         let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
-        let desktop = c.args.install.parent().unwrap().to_string_lossy().into_owned();
+        let desktop = c
+            .args
+            .install
+            .parent()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         let deny = format!("{}:(AD,WD,DC)", me());
         icacls(&[&desktop, "/deny", &deny]);
         let o = run(&c.args, &fast());
@@ -421,10 +567,19 @@ mod windows {
         let base = temp("nomove");
         let c = case(&base, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
         let install = c.args.install.to_string_lossy().into_owned();
-        let desktop = c.args.install.parent().unwrap().to_string_lossy().into_owned();
+        let desktop = c
+            .args
+            .install
+            .parent()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
         icacls(&[&install, "/deny", &format!("{}:(DE)", me())]);
         icacls(&[&desktop, "/deny", &format!("{}:(DC)", me())]);
-        let t = Timeouts { rename_tries: 3, ..fast() };
+        let t = Timeouts {
+            rename_tries: 3,
+            ..fast()
+        };
         let o = run(&c.args, &t);
         icacls(&[&install, "/remove:d", &me()]);
         icacls(&[&desktop, "/remove:d", &me()]);
@@ -461,13 +616,21 @@ mod windows {
             eprintln!("skipped: set MADAR_OTA_REAL_LAYOUT=1 (CI runner only)");
             return;
         }
-        let install = PathBuf::from(std::env::var("USERPROFILE").unwrap()).join("Desktop").join("Madar");
-        let root = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join("Madar").join("pos-swap-test");
+        let install = PathBuf::from(std::env::var("USERPROFILE").unwrap())
+            .join("Desktop")
+            .join("Madar");
+        let root = PathBuf::from(std::env::var("LOCALAPPDATA").unwrap())
+            .join("Madar")
+            .join("pos-swap-test");
         let _ = fs::remove_dir_all(&install);
         let _ = fs::remove_dir_all(&root);
         let c = case_at(&install, &root, "0.21.9+30", "0.22.0+40", "ok", Mode::Close);
         let st = run_binary(&c);
-        assert!(st.success(), "{}", fs::read_to_string(root.join("update.log")).unwrap_or_default());
+        assert!(
+            st.success(),
+            "{}",
+            fs::read_to_string(root.join("update.log")).unwrap_or_default()
+        );
         assert_eq!(version_of(&install), "core 0.22.0+40");
         assert_eq!(version_of(&root.join("previous")), "core 0.21.9+30");
         let _ = fs::remove_dir_all(&install);

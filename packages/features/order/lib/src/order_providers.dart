@@ -75,11 +75,6 @@ class OrderState {
     this.floorLayout,
     this.transferQueue = const [],
     this.pendingTableClear,
-    this.isOnline = true,
-    this.pendingCount = 0,
-    this.syncFailed = 0,
-    this.syncAuthPaused = false,
-    this.clockSkewMinutes = 0,
     this.isBusy = false,
     this.tillSalesMinor = 0,
     this.tillOrderCount = 0,
@@ -160,11 +155,6 @@ class OrderState {
       (floorLayout!.sections.isNotEmpty || floorLayout!.tables.isNotEmpty);
 
   // ── chrome ───────────────────────────────────────────────────────────────
-  final bool isOnline;
-  final int pendingCount;
-  final int syncFailed;
-  final bool syncAuthPaused;
-  final int clockSkewMinutes;
   final bool isBusy;
 
   // ── till stats (top-bar pill) ───────────────────────────────────────────
@@ -199,11 +189,6 @@ class OrderState {
     Object? floorLayout = _unset,
     List<TransferQueueView>? transferQueue,
     Object? pendingTableClear = _unset,
-    bool? isOnline,
-    int? pendingCount,
-    int? syncFailed,
-    bool? syncAuthPaused,
-    int? clockSkewMinutes,
     bool? isBusy,
     int? tillSalesMinor,
     int? tillOrderCount,
@@ -229,11 +214,6 @@ class OrderState {
     pendingTableClear: identical(pendingTableClear, _unset)
         ? this.pendingTableClear
         : pendingTableClear as PendingTableClear?,
-    isOnline: isOnline ?? this.isOnline,
-    pendingCount: pendingCount ?? this.pendingCount,
-    syncFailed: syncFailed ?? this.syncFailed,
-    syncAuthPaused: syncAuthPaused ?? this.syncAuthPaused,
-    clockSkewMinutes: clockSkewMinutes ?? this.clockSkewMinutes,
     isBusy: isBusy ?? this.isBusy,
     tillSalesMinor: tillSalesMinor ?? this.tillSalesMinor,
     tillOrderCount: tillOrderCount ?? this.tillOrderCount,
@@ -257,6 +237,13 @@ class OrderNotifier extends Notifier<OrderState> {
 
   @override
   OrderState build() {
+    // Back online: a force-close the dashboard made while this till was
+    // offline is found now (a teller only; a waiter holds no till).
+    ref.listen(tillConnectionProvider.select((c) => c.reconnects), (_, _) {
+      if (!state.isWaiter) {
+        unawaited(ref.read(shellProvider.notifier).reconcileTill());
+      }
+    });
     final session = _bridge.currentSession();
     return OrderState(
       isWaiter: !takesMoney((c) => _bridge.can(cap: c)),
@@ -331,7 +318,6 @@ class OrderNotifier extends Notifier<OrderState> {
       displayName: session?.displayName ?? '',
       requireTableForOrders: session?.requireTableForOrders ?? false,
       isLoadingCatalog: true,
-      clockSkewMinutes: _bridge.clockSkewMinutes(),
     );
     // Independent bridge reads run CONCURRENTLY (FRB executes them on the
     // Rust pool) — cold-open latency is the slowest call, not the sum. If
@@ -360,7 +346,7 @@ class OrderNotifier extends Notifier<OrderState> {
     }
     await _fetchCatalogIfEmpty();
     await Future.wait([loadDrafts(), loadFloor()]);
-    await refreshConnectivity();
+    await ref.read(tillConnectionProvider.notifier).checkNow();
     // Pull the floor after connectivity is known: a layout the dashboard
     // changed while this till was closed lands without a manual data sync.
     unawaited(syncFloor());
@@ -532,7 +518,7 @@ class OrderNotifier extends Notifier<OrderState> {
     try {
       return await _bridge.listItemModifierGroups(itemId: itemId);
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       showToast(
         _tr('order.options_unavailable'),
         tone: ChipTone.warning,
@@ -555,7 +541,7 @@ class OrderNotifier extends Notifier<OrderState> {
     try {
       return await _bridge.listItemDoses(itemId: itemId, sizeLabel: sizeLabel);
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       return const [];
     } on Object {
       return const [];
@@ -1581,67 +1567,6 @@ class OrderNotifier extends Notifier<OrderState> {
     }
   }
 
-  // ── connectivity heartbeat ─────────────────────────────────────────────────
-  /// Ping + refresh the sync chrome. On an offline→online transition the
-  /// teller's till is reconciled (mirrors the natives' refreshConnectivity).
-  Future<void> refreshConnectivity() async {
-    final wasOnline = state.isOnline;
-    final wasAuthPaused = state.syncAuthPaused;
-    final online = await _quiet(_bridge.refreshConnectivity) ?? false;
-    final status = await _quiet(() async => _bridge.syncStatus());
-    final authPaused = status?.authPaused ?? state.syncAuthPaused;
-    state = state.copyWith(
-      isOnline: online,
-      pendingCount: status?.pendingOutbox ?? state.pendingCount,
-      syncFailed: status?.deadOutbox ?? state.syncFailed,
-      syncAuthPaused: authPaused,
-      clockSkewMinutes: _bridge.clockSkewMinutes(),
-    );
-    // The PARK edge, not the connectivity edge — see syncFromStatus.
-    if (authPaused && !wasAuthPaused) {
-      ref.read(reauthRequestProvider.notifier).request();
-    }
-    if (!wasOnline && online && !state.isWaiter) {
-      await ref.read(shellProvider.notifier).reconcileTill();
-    }
-  }
-
-  /// Reflect the core's CURRENT sync/online state into the chrome WITHOUT
-  /// pinging — the app-level connectivity service already refreshed the
-  /// core (OS network change / resume / periodic probe) and pulsed us. We
-  /// only re-read the cheap in-memory status and reconcile the till on an
-  /// offline→online edge. Cheaper and more responsive than a screen-local
-  /// heartbeat, and it stays live even off the order screen.
-  Future<void> syncFromStatus() async {
-    final status = await _quiet(() async => _bridge.syncStatus());
-    if (status == null) return;
-    final wasOnline = state.isOnline;
-    final wasAuthPaused = state.syncAuthPaused;
-    state = state.copyWith(
-      isOnline: status.online,
-      pendingCount: status.pendingOutbox,
-      syncFailed: status.deadOutbox,
-      syncAuthPaused: status.authPaused,
-      clockSkewMinutes: _bridge.clockSkewMinutes(),
-    );
-    // Raise the prompt when the outbox BECOMES parked, not when connectivity
-    // returns. Those coincide only for a token that died while the till was
-    // offline; one refused mid-till, with the till online the whole time,
-    // never crossed a connectivity edge — so the sheet never opened and the
-    // teller was left with an inline banner and a queue that had quietly
-    // stopped draining.
-    //
-    // The restore case still works through the same rule: the core reports
-    // `authPaused` as false while offline by design, so coming back online
-    // flips it false → true and the edge fires there too.
-    if (status.authPaused && !wasAuthPaused) {
-      ref.read(reauthRequestProvider.notifier).request();
-    }
-    if (!wasOnline && status.online && !state.isWaiter) {
-      await ref.read(shellProvider.notifier).reconcileTill();
-    }
-  }
-
   /// Run a bridge call whose failure the natives swallow (cache reads,
   /// best-effort refreshes) — returns null instead of surfacing the error. A
   /// transport-class failure nudges the connectivity service (one debounced
@@ -1650,7 +1575,7 @@ class OrderNotifier extends Notifier<OrderState> {
     try {
       return await op();
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       return null;
     }
   }

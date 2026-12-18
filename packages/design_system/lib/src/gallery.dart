@@ -664,6 +664,7 @@ class _GalleryScreenState extends State<GalleryScreen> {
                 count: 1,
                 label: 'stuck',
               ),
+              MadarOutboxPill(state: OutboxState.checking, label: 'Checking'),
             ],
           ),
           MadarCard(

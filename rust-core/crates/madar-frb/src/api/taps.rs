@@ -69,11 +69,17 @@ impl MadarBridge {
     /// (expired, or answered by another till) clears the tap too. Never adds
     /// points.
     pub async fn accept_tap(&self, tap_id: String) -> Result<TapAccepted, MadarError> {
-        self.inner.accept_tap(tap_id).await.map_err(MadarError::from)
+        self.inner
+            .accept_tap(tap_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Ignore a tap. It leaves this till at once, connection or not.
     pub async fn ignore_tap(&self, tap_id: String) -> Result<(), MadarError> {
-        self.inner.ignore_tap(tap_id).await.map_err(MadarError::from)
+        self.inner
+            .ignore_tap(tap_id)
+            .await
+            .map_err(MadarError::from)
     }
 }

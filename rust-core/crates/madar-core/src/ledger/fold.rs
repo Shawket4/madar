@@ -30,7 +30,11 @@ fn mark_acked(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> {
 }
 
 fn is_cash_named(methods: &[Method], name: &str) -> bool {
-    methods.iter().find(|m| m.name == name).map(|m| m.is_cash).unwrap_or(name == "cash")
+    methods
+        .iter()
+        .find(|m| m.name == name)
+        .map(|m| m.is_cash)
+        .unwrap_or(name == "cash")
 }
 
 /// The legs of `body` with `is_cash`: the server snapshots it but the order
@@ -38,7 +42,11 @@ fn is_cash_named(methods: &[Method], name: &str) -> bool {
 /// position (same method) — resolved from the catalogue at the sale — else from
 /// the catalogue now.
 fn legs_with_cash(body: &Value, local: Option<&Value>, methods: &[Method]) -> Value {
-    let local_legs = local.and_then(|l| l.get("payment_legs")).and_then(Value::as_array).cloned().unwrap_or_default();
+    let local_legs = local
+        .and_then(|l| l.get("payment_legs"))
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let legs: Vec<Value> = body
         .get("payment_legs")
         .and_then(Value::as_array)
@@ -82,19 +90,36 @@ pub(crate) fn put_order_detail(conn: &Connection, order_id: &str, full: &Value) 
     Ok(())
 }
 
-fn fold_order_body(conn: &Connection, key: &str, body: &Value, methods: &[Method]) -> CoreResult<()> {
+fn fold_order_body(
+    conn: &Connection,
+    key: &str,
+    body: &Value,
+    methods: &[Method],
+) -> CoreResult<()> {
     let prev = stored(conn, T_ORDER, key)?;
     let mut row = merged(prev.as_ref().map(|p| &p.raw), body);
     row["idempotency_key"] = json!(key);
     row["payment_legs"] = legs_with_cash(body, prev.as_ref().map(|p| &p.raw), methods);
-    if row.get("tip_is_cash").map(Value::is_null).unwrap_or(true) && super::i(&row, "tip_amount") > 0 {
-        let local_tip = prev.as_ref().and_then(|p| p.raw.get("tip_is_cash")).and_then(Value::as_bool);
-        let method = s(&row, "tip_payment_method").or(s(&row, "payment_method")).unwrap_or("").to_string();
+    if row.get("tip_is_cash").map(Value::is_null).unwrap_or(true)
+        && super::i(&row, "tip_amount") > 0
+    {
+        let local_tip = prev
+            .as_ref()
+            .and_then(|p| p.raw.get("tip_is_cash"))
+            .and_then(Value::as_bool);
+        let method = s(&row, "tip_payment_method")
+            .or(s(&row, "payment_method"))
+            .unwrap_or("")
+            .to_string();
         row["tip_is_cash"] = json!(local_tip.unwrap_or_else(|| is_cash_named(methods, &method)));
     }
     // The create response's legs are written just after its row: an empty list
     // in the body is not "no tender" — keep the device's legs.
-    if row["payment_legs"].as_array().map(Vec::is_empty).unwrap_or(true) {
+    if row["payment_legs"]
+        .as_array()
+        .map(Vec::is_empty)
+        .unwrap_or(true)
+    {
         if let Some(l) = prev.as_ref().and_then(|p| p.raw.get("payment_legs")) {
             row["payment_legs"] = l.clone();
         }
@@ -112,7 +137,12 @@ fn fold_order_body(conn: &Connection, key: &str, body: &Value, methods: &[Method
 }
 
 /// Fold one acknowledged op. `body` is the replay response when there was one.
-pub(crate) fn fold(conn: &Connection, item: &OutboxItem, body: Option<&Value>, methods: &[Method]) -> CoreResult<Vec<&'static str>> {
+pub(crate) fn fold(
+    conn: &Connection,
+    item: &OutboxItem,
+    body: Option<&Value>,
+    methods: &[Method],
+) -> CoreResult<Vec<&'static str>> {
     use crate::changes as c;
     let ty = item.entity_type.as_deref().unwrap_or("");
     let key = item.entity_id.clone();
@@ -133,13 +163,19 @@ pub(crate) fn fold(conn: &Connection, item: &OutboxItem, body: Option<&Value>, m
             touched.extend([c::ORDERS, c::TILLS, c::OPEN_TICKETS]);
         }
         ("void_order", Some(b)) if s(b, "id").is_some() => {
-            if let Some(key) = key.or_else(|| super::order_key_for(conn, s(b, "id").unwrap()).ok().flatten()) {
+            if let Some(key) = key.or_else(|| {
+                super::order_key_for(conn, s(b, "id").unwrap())
+                    .ok()
+                    .flatten()
+            }) {
                 fold_order_body(conn, &key, b, methods)?;
             }
             touched.extend([c::ORDERS, c::TILLS]);
         }
         ("refund_order", Some(b)) if s(b, "id").is_some() => {
-            let key = key.or_else(|| super::key_of(T_REFUND, b)).unwrap_or_default();
+            let key = key
+                .or_else(|| super::key_of(T_REFUND, b))
+                .unwrap_or_default();
             let prev = stored(conn, T_REFUND, &key)?;
             let row = merged(prev.as_ref().map(|p| &p.raw), b);
             write_row(conn, T_REFUND, &key, &row, Origin::Ack, None)?;
@@ -189,7 +225,11 @@ pub(crate) fn fold(conn: &Connection, item: &OutboxItem, body: Option<&Value>, m
             let mut row = merged(prev.as_ref().map(|p| &p.raw), b);
             // An old server answers `open_shift` with the legacy shape.
             if row.get("verification").map(Value::is_null).unwrap_or(true) {
-                if let Some(v) = prev.as_ref().and_then(|p| p.raw.get("verification")).cloned() {
+                if let Some(v) = prev
+                    .as_ref()
+                    .and_then(|p| p.raw.get("verification"))
+                    .cloned()
+                {
                     row["verification"] = v;
                 }
             }

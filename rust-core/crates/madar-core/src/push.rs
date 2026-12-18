@@ -34,7 +34,8 @@ impl MadarCore {
         locale: String,
         platform: String,
     ) -> Result<(), CoreError> {
-        self.register_push_token(KITCHEN_APP, token, locale, platform).await
+        self.register_push_token(KITCHEN_APP, token, locale, platform)
+            .await
     }
 
     async fn register_push_token(
@@ -58,11 +59,15 @@ impl MadarCore {
         // install, one live token per app; customer sweep review R5 / F7).
         let credential = self.device_credential();
         self.api
-            .send_with_header(reqwest::Method::PUT, "/push/token", &body, &credential_header(credential.as_deref()))
+            .send_with_header(
+                reqwest::Method::PUT,
+                "/push/token",
+                &body,
+                &credential_header(credential.as_deref()),
+            )
             .await
             .map(|_| ())
     }
-
 
     /// Forget this device's token (sign-out, or the person switching tills).
     pub async fn clear_push_token(&self, token: String) -> Result<(), CoreError> {
@@ -85,7 +90,9 @@ impl MadarCore {
 
 /// `X-Madar-Device-Token`, when the install holds a credential.
 fn credential_header(credential: Option<&str>) -> Vec<(&'static str, &str)> {
-    credential.map(|t| vec![("X-Madar-Device-Token", t)]).unwrap_or_default()
+    credential
+        .map(|t| vec![("X-Madar-Device-Token", t)])
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -95,10 +102,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_token_goes_up_with_the_app_name_and_language() {
-        let stub = Stub::start(|r| {
-            (r.path == "/push/token").then(|| StubResponse::text(204, ""))
-        })
-        .await;
+        let stub =
+            Stub::start(|r| (r.path == "/push/token").then(|| StubResponse::text(204, ""))).await;
         let core = testkit::online_core(&stub.base, "").await;
 
         core.set_push_token(" fcm-abc ".into(), "ar-EG".into(), "android".into())
@@ -117,8 +122,15 @@ mod tests {
         // Nothing to say, nothing sent.
         core.clear_push_token("  ".into()).await.unwrap();
         assert_eq!(stub.requests("/push/token").len(), 2);
-        assert!(core.set_push_token("".into(), "en".into(), "ios".into()).await.is_err());
-        assert_eq!(sent[0].header("x-madar-device-token"), None, "no credential, none sent");
+        assert!(core
+            .set_push_token("".into(), "en".into(), "ios".into())
+            .await
+            .is_err());
+        assert_eq!(
+            sent[0].header("x-madar-device-token"),
+            None,
+            "no credential, none sent"
+        );
     }
 
     /// Review R5 / F7: an activated install proves itself on the push
@@ -126,12 +138,12 @@ mod tests {
     /// install and app.
     #[tokio::test]
     async fn an_activated_install_sends_its_credential_with_the_token() {
-        let stub = Stub::start(|r| {
-            (r.path == "/push/token").then(|| StubResponse::text(204, ""))
-        })
-        .await;
+        let stub =
+            Stub::start(|r| (r.path == "/push/token").then(|| StubResponse::text(204, ""))).await;
         let core = testkit::online_core(&stub.base, "").await;
-        core.store.kv_put(crate::K_DEVICE_CREDENTIAL, "cred-7").unwrap();
+        core.store
+            .kv_put(crate::K_DEVICE_CREDENTIAL, "cred-7")
+            .unwrap();
         core.set_kitchen_push_token("fcm-k".into(), "en".into(), "android".into())
             .await
             .unwrap();

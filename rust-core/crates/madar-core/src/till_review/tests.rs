@@ -13,14 +13,23 @@ fn add_manager(core: &crate::MadarCore, caps: &[&str]) {
     use argon2::password_hash::SaltString;
     use argon2::{Argon2, PasswordHasher};
     let salt = SaltString::encode_b64(b"madar-test-salt").unwrap();
-    let phc = Argon2::default().hash_password(b"9999", &salt).unwrap().to_string();
-    let raw = core.store.kv_get(crate::session::BUNDLE_KEY).unwrap().unwrap();
+    let phc = Argon2::default()
+        .hash_password(b"9999", &salt)
+        .unwrap()
+        .to_string();
+    let raw = core
+        .store
+        .kv_get(crate::session::BUNDLE_KEY)
+        .unwrap()
+        .unwrap();
     let mut bundle: serde_json::Value = serde_json::from_str(&raw).unwrap();
     bundle["tellers"].as_array_mut().unwrap().push(json!({
         "user_id": MANAGER, "name": "Mona", "role": "branch_manager",
         "is_active": true, "offline_pin_hash": phc
     }));
-    core.store.kv_put(crate::session::BUNDLE_KEY, &bundle.to_string()).unwrap();
+    core.store
+        .kv_put(crate::session::BUNDLE_KEY, &bundle.to_string())
+        .unwrap();
     let row = json!({ "id": MANAGER, "capabilities": caps, "ask_manager": [], "limits": {}, "is_owner": false });
     core.store
         .with_conn(|c| {
@@ -50,7 +59,9 @@ fn refused(core: &crate::MadarCore, op_type: &str, payload: serde_json::Value, c
         })
         .unwrap();
     let seq = core.store.list_active().unwrap().last().unwrap().seq;
-    core.store.mark_dead_refused(seq, "needs a manager", cap).unwrap();
+    core.store
+        .mark_dead_refused(seq, "needs a manager", cap)
+        .unwrap();
     seq
 }
 
@@ -65,7 +76,9 @@ fn cache_flag(core: &crate::MadarCore, id: i64, cap: &str, reason: &str) {
         "id": id, "branch_id": BRANCH, "op": "CreateOrder", "author_name": "Sara",
         "capability": cap, "reason": reason, "occurred_at": "2026-09-17T09:00:00Z"
     }));
-    core.store.kv_put("review:flags", &serde_json::to_string(&flags).unwrap()).unwrap();
+    core.store
+        .kv_put("review:flags", &serde_json::to_string(&flags).unwrap())
+        .unwrap();
 }
 
 #[test]
@@ -75,9 +88,18 @@ fn the_capability_of_a_refused_op_comes_from_its_type_and_its_discount_kind() {
     // A bill or a line comes off under the ticket's own capability (TILL-6):
     // an `orders.void` approval never lifted the server's `open_tickets:delete`.
     assert_eq!(capability_for_op("void_ticket", "{}"), Some("tickets.void"));
-    assert_eq!(capability_for_op("void_ticket_line", "{}"), Some("tickets.void"));
-    assert_eq!(capability_for_op("refund_order", "{}"), Some("refunds.create"));
-    assert_eq!(capability_for_op("record_waste", "{}"), Some("inventory.waste.record"));
+    assert_eq!(
+        capability_for_op("void_ticket_line", "{}"),
+        Some("tickets.void")
+    );
+    assert_eq!(
+        capability_for_op("refund_order", "{}"),
+        Some("refunds.create")
+    );
+    assert_eq!(
+        capability_for_op("record_waste", "{}"),
+        Some("inventory.waste.record")
+    );
     // The payloads' flat `discount_*` fields (real payloads built through the
     // checkout are pinned in `checkout.rs`).
     assert_eq!(
@@ -106,8 +128,18 @@ fn the_capability_of_a_refused_op_comes_from_its_type_and_its_discount_kind() {
 async fn the_list_works_offline_and_says_it_needs_a_connection() {
     let stub = Stub::start(|_| None).await;
     let core = testkit::offline_core(&stub.base, "").await;
-    refused(&core, "void_order", json!({"order_id":"o1","amount_minor":500}), "orders.void");
-    cache_flag(&core, 7, "orders.discount.manual_amount", "unauthorized_offline");
+    refused(
+        &core,
+        "void_order",
+        json!({"order_id":"o1","amount_minor":500}),
+        "orders.void",
+    );
+    cache_flag(
+        &core,
+        7,
+        "orders.discount.manual_amount",
+        "unauthorized_offline",
+    );
 
     let v = core.pending_manager_actions();
     assert_eq!(v.count, 2, "both halves show with no network");
@@ -123,8 +155,14 @@ async fn the_list_works_offline_and_says_it_needs_a_connection() {
     assert_eq!(v.items[1].person_name, "Sara");
 
     // Nothing can be authorized without a connection, and it says why.
-    let err = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap_err();
-    assert!(matches!(err, crate::error::CoreError::Offline { .. }), "{err:?}");
+    let err = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, crate::error::CoreError::Offline { .. }),
+        "{err:?}"
+    );
 }
 
 #[tokio::test]
@@ -133,31 +171,63 @@ async fn one_pin_clears_the_whole_batch_and_the_refused_op_goes_back_in_the_queu
         if r.path.starts_with("/authz/flags/bulk-review") {
             let body: serde_json::Value = serde_json::from_str(&r.body).unwrap();
             let ids = body["flag_ids"].clone();
-            return Some(StubResponse::json(200, json!({ "resolved": ids, "pending": [] })));
+            return Some(StubResponse::json(
+                200,
+                json!({ "resolved": ids, "pending": [] }),
+            ));
         }
         None
     })
     .await;
     let core = testkit::online_core(&stub.base, "").await;
     core.set_online(true);
-    add_manager(&core, &["orders.void", "orders.discount.manual_amount", "approvals.review"]);
-    let seq = refused(&core, "void_order", json!({"order_id":"o1","amount_minor":500}), "orders.void");
-    cache_flag(&core, 7, "orders.discount.manual_amount", "unauthorized_offline");
+    add_manager(
+        &core,
+        &[
+            "orders.void",
+            "orders.discount.manual_amount",
+            "approvals.review",
+        ],
+    );
+    let seq = refused(
+        &core,
+        "void_order",
+        json!({"order_id":"o1","amount_minor":500}),
+        "orders.void",
+    );
+    cache_flag(
+        &core,
+        7,
+        "orders.discount.manual_amount",
+        "unauthorized_offline",
+    );
 
-    let res = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
     assert_eq!(res.authorized.len(), 2, "{res:?}");
     assert!(res.left.is_empty(), "{:?}", res.left);
     assert_eq!(res.summary, "2 of 2");
 
     // The refused op is queued again, carrying the approver's id — it was never
     // re-created, so its seq (and its place in the FIFO) is the same row.
-    let back = core.store.list_active().unwrap().into_iter().find(|o| o.seq == seq).unwrap();
+    let back = core
+        .store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.seq == seq)
+        .unwrap();
     assert_eq!(back.status, "pending");
     assert_eq!(back.attempts, 0);
     let p: serde_json::Value = serde_json::from_str(&back.payload).unwrap();
     assert_eq!(p["approval"]["approver_id"], MANAGER);
     assert_eq!(p["approval"]["capability"], "orders.void");
-    assert!(core.store.refused_ops().unwrap().is_empty(), "no refusal left");
+    assert!(
+        core.store.refused_ops().unwrap().is_empty(),
+        "no refusal left"
+    );
 
     // The note names the approver, so the dashboard's queue shows who cleared it.
     let sent = stub.requests("/authz/flags/bulk-review");
@@ -183,15 +253,40 @@ async fn what_this_approver_cannot_cover_stays_listed_with_its_reason() {
     core.set_online(true);
     // A manager who may clear discounts but NOT refunds.
     add_manager(&core, &["orders.discount.manual_amount"]);
-    refused(&core, "refund_order", json!({"order_id":"o1","amount_minor":900}), "refunds.create");
-    cache_flag(&core, 7, "orders.discount.manual_amount", "unauthorized_offline");
-    cache_flag(&core, 8, "orders.discount.manual_amount", "unauthorized_offline");
+    refused(
+        &core,
+        "refund_order",
+        json!({"order_id":"o1","amount_minor":900}),
+        "refunds.create",
+    );
+    cache_flag(
+        &core,
+        7,
+        "orders.discount.manual_amount",
+        "unauthorized_offline",
+    );
+    cache_flag(
+        &core,
+        8,
+        "orders.discount.manual_amount",
+        "unauthorized_offline",
+    );
 
-    let res = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
     assert_eq!(res.authorized, vec!["flag:7"]);
     assert_eq!(res.left.len(), 2, "{:?}", res.left);
-    let refund = res.left.iter().find(|i| i.capability == "refunds.create").unwrap();
-    assert!(!refund.why.is_empty(), "the refusal names why this approver cannot");
+    let refund = res
+        .left
+        .iter()
+        .find(|i| i.capability == "refunds.create")
+        .unwrap();
+    assert!(
+        !refund.why.is_empty(),
+        "the refusal names why this approver cannot"
+    );
     let left_flag = res.left.iter().find(|i| i.id == "flag:8").unwrap();
     assert_eq!(left_flag.why, "no such open flag in this org");
     assert_eq!(res.summary, "1 of 3");
@@ -211,7 +306,10 @@ async fn an_approver_who_covers_nothing_clears_nothing_and_the_list_is_intact() 
     refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
     cache_flag(&core, 7, "refunds.create", "unauthorized_offline");
 
-    let res = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
     assert!(res.authorized.is_empty());
     assert_eq!(res.left.len(), 2);
     assert_eq!(res.summary, "0 of 2");
@@ -226,7 +324,10 @@ async fn re_submitting_the_same_batch_is_a_no_op() {
         if r.path.starts_with("/authz/flags/bulk-review") {
             let body: serde_json::Value = serde_json::from_str(&r.body).unwrap();
             // The server is idempotent: an already-reviewed id resolves again.
-            return Some(StubResponse::json(200, json!({ "resolved": body["flag_ids"], "pending": [] })));
+            return Some(StubResponse::json(
+                200,
+                json!({ "resolved": body["flag_ids"], "pending": [] }),
+            ));
         }
         None
     })
@@ -237,14 +338,26 @@ async fn re_submitting_the_same_batch_is_a_no_op() {
     let seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
     cache_flag(&core, 7, "orders.void", "unauthorized_offline");
 
-    let first = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
+    let first = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
     assert_eq!(first.authorized.len(), 2);
-    let again = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
+    let again = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
     assert!(again.authorized.is_empty(), "nothing is left to clear");
     assert!(again.left.is_empty());
     // One call, one requeue: the second pass found nothing and changed nothing.
     assert_eq!(stub.requests("/authz/flags/bulk-review").len(), 1);
-    let back = core.store.list_active().unwrap().into_iter().find(|o| o.seq == seq).unwrap();
+    let back = core
+        .store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.seq == seq)
+        .unwrap();
     assert_eq!(back.status, "pending");
 }
 
@@ -255,15 +368,27 @@ async fn only_the_picked_items_are_authorized() {
     core.set_online(true);
     add_manager(&core, &["orders.void", "refunds.create"]);
     let void_seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
-    refused(&core, "refund_order", json!({"order_id":"o2"}), "refunds.create");
+    refused(
+        &core,
+        "refund_order",
+        json!({"order_id":"o2"}),
+        "refunds.create",
+    );
 
     let res = core
         .authorize_manager_actions("9999".into(), vec![format!("op:{void_seq}")])
         .await
         .unwrap();
     assert_eq!(res.authorized, vec![format!("op:{void_seq}")]);
-    assert!(res.left.is_empty(), "an item nobody picked is not a failure");
-    assert_eq!(core.pending_manager_actions().count, 1, "the refund is untouched");
+    assert!(
+        res.left.is_empty(),
+        "an item nobody picked is not a failure"
+    );
+    assert_eq!(
+        core.pending_manager_actions().count,
+        1,
+        "the refund is untouched"
+    );
 }
 
 #[tokio::test]
@@ -273,8 +398,14 @@ async fn a_wrong_pin_is_one_refusal_for_the_batch_not_a_per_item_reason() {
     core.set_online(true);
     add_manager(&core, &["orders.void"]);
     refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
-    let err = core.authorize_manager_actions("0000".into(), vec![]).await.unwrap_err();
-    assert!(matches!(err, crate::error::CoreError::Unauthenticated { .. }), "{err:?}");
+    let err = core
+        .authorize_manager_actions("0000".into(), vec![])
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, crate::error::CoreError::Unauthenticated { .. }),
+        "{err:?}"
+    );
     assert_eq!(core.pending_manager_actions().count, 1);
 }
 
@@ -308,7 +439,10 @@ async fn a_pull_keeps_only_this_branch_s_flags() {
     // A PIN at the wrong branch is the dashboard's: listed, not counted on the
     // till's badge (T1b, R4-N5).
     assert_eq!(v.count, 1);
-    assert!(v.items.iter().any(|i| i.why.contains("branch they don't work at")));
+    assert!(v
+        .items
+        .iter()
+        .any(|i| i.why.contains("branch they don't work at")));
 }
 
 #[tokio::test]
@@ -316,7 +450,12 @@ async fn the_list_speaks_arabic() {
     let stub = Stub::start(|_| None).await;
     let core = testkit::offline_core(&stub.base, "").await;
     core.set_locale("ar".into());
-    refused(&core, "record_waste", json!({"value_minor":100}), "inventory.waste.record");
+    refused(
+        &core,
+        "record_waste",
+        json!({"value_minor":100}),
+        "inventory.waste.record",
+    );
     let v = core.pending_manager_actions();
     assert_eq!(v.items[0].what, "تالف");
     assert!(v.headline.contains("عملية محتاجة مدير"), "{}", v.headline);
@@ -346,13 +485,30 @@ async fn a_refused_bulk_call_keeps_the_re_sent_ops_and_repeats_the_servers_words
     let seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
     cache_flag(&core, 7, "orders.void", "unauthorized_offline");
 
-    let res = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
-    assert_eq!(res.authorized, vec![format!("op:{seq}")], "the re-send stands");
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
+    assert_eq!(
+        res.authorized,
+        vec![format!("op:{seq}")],
+        "the re-send stands"
+    );
     assert_eq!(res.left.len(), 1);
-    assert!(res.left[0].why.contains("approvals.review"), "{}", res.left[0].why);
+    assert!(
+        res.left[0].why.contains("approvals.review"),
+        "{}",
+        res.left[0].why
+    );
     assert_eq!(res.summary, "1 of 2");
     // The op really is back in the queue with its approval.
-    let back = core.store.list_active().unwrap().into_iter().find(|o| o.seq == seq).unwrap();
+    let back = core
+        .store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.seq == seq)
+        .unwrap();
     assert_eq!(back.status, "pending");
     assert!(back.payload.contains("approver_id"));
 }
@@ -389,7 +545,10 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
                              "created_at": "2026-09-17T09:00:00Z" }]),
                 )
             } else {
-                StubResponse::json(403, json!({ "error": "missing permission: approvals.review" }))
+                StubResponse::json(
+                    403,
+                    json!({ "error": "missing permission: approvals.review" }),
+                )
             });
         }
         None
@@ -404,7 +563,10 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
     // The plain pull is still refused for a teller — nothing was weakened.
     assert!(core.refresh_review_flags().await.is_err());
 
-    let res = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
     assert_eq!(res.left, vec![], "nothing left over: {:?}", res.left);
     assert_eq!(res.authorized.len(), 2, "the re-send AND the flag");
     assert!(res.authorized.contains(&format!("op:{seq}")));
@@ -421,7 +583,10 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
         pulls.iter().any(|r| r.header("x-madar-approval").is_some()),
         "the GET pull carries the minted approval"
     );
-    assert!(pulls.iter().all(|r| !r.path.contains("approval")), "never in the URL");
+    assert!(
+        pulls.iter().all(|r| !r.path.contains("approval")),
+        "never in the URL"
+    );
     // ...and so did the bulk call, naming Mona as the approver, for Sara's act.
     let calls = stub.requests("/authz/flags/bulk-review");
     let body: serde_json::Value = serde_json::from_str(&calls.last().unwrap().body).unwrap();
@@ -441,7 +606,10 @@ async fn a_teller_till_clears_its_flags_with_the_managers_approval_on_the_wire()
         .unwrap()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
-    assert!(left.is_empty(), "the indicator falls without waiting for a pull");
+    assert!(
+        left.is_empty(),
+        "the indicator falls without waiting for a pull"
+    );
 }
 
 /// An approver who does NOT hold `approvals.review` mints no approval, so the
@@ -467,10 +635,17 @@ async fn an_approver_without_the_review_right_still_gets_the_servers_403_on_the_
     let seq = refused(&core, "void_order", json!({"order_id":"o1"}), "orders.void");
     cache_flag(&core, 7, "orders.void", "unauthorized_offline");
 
-    let res = core.authorize_manager_actions("9999".into(), vec![]).await.unwrap();
+    let res = core
+        .authorize_manager_actions("9999".into(), vec![])
+        .await
+        .unwrap();
     assert_eq!(res.authorized, vec![format!("op:{seq}")]);
     assert_eq!(res.left.len(), 1);
-    assert!(res.left[0].why.contains("approvals.review"), "{}", res.left[0].why);
+    assert!(
+        res.left[0].why.contains("approvals.review"),
+        "{}",
+        res.left[0].why
+    );
 }
 
 /// Review round 3, R3-S4: a flag about trust is listed as the dashboard's;

@@ -1737,6 +1737,8 @@ fn en(key: &str) -> Option<&'static str> {
         "sync.freshness_stale" => "Showing the last synced data — the latest could not be downloaded",
         "sync.store_newer_build" => "This device's data was saved by a newer version of the app — update the app to keep selling",
         "chrome.offline" => "Offline",
+        "chrome.checking" => "Checking",
+        "till.unconfirmed" => "Not confirmed yet",
         "chrome.offline_banner" => "Working offline — changes sync when you reconnect",
         "chrome.auth_paused" => "Sync paused — sign in again to resume",
         "chrome.view" => "View",
@@ -4586,6 +4588,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "sync.freshness_stale" => "تُعرض آخر بيانات تمت مزامنتها — تعذّر تنزيل الأحدث",
         "sync.store_newer_build" => "بيانات هذا الجهاز محفوظة بإصدار أحدث من التطبيق — حدّث التطبيق لمواصلة البيع",
         "chrome.offline" => "غير متصل",
+        "chrome.checking" => "جارٍ التحقق",
+        "till.unconfirmed" => "لم يُؤكَّد بعد",
         "chrome.offline_banner" => "تعمل دون اتصال — ستتم المزامنة عند عودة الاتصال",
         "chrome.auth_paused" => "توقفت المزامنة — سجّل الدخول لاستئنافها",
         "chrome.view" => "عرض",
@@ -5992,7 +5996,10 @@ mod tests {
             .filter_map(|line| {
                 let rest = line.trim_start().strip_prefix('"')?;
                 let close = rest.find('"')?;
-                rest[close + 1..].trim_start().starts_with("=>").then(|| &rest[..close])
+                rest[close + 1..]
+                    .trim_start()
+                    .starts_with("=>")
+                    .then(|| &rest[..close])
             })
             .collect()
     }
@@ -6029,7 +6036,8 @@ mod tests {
             if ar.contains("إجازة") && !en.contains("leave") {
                 wrong.push(format!("{k}: إجازة for \"{en}\""));
             }
-            for old in ["شيفت", "جدول عمل", "جدول العمل", "فترة العمل"] {
+            for old in ["شيفت", "جدول عمل", "جدول العمل", "فترة العمل"]
+            {
                 if ar.contains(old) {
                     wrong.push(format!("{k}: {old} for a shift"));
                 }
@@ -6124,7 +6132,11 @@ mod tests {
         let ar_keys = keys_in_fn(src, "fn ar(key: &str) -> Option<&'static str> {");
         let counted: Vec<&str> = en_keys
             .iter()
-            .filter(|k| ["staff.", "combo.", "deal."].iter().any(|p| k.starts_with(p)))
+            .filter(|k| {
+                ["staff.", "combo.", "deal."]
+                    .iter()
+                    .any(|p| k.starts_with(p))
+            })
             .filter_map(|k| k.strip_suffix("_one"))
             .filter(|base| en_keys.contains(base))
             .collect();

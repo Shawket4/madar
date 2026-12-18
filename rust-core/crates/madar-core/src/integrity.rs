@@ -37,7 +37,11 @@ pub(crate) fn quick_check(conn: &Connection, max_errors: u32) -> CoreResult<Vec<
     let rows = st
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(if rows.len() == 1 && rows[0] == "ok" { Vec::new() } else { rows })
+    Ok(if rows.len() == 1 && rows[0] == "ok" {
+        Vec::new()
+    } else {
+        rows
+    })
 }
 
 /// Every outbox row that still matters (not acked, not discarded), as JSON.
@@ -72,13 +76,19 @@ pub(crate) enum Outcome {
     Healthy,
     /// Damaged; `exported` is where the live outbox went (None if the export
     /// itself failed — the problems say why).
-    Damaged { problems: Vec<String>, exported: Option<String> },
+    Damaged {
+        problems: Vec<String>,
+        exported: Option<String>,
+    },
 }
 
 /// A read-only connection to the store's file (never the store's own).
 fn reader(db_path: &str) -> CoreResult<Connection> {
     use rusqlite::OpenFlags;
-    let c = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    let c = Connection::open_with_flags(
+        db_path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
     c.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(c)
 }
@@ -94,7 +104,11 @@ fn write_protected(path: &str, db_path: &str, bytes: &[u8]) -> std::io::Result<(
         // the database does.
         let _ = db_path;
         let mode = 0o600;
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(path)?;
         f.write_all(bytes)?;
         f.sync_all()?;
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
@@ -102,7 +116,10 @@ fn write_protected(path: &str, db_path: &str, bytes: &[u8]) -> std::io::Result<(
     #[cfg(not(unix))]
     {
         let _ = db_path;
-        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(path)?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)?;
         f.write_all(bytes)?;
         f.sync_all()
     }
@@ -111,16 +128,26 @@ fn write_protected(path: &str, db_path: &str, bytes: &[u8]) -> std::io::Result<(
 /// The outbox exports beside `db_path`.
 pub(crate) fn exports(db_path: &str) -> Vec<std::path::PathBuf> {
     let p = std::path::Path::new(db_path);
-    let (Some(dir), Some(name)) = (p.parent(), p.file_name().and_then(|n| n.to_str())) else { return Vec::new() };
+    let (Some(dir), Some(name)) = (p.parent(), p.file_name().and_then(|n| n.to_str())) else {
+        return Vec::new();
+    };
     let prefix = format!("{name}.outbox-");
-    std::fs::read_dir(if dir.as_os_str().is_empty() { std::path::Path::new(".") } else { dir })
-        .map(|rd| {
-            rd.filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|f| f.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".json")))
-                .collect()
-        })
-        .unwrap_or_default()
+    std::fs::read_dir(if dir.as_os_str().is_empty() {
+        std::path::Path::new(".")
+    } else {
+        dir
+    })
+    .map(|rd| {
+        rd.filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|f| {
+                f.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".json"))
+            })
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 /// Delete the exports once nothing they held is still waiting (called after a
@@ -133,7 +160,10 @@ pub(crate) fn remove_exports_if_drained(store: &Store, db_path: &str) -> usize {
     if live > 0 {
         return 0;
     }
-    exports(db_path).into_iter().filter(|f| std::fs::remove_file(f).is_ok()).count()
+    exports(db_path)
+        .into_iter()
+        .filter(|f| std::fs::remove_file(f).is_ok())
+        .count()
 }
 
 /// Run the check on the file at `db_path` (a separate read-only connection),
@@ -151,11 +181,17 @@ pub(crate) fn run(store: &Store, db_path: &str, now_ms: i64) -> Outcome {
     let mut problems = problems;
     // The live store first (its view includes what is not checkpointed yet),
     // else whatever the read-only connection can still read.
-    let rows = store.with_conn(live_outbox_json).or_else(|_| reader(db_path).and_then(|c| live_outbox_json(&c)));
+    let rows = store
+        .with_conn(live_outbox_json)
+        .or_else(|_| reader(db_path).and_then(|c| live_outbox_json(&c)));
     let exported = match rows {
         Ok(rows) => {
             let path = format!("{db_path}.outbox-{now_ms}.json");
-            match write_protected(&path, db_path, &serde_json::to_vec_pretty(&rows).unwrap_or_default()) {
+            match write_protected(
+                &path,
+                db_path,
+                &serde_json::to_vec_pretty(&rows).unwrap_or_default(),
+            ) {
                 Ok(()) => Some(path),
                 Err(e) => {
                     problems.push(format!("outbox export failed to write: {e}"));
@@ -168,7 +204,13 @@ pub(crate) fn run(store: &Store, db_path: &str, now_ms: i64) -> Outcome {
             None
         }
     };
-    let _ = store.kv_put(K_INTEGRITY, &format!("failed {now_ms}: {}", problems.first().cloned().unwrap_or_default()));
+    let _ = store.kv_put(
+        K_INTEGRITY,
+        &format!(
+            "failed {now_ms}: {}",
+            problems.first().cloned().unwrap_or_default()
+        ),
+    );
     Outcome::Damaged { problems, exported }
 }
 
@@ -179,20 +221,24 @@ impl crate::MadarCore {
             return;
         }
         let weak = self.me.clone();
-        let _ = std::thread::Builder::new().name("madar-integrity".into()).spawn(move || {
-            std::thread::sleep(CHECK_DELAY);
-            let Some(core) = weak.upgrade() else { return };
-            let now = madar_time::OffsetDateTime::now_utc().unix_millis();
-            if let Outcome::Damaged { problems, exported } = run(&core.store, &core.config.db_path, now) {
-                let msg = format!(
-                    "local store failed its integrity check: {}; live outbox exported to {}",
-                    problems.join("; "),
-                    exported.as_deref().unwrap_or("(export failed)")
-                );
-                crate::obs::capture_bg_error("store.integrity", msg.clone());
-                core.push_diag("error", msg);
-            }
-        });
+        let _ = std::thread::Builder::new()
+            .name("madar-integrity".into())
+            .spawn(move || {
+                std::thread::sleep(CHECK_DELAY);
+                let Some(core) = weak.upgrade() else { return };
+                let now = madar_time::OffsetDateTime::now_utc().unix_millis();
+                if let Outcome::Damaged { problems, exported } =
+                    run(&core.store, &core.config.db_path, now)
+                {
+                    let msg = format!(
+                        "local store failed its integrity check: {}; live outbox exported to {}",
+                        problems.join("; "),
+                        exported.as_deref().unwrap_or("(export failed)")
+                    );
+                    crate::obs::capture_bg_error("store.integrity", msg.clone());
+                    core.push_diag("error", msg);
+                }
+            });
     }
 }
 
@@ -203,7 +249,10 @@ mod tests {
 
     fn temp_path(tag: &str) -> String {
         std::env::temp_dir()
-            .join(format!("madar_integrity_{tag}_{}.sqlite", uuid::Uuid::new_v4().simple()))
+            .join(format!(
+                "madar_integrity_{tag}_{}.sqlite",
+                uuid::Uuid::new_v4().simple()
+            ))
             .to_string_lossy()
             .into_owned()
     }
@@ -254,8 +303,14 @@ mod tests {
         let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode & 0o077, 0, "no group/other access: {mode:o}");
         assert_eq!(exports(&path), vec![std::path::PathBuf::from(&file)]);
-        assert_eq!(remove_exports_if_drained(&store, &path), 0, "ops still waiting: kept");
-        store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='acked'", [])?)).unwrap();
+        assert_eq!(
+            remove_exports_if_drained(&store, &path),
+            0,
+            "ops still waiting: kept"
+        );
+        store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='acked'", [])?))
+            .unwrap();
         assert_eq!(remove_exports_if_drained(&store, &path), 1);
         assert!(!std::path::Path::new(&file).exists());
         let _ = std::fs::remove_file(&path);
@@ -276,7 +331,12 @@ mod tests {
         let store = Store::open("").unwrap();
         queue(&store, 5);
         let rows = store.with_conn(live_outbox_json).unwrap();
-        let ids: Vec<&str> = rows.as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap()).collect();
+        let ids: Vec<&str> = rows
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["id"].as_str().unwrap())
+            .collect();
         assert_eq!(ids, vec!["op-0", "op-1", "op-2", "op-3", "op-4"]);
         assert!(rows[0]["payload"].as_str().unwrap().contains("\"n\":0"));
     }
@@ -312,8 +372,13 @@ mod tests {
             Outcome::Damaged { problems, exported } => {
                 assert!(!problems.is_empty());
                 if let Some(file) = exported {
-                    let rows: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-                    assert_eq!(rows.as_array().unwrap().len(), 400, "the whole queue was saved");
+                    let rows: serde_json::Value =
+                        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+                    assert_eq!(
+                        rows.as_array().unwrap().len(),
+                        400,
+                        "the whole queue was saved"
+                    );
                     let _ = std::fs::remove_file(file);
                 } else {
                     assert!(problems.iter().any(|p| p.contains("outbox export failed")));
@@ -321,8 +386,15 @@ mod tests {
             }
             Outcome::Healthy => panic!("scribbled pages passed the check"),
         }
-        assert!(store.kv_get(K_INTEGRITY).unwrap().unwrap().starts_with("failed 7"));
-        assert!(std::path::Path::new(&path).exists(), "the damaged file is left in place");
+        assert!(store
+            .kv_get(K_INTEGRITY)
+            .unwrap()
+            .unwrap()
+            .starts_with("failed 7"));
+        assert!(
+            std::path::Path::new(&path).exists(),
+            "the damaged file is left in place"
+        );
         let _ = std::fs::remove_file(&path);
     }
 }

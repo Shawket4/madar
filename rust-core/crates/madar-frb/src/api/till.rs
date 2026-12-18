@@ -9,8 +9,8 @@ use crate::api::error::MadarError;
 use crate::api::orders::OrderSummaryView;
 use crate::api::types::TillView;
 
-use crate::api::catalog::PaymentMethodView;
 use crate::api::cash_spot::SpotViewLineView;
+use crate::api::catalog::PaymentMethodView;
 pub use madar_core::orders::TillStatsView;
 pub use madar_core::queue::{ClosePreflightView, HeldLeftOpenView};
 
@@ -38,8 +38,7 @@ pub use madar_core::till::{
     BranchOpenTillView, CashMovementView, CloseTillMethodView, CloseTillOutcomeView,
     CloseTillPreviewView, LastTillWarningView, OpenBillsNoticeView, OpenTillOutcome,
     ReconciliationInput, ReconciliationLineView, TillElsewhereView, TillLockView,
-    TillPersonLineView, TillReportCashLine, TillReportPaymentLine, TillReportView,
-    TillSummaryView,
+    TillPersonLineView, TillReportCashLine, TillReportPaymentLine, TillReportView, TillSummaryView,
 };
 
 /// Is this device walled to the open-till screen, and why? ONE answer the
@@ -316,18 +315,25 @@ impl MadarBridge {
     }
 
     pub async fn check_till_elsewhere(&self) -> Result<Option<TillElsewhereView>, MadarError> {
-        self.inner.check_till_elsewhere().await.map_err(MadarError::from)
+        self.inner
+            .check_till_elsewhere()
+            .await
+            .map_err(MadarError::from)
     }
 
     pub fn suggested_opening_cash_minor(&self) -> Result<i64, MadarError> {
-        self.inner.suggested_opening_cash_minor().map_err(MadarError::from)
+        self.inner
+            .suggested_opening_cash_minor()
+            .map_err(MadarError::from)
     }
 
     /// The drawer's last declared close (0 included), or none when the
     /// suggestion is only the standard float: a different opening needs a
     /// reason only against THIS.
     pub fn opening_cash_carryover_minor(&self) -> Result<Option<i64>, MadarError> {
-        self.inner.opening_cash_carryover_minor().map_err(MadarError::from)
+        self.inner
+            .opening_cash_carryover_minor()
+            .map_err(MadarError::from)
     }
 
     /// Record a press of the till's own "Open drawer" button (who, when, which
@@ -353,7 +359,10 @@ impl MadarBridge {
 
     /// `None` when no bills are open.
     pub async fn open_bills_notice(&self) -> Result<Option<OpenBillsNoticeView>, MadarError> {
-        self.inner.open_bills_notice().await.map_err(MadarError::from)
+        self.inner
+            .open_bills_notice()
+            .await
+            .map_err(MadarError::from)
     }
 
     // cash
@@ -400,7 +409,8 @@ impl MadarBridge {
         note: String,
         moved_by_name: String,
     ) -> String {
-        self.inner.cash_line_label(payout_type, item, note, moved_by_name)
+        self.inner
+            .cash_line_label(payout_type, item, note, moved_by_name)
     }
 
     /// The pay-out types, in the sheet's order, in the till's language.
@@ -424,7 +434,10 @@ impl MadarBridge {
         note: String,
         person: String,
     ) -> Result<CashMovementView, MadarError> {
-        self.inner.record_expense_advance(amount_minor, note, person).await.map_err(MadarError::from)
+        self.inner
+            .record_expense_advance(amount_minor, note, person)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// What to tell the teller about pay-outs sent since the last ask: an
@@ -454,12 +467,18 @@ impl MadarBridge {
     }
 
     pub async fn list_cash_movements(&self) -> Result<Vec<CashMovementView>, MadarError> {
-        self.inner.list_cash_movements().await.map_err(MadarError::from)
+        self.inner
+            .list_cash_movements()
+            .await
+            .map_err(MadarError::from)
     }
 
     // close / reconciliation
     pub async fn close_till_preview(&self) -> Result<CloseTillPreviewView, MadarError> {
-        self.inner.close_till_preview_checked().await.map_err(MadarError::from)
+        self.inner
+            .close_till_preview_checked()
+            .await
+            .map_err(MadarError::from)
     }
 
     pub async fn close_till(
@@ -470,7 +489,12 @@ impl MadarBridge {
         leave_held_open: bool,
     ) -> Result<CloseTillOutcomeView, MadarError> {
         self.inner
-            .close_till_confirmed(closing_cash_minor, cash_note, reconciliation, leave_held_open)
+            .close_till_confirmed(
+                closing_cash_minor,
+                cash_note,
+                reconciliation,
+                leave_held_open,
+            )
             .await
             .map_err(MadarError::from)
     }
@@ -482,7 +506,11 @@ impl MadarBridge {
         self.inner.close_preflight()
     }
 
-    pub async fn force_close_till(&self, till_id: String, reason: String) -> Result<(), MadarError> {
+    pub async fn force_close_till(
+        &self,
+        till_id: String,
+        reason: String,
+    ) -> Result<(), MadarError> {
         self.inner
             .force_close_till(till_id, reason)
             .await
@@ -490,11 +518,17 @@ impl MadarBridge {
     }
 
     pub async fn till_report(&self) -> Result<TillReportView, MadarError> {
-        self.inner.till_report_checked().await.map_err(MadarError::from)
+        self.inner
+            .till_report_checked()
+            .await
+            .map_err(MadarError::from)
     }
 
     pub async fn till_report_for(&self, till_id: String) -> Result<TillReportView, MadarError> {
-        self.inner.till_report_for_checked(till_id).await.map_err(MadarError::from)
+        self.inner
+            .till_report_for_checked(till_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     // lists
@@ -503,7 +537,10 @@ impl MadarBridge {
     }
 
     pub async fn branch_open_tills(&self) -> Result<Vec<BranchOpenTillView>, MadarError> {
-        self.inner.branch_open_tills().await.map_err(MadarError::from)
+        self.inner
+            .branch_open_tills()
+            .await
+            .map_err(MadarError::from)
     }
 
     /// The shift totals of the PAST ORDERS screen (owner decision 3: that
@@ -516,13 +553,20 @@ impl MadarBridge {
     /// The shift totals as the signed-in person may see them: refused
     /// (`Forbidden`) without `till.cash_spot_check`, the one check the report
     /// and the close preview go through.
-    pub fn till_stats_checked(&self, orders: Vec<OrderSummaryView>) -> Result<TillStatsView, MadarError> {
-        self.inner.till_stats_checked(orders).map_err(MadarError::from)
+    pub fn till_stats_checked(
+        &self,
+        orders: Vec<OrderSummaryView>,
+    ) -> Result<TillStatsView, MadarError> {
+        self.inner
+            .till_stats_checked(orders)
+            .map_err(MadarError::from)
     }
 
     // payment methods
     pub fn available_payment_methods(&self) -> Result<Vec<PaymentMethodView>, MadarError> {
-        self.inner.available_payment_methods().map_err(MadarError::from)
+        self.inner
+            .available_payment_methods()
+            .map_err(MadarError::from)
     }
 
     // device
