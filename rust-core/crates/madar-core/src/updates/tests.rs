@@ -392,6 +392,32 @@ async fn a_reverted_build_is_never_offered_again() {
     assert_eq!((s.state.as_str(), s.detail.as_deref()), ("up_to_date", Some("skipped_bad_build")));
 }
 
+/// Sweep CORE-W2-2: a build reverted AFTER it migrated the store leaves the
+/// older build on a store it can only open read-only (no till, no sale), and
+/// the bad marker kept the one build that can write it from being offered
+/// again. On a newer store the reverted build is offered after all.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_build_left_on_a_newer_store_is_offered_the_reverted_build_again() {
+    let zip = good_build();
+    let r = release("0.22.0", 40, &zip);
+    let srv = serve(routes_for(&r, &zip, channel(&r, &signer())), None);
+    let rig = make_rig("newer-store", &srv.base, "0.21.9", 30);
+    fs::create_dir_all(&rig.paths.root).unwrap();
+    fs::write(rig.paths.bad_marker("0.22.0", 40), b"reverted").unwrap();
+    rig.updater.set_newer_store(true);
+    let s = rig.updater.check().await;
+    assert_eq!(s.state, "available", "{:?}", s.detail);
+    assert_eq!(s.version.as_deref(), Some("0.22.0"));
+
+    // A store this build wrote itself: the reverted build stays skipped.
+    rig.updater.set_newer_store(false);
+    let rig2 = make_rig("own-store", &srv.base, "0.21.9", 30);
+    fs::create_dir_all(&rig2.paths.root).unwrap();
+    fs::write(rig2.paths.bad_marker("0.22.0", 40), b"reverted").unwrap();
+    let s = rig2.updater.check().await;
+    assert_eq!((s.state.as_str(), s.detail.as_deref()), ("up_to_date", Some("skipped_bad_build")));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn no_channel_file_is_up_to_date_and_offline_is_silent() {
     let srv = serve(HashMap::new(), None);
