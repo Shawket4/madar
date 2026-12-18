@@ -1,26 +1,23 @@
 // Shared set-up for the choice editor's tests: the menu area on a seeded mock
-// server with the choice API switched ON (the default backend is one from
-// before it), and small helpers for the editor's keyed controls.
+// server (the choice API is part of the menu area's mocks), and small
+// helpers for the editor's keyed controls.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/dashboard_catalog_menu.dart';
 import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
 import 'package:dashboard_catalog_menu/src/choices/choices_providers.dart';
-import 'package:dashboard_catalog_menu/src/mock/choices_mock.dart';
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// A seeded server with the menu area's handlers and the choice API on.
+/// A seeded server with the menu area's handlers (the choice API is in them).
 ({MockServer server, MockDb db}) choicesServer({
   Persona persona = Persona.owner,
-  bool choiceApi = true,
 }) {
   final db = MockDb.seeded();
   final server = MockServer(persona: persona, clock: db.clock);
   registerCoreMocks(server, db);
   registerCatalogMenuMocks(server, db);
-  if (choiceApi) registerChoicesMocks(server, db);
   return (server: server, db: db);
 }
 

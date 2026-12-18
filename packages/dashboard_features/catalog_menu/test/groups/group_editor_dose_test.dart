@@ -30,9 +30,9 @@ Future<DashHarness> openEditor(
   DashSize size = DashSize.desktop,
   String locale = 'en',
   bool dark = false,
-}) => pumpGroups(
+}) => pumpOldEditor(
   tester,
-  path: '$groupsPath?edit=${groupId ?? 'new'}',
+  groupId,
   persona: persona,
   seeded: seeded,
   size: size,

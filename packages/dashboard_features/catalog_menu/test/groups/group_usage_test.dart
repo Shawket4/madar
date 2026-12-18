@@ -93,8 +93,7 @@ List<String> inMenuOrderByHand(MockDb db, List<String> names, String lang) {
 }
 
 void main() {
-  testWidgets('MENU-GRP-017 title and description; also opened from the '
-      'editor\'s "Manage…" on top of it', (tester) async {
+  testWidgets('MENU-GRP-017 title and description', (tester) async {
     final h = await openBeansUsage(tester);
     expect(find.text(_title), findsOneWidget);
     expect(
@@ -105,8 +104,11 @@ void main() {
       findsOneWidget,
     );
     await h.shot('groups/usage');
-    await h.tap(textIn(dialog(), 'Cancel'));
-    await h.tap(labelIn(rowOf(beansId), 'Edit'));
+  });
+
+  testWidgets('MENU-GRP-017 "Manage…" in the old editor opens the usage dialog '
+      'on top of it', (tester) async {
+    final h = await pumpOldEditor(tester, beansId);
     await h.tap(textIn(surface('Edit choice'), 'Manage…'));
     expect(find.text(_title), findsOneWidget);
     expect(find.text('Edit choice'), findsOneWidget);

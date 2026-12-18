@@ -1,5 +1,6 @@
-// The choice-group editor, rows MENU-GRP-023..049, opened through the page's
-// deep link. Seed facts used below: Milk swaps the milk (six options, each
+// The choice-group editor, rows MENU-GRP-023..049, opened directly (an
+// editor reaches the choice editor from the page; this one stays for the
+// read-only viewer and the add-on dialog). Seed facts used below: Milk swaps the milk (six options, each
 // pouring its milk), Extras adds one line per option (Extra shot = 18 g of
 // House espresso blend), Coffee beans swaps the beans (exactly 1), Sweetness
 // moves no stock (exactly 1), Toppings adds syrup with a Large column (on
@@ -24,9 +25,9 @@ Future<DashHarness> openEditor(
   DashSize size = DashSize.desktop,
   String locale = 'en',
   bool dark = false,
-}) => pumpGroups(
+}) => pumpOldEditor(
   tester,
-  path: '$groupsPath?edit=${groupId ?? 'new'}',
+  groupId,
   persona: persona,
   seeded: seeded,
   size: size,
@@ -108,8 +109,6 @@ void main() {
       expect(tester.getSize(editor()).width, lessThanOrEqualTo(768));
       await h.shot('groups/editor-new');
       await h.tap(inEditor(find.text('Cancel')));
-      await h.tap(labelIn(rowOf(milkId), 'Edit'));
-      expect(inEditor(find.text('Edit choice')), findsOneWidget);
     });
 
     testWidgets('MENU-GRP-024 reads: catalog, active groups, categories, and '
@@ -880,7 +879,6 @@ void main() {
       ]);
       await h.expectToast('Changes saved');
       expect(rowOf(created['id']! as String), findsOneWidget);
-      expect(h.location.queryParameters.containsKey('edit'), isFalse);
       await h.tester.pump(const Duration(seconds: 5)); // the toast times out
     });
 

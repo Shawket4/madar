@@ -2,6 +2,7 @@
 // (MENU-STUDIO-023..029, 062..089, 112), driven through the real shell.
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
+import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
 import 'package:dashboard_catalog_menu/src/studio/studio_steps.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
@@ -917,13 +918,13 @@ void main() {
       await h.flushTimers();
     });
 
-    testWidgets('MENU-STUDIO-083 "New group" opens the choice-group editor; '
+    testWidgets('MENU-STUDIO-083 "New group" opens the choice editor; '
         'closing it refreshes the studio', (tester) async {
       final h = await pumpStudio(tester);
       await h.tap(studioText(h.t('menu.groups.new')));
-      expect(find.text(h.t('menu.groups.editor.newTitle')), findsWidgets);
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       final before = h.server.callsTo(studioT).length;
-      await h.tap(find.bySemanticsLabel(h.t('common.close')).last);
+      await h.tap(find.byKey(const ValueKey('choice-cancel')));
       expect(h.server.callsTo(studioT).length, before + 1);
     });
 

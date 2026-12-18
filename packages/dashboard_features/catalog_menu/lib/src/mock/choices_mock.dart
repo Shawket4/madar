@@ -7,10 +7,6 @@
 /// Seeded with one choice, "Milk" ([ChoicesBackend.milkId]), a list that
 /// replaces nothing. The checks here are a faithful subset: a name, at least
 /// one named choice, unique names, the amount range, a replace category.
-///
-/// [registerChoicesApiMissing] turns the unit into a backend from before the
-/// choice API: every route is the framework's 404, so the editor falls back
-/// to the old one.
 library;
 
 import 'package:dashboard_api/mock.dart';
@@ -22,16 +18,6 @@ const String _edit = 'menu.items.edit';
 
 const String choiceInvalid = 'CHOICE_INVALID';
 const String choiceChanged = 'CHOICE_CHANGED';
-
-const List<(String, String)> _routes = [
-  ('GET', '/choices'),
-  ('GET', '/choices/{id}'),
-  ('POST', '/choices'),
-  ('PUT', '/choices/{id}'),
-  ('POST', '/choices/preview'),
-  ('GET', '/choice-templates'),
-  ('DELETE', '/choices/{id}'),
-];
 
 void registerChoicesMocks(MockServer server, MockDb db) {
   final b = ChoicesBackend();
@@ -71,13 +57,6 @@ void registerChoicesMocks(MockServer server, MockDb db) {
       b.docs.remove(req.param('id'));
       return MockResponse.empty();
     });
-}
-
-/// The backend from before the choice API: no such route (actix's 404).
-void registerChoicesApiMissing(MockServer server) {
-  for (final (method, path) in _routes) {
-    server.on(method, path, (req) => req.notFound());
-  }
 }
 
 class ChoicesBackend {

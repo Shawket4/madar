@@ -259,7 +259,3 @@ List<DraftProblem>? invalidProblemsOf(Object? e) {
 /// Whether [e] is the stale-revision refusal.
 bool isChoiceChanged(Object? e) =>
     e is ApiException && e.code == choiceChangedCode;
-
-/// Whether [e] says the server has no such route (an older backend).
-bool isRouteMissing(Object? e) =>
-    e is ApiException && (e.status == 404 || e.status == 405);
