@@ -26,8 +26,9 @@ DashStatCard _kpi(WidgetTester tester, String key) =>
     tester.widget<DashStatCard>(_inTax(find.byKey(ValueKey(key))));
 
 /// The Tax figures, summed by hand from the seed's Sabah orders created in
-/// the default period: taxable = Σ (subtotal − discount) and revenue = Σ
-/// total over the sold orders; tax = Σ tax over every order not voided.
+/// the default period: taxable = Σ (total − tax − delivery fee, less an untaxed
+/// service charge: the base WITHOUT the VAT, WEB-U17) over every order not
+/// voided; revenue = Σ total over the sold orders; tax = Σ tax likewise.
 ({int taxable, int tax, int service, int revenue}) _expected(MockDb db) {
   final from = DateTime.parse(defaultFrom);
   final to = DateTime.parse(defaultTo);
@@ -39,10 +40,14 @@ DashStatCard _kpi(WidgetTester tester, String key) =>
     final status = o['status'];
     if (status == 'voided') continue;
     tax += (o['tax_amount'] as num? ?? 0).toInt();
-    if (status == 'refunded') continue;
     taxable +=
-        (o['subtotal'] as num).toInt() -
-        (o['discount_amount'] as num? ?? 0).toInt();
+        (o['total_amount'] as num).toInt() -
+        (o['tax_amount'] as num? ?? 0).toInt() -
+        (o['delivery_fee'] as num? ?? 0).toInt() -
+        (o['service_charge_taxable_applied'] == false
+            ? (o['service_charge_amount'] as num? ?? 0).toInt()
+            : 0);
+    if (status == 'refunded') continue;
     service += (o['service_charge_amount'] as num? ?? 0).toInt();
     revenue += (o['total_amount'] as num).toInt();
   }
@@ -181,7 +186,7 @@ void main() {
     expect(
       [for (final c in cards) c.label],
       [
-        'Taxable Sales',
+        'Taxable sales (excl. VAT)',
         'Tax Collected',
         'Refunded Tax',
         'Net Tax Due',
@@ -245,7 +250,7 @@ void main() {
     expect(
       [for (final r in sheet.rows) r[0]],
       [
-        'Taxable Sales',
+        'Taxable sales (excl. VAT)',
         'Tax Collected',
         'Refunded Tax',
         'Net Tax Due',

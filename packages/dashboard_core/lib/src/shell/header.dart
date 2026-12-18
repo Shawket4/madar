@@ -349,8 +349,8 @@ class DashOrgPicker extends ConsumerWidget {
   }
 }
 
-/// The branch (or all branches), for whoever works every branch
-/// (`canPickBranch`); everyone else is scoped by the server.
+/// The branch (or all branches), for whoever works every branch, or several
+/// (`canPickBranch`); someone with one branch is scoped by the server.
 class DashBranchPicker extends ConsumerWidget {
   const DashBranchPicker({super.key});
 

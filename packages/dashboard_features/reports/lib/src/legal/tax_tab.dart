@@ -41,9 +41,10 @@ class _LegalTaxTabState extends ConsumerState<LegalTaxTab> {
   List<DashLedgerItem> _kpis(Translator t, TaxReport? d, bool loading) => [
     DashLedgerItem(
       key: 'taxable_sales',
-      label: t('analytics.tax.taxableSales'),
+      // The server's base WITHOUT the VAT in both tax modes (sweep WEB-U17).
+      label: t('analytics.tax.taxableSalesNet'),
       icon: 'receipt',
-      value: d == null ? 0 : d.subtotal - d.discountAmount,
+      value: d?.taxableSalesNet ?? 0,
       format: DashStatFormat.money,
       loading: loading,
     ),

@@ -2,7 +2,8 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show dashFigure;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show DashSummaryLine, dashFigure;
 import 'package:dashboard_sell/src/customers/customer_sheet.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:dashboard_sell/src/orders/orders_page.dart';
@@ -143,6 +144,43 @@ void main() {
       expect(total.style!.decoration, TextDecoration.lineThrough);
     },
   );
+
+  // The web's ADMW-W2-9: the service charge is inside the total, so the
+  // lines above Total only add up to it with its own line.
+  testWidgets('the service charge has its own line above Total; none when '
+      'there is none', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('voided');
+    s.db['orders'].find(id)!['service_charge_amount'] = 1200;
+    final h = await _open(tester, id, server: s.server, db: s.db);
+    final fmt = h.container.read(formatProvider);
+    final line = find.byWidgetPredicate(
+      (w) =>
+          w is DashSummaryLine &&
+          w.label == h.t('orders.serviceCharge') &&
+          w.value == fmt.fmtMoney(1200),
+    );
+    expect(line, findsOneWidget);
+    expect(
+      tester.getTopLeft(line).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('order-sheet-total'))).dy,
+      ),
+    );
+  });
+
+  testWidgets('no service charge line on a sale without one', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('voided');
+    s.db['orders'].find(id)!['service_charge_amount'] = 0;
+    final h = await _open(tester, id, server: s.server, db: s.db);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is DashSummaryLine && w.label == h.t('orders.serviceCharge'),
+      ),
+      findsNothing,
+    );
+  });
 
   testWidgets('SELL-ORD-039 an unknown void reason shows raw', (tester) async {
     final s = ordersServer();
@@ -434,6 +472,27 @@ void main() {
           .data,
       'Mona Adel ${fmt.fmtMoney(1200)} · Karim Nabil ${fmt.fmtMoney(800)}',
     );
+  });
+
+  // W2WEB-F3: the tip is never inside total_amount (madar-money), so a Tip
+  // line above Total reads as one of the figures that add up to it.
+  testWidgets('the tip and its split read under the total, which they are '
+      'not part of', (tester) async {
+    final s = splitSale();
+    final h = await _open(tester, s.id, server: s.server, db: s.db);
+    final total = tester.getTopLeft(
+      find.byKey(const ValueKey('order-sheet-total')),
+    );
+    final tip = tester.getTopLeft(
+      find.byWidgetPredicate(
+        (w) => w is DashSummaryLine && w.label == h.t('orders.tip'),
+      ),
+    );
+    final split = tester.getTopLeft(
+      find.byKey(const ValueKey('order-sheet-tip-split')),
+    );
+    expect(tip.dy, greaterThan(total.dy));
+    expect(split.dy, greaterThan(tip.dy));
   });
 
   testWidgets('a line that went its own way says Dine in; the others say '

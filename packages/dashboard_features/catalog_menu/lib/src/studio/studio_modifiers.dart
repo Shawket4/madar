@@ -479,7 +479,10 @@ class _CountField extends StatelessWidget {
             placeholder: placeholder,
             semanticLabel: label,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              dashLatinDigits,
+              FilteringTextInputFormatter.digitsOnly,
+            ],
             onChanged: onChanged,
           ),
         ),

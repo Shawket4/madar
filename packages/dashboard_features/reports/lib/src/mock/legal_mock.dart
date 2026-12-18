@@ -775,9 +775,20 @@ void registerLegalMocks(MockServer server, MockDb db) {
       var refundedTax = 0;
       var refundedSold = 0;
       var service = 0;
+      var taxableNet = 0;
       for (final o in orders) {
         if (o['status'] == 'voided') continue;
         collected += _int(o['tax_amount']);
+        // The VAT base without the VAT, as the server sums it over the same
+        // (tendered) sales: total - tax - delivery fee, less a service
+        // charge that was not taxed (sweep WEB-U17).
+        taxableNet +=
+            _int(o['total_amount']) -
+            _int(o['tax_amount']) -
+            _int(o['delivery_fee']) -
+            (o['service_charge_taxable_applied'] == false
+                ? _int(o['service_charge_amount'])
+                : 0);
         final r = refunds[o['id']];
         refundedTax += r?.tax ?? 0;
         if (isSold(o)) {
@@ -795,6 +806,7 @@ void registerLegalMocks(MockServer server, MockDb db) {
           subtotal: sold.subtotal,
           discountAmount: sold.discount,
           serviceChargeAmount: service,
+          taxableSalesNet: taxableNet,
           taxCollected: collected,
           refundedTax: refundedTax,
           netTaxDue: collected - refundedTax,

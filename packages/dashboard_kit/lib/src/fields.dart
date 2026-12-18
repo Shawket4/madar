@@ -344,6 +344,21 @@ String? dashNumberText(String raw, {bool refuseAmbiguousComma = false}) {
   return '$sign$s';
 }
 
+/// Arabic-Indic (٠-٩) and Persian (۰-۹) digits typed as Latin ones, and
+/// `٫` `٬` as `.` `,`, one character for one so the cursor stays put. Put it
+/// first in a box's formatters, before a filter that keeps "digits only":
+/// `\d` and `[0-9]` are ASCII, and an Arabic keyboard's digits were dropped
+/// (the field stayed empty: sweep WEB-U8 / FDASH-U5).
+final TextInputFormatter dashLatinDigits = TextInputFormatter.withFunction((
+  old,
+  next,
+) {
+  final text = DashTime.latinDigits(
+    next.text,
+  ).replaceAll('٫', '.').replaceAll('٬', ',');
+  return text == next.text ? next : next.copyWith(text: text);
+});
+
 double? dashParseNumber(String raw) {
   final s = dashNumberText(raw);
   return s == null ? null : double.tryParse(s);
@@ -1500,8 +1515,16 @@ class DashTimezoneSelect extends StatelessWidget {
     this.label,
     this.errorText,
     this.enabled = true,
+    this.inheritLabel,
     super.key,
   });
+
+  /// The value of the "follow the business's zone" choice ([inheritLabel]).
+  static const String inheritValue = '__inherit__';
+
+  /// Offers "follow the business's zone" first, under this label; picking it
+  /// reports [inheritValue] (a branch with no zone of its own).
+  final String? inheritLabel;
 
   /// From `GET /timezones`.
   final List<String> zones;
@@ -1515,7 +1538,16 @@ class DashTimezoneSelect extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.dashStrings;
     final opts = [
-      if (value != null && value!.isNotEmpty && !zones.contains(value))
+      if (inheritLabel != null)
+        DashOption(
+          value: inheritValue,
+          label: inheritLabel!,
+          keywords: inheritLabel!,
+        ),
+      if (value != null &&
+          value!.isNotEmpty &&
+          value != inheritValue &&
+          !zones.contains(value))
         DashOption(
           value: value!,
           label: value!,

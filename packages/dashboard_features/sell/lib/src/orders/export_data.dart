@@ -332,6 +332,15 @@ List<ExcelSheet<Object?>> buildExportSheets({
           width: 15,
           total: true,
         ),
+        // Inside the total (subtotal - discount + service charge + tax +
+        // delivery fee); the tip is not (the web's ADMW-W2-9).
+        ExcelColumn(
+          header: t('orders.serviceCharge'),
+          accessor: (o) => o.serviceChargeAmount ?? 0,
+          type: ExcelColumnType.money,
+          width: 15,
+          total: true,
+        ),
         ExcelColumn(
           header: t('orders.tax'),
           accessor: (o) => o.taxAmount,

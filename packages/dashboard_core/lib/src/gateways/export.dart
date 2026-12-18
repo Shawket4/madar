@@ -1763,13 +1763,15 @@ Future<List<T>> fetchAllByCursor<T>(
 /// large export is confirmed first, never capped). With [run] (`ref.read(exportRunProvider.notifier)`) each
 /// page is reported and the walk can be cancelled ([ExportCancelled]).
 ///
-/// With [idOf], a row whose id the walk already holds is dropped: a row that
-/// moves up while the walk runs (a customer who orders mid-export) used to be
-/// written twice (sweep FDASH-U4). The walk still advances by what arrived.
+/// [idOf] is a row's identity: lists are walked by offset, newest first, and
+/// a row added at the top while the walk runs pushes every page down by one,
+/// so the last row of one page comes again at the top of the next. Each row
+/// is kept once (sweep FDASH-U3); required, so no walk forgets it.
+/// A row whose identity is null is kept as it comes (FDASH-U4).
 Future<List<T>> fetchAllPages<T>(
   Future<ExportPage<T>> Function(int offset, int limit) page, {
+  required Object? Function(T row) idOf,
   ExportRun? run,
-  Object? Function(T row)? idOf,
 }) async {
   final out = <T>[];
   final seen = <Object?>{};
@@ -1780,7 +1782,8 @@ Future<List<T>> fetchAllPages<T>(
       final p = await _paced(() => page(offset, exportPageSize), run);
       final total = p.total;
       for (final row in p.rows) {
-        if (idOf == null || seen.add(idOf(row))) out.add(row);
+        final id = idOf(row);
+        if (id == null || seen.add(id)) out.add(row);
       }
       run?._report(out.length, total);
       if (p.rows.isEmpty) break;

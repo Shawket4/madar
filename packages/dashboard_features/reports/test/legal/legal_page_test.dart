@@ -226,7 +226,7 @@ void main() {
     // Back on Tax: its report is still fresh (< 30 s), shown from the cache
     // without a second request, as the web's staleTime does.
     expect(h.server.callsTo(taxRoute), hasLength(1));
-    expect(find.text(h.t('analytics.tax.taxableSales')), findsOneWidget);
+    expect(find.text(h.t('analytics.tax.taxableSalesNet')), findsOneWidget);
   });
 
   testWidgets('REP-LEG-005 no tab visible: the header alone', (tester) async {
@@ -328,7 +328,7 @@ void main() {
     expect(tabLabels(h), _labels(h, LegalTab.values));
     expect(legalCalls(h), isEmpty);
     expect(find.text(h.t('reports.legal.noVat')), findsNothing);
-    expect(find.text(h.t('analytics.tax.taxableSales')), findsNothing);
+    expect(find.text(h.t('analytics.tax.taxableSalesNet')), findsNothing);
     await tapTab(h, 'Voids');
     expect(legalCalls(h), isEmpty);
     expect(find.text(h.t('reports.legal.empty')), findsOneWidget);

@@ -995,7 +995,10 @@ void main() {
       'walks to an EMPTY page, advancing by what arrived (clamped limits)',
       () async {
         final asked = <(int, int)>[];
-        final all = await fetchAllPages<int>((offset, limit) async {
+        final all = await fetchAllPages<int>(idOf: (r) => r, (
+          offset,
+          limit,
+        ) async {
           asked.add((offset, limit));
           // The endpoint clamps to 200.
           final rows = [
@@ -1091,9 +1094,28 @@ void main() {
       expect(calls, 2);
     });
 
+    // FDASH-U3: a newest-first list walked by offset; a row added at the
+    // top while the walk runs pushes every page down by one, so the last row
+    // of one page comes again at the top of the next (a till's opening cash
+    // and discrepancy written twice). Each row is kept once, by its id.
+    test('a row a shifted page repeats is kept once', () async {
+      var inserted = 0;
+      final all = await fetchAllPages<String>(idOf: (r) => r, (o, l) async {
+        final rows = [for (var i = 600 + inserted; i > 0; i--) 't$i'];
+        final page = rows.skip(o).take(500).toList();
+        inserted = 1;
+        return ExportPage(page, total: rows.length);
+      });
+      expect(all, hasLength(600));
+      expect(all.toSet(), hasLength(600));
+    });
+
     test('stops at the reported total', () async {
       var calls = 0;
-      final all = await fetchAllPages<int>((offset, limit) async {
+      final all = await fetchAllPages<int>(idOf: (r) => r, (
+        offset,
+        limit,
+      ) async {
         calls++;
         return ExportPage(List.generate(limit, (i) => offset + i), total: 500);
       });
@@ -1104,6 +1126,7 @@ void main() {
     test('no row cap: a walk far past 50,000 rows returns every row', () async {
       const total = 120300;
       final all = await fetchAllPages<int>(
+        idOf: (r) => r,
         (o, l) async => ExportPage([
           for (var i = o; i < o + l && i < total; i++) i,
         ], total: total),
@@ -1112,6 +1135,7 @@ void main() {
       expect(all.last, total - 1);
       // The same with no total reported: it ends on the empty page.
       final blind = await fetchAllPages<int>(
+        idOf: (r) => r,
         (o, l) async =>
             ExportPage([for (var i = o; i < o + l && i < 60200; i++) i]),
       );
@@ -1193,7 +1217,7 @@ void main() {
         'same page; no row is lost', () async {
       final asked = <int>[];
       var refusals = 2;
-      final all = await fetchAllPages<int>((o, l) async {
+      final all = await fetchAllPages<int>(idOf: (r) => r, (o, l) async {
         asked.add(o);
         if (o == 500 && refusals-- > 0) throw paced(0);
         return ExportPage([for (var i = o; i < o + l && i < 1200; i++) i]);
@@ -1207,7 +1231,7 @@ void main() {
       () async {
         var calls = 0;
         await expectLater(
-          fetchAllPages<int>((o, l) async {
+          fetchAllPages<int>(idOf: (r) => r, (o, l) async {
             calls++;
             throw paced(0, 'EXPORT_RATE_LIMITED');
           }),
@@ -1222,7 +1246,7 @@ void main() {
       addTearDown(c.dispose);
       final run = c.read(exportRunProvider.notifier);
       var calls = 0;
-      final walk = fetchAllPages<int>(run: run, (o, l) async {
+      final walk = fetchAllPages<int>(idOf: (r) => r, run: run, (o, l) async {
         calls++;
         throw paced(30);
       });
