@@ -21,9 +21,7 @@ void main() {
       await previewSettles(h);
     });
 
-    testWidgets('an existing group opens in the choice editor', (
-      tester,
-    ) async {
+    testWidgets('an existing group opens in the choice editor', (tester) async {
       final h = await pumpChoices(
         tester,
         path: '/menu/groups?edit=${groups.milkId}',

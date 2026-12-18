@@ -513,10 +513,7 @@ void main() {
   group('MENU-GRP-015 deep links', () {
     testWidgets('?edit=<id> opens that group in the choice editor; closing '
         'drops ?edit', (tester) async {
-      final h = await pumpGroups(
-        tester,
-        path: '$groupsPath?edit=$toppingsId',
-      );
+      final h = await pumpGroups(tester, path: '$groupsPath?edit=$toppingsId');
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(find.byType(GroupEditorDialog), findsNothing);
       await h.tap(find.byKey(const ValueKey('choice-cancel')));
@@ -526,10 +523,7 @@ void main() {
     });
 
     testWidgets('?edit=<unknown> opens nothing', (tester) async {
-      await pumpGroups(
-        tester,
-        path: '$groupsPath?edit=nope',
-      );
+      await pumpGroups(tester, path: '$groupsPath?edit=nope');
       expect(find.byType(ChoiceEditorDialog), findsNothing);
       expect(find.byType(GroupEditorDialog), findsNothing);
     });
@@ -537,10 +531,7 @@ void main() {
     testWidgets('?edit=new opens the choice editor for an editor', (
       tester,
     ) async {
-      final h = await pumpGroups(
-        tester,
-        path: '$groupsPath?edit=new',
-      );
+      final h = await pumpGroups(tester, path: '$groupsPath?edit=new');
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(find.byType(GroupEditorDialog), findsNothing);
       await h.tap(find.byKey(const ValueKey('choice-cancel')));
