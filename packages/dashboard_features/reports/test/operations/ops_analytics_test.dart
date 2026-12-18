@@ -142,15 +142,16 @@ void main() {
       final call = h.server.callsTo(addonsRoute).single;
       expect(call.query['limit'], ['20']);
       _expectRange(h, call);
+      final want = opsAddonSales(h.db!, _orders(h, SeedIds.sabahBranches));
+      // The Amount column shows only when a dose row is in the answer (C9).
       expect(_headers<AddonSalesRow>(tester, 'ops-addons-table'), [
         'Name',
         'Choice',
-        'Amount used',
+        if (want.any((r) => r.doseTicks != null)) 'Amount used',
         'sold',
         'Revenue',
       ]);
       final t = _table<AddonSalesRow>(tester, 'ops-addons-table');
-      final want = opsAddonSales(h.db!, _orders(h, SeedIds.sabahBranches));
       expect(t.rows.length, want.length.clamp(0, 20));
       final f = h.container.read(formatProvider);
       final table = inPage(find.byKey(const ValueKey('ops-addons-table')));
