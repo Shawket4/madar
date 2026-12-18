@@ -530,7 +530,6 @@ class _FakeBridge implements MadarBridge {
       };
     }
     if (name == #humanMessage) return 'Something went wrong';
-    if (name == #clockSkewMinutes) return 0;
     if (name == #listOrderRefunds) {
       final id = invocation.namedArguments[#orderId] as String? ?? '';
       // One sale carries a part refund; everything else is untouched, so the
@@ -683,7 +682,7 @@ class _FakeBridge implements MadarBridge {
       }
       return true; // still queued
     }
-    return null;
+    return fakeConnectionInvocation(invocation);
   }
 }
 
@@ -708,7 +707,14 @@ Future<void> _shoot(
     RepaintBoundary(
       key: const ValueKey('shot'),
       child: ProviderScope(
-        overrides: [bridgeProvider.overrideWithValue(bridge)],
+        overrides: [
+          bridgeProvider.overrideWithValue(bridge),
+          // Orders reads the one connection state; the fake's reach says
+          // which one this till has.
+          tillConnectionOverride(
+            bridge.online ? kOnlineConnection : kOfflineConnection,
+          ),
+        ],
         child: MaterialApp(
           theme: theme,
           locale: Locale(bridge.arabic ? 'ar' : 'en'),
@@ -1328,6 +1334,32 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Try again'), findsOneWidget);
+  });
+
+  testWidgets('All: the offline notice follows the connection state', (
+    tester,
+  ) async {
+    await _shoot(
+      tester,
+      screen: const OrderSearchScreen(),
+      bridge: _FakeBridge(online: false),
+      size: _ipad,
+      theme: MadarTheme.light(),
+      name: 'ipad-all-offline-flip',
+      then: (t) async {
+        const words = 'Searching past tills needs a connection.';
+        expect(find.text(words), findsOneWidget);
+        final c = ProviderScope.containerOf(
+          t.element(find.byType(OrderSearchScreen)),
+        );
+        (c.read(tillConnectionProvider.notifier) as FixedTillConnection).set(
+          kOnlineConnection.copyWith(reconnects: 1),
+        );
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.text(words), findsNothing);
+      },
+    );
   });
 
   testWidgets('the Voided chip narrows the list', (tester) async {

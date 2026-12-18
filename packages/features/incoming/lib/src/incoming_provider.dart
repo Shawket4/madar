@@ -302,7 +302,7 @@ class IncomingNotifier extends Notifier<IncomingState> {
         error: transport ? null : _fail(e),
       );
       if (transport) {
-        ref.read(connectivityRefreshProvider.notifier).reportError(e);
+        ref.read(tillConnectionProvider.notifier).reportError(e);
       }
     }
     try {
@@ -597,7 +597,7 @@ class IncomingNotifier extends Notifier<IncomingState> {
     try {
       return await op();
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       return null;
     }
   }

@@ -767,9 +767,6 @@ class _OrderScreenState extends ConsumerState<OrderScreen> {
       ..listen(ticketTickProvider, (_, _) {
         unawaited(_notifier.loadOpenTickets());
       })
-      ..listen(connectivityPulseProvider, (_, _) {
-        unawaited(_notifier.syncFromStatus());
-      })
       // A sync (manual or a background pull) changed the catalogue: re-read the
       // menu so paths the sync just cached (step animations, photos) reach the
       // item sheet, and forget which items needed a sheet — a synced required

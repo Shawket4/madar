@@ -580,7 +580,7 @@ class _ChargeSheetState extends ConsumerState<ChargeSheet> {
             // Read only while a gift is on offer: nothing else here needs it.
             giftReachable:
                 !(s.giftBoard?.open ?? false) ||
-                ref.watch(connectivityProvider).reachable,
+                ref.watch(tillConnectionProvider.select((c) => c.isOnline)),
             onOpenTip: notifier.openTip,
             onCloseTip: notifier.closeTip,
             onTip: notifier.setTip,

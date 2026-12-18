@@ -888,11 +888,6 @@ GiftBoardView _giftBoard(Map<Symbol, dynamic> a, bool rtl) {
   );
 }
 
-class _Offline extends ConnectivityNotifier {
-  @override
-  ConnectivitySignal build() => const ConnectivitySignal(reachable: false);
-}
-
 // ── Three stamp tracks ──────────────────────────────────────────────────
 //
 // A visits card: track 1 (5 orders; the latte, and any item), an espresso
@@ -1104,7 +1099,9 @@ Future<void> _mount(
       child: ProviderScope(
         overrides: [
           bridgeProvider.overrideWithValue(bridge),
-          if (offline) connectivityProvider.overrideWith(_Offline.new),
+          tillConnectionOverride(
+            offline ? kOfflineConnection : kOnlineConnection,
+          ),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -1845,6 +1842,28 @@ void main() {
         await _settle(tester);
         expect(_state0(tester).rewardRedemptions, isEmpty, reason: 'disabled');
         await _capture(tester, 'gift-offline-$sfx');
+      });
+
+      testWidgets('a birthday gift on the $sfx follows the connection state', (
+        tester,
+      ) async {
+        await open(tester, offline: true);
+        expect(
+          find.text(coreWord('loyalty.gift_offline', arabic: rtl)),
+          findsWidgets,
+        );
+        final c = ProviderScope.containerOf(tester.element(find.byType(_Host)));
+        (c.read(tillConnectionProvider.notifier) as FixedTillConnection).set(
+          kOnlineConnection.copyWith(reconnects: 1),
+        );
+        await _settle(tester);
+        expect(
+          find.text(coreWord('loyalty.gift_offline', arabic: rtl)),
+          findsNothing,
+        );
+        await tester.tap(find.text('Espresso').last);
+        await _settle(tester);
+        expect(_state0(tester).rewardRedemptions, hasLength(1));
       });
     }
   }

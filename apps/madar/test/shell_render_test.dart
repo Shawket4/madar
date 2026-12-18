@@ -29,6 +29,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madar/app/shell.dart';
 import 'package:rust_bridge/rust_bridge.dart';
@@ -1178,6 +1179,7 @@ Future<ProviderContainer> _mount(
   required _FakeBridge bridge,
   required Size size,
   bool dark = false,
+  List<Override> overrides = const [],
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
@@ -1193,6 +1195,7 @@ Future<ProviderContainer> _mount(
           initial: dark ? ThemeChoice.dark : ThemeChoice.light,
         ),
       ),
+      ...overrides,
     ],
   );
   addTearDown(container.dispose);
@@ -1665,10 +1668,10 @@ void main() {
     // ...and the shared signal agrees: reachable, with work waiting. A screen
     // that only needs "is there queued work" reads `hasQueuedWork` and has no
     // business saying offline.
-    final signal = container.read(connectivityProvider);
-    expect(signal.reachable, isTrue);
+    final signal = container.read(tillConnectionProvider);
+    expect(signal.isOnline, isTrue);
     expect(signal.hasQueuedWork, isTrue);
-    expect(signal.queued, 7);
+    expect(signal.pending, 7);
   });
 
   testWidgets('online: the pill and the shared signal agree', (tester) async {
@@ -1678,15 +1681,15 @@ void main() {
       size: _ipad,
     );
     final pill = tester.widget<MadarOutboxPill>(find.byType(MadarOutboxPill));
-    final signal = container.read(connectivityProvider);
-    // One fact, two readers — the word on the bar and the flag every screen
-    // gates on are derived from the same `syncStatus().online`.
-    expect(signal.reachable, isTrue);
+    final signal = container.read(tillConnectionProvider);
+    // One fact, one state — the word on the bar and the flag every screen
+    // gates on are the same `tillConnectionProvider`.
+    expect(signal.isOnline, isTrue);
     expect(pill.state, OutboxState.queued);
     expect(
       pill.state == OutboxState.offline,
-      !signal.reachable,
-      reason: 'the bar may only say offline when the signal says unreachable',
+      signal.isOffline,
+      reason: 'the bar may only say offline when the state says offline',
     );
   });
 
@@ -1697,10 +1700,10 @@ void main() {
       size: _ipad,
     );
     final pill = tester.widget<MadarOutboxPill>(find.byType(MadarOutboxPill));
-    final signal = container.read(connectivityProvider);
-    expect(signal.reachable, isFalse);
+    final signal = container.read(tillConnectionProvider);
+    expect(signal.isOffline, isTrue);
     expect(pill.state, OutboxState.offline);
-    expect(pill.state == OutboxState.offline, !signal.reachable);
+    expect(pill.state == OutboxState.offline, signal.isOffline);
   });
 
   testWidgets('LAN peers are their own fact, not a reachability one', (
@@ -1713,9 +1716,107 @@ void main() {
       bridge: _FakeBridge(online: false),
       size: _ipad,
     );
-    final signal = container.read(connectivityProvider);
-    expect(signal.reachable, isFalse);
-    expect(signal.lanPeers, 2, reason: 'peers survive an unreachable server');
+    final signal = container.read(tillConnectionProvider);
+    expect(signal.isOffline, isTrue);
+    expect(signal.lan.peers, 2, reason: 'peers survive an unreachable server');
+  });
+
+  // ── One connection state, every surface ────────────────────────────────
+  //
+  // The owner's words: the offline state "shows up in multiple places with
+  // multiple states". Every surface now reads `tillConnectionProvider`; these
+  // move ONE fixed state and check that the pill, the avatar dot, the sync
+  // center and the open-till banner all say the same thing at the same time.
+
+  /// Every surface's word for [c], or the failure that says which disagreed.
+  void expectAgree(WidgetTester tester, TillConnection c, {bool sync = true}) {
+    final word = coreWord(c.pillWordKey);
+    final pill = tester.widget<MadarOutboxPill>(find.byType(MadarOutboxPill));
+    expect(pill.state, c.pill, reason: 'the pill');
+    expect(pill.label, word, reason: 'the pill word');
+    for (final avatar in tester.widgetList<MadarAvatar>(
+      find.byType(MadarAvatar),
+    )) {
+      expect(avatar.person.online, c.isOnline, reason: 'an avatar dot');
+    }
+    if (sync) {
+      // The sync center's health row leads with the same word as the pill
+      // (online adds "· Live …"; queued work is online there).
+      final health = switch (c.server) {
+        ServerReach.online => coreWord('chrome.online'),
+        ServerReach.offline => coreWord('chrome.offline'),
+        ServerReach.unknown => coreWord('chrome.checking'),
+      };
+      final texts = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '');
+      expect(
+        texts.where((t) => t.startsWith(health)),
+        isNotEmpty,
+        reason: 'the sync center says $health',
+      );
+    }
+  }
+
+  testWidgets('one state: pill, avatar and sync center move together', (
+    tester,
+  ) async {
+    final container = await _mount(
+      tester,
+      bridge: _FakeBridge(),
+      size: _ipad,
+      overrides: [tillConnectionOverride(kOnlineConnection)],
+    );
+    final fixed =
+        container.read(tillConnectionProvider.notifier) as FixedTillConnection;
+    await tester.tap(find.byType(MadarOutboxPill));
+    await _settle(tester);
+    expect(find.byType(SyncScreen), findsOneWidget);
+
+    for (final c in const [
+      kOnlineConnection,
+      TillConnection(
+        signedIn: true,
+        server: ServerReach.offline,
+        pending: 3,
+        problem: ConnectionProblem.network,
+      ),
+      TillConnection(signedIn: true),
+      TillConnection(signedIn: true, server: ServerReach.online, pending: 2),
+    ]) {
+      fixed.set(c);
+      await tester.pump();
+      expectAgree(tester, c);
+    }
+  });
+
+  testWidgets('one state: the open-till banner and the pill agree', (
+    tester,
+  ) async {
+    final container = await _mount(
+      tester,
+      bridge: _FakeBridge(tillOpen: false),
+      size: _ipad,
+      overrides: [tillConnectionOverride(kOnlineConnection)],
+    );
+    final fixed =
+        container.read(tillConnectionProvider.notifier) as FixedTillConnection;
+    final banner = coreWord('chrome.offline_banner');
+    expect(find.byType(OpenTillScreen), findsOneWidget);
+    for (final c in const [
+      kOfflineConnection,
+      TillConnection(signedIn: true),
+      kOnlineConnection,
+    ]) {
+      fixed.set(c);
+      await tester.pump();
+      expectAgree(tester, c, sync: false);
+      expect(
+        find.text(banner),
+        c.isOffline ? findsOneWidget : findsNothing,
+        reason: 'the banner says offline only when the pill does',
+      );
+    }
   });
 
   testWidgets('stuck work and a paused session are said under the bar', (

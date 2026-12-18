@@ -131,7 +131,10 @@ class ConnectivityService with WidgetsBindingObserver {
     if (_stopped) return;
     // A check already running answers this trigger too.
     final running = _running;
-    if (running != null) return running;
+    if (running != null) {
+      await running;
+      return;
+    }
     // Debounce failed-request probes so a storm of failures = one /health.
     final now = _clock();
     if (!force &&
