@@ -706,15 +706,6 @@ List<CombinedItemSalesRow> opsCombinedItems(List<MockRow> orders) {
       );
     }
   }
-  // The choice an add-on type belongs to (the group carrying that legacy
-  // type), as the server tags a row; a milk is a dose (C9).
-  MockRow? groupOf(String type) {
-    for (final g in db['modifier_groups'].rows) {
-      if (g['legacy_addon_type'] == type) return g;
-    }
-    return null;
-  }
-
   final rows = by.entries.toList()
     ..sort((a, b) {
       final q = b.value.$3.compareTo(a.value.$3);
@@ -752,6 +743,16 @@ List<AddonSalesRow> opsAddonSales(MockDb db, List<MockRow> orders) {
   }
   String typeOf(String id) =>
       (db['addon_items'].find(id)?['type'] as String?) ?? 'extra';
+
+  // The choice an add-on type belongs to (the group carrying that legacy
+  // type), as the server tags a row; a milk is a dose (C9).
+  MockRow? groupOf(String type) {
+    for (final g in db['modifier_groups'].rows) {
+      if (g['legacy_addon_type'] == type) return g;
+    }
+    return null;
+  }
+
   final rows = by.entries.toList()
     ..sort((a, b) {
       final q = b.value.$3.compareTo(a.value.$3);
