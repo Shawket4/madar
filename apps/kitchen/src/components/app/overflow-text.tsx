@@ -18,9 +18,11 @@ import { flattenText, isCut } from "./overflow-logic";
 
 export interface OverflowTextProps extends TextProps {
   /**
-   * How the full text is revealed when it is cut. "press" (default) on a tap;
-   * "longPress" for text inside something a tap already does (a ticket line
-   * that bumps): it listens to raw touches, so it never claims the tap.
+   * How the full text is revealed when it is cut. "longPress" (default) listens
+   * to raw touches and never claims the responder, so a tap on any parent
+   * (a Pressable tile, a ticket line that bumps) always keeps working. "press"
+   * gives the Text an onPress, which makes it the responder and swallows the
+   * parent's tap: opt in only where nothing pressable is above the text.
    */
   revealOn?: "press" | "longPress";
 }
@@ -29,11 +31,19 @@ const LONG_PRESS_MS = 450;
 const BUBBLE_MAX = 360;
 
 /**
- * Drop-in for RN `Text`. When `numberOfLines` cuts the text it shows the full
+ * Drop-in for RN `Text`. The default reveal is a long press, not a tap, because
+ * a Text with `onPress` becomes the touch responder and would stop a tap
+ * reaching a Pressable parent (e.g. selecting a Choice tile). When `numberOfLines` cuts the text it shows the full
  * text in a bubble on press (long press with `revealOn="longPress"`), and on
  * web as a hover tooltip. Not cut: it is a plain Text, no handlers.
  */
-export function OverflowText({ revealOn = "press", numberOfLines, onTextLayout, onPress, children, ...rest }: OverflowTextProps) {
+export function OverflowText(props: OverflowTextProps) {
+  if (props.numberOfLines) return <CutAware {...props} />;
+  const { revealOn: _unused, ...plain } = props;
+  return <Text {...plain} />;
+}
+
+function CutAware({ revealOn = "longPress", numberOfLines, onTextLayout, onPress, children, ...rest }: OverflowTextProps) {
   const full = flattenText(children);
   const [cut, setCut] = useState(false);
   const [anchor, setAnchor] = useState<LayoutRectangle | null>(null);

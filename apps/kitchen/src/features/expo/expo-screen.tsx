@@ -97,7 +97,7 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
   return (
     <View style={{ backgroundColor: c.card, borderRadius: radius.xl, borderWidth: ready ? 3 : 1, borderColor: ready ? c.success : c.border, padding: space.lg, gap: space.md }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-        <Txt size={kitchen.orderNumber} mono weight="bold" style={{ flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>#{order.kitchenRef}</Txt>
+        <Txt size={kitchen.orderNumber} mono weight="bold" style={{ flexShrink: 1 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} revealOn="press">#{order.kitchenRef}</Txt>
         <View style={{ flex: 1 }} />
         <Txt size={kitchen.age - 2} mono weight="bold" color={late && !ready ? c.destructive : c.mutedForeground}>{formatAge(ageMs(new Date(firstFire(parts)).toISOString(), now))}</Txt>
       </View>
@@ -114,7 +114,7 @@ function OrderCard({ parts, now }: { parts: KitchenPart[]; now: number }) {
           const lines = p.items.filter((l) => !l.voided);
           return (
             <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 36 }}>
-              <Txt size={16} weight="medium" style={{ flex: 1 }} numberOfLines={1}>
+              <Txt size={16} weight="medium" style={{ flex: 1 }} numberOfLines={1} revealOn="press">
                 {section}{p.roundNumber > 1 ? ` · ${t("expo.round", { round: p.roundNumber })}` : ""}
               </Txt>
               <Txt size={14} mono muted>{lines.filter((l) => l.bumped).length}/{lines.length}</Txt>
