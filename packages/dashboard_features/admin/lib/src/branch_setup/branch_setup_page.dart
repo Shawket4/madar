@@ -406,6 +406,8 @@ class _BranchBuilderState extends ConsumerState<BranchBuilder> {
           expectedVersion: base,
           plan: toWire(plan),
           kitchenChitPrint: plan.kitchenChitPrint,
+          // Only a rule the person changed: absent keeps the server's.
+          sendRule: plan.kitchenChitPrint != _draft.basePlan?.kitchenChitPrint,
         ),
       );
       cache.write(view);

@@ -443,6 +443,14 @@ void main() {
       expect(body.containsKey('kitchen_chit_print'), isTrue);
       expect(body['kitchen_chit_print'], isNull);
       expect((body['plan']! as Map).containsKey('kitchen_chit_print'), isFalse);
+      final kept = SavePlanBody(
+        branchId: 'b1',
+        expectedVersion: 3,
+        plan: toWire(plan),
+        kitchenChitPrint: null,
+        sendRule: false,
+      ).toJson();
+      expect(kept.containsKey('kitchen_chit_print'), isFalse);
       final own = SavePlanBody(
         branchId: 'b1',
         expectedVersion: 3,
