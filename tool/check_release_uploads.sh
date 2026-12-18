@@ -6,7 +6,7 @@
 # A command split over lines with a trailing `\` is read as one line.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-hits=$(for f in .github/workflows/*.yml; do
+hits=$(for f in .github/workflows/*.yml .github/scripts/*.sh; do
   awk -v f="$f" '
     { line = (cont ? cont " " : "") $0 }
     /\\[[:space:]]*$/ { sub(/\\[[:space:]]*$/, "", line); cont = line; next }

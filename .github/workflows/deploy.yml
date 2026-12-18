@@ -731,8 +731,7 @@ jobs:
           name: ota-release
           path: ota
       - name: Publish to downloads.madar-pos.cloud
-        continue-on-error: true
-        timeout-minutes: 25
+        timeout-minutes: 70
         env:
           DOWNLOADS_SSH_KEY: ${{ secrets.DOWNLOADS_SSH_KEY }}
           DOWNLOADS_HOST: ${{ secrets.DOWNLOADS_HOST }}
@@ -740,7 +739,7 @@ jobs:
           TAG: ${{ inputs.windows_release_tag }}
         run: src/.github/scripts/publish-downloads.sh pos Madar-POS "${TAG#v}" artifacts ota
       - name: The update gate refused this build
-        if: needs.ota-sign.outputs.signed == 'true' && needs.ota-gate.outputs.verdict != 'passed' && needs.ota-gate.outputs.verdict != 'skipped-pre-ota' && needs.ota-gate.outputs.verdict != 'skipped-same'
+        if: ${{ !cancelled() && needs.ota-sign.outputs.signed == 'true' && needs.ota-gate.outputs.verdict != 'passed' && needs.ota-gate.outputs.verdict != 'skipped-pre-ota' && needs.ota-gate.outputs.verdict != 'skipped-same' }}
         run: |
           echo "::error::The Windows update was NOT published: the gate did not pass (${{ needs.ota-gate.outputs.verdict || needs.ota-gate.result }}). The zip is up for hand installs."
           exit 1
@@ -804,17 +803,16 @@ jobs:
 
       # Mirror every build to https://downloads.madar-pos.cloud, the Windows
       # update's signature with it when the gate let it through
-      # (.github/scripts/publish-downloads.sh). After the release is published and
-      # best effort: a missing secret or an unreachable box is a warning, never a failed
-      # release. Not on pull requests (this workflow only runs for tags anyway).
+      # (.github/scripts/publish-downloads.sh). Runs after the release is created and
+      # a missing secret is a warning (skipped); an unreachable box fails this step after
+      # 5 attempts, visibly. Not on pull requests (this workflow only runs for tags anyway).
       - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
           path: src
       - name: Publish to downloads.madar-pos.cloud
         if: github.event_name != 'pull_request' && startsWith(github.ref, 'refs/tags/')
-        continue-on-error: true
-        timeout-minutes: 25
+        timeout-minutes: 70
         env:
           DOWNLOADS_SSH_KEY: ${{ secrets.DOWNLOADS_SSH_KEY }}
           DOWNLOADS_HOST: ${{ secrets.DOWNLOADS_HOST }}
@@ -825,7 +823,7 @@ jobs:
           if [ "$VERDICT" = passed ] || [ "$VERDICT" = skipped-pre-ota ]; then OTA=ota; fi
           src/.github/scripts/publish-downloads.sh pos Madar-POS "${GITHUB_REF_NAME#v}" artifacts $OTA
       - name: The update gate refused this build
-        if: needs.ota-sign.outputs.signed == 'true' && needs.ota-gate.outputs.verdict != 'passed' && needs.ota-gate.outputs.verdict != 'skipped-pre-ota' && needs.ota-gate.outputs.verdict != 'skipped-same'
+        if: ${{ !cancelled() && needs.ota-sign.outputs.signed == 'true' && needs.ota-gate.outputs.verdict != 'passed' && needs.ota-gate.outputs.verdict != 'skipped-pre-ota' && needs.ota-gate.outputs.verdict != 'skipped-same' }}
         run: |
           echo "::error::The Windows update was NOT published: the gate did not pass (${{ needs.ota-gate.outputs.verdict || needs.ota-gate.result }}). Every other file was."
           exit 1
