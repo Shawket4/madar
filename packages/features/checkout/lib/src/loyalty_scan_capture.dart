@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart'
     show CircularProgressIndicator, InputDecoration, TextField;
 import 'package:flutter/widgets.dart';
@@ -68,6 +69,10 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
   bool _phoneMode = false;
   MobileScannerController? _camera;
 
+  /// Set when the camera could not be opened at all: the scan area then says
+  /// so in words, and the scanner and the phone number carry on.
+  MobileScannerException? _cameraFailed;
+
   /// A capture handed on and not yet answered. The caller's `busy` flag
   /// only arrives a frame later, and a camera decodes one pass many times a
   /// second — without this one card became several lookups (and, on the
@@ -91,13 +96,25 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
   /// is not a scanner, and a stalled buffer is garbage.
   static const Duration _wedgeIdle = Duration(milliseconds: 400);
 
-  /// The camera plugin exists on these platforms only. Checked once so a
-  /// Windows till never constructs a controller that would throw.
-  static final bool _cameraSupported =
-      Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+  /// The camera plugin exists on these platforms only, so a Windows till
+  /// never constructs a controller that would throw. Asked of
+  /// [defaultTargetPlatform], not `dart:io`'s host OS: on a device they
+  /// agree, and a widget test on a Linux CI runner then gets the camera a
+  /// tablet has instead of silently testing a till without one.
+  static bool get _cameraSupported =>
+      !kIsWeb &&
+      switch (defaultTargetPlatform) {
+        TargetPlatform.android ||
+        TargetPlatform.iOS ||
+        TargetPlatform.macOS => true,
+        _ => false,
+      };
 
   /// Only a phone or tablet has a second camera to flip to.
-  static final bool _canFlip = Platform.isAndroid || Platform.isIOS;
+  static bool get _canFlip =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
   void initState() {
@@ -110,8 +127,14 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
       _camera = MobileScannerController(
         formats: const [BarcodeFormat.qrCode],
         facing: front ? CameraFacing.front : CameraFacing.back,
+        // Started here, once, under a guard (see [_startCamera]): the
+        // widget's own auto-start only understands the plugin's own errors.
+        // Anything else left a black box and an unhandled error behind.
+        autoStart: false,
       );
-      unawaited(_camera!.start());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => unawaited(_startCamera()),
+      );
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && !_phoneMode) _wedgeFocus.requestFocus();
@@ -174,6 +197,26 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
 
   /// Flip to the other camera for this scan. A device that cannot (one
   /// camera, not started yet) stays on the one it has.
+  /// Open the camera, and never let a failure out. The plugin reports its own
+  /// errors through the controller (the scanner's `errorBuilder` draws them);
+  /// anything else, a missing plugin or a platform fault, lands here.
+  Future<void> _startCamera() async {
+    final camera = _camera;
+    if (camera == null || !mounted) return;
+    try {
+      await camera.start();
+    } on MobileScannerException catch (e) {
+      if (mounted) setState(() => _cameraFailed = e);
+    } on Object {
+      if (!mounted) return;
+      setState(
+        () => _cameraFailed = const MobileScannerException(
+          errorCode: MobileScannerErrorCode.genericError,
+        ),
+      );
+    }
+  }
+
   Future<void> _flip() async {
     try {
       await _camera?.switchCamera();
@@ -294,16 +337,24 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    MobileScanner(
-                      controller: _camera,
-                      onDetect: (capture) {
-                        // The platform decoder gives us a string; the core
-                        // says whether it is one of ours.
-                        final code = capture.barcodes.firstOrNull?.rawValue;
-                        if (code != null) _onCamera(code);
-                      },
-                    ),
-                    if (_canFlip)
+                    if (_cameraFailed case final failed?)
+                      CameraUnavailablePanel(error: failed)
+                    else
+                      MobileScanner(
+                        controller: _camera,
+                        // A camera that will not open (no permission, none
+                        // attached, a plugin fault) is said in words; the
+                        // scanner and the phone number below keep working.
+                        errorBuilder: (context, error) =>
+                            CameraUnavailablePanel(error: error),
+                        onDetect: (capture) {
+                          // The platform decoder gives us a string; the core
+                          // says whether it is one of ours.
+                          final code = capture.barcodes.firstOrNull?.rawValue;
+                          if (code != null) _onCamera(code);
+                        },
+                      ),
+                    if (_canFlip && _cameraFailed == null)
                       PositionedDirectional(
                         top: Space.sm,
                         end: Space.sm,
@@ -420,6 +471,47 @@ class _LoyaltyScanCaptureState extends ConsumerState<LoyaltyScanCapture> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// What the scan area shows when the camera cannot be opened. The plugin's own
+/// fallback is a black box with a raw error code; a teller needs to know what
+/// to do instead, and the sheet must stay usable.
+class CameraUnavailablePanel extends ConsumerWidget {
+  const CameraUnavailablePanel({required this.error, super.key});
+
+  final MobileScannerException error;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = MadarColors.of(context);
+    final bridge = ref.watch(bridgeProvider);
+    final blocked = error.errorCode == MobileScannerErrorCode.permissionDenied;
+    return Container(
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(Radii.md),
+        border: Border.all(color: colors.borderLight),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: Space.sm,
+        children: [
+          MadarIcon('qr', tint: colors.textMuted, size: IconSize.xl),
+          Text(
+            bridge.tr(
+              key: blocked
+                  ? 'loyalty.camera_blocked'
+                  : 'loyalty.camera_unavailable',
+            ),
+            textAlign: TextAlign.center,
+            style: MadarType.body.copyWith(color: colors.textSecondary),
+          ),
+        ],
+      ),
     );
   }
 }

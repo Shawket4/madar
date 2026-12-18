@@ -54,6 +54,10 @@ class _Bridge implements MadarBridge {
   int pushes = 0;
   int wipes = 0;
 
+  /// What the `parked` blocker counts, and the PINs a discard was tried with.
+  List<HeldLeftOpenView> parked = const [];
+  final List<String> discardPins = [];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
@@ -66,6 +70,27 @@ class _Bridge implements MadarBridge {
       pushes++;
       readiness = afterPush ?? readiness;
       return Future<ReconfigureReadinessView>.value(readiness);
+    }
+    if (name == #reconfigureParked) return parked;
+    if (name == #currentSession) return null;
+    if (name == #formatMoney) {
+      return '${(invocation.namedArguments[#minor] as int) ~/ 100}.00';
+    }
+    if (name == #reconfigureDiscardParked) {
+      final pin = invocation.namedArguments[#approverPin] as String;
+      discardPins.add(pin);
+      if (pin != '9999') {
+        return Future<int>.error(
+          const MadarError.forbidden(
+            resource: 'approval',
+            action: 'This person cannot approve this.',
+          ),
+        );
+      }
+      final gone = parked.length;
+      parked = const [];
+      readiness = _allowed;
+      return Future<int>.value(gone);
     }
     if (name == #startReconfigure) {
       wipes++;
@@ -170,6 +195,69 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(bridge.wipes, 1);
     expect(resets, 1, reason: 'the app starts a fresh container');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  // A1 review N3: a device whose staff can no longer sign in is never stuck
+  // behind its parked orders — a manager's PIN discards them, named first.
+  testWidgets('parked orders are discarded from the sheet with a manager PIN, '
+      'after the sheet names them', (tester) async {
+    final bridge =
+        _Bridge(
+            const ReconfigureReadinessView(
+              allowed: false,
+              outboxTotal: 0,
+              blockers: [
+                ReconfigureBlockerView(
+                  kind: 'parked',
+                  count: 2,
+                  label: '2 parked orders on this till',
+                ),
+              ],
+            ),
+          )
+          ..parked = const [
+            HeldLeftOpenView(
+              id: 'h1',
+              label: 'Window',
+              startedByName: 'Ali',
+              itemCount: 2,
+              totalMinor: 10000,
+              inHand: false,
+            ),
+            HeldLeftOpenView(
+              id: '',
+              label: 'this order',
+              itemCount: 1,
+              totalMinor: 3000,
+              inHand: true,
+            ),
+          ];
+    await _pump(tester, bridge);
+    await tester.tap(find.byKey(const ValueKey('reconfigure-discard-parked')));
+    await tester.pumpAndSettle();
+    expect(find.text('Window'), findsOneWidget, reason: 'named first');
+    expect(find.text('100.00'), findsOneWidget);
+    expect(find.text('this order'), findsOneWidget);
+
+    // A PIN that may not discard: nothing goes, and the sheet says why.
+    await tester.enterText(find.byType(EditableText).last, '2222');
+    await tester.tap(
+      find.byKey(const ValueKey('reconfigure-discard-parked-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('This person cannot approve this.'), findsOneWidget);
+    expect(bridge.parked, hasLength(2));
+
+    await tester.enterText(find.byType(EditableText).last, '9999');
+    await tester.tap(
+      find.byKey(const ValueKey('reconfigure-discard-parked-confirm')),
+    );
+    await tester.pumpAndSettle();
+    expect(bridge.discardPins, ['2222', '9999']);
+    expect(bridge.parked, isEmpty);
+    expect(find.byKey(const ValueKey('reconfigure-ready')), findsOneWidget);
+    expect(_button(tester, 'reconfigure-confirm').enabled, isTrue);
     await tester.pumpWidget(const SizedBox());
   });
 }

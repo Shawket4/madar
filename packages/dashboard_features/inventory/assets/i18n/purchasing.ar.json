@@ -1,1 +1,5 @@
-{}
+{
+  "inventory.purchasing.lineNeedsIngredient": "اختر مكوّن هذا السطر أو احذف السطر",
+  "inventory.purchasing.lineNeedsQty": "أدخل الكمية المطلوبة",
+  "inventory.purchasing.lineNeedsTotal": "أدخل إجمالي هذا السطر"
+}

@@ -72,6 +72,30 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub old_bill_hours: Option<Option<u32>>,
+    /// The order flow's switch (see [`Branch`]). Absent (or `null`) leaves it as it is. Turning it off closes what is still waiting.
+    #[serde(
+        rename = "order_flow_enabled",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_enabled: Option<Option<bool>>,
+    /// Minutes before a waiting order shows as late, 1..240. Explicit `null` returns the branch to the default; absent leaves it as it is.
+    #[serde(
+        rename = "order_flow_late_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_late_minutes: Option<Option<u32>>,
+    /// The receipt's tracking QR. Absent (or `null`) leaves it as it is.
+    #[serde(
+        rename = "order_flow_receipt_qr",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_receipt_qr: Option<Option<bool>>,
     #[serde(
         rename = "phone",
         default,
@@ -79,6 +103,14 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub phone: Option<Option<String>>,
+    /// Superseded by `serve_pick`, kept for older dashboards. Read only when `serve_pick` is absent, and only when it changes whether this branch asks: `true` then asks at Charge here, `false` asks nobody here. The same answer re-sent with every save changes nothing.
+    #[serde(
+        rename = "pick_teller_at_checkout",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pick_teller_at_checkout: Option<Option<bool>>,
     #[serde(
         rename = "printer_brand",
         default,
@@ -107,6 +139,14 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub require_table_for_orders: Option<Option<bool>>,
+    /// When to ask \"Who's serving?\" here. Absent leaves it as it is; an explicit `null` returns the branch to the organisation's rule; a value overrides it.
+    #[serde(
+        rename = "serve_pick",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_pick: Option<Option<models::ServePick>>,
     #[serde(
         rename = "service_charge_rate",
         default,
@@ -143,6 +183,7 @@ pub struct UpdateBranchRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub tax_rate: Option<Option<f64>>,
+    /// Absent (or `\"\"`) = leave the zone as it is; an IANA name = the branch's own zone; explicit `null` = follow the organisation's zone again (sweep FDASH-U7: `null` used to be ignored like absent, so no client sent it).
     #[serde(
         rename = "timezone",
         default,
@@ -164,11 +205,16 @@ impl UpdateBranchRequest {
             longitude: None,
             name: None,
             old_bill_hours: None,
+            order_flow_enabled: None,
+            order_flow_late_minutes: None,
+            order_flow_receipt_qr: None,
             phone: None,
+            pick_teller_at_checkout: None,
             printer_brand: None,
             printer_ip: None,
             printer_port: None,
             require_table_for_orders: None,
+            serve_pick: None,
             service_charge_rate: None,
             service_charge_taxable: None,
             standard_float: None,

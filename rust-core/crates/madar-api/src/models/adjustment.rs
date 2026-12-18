@@ -21,7 +21,7 @@ pub struct Adjustment {
     )]
     pub amount_piastres: Option<Option<i64>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "created_by",
         default,
@@ -35,7 +35,7 @@ pub struct Adjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub decided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub decided_at: Option<Option<String>>,
     /// Who decided a line that waited for the owner, when, and why (a rejection always says why, D8).
     #[serde(
         rename = "decided_by",
@@ -53,7 +53,7 @@ pub struct Adjustment {
     pub decision_note: Option<Option<String>>,
     /// The month it lands in (the first day of a recurring line, AD-1/AD-3).
     #[serde(rename = "effective_date")]
-    pub effective_date: chrono::NaiveDate,
+    pub effective_date: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "employee_name")]
@@ -64,7 +64,7 @@ pub struct Adjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ends_on: Option<Option<chrono::NaiveDate>>,
+    pub ends_on: Option<Option<String>>,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// `bonus` · `deduction`
@@ -83,7 +83,7 @@ pub struct Adjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub overridden_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub overridden_at: Option<Option<String>>,
     #[serde(
         rename = "percent_of_base",
         default,
@@ -128,7 +128,7 @@ pub struct Adjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub stopped_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub stopped_at: Option<Option<String>>,
     /// A percent line valued against the salary, in piastres — the server's figure (AT-3); equals `amount_piastres` for a flat line.
     #[serde(rename = "value_piastres")]
     pub value_piastres: i64,
@@ -139,13 +139,13 @@ pub struct Adjustment {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub waived_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub waived_at: Option<Option<String>>,
 }
 
 impl Adjustment {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
-        effective_date: chrono::NaiveDate,
+        created_at: String,
+        effective_date: String,
         employee_id: uuid::Uuid,
         employee_name: String,
         id: uuid::Uuid,

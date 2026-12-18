@@ -30,7 +30,7 @@ pub struct CashMovement {
     )]
     pub corrects_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "device_id",
         default,
@@ -48,6 +48,30 @@ pub struct CashMovement {
     pub moved_by_name: String,
     #[serde(rename = "note")]
     pub note: String,
+    /// A stock purchase's inventory item (a label only). Additive.
+    #[serde(
+        rename = "payout_item_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_item_id: Option<Option<uuid::Uuid>>,
+    /// That item's current name. Additive.
+    #[serde(
+        rename = "payout_item_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_item_name: Option<Option<String>>,
+    /// A pay-out's type (`PayoutType`'s words); `null` = Unspecified. A plain string, like `kind`, so a word added later never breaks a decode. Additive.
+    #[serde(
+        rename = "payout_type",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payout_type: Option<Option<String>>,
     /// DEPRECATED: same value as `till_id` (kept for POS v0.5.1/v0.6.0).
     #[serde(rename = "shift_id")]
     pub shift_id: uuid::Uuid,
@@ -58,7 +82,7 @@ pub struct CashMovement {
 impl CashMovement {
     pub fn new(
         amount: i32,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         kind: String,
         moved_by: uuid::Uuid,
@@ -78,6 +102,9 @@ impl CashMovement {
             moved_by,
             moved_by_name,
             note,
+            payout_item_id: None,
+            payout_item_name: None,
+            payout_type: None,
             shift_id,
             till_id,
         }

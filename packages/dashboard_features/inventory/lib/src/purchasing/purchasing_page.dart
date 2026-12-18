@@ -214,6 +214,15 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
         ? orders.value ?? const <PurchaseOrder>[]
         : suppliers.value ?? const <Supplier>[];
 
+    // Only what the server would take (purchase_orders:create,
+    // suppliers:create): a read-only role sees no write (FDASH-W2-8).
+    final canCreatePo = ref.watch(
+      authzProvider.select((a) => a.can(Cap.purchasingOrdersCreate)),
+    );
+    final canCreateSupplier = ref.watch(
+      authzProvider.select((a) => a.can(Cap.purchasingSuppliersCreate)),
+    );
+
     return DashPageScaffold(
       title: t('inventory.purchasing.title'),
       actions: [
@@ -221,13 +230,14 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
           key: const ValueKey('purchasing-export'),
           loading: _exporting,
           enabled: exportable.isNotEmpty,
-          onExport: () => _export(
+          rowCount: exportable.length,
+          onExport: (_) => _export(
             view: view,
             orders: orders.value ?? const [],
             suppliers: suppliers.value ?? const [],
           ),
         ),
-        if (view == PurchasingView.orders)
+        if (view == PurchasingView.orders && canCreatePo)
           DashButton(
             key: const ValueKey('purchasing-new-order'),
             label: t('inventory.purchasing.newOrder'),
@@ -236,7 +246,7 @@ class _PurchasingPageState extends ConsumerState<PurchasingPage>
                 ? null
                 : () => showPurchaseOrderDialog(context, branchId: branchId),
           )
-        else if (view == PurchasingView.suppliers)
+        else if (view == PurchasingView.suppliers && canCreateSupplier)
           DashButton(
             key: const ValueKey('purchasing-new-supplier'),
             label: t('inventory.purchasing.newSupplier'),

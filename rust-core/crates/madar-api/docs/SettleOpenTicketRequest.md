@@ -16,11 +16,15 @@ Name | Type | Description | Notes
 **discount_type** | Option<**String**> |  | [optional]
 **discount_value** | Option<**f64**> |  | [optional]
 **live_approval** | Option<[**models::ReplayApproval**](ReplayApproval.md)> | A manager's one-time PIN approval for the LIVE settle route (owner, 2026-09-17), same shape and same verification as the replay one. Additive. | [optional]
+**loyalty_birthday_gift** | Option<[**models::LoyaltyGiftInput**](LoyaltyGiftInput.md)> | The member's birthday gift on one line, named by `ticket_line_id`. | [optional]
 **loyalty_customer_id** | Option<**uuid::Uuid**> | The member spending a balance on this settle, when rewards are applied. | [optional]
 **loyalty_redemptions** | Option<[**Vec<models::LoyaltyRedemptionInput>**](LoyaltyRedemptionInput.md)> | Rewards covering lines of the ticket. A table-service bill redeems exactly like a counter one — the cashier scans at settle either way. | [optional]
 **payment_method** | **String** |  | 
 **payment_splits** | Option<[**Vec<models::PaymentSplitInput>**](PaymentSplitInput.md)> | Split tenders, when the party paid with more than one. Carried to the order's payment legs like a counter sale's; they must sum to the total. | [optional]
-**settled_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the bill was paid, as the till says. An offline settle replayed later keeps its real time — it becomes the order's `created_at` and the ticket's `settled_at`, one instant on both rows. Absent means now; a future clock is refused. | [optional]
+**serve_at_handover** | Option<**bool**> | The branch asks \"Who's serving?\" when each round is handed over, not at Charge: the till took the money with nobody named. The bill is credited round by round from the handovers' picks, now and as later rounds are handed over (`orders::serve_pick`); `sold_by` and `serve_split` are then ignored. Additive. | [optional]
+**serve_split** | Option<[**models::ServeSplitInput**](ServeSplitInput.md)> | Who served what, when the bill is split across people: the same object as `serve_split` on an order, with each line named by `ticket_line_id` (`open_ticket_items.id`). A line that has gone since is left out and its units fall to `sold_by`. Attribution only, never a reason to refuse the settle. Additive. | [optional]
+**settled_at** | Option<**String**> | When the bill was paid, as the till says. An offline settle replayed later keeps its real time — it becomes the order's `created_at` and the ticket's `settled_at`, one instant on both rows. Absent means now, and so does a stamp past the clock-skew tolerance into the future (a fast till clock): a paid bill is never refused over its clock. | [optional]
+**sold_by** | Option<**uuid::Uuid**> | Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an order: attribution only, never a reason to refuse the settle. Additive. | [optional]
 **till_id** | **uuid::Uuid** |  | 
 **tip_amount** | Option<**i32**> |  | [optional]
 **tip_payment_method** | Option<**String**> |  | [optional]

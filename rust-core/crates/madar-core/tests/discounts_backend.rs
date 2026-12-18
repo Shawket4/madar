@@ -17,6 +17,8 @@ use madar_core::checkout::CheckoutInput;
 
 fn input(method_id: &str) -> CheckoutInput {
     CheckoutInput {
+        sold_by: None,
+        serve_split: None,
         payment_method_id: method_id.to_string(),
         amount_tendered_minor: 10_000_000,
         tip_minor: 0,
@@ -97,13 +99,22 @@ async fn a_tellers_capped_discount_needs_a_manager_over_the_cap_and_lands_clean(
         .into_iter()
         .find(|i| i.base_price_minor > 1_000)
         .expect("an item over 10.00");
-    let add = || core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).expect("add");
+    let add = || {
+        core.cart_add(
+            None,
+            item.id.clone(),
+            item.name.clone(),
+            item.base_price_minor,
+        )
+        .expect("add")
+    };
 
     // Within the cap: allowed, applied, attributed, clean.
     add();
     let d = core.decide_discount(None, "manual_amount".into(), None, Some(500), None);
     assert_eq!(d.outcome, "allow", "{d:?}");
-    core.apply_discount(None, "manual_amount".into(), None, Some(500), None, None).expect("apply");
+    core.apply_discount(None, "manual_amount".into(), None, Some(500), None, None)
+        .expect("apply");
     let clean = core.checkout(None, input(&cash)).await.expect("checkout");
     drained(&core).await;
 
@@ -112,18 +123,46 @@ async fn a_tellers_capped_discount_needs_a_manager_over_the_cap_and_lands_clean(
     let d = core.decide_discount(None, "manual_amount".into(), None, Some(800), None);
     assert_eq!(d.outcome, "needs_approval", "{d:?}");
     assert!(
-        core.apply_discount(None, "manual_amount".into(), None, Some(800), None, None).is_err(),
+        core.apply_discount(None, "manual_amount".into(), None, Some(800), None, None)
+            .is_err(),
         "no approval, no discount"
     );
     assert!(core
-        .approve_discount("1234".into(), None, "manual_amount".into(), None, Some(800), None)
+        .approve_discount(
+            "1234".into(),
+            None,
+            "manual_amount".into(),
+            None,
+            Some(800),
+            None
+        )
         .is_err());
     let approval = core
-        .approve_discount("864210".into(), None, "manual_amount".into(), None, Some(800), None)
+        .approve_discount(
+            "864210".into(),
+            None,
+            "manual_amount".into(),
+            None,
+            Some(800),
+            None,
+        )
         .expect("the manager approves");
-    core.apply_discount(None, "manual_amount".into(), None, Some(800), None, Some(approval.clone()))
-        .expect("apply with approval");
-    assert_eq!(core.cart_discount(None).unwrap().approved_by_name.as_deref(), Some(manager.as_str()));
+    core.apply_discount(
+        None,
+        "manual_amount".into(),
+        None,
+        Some(800),
+        None,
+        Some(approval.clone()),
+    )
+    .expect("apply with approval");
+    assert_eq!(
+        core.cart_discount(None)
+            .unwrap()
+            .approved_by_name
+            .as_deref(),
+        Some(manager.as_str())
+    );
     let approved = core.checkout(None, input(&cash)).await.expect("checkout");
     drained(&core).await;
 
@@ -141,7 +180,10 @@ async fn a_tellers_capped_discount_needs_a_manager_over_the_cap_and_lands_clean(
         .unwrap();
     assert_eq!(rows.len(), 2);
     for r in &rows {
-        assert_eq!(r.get::<_, Option<String>>(1).as_deref(), Some("manual_amount"));
+        assert_eq!(
+            r.get::<_, Option<String>>(1).as_deref(),
+            Some("manual_amount")
+        );
         assert_eq!(r.get::<_, Option<uuid::Uuid>>(3), Some(teller_id));
         let is_approved = r.get::<_, uuid::Uuid>(0).to_string() == approved.local_order_id;
         assert_eq!(r.get::<_, i32>(2), if is_approved { 800 } else { 500 });
@@ -152,14 +194,20 @@ async fn a_tellers_capped_discount_needs_a_manager_over_the_cap_and_lands_clean(
     }
     let verified: bool = fx
         .db
-        .query_one("SELECT verified FROM approvals WHERE id = $1", &[&uuid::Uuid::parse_str(&approval.id).unwrap()])
+        .query_one(
+            "SELECT verified FROM approvals WHERE id = $1",
+            &[&uuid::Uuid::parse_str(&approval.id).unwrap()],
+        )
         .await
         .expect("the approval is on record")
         .get(0);
     assert!(verified);
     let flags: i64 = fx
         .db
-        .query_one("SELECT count(*) FROM authz_replay_flags WHERE author_id = $1", &[&teller_id])
+        .query_one(
+            "SELECT count(*) FROM authz_replay_flags WHERE author_id = $1",
+            &[&teller_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -240,8 +288,13 @@ async fn a_table_bill_needs_a_manager_over_the_cap_and_a_dead_preset_still_lands
         .expect("an item over 10.00");
 
     // ── A table's bill, discounted over the cap ──────────────────────────
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
-        .expect("add");
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .expect("add");
     let fired = core
         .fire_ticket(None, Some("table 9".into()), None, None, None, None)
         .await
@@ -262,26 +315,60 @@ async fn a_table_bill_needs_a_manager_over_the_cap_and_a_dead_preset_still_lands
     // The core will not queue a settle whose discount nobody approved.
     let refused = core
         .settle_ticket(
-            fired.ticket_id.clone(), core.current_till().unwrap().unwrap().id,
-            cash.clone(), Some(10_000_000), None, None,
-            None, Some("fixed".into()), Some(800.0),
-            None, vec![], vec![], false, None,
+            fired.ticket_id.clone(),
+            core.current_till().unwrap().unwrap().id,
+            cash.clone(),
+            Some(10_000_000),
+            None,
+            None,
+            None,
+            Some("fixed".into()),
+            Some(800.0),
+            None,
+            vec![],
+            vec![],
+            false,
+            None,
+            None,
             None,
         )
         .await;
     assert!(refused.is_err(), "over the cap, no approval, no settle");
     // The teller cannot approve their own act.
     assert!(core
-        .approve_bill_discount("1234".into(), fired.ticket_id.clone(), None, Some("fixed".into()), Some(800.0))
+        .approve_bill_discount(
+            "1234".into(),
+            fired.ticket_id.clone(),
+            None,
+            Some("fixed".into()),
+            Some(800.0)
+        )
         .is_err());
     let approval = core
-        .approve_bill_discount("975310".into(), fired.ticket_id.clone(), None, Some("fixed".into()), Some(800.0))
+        .approve_bill_discount(
+            "975310".into(),
+            fired.ticket_id.clone(),
+            None,
+            Some("fixed".into()),
+            Some(800.0),
+        )
         .expect("the manager approves");
     core.settle_ticket(
-        fired.ticket_id.clone(), core.current_till().unwrap().unwrap().id,
-        cash.clone(), Some(10_000_000), None, None,
-        None, Some("fixed".into()), Some(800.0),
-        None, vec![], vec![], false, Some(approval.clone()),
+        fired.ticket_id.clone(),
+        core.current_till().unwrap().unwrap().id,
+        cash.clone(),
+        Some(10_000_000),
+        None,
+        None,
+        None,
+        Some("fixed".into()),
+        Some(800.0),
+        None,
+        vec![],
+        vec![],
+        false,
+        Some(approval.clone()),
+        None,
         None,
     )
     .await
@@ -301,7 +388,10 @@ async fn a_table_bill_needs_a_manager_over_the_cap_and_a_dead_preset_still_lands
         )
         .await
         .expect("the bill became a paid order");
-    assert_eq!(row.get::<_, Option<String>>(0).as_deref(), Some("manual_amount"));
+    assert_eq!(
+        row.get::<_, Option<String>>(0).as_deref(),
+        Some("manual_amount")
+    );
     assert_eq!(row.get::<_, i32>(1), 800, "the money as the drawer took it");
     assert_eq!(row.get::<_, Option<uuid::Uuid>>(2), Some(teller_id));
     assert_eq!(
@@ -321,7 +411,10 @@ async fn a_table_bill_needs_a_manager_over_the_cap_and_a_dead_preset_still_lands
     assert!(verified);
     let flags: i64 = fx
         .db
-        .query_one("SELECT count(*) FROM authz_replay_flags WHERE author_id = $1", &[&teller_id])
+        .query_one(
+            "SELECT count(*) FROM authz_replay_flags WHERE author_id = $1",
+            &[&teller_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -338,26 +431,46 @@ async fn a_table_bill_needs_a_manager_over_the_cap_and_a_dead_preset_still_lands
         .await
         .unwrap();
     // The till learns about it, then goes OFFLINE and rings a sale under it.
-    core.refresh_catalog().await.expect("the preset reaches the till");
+    core.refresh_catalog()
+        .await
+        .expect("the preset reaches the till");
     assert!(
-        core.list_discounts().unwrap().iter().any(|d| d.id == preset.to_string()),
+        core.list_discounts()
+            .unwrap()
+            .iter()
+            .any(|d| d.id == preset.to_string()),
         "the till knows the rule it is about to ring under"
     );
     proxy.offline();
     for _ in 0..3 {
         core.refresh_connectivity().await;
     }
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
-        .expect("add");
-    core.apply_discount(None, "preset".into(), Some(preset.to_string()), None, None, None)
-        .expect("the preset applies");
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .expect("add");
+    core.apply_discount(
+        None,
+        "preset".into(),
+        Some(preset.to_string()),
+        None,
+        None,
+        None,
+    )
+    .expect("the preset applies");
     let rung = core.cart_discount(None).expect("discount").off_minor;
     assert!(rung > 0, "the preset really took something off");
     let sale = core.checkout(None, input(&cash)).await.expect("checkout");
 
     // The owner switches the rule off while the sale is still in the outbox.
     fx.db
-        .execute("UPDATE discounts SET is_active = false WHERE id = $1", &[&preset])
+        .execute(
+            "UPDATE discounts SET is_active = false WHERE id = $1",
+            &[&preset],
+        )
         .await
         .unwrap();
     proxy.online();

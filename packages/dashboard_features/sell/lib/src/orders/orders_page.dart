@@ -23,6 +23,7 @@ import 'order_lines.dart';
 import 'order_sheet.dart';
 import 'orders_parts.dart';
 import 'orders_providers.dart';
+import 'void_access.dart';
 import 'void_dialog.dart';
 
 /// `PAYMENT_METHODS` (`data/config/constants.ts`).
@@ -386,9 +387,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
           orderPlainRef(orderRef: o.orderRef, orderNumber: o.orderNumber),
         ),
       ),
-      pageSize: ordersPerPage,
       pageIndex: page,
-      pageCount: failed ? 0 : (data?.totalPages ?? 0),
+      total: failed ? null : data?.total,
       onPageChanged: (n) => setState(() {
         _page = n;
       }),
@@ -512,23 +512,28 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
           onIntent: scope.branchId == null || !enabled
               ? null
               : () => ref.warm(ordersExportBranchProvider(scope.branchId!)),
-          child: DashExportButton(
+          // A plain button: the export sheet asks the format itself.
+          child: DashButton(
             key: const ValueKey('orders-export'),
-            enabled: enabled,
-            onExport: () => showOrdersExport(
-              context,
-              listKey: key,
-              filters: OrdersExportFilters(
-                branchId: scope.branchId,
-                from: scope.from,
-                to: scope.to,
-                status: _status,
-                payment: _payment,
-                teller: key.teller,
-                waiter: key.waiter,
-                till: widget.tillId,
-              ),
-            ),
+            label: t('common.exportMenu'),
+            icon: 'download',
+            variant: DashButtonVariant.outline,
+            onPressed: !enabled
+                ? null
+                : () => showOrdersExport(
+                    context,
+                    listKey: key,
+                    filters: OrdersExportFilters(
+                      branchId: scope.branchId,
+                      from: scope.from,
+                      to: scope.to,
+                      status: _status,
+                      payment: _payment,
+                      teller: key.teller,
+                      waiter: key.waiter,
+                      till: widget.tillId,
+                    ),
+                  ),
           ),
         ),
       ],
@@ -630,7 +635,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage>
       DashColumn<Order>(
         id: 'teller',
         label: t('tills.teller'),
-        text: (o) => o.tellerName,
+        // Who sold: the person picked at checkout, else the signed-in one.
+        text: (o) => o.seller.teller,
         minWidth: Space.xxl * 3,
         flex: 2,
       ),
@@ -742,6 +748,17 @@ class _RowActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(tProvider);
+    // As far as the server would take it (FDASH-W2-6): not offered without
+    // `orders.void`, disabled with the reason beyond its limits.
+    final access = order.status != 'completed'
+        ? VoidAccess.none
+        : voidAccess(
+            ref.watch(authzProvider),
+            tellerId: order.tellerId,
+            createdAt: order.createdAt,
+            meId: ref.watch(currentSessionProvider.select((s) => s?.user.id)),
+            now: ref.read(clockProvider)(),
+          );
     return DashMenu(
       items: [
         DashMenuItem(
@@ -750,12 +767,16 @@ class _RowActions extends ConsumerWidget {
           onSelected: onDetails,
           onIntent: onDetailsIntent,
         ),
-        if (order.status == 'completed')
+        if (access != VoidAccess.none)
           DashMenuItem(
             label: t('orders.void'),
             icon: 'ban',
             destructive: true,
-            onSelected: onVoid,
+            enabled: access == VoidAccess.allowed,
+            description: access == VoidAccess.overLimit
+                ? t('orders.voidOverLimit')
+                : null,
+            onSelected: access == VoidAccess.allowed ? onVoid : null,
           ),
       ],
       builder: (context, ctl) => DashIconButton(

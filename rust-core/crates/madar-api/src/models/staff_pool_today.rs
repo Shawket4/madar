@@ -18,7 +18,7 @@ pub struct StaffPoolToday {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     #[serde(rename = "eligible_item_ids")]
     pub eligible_item_ids: Vec<uuid::Uuid>,
     #[serde(rename = "enabled")]
@@ -35,7 +35,7 @@ impl StaffPoolToday {
     pub fn new(
         allowance: i32,
         branch_id: uuid::Uuid,
-        business_date: chrono::NaiveDate,
+        business_date: String,
         eligible_item_ids: Vec<uuid::Uuid>,
         enabled: bool,
         over: i32,

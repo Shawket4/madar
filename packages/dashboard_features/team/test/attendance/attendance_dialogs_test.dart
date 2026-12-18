@@ -201,6 +201,8 @@ void main() {
       'reason': 'The app missed the day',
       'status': null,
       'work_shift_id': null,
+      // One key per record across retries (sweep T4).
+      'client_ref': isA<String>(),
     });
     await h.expectToast('Record added');
     expect(find.byType(AttendanceAddDialog), findsNothing);

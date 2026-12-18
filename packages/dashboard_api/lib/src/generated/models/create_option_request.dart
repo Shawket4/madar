@@ -5,30 +5,39 @@ part of '../models.dart';
 @immutable
 class CreateOptionRequest {
   const CreateOptionRequest({
+    this.clientRef,
     this.isActive,
     this.isDefault,
     required this.name,
     this.nameTranslations,
     required this.price,
+    this.removesIngredientId,
     this.replacesIngredientId,
     this.explicitNulls = const {},
   });
 
-  factory CreateOptionRequest.fromJson(Map<String, Object?> json) =>
-      CreateOptionRequest(
-        isActive: decBoolN(json['is_active'], 'CreateOptionRequest.is_active'),
-        isDefault: decBoolN(
-          json['is_default'],
-          'CreateOptionRequest.is_default',
-        ),
-        name: decString(json['name'], 'CreateOptionRequest.name'),
-        nameTranslations: json['name_translations'],
-        price: decInt(json['price'], 'CreateOptionRequest.price'),
-        replacesIngredientId: decStringN(
-          json['replaces_ingredient_id'],
-          'CreateOptionRequest.replaces_ingredient_id',
-        ),
-      );
+  factory CreateOptionRequest.fromJson(
+    Map<String, Object?> json,
+  ) => CreateOptionRequest(
+    clientRef: decStringN(json['client_ref'], 'CreateOptionRequest.client_ref'),
+    isActive: decBoolN(json['is_active'], 'CreateOptionRequest.is_active'),
+    isDefault: decBoolN(json['is_default'], 'CreateOptionRequest.is_default'),
+    name: decString(json['name'], 'CreateOptionRequest.name'),
+    nameTranslations: json['name_translations'],
+    price: decInt(json['price'], 'CreateOptionRequest.price'),
+    removesIngredientId: decStringN(
+      json['removes_ingredient_id'],
+      'CreateOptionRequest.removes_ingredient_id',
+    ),
+    replacesIngredientId: decStringN(
+      json['replaces_ingredient_id'],
+      'CreateOptionRequest.replaces_ingredient_id',
+    ),
+  );
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final bool? isActive;
 
@@ -40,6 +49,9 @@ class CreateOptionRequest {
 
   final int price;
 
+  /// The ingredient this option takes out of the drink (same org).
+  final String? removesIngredientId;
+
   final String? replacesIngredientId;
 
   /// Wire names of optional fields to send as an explicit `null` when unset
@@ -47,6 +59,8 @@ class CreateOptionRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
     if (isDefault != null || explicitNulls.contains('is_default'))
@@ -55,6 +69,9 @@ class CreateOptionRequest {
     if (nameTranslations != null || explicitNulls.contains('name_translations'))
       'name_translations': nameTranslations,
     'price': price,
+    if (removesIngredientId != null ||
+        explicitNulls.contains('removes_ingredient_id'))
+      'removes_ingredient_id': removesIngredientId,
     if (replacesIngredientId != null ||
         explicitNulls.contains('replaces_ingredient_id'))
       'replaces_ingredient_id': replacesIngredientId,

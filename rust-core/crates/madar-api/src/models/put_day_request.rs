@@ -24,7 +24,7 @@ pub struct PutDayRequest {
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "on_date")]
-    pub on_date: chrono::NaiveDate,
+    pub on_date: String,
     #[serde(
         rename = "reason",
         default,
@@ -40,7 +40,7 @@ pub struct PutDayRequest {
 impl PutDayRequest {
     pub fn new(
         employee_id: uuid::Uuid,
-        on_date: chrono::NaiveDate,
+        on_date: String,
         shifts: Vec<models::DayBlock>,
     ) -> PutDayRequest {
         PutDayRequest {

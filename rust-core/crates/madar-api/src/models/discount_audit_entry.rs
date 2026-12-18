@@ -41,7 +41,7 @@ pub struct DiscountAuditEntry {
     #[serde(rename = "branch_name")]
     pub branch_name: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// The sale was replayed with a discount its author was not allowed and no valid manager approval (`authz_replay_flags`).
     #[serde(rename = "flagged")]
     pub flagged: bool,
@@ -91,7 +91,7 @@ impl DiscountAuditEntry {
     pub fn new(
         amount_minor: i64,
         branch_name: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         flagged: bool,
         order_id: uuid::Uuid,
     ) -> DiscountAuditEntry {

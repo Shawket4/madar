@@ -4,9 +4,9 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **employee_id** | **uuid::Uuid** |  | 
-**expires_on** | Option<**chrono::NaiveDate**> |  | [optional]
+**expires_on** | Option<**String**> |  | [optional]
 **file_url** | Option<**String**> |  | [optional]
 **id** | **uuid::Uuid** |  | 
 **kind** | **String** |  | 

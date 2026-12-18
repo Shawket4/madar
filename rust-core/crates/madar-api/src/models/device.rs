@@ -32,8 +32,46 @@ pub struct Device {
     /// Another live device at the same branch uses the same code.
     #[serde(rename = "code_conflict")]
     pub code_conflict: bool,
+    #[serde(
+        rename = "credential_keyed_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_keyed_at: Option<Option<String>>,
+    /// Who keyed this till by signing in on it (a tablet bound the old way; review round 1, S1), and when. Null for a key an activation code gave.
+    #[serde(
+        rename = "credential_keyed_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_keyed_by_name: Option<Option<String>>,
+    /// When this till first showed its own key (on replay or the offline bundle). From then on its ops vouch for who signed in on it only with the key (review round 3, R3-S2). Null until then, and after a new key or the owner's reset (T1b, R4-S2).
+    #[serde(
+        rename = "credential_seen_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_seen_at: Option<Option<String>>,
+    #[serde(
+        rename = "credential_seen_reset_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_seen_reset_at: Option<Option<String>>,
+    /// Who last reset that mark (the owner's reset), and when. Null for a till nobody reset (T1b review, N2).
+    #[serde(
+        rename = "credential_seen_reset_by_name",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub credential_seen_reset_by_name: Option<Option<String>>,
     #[serde(rename = "first_seen_at")]
-    pub first_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub first_seen_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "kind")]
@@ -46,7 +84,7 @@ pub struct Device {
     )]
     pub label: Option<Option<String>>,
     #[serde(rename = "last_seen_at")]
-    pub last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+    pub last_seen_at: String,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     /// The Free plan switched this till off (it is not its branch's active one): it shows \"This till isn't active\" instead of the sell screen. Always `false` on Paid.
@@ -65,17 +103,17 @@ pub struct Device {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub retired_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub retired_at: Option<Option<String>>,
 }
 
 impl Device {
     pub fn new(
         code: String,
         code_conflict: bool,
-        first_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        first_seen_at: String,
         id: uuid::Uuid,
         kind: models::DeviceKind,
-        last_seen_at: chrono::DateTime<chrono::FixedOffset>,
+        last_seen_at: String,
         org_id: uuid::Uuid,
     ) -> Device {
         Device {
@@ -83,6 +121,11 @@ impl Device {
             branch_id: None,
             code,
             code_conflict,
+            credential_keyed_at: None,
+            credential_keyed_by_name: None,
+            credential_seen_at: None,
+            credential_seen_reset_at: None,
+            credential_seen_reset_by_name: None,
             first_seen_at,
             id,
             kind,

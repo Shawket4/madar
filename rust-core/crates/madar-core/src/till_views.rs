@@ -173,7 +173,7 @@ pub(crate) fn refund_plan(
         .iter()
         .find(|o| o.code.eq_ignore_ascii_case(order_method.trim()))
         .map(|o| o.code.clone());
-    let parse = |s: &str| chrono::DateTime::parse_from_rfc3339(s).ok();
+    let parse = |s: &str| madar_time::wire::parse_rfc3339(s);
     let crosses_till = match (parse(order_created_at), shift_opened_at.and_then(parse)) {
         (Some(sale), Some(opened)) => sale < opened,
         _ => false,
@@ -213,7 +213,6 @@ impl MadarCore {
 }
 
 impl MadarCore {
-
     /// [`Self::fetch_shift_orders_all_pages`] as the server's models (the ledger
     /// stores them as rows for a till the device does not hold completely).
     pub(crate) async fn fetch_shift_order_models(

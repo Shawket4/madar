@@ -342,7 +342,7 @@ class DashStatusPill extends StatelessWidget {
             color: fg,
           ),
           Flexible(
-            child: Text(
+            child: MadarClippedText(
               label,
               maxLines: wrap ? null : 1,
               overflow: wrap ? null : TextOverflow.ellipsis,

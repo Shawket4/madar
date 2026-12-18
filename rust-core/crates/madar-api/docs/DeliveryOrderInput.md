@@ -21,6 +21,7 @@ Name | Type | Description | Notes
 **member_token** | Option<**String**> | Ordering from a loyalty card (\"order now\"): the order belongs to the card's customer whatever name and phone are typed. The server compares the typed contact with the customer's and classifies the difference — see `identity_change`. | [optional]
 **payment_method_hint** | **String** | \"cash\" | \"card\" — a hint the teller can change at finalize. | 
 **place_name** | Option<**String**> |  | [optional]
+**quoted_fee** | Option<**i32**> | The delivery fee the page showed, in piastres. The server prices the fee again; it never charges MORE than this: a higher fee answers 409 `DELIVERY_FEE_CHANGED` with the new `fee`, nothing stored, and a lower one is simply charged. Omitted: no check (an older page, a partner). | [optional]
 **save_address** | Option<**bool**> | Keep the address on the customer's profile. Defaults to yes for an ordinary order and to NO for a one-time order for someone else. | [optional]
 **unit_number** | Option<**String**> |  | [optional]
 

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 pub struct LabourWarning {
     /// The day (or, for a week's limit, the Saturday it starts).
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     /// `day_hours` · `week_hours` · `presence` · `rest` · `weekly_rest` · `overtime_day`
@@ -31,7 +31,7 @@ pub struct LabourWarning {
 impl LabourWarning {
     /// A roster past a labour limit. Warns, never blocks (RU-13).
     pub fn new(
-        date: chrono::NaiveDate,
+        date: String,
         employee_id: uuid::Uuid,
         kind: String,
         limit_minutes: i64,

@@ -48,7 +48,6 @@ class SettingsState {
     required this.config,
     required this.brand,
     this.diagnostics = const [],
-    this.pending = 0,
     this.printState = PrintState.idle,
     this.pairedDevices = const [],
     this.scanningBt = false,
@@ -68,9 +67,6 @@ class SettingsState {
 
   /// Recent warning/error log feed.
   final List<DiagLogView> diagnostics;
-
-  /// Pending outbox count (diagnostics row).
-  final int pending;
 
   /// Test-print lifecycle.
   final PrintState printState;
@@ -102,7 +98,6 @@ class SettingsState {
     DeviceConfigView? config,
     PrinterBrand? brand,
     List<DiagLogView>? diagnostics,
-    int? pending,
     PrintState? printState,
     List<BtDevice>? pairedDevices,
     bool? scanningBt,
@@ -114,7 +109,6 @@ class SettingsState {
       config: config ?? this.config,
       brand: brand ?? this.brand,
       diagnostics: diagnostics ?? this.diagnostics,
-      pending: pending ?? this.pending,
       printState: printState ?? this.printState,
       pairedDevices: pairedDevices ?? this.pairedDevices,
       scanningBt: scanningBt ?? this.scanningBt,
@@ -145,24 +139,23 @@ class SettingsNotifier extends Notifier<SettingsState> {
 
   /// Swallow bridge failures on best-effort reads/writes (the natives'
   /// `runCatching`) — settings must render offline with whatever's cached. A
-  /// transport-class failure nudges the connectivity service (one debounced
+  /// transport-class failure nudges the connection state (one debounced
   /// probe).
   Future<T?> _quiet<T>(Future<T> Function() body) async {
     try {
       return await body();
     } on Exception catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       return null;
     }
   }
 
-  /// Prime the screen: the station list, pending count, and the diagnostics
+  /// Prime the screen: the station list and the diagnostics
   /// feed. (The till is the shell's.)
   /// Rebuilds the state whole, so a fresh mount starts clean (no stale
   /// error banner or print status).
   Future<void> load() async {
     final config = _bridge.deviceConfig();
-    final pending = await _quiet(_bridge.pendingOutboxCount) ?? 0;
     final diagnostics =
         await _quiet(_bridge.recentLogs) ?? const <DiagLogView>[];
     // The floor mirror is local; reading it is free and never throws
@@ -172,7 +165,6 @@ class SettingsNotifier extends Notifier<SettingsState> {
       config: config,
       brand: _brandOf(config.printerBrand),
       diagnostics: diagnostics,
-      pending: pending,
       floorAuthored: floor == null || floor.tables.isNotEmpty,
     );
   }
@@ -188,11 +180,11 @@ class SettingsNotifier extends Notifier<SettingsState> {
       if (state.writeError != null) state = state.copyWith(writeError: null);
       return true;
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       state = state.copyWith(writeError: UiText.error(e));
       return false;
     } on Exception catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       state = state.copyWith(writeError: const UiText.key('err.generic'));
       return false;
     }
@@ -398,3 +390,29 @@ class SettingsNotifier extends Notifier<SettingsState> {
 final settingsProvider = NotifierProvider<SettingsNotifier, SettingsState>(
   SettingsNotifier.new,
 );
+
+/// This till's say on automatic kitchen chits: `follow` (the branch's rule,
+/// the default), `always` or `never`. Device-local; the core holds it and
+/// reads it when a sale asks for its chits.
+class KitchenChitOverrideNotifier extends Notifier<String> {
+  @override
+  String build() => ref.read(bridgeProvider).kitchenChitOverride();
+
+  /// Save the choice. The core refuses anything else; either way the state
+  /// ends as the core now holds it.
+  Future<void> set(String value) async {
+    final bridge = ref.read(bridgeProvider);
+    try {
+      await bridge.setKitchenChitOverride(value: value);
+    } on MadarError catch (e) {
+      ref.read(tillConnectionProvider.notifier).reportError(e);
+    }
+    state = bridge.kitchenChitOverride();
+  }
+}
+
+/// Settings > Printer > Kitchen chits.
+final kitchenChitOverrideProvider =
+    NotifierProvider<KitchenChitOverrideNotifier, String>(
+      KitchenChitOverrideNotifier.new,
+    );

@@ -8,6 +8,7 @@ class UpdateOrgRequest {
     this.currencyCode,
     this.customBranding,
     this.isActive,
+    this.kitchenChitPrint,
     this.logoUrl,
     this.maxWarehouses,
     this.modules,
@@ -15,6 +16,7 @@ class UpdateOrgRequest {
     this.plan,
     this.receiptFooter,
     this.requireTableForOrders,
+    this.servePick,
     this.serviceChargeRate,
     this.serviceChargeTaxable,
     this.slug,
@@ -36,6 +38,11 @@ class UpdateOrgRequest {
           'UpdateOrgRequest.custom_branding',
         ),
         isActive: decBoolN(json['is_active'], 'UpdateOrgRequest.is_active'),
+        kitchenChitPrint: decEnumN(
+          json['kitchen_chit_print'],
+          'UpdateOrgRequest.kitchen_chit_print',
+          KitchenChitPrint.fromJson,
+        ),
         logoUrl: decStringN(json['logo_url'], 'UpdateOrgRequest.logo_url'),
         maxWarehouses: decIntN(
           json['max_warehouses'],
@@ -55,6 +62,11 @@ class UpdateOrgRequest {
         requireTableForOrders: decBoolN(
           json['require_table_for_orders'],
           'UpdateOrgRequest.require_table_for_orders',
+        ),
+        servePick: decEnumN(
+          json['serve_pick'],
+          'UpdateOrgRequest.serve_pick',
+          ServePick.fromJson,
         ),
         serviceChargeRate: decDoubleN(
           json['service_charge_rate'],
@@ -87,6 +99,8 @@ class UpdateOrgRequest {
 
   final bool? isActive;
 
+  final KitchenChitPrint? kitchenChitPrint;
+
   /// `null` clears the logo; absent leaves it unchanged. To set a new
   /// logo, use `PUT /orgs/{id}/logo` (multipart) instead — JSON updates
   /// only accept the clear-to-null case here.
@@ -110,6 +124,8 @@ class UpdateOrgRequest {
   final String? receiptFooter;
 
   final bool? requireTableForOrders;
+
+  final ServePick? servePick;
 
   final double? serviceChargeRate;
 
@@ -143,6 +159,9 @@ class UpdateOrgRequest {
       'custom_branding': customBranding,
     if (isActive != null || explicitNulls.contains('is_active'))
       'is_active': isActive,
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
     if (logoUrl != null || explicitNulls.contains('logo_url'))
       'logo_url': logoUrl,
     if (maxWarehouses != null || explicitNulls.contains('max_warehouses'))
@@ -156,6 +175,8 @@ class UpdateOrgRequest {
     if (requireTableForOrders != null ||
         explicitNulls.contains('require_table_for_orders'))
       'require_table_for_orders': requireTableForOrders,
+    if (servePick != null || explicitNulls.contains('serve_pick'))
+      'serve_pick': servePick?.toJson(),
     if (serviceChargeRate != null ||
         explicitNulls.contains('service_charge_rate'))
       'service_charge_rate': serviceChargeRate,

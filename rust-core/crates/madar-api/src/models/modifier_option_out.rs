@@ -39,6 +39,14 @@ pub struct ModifierOptionOut {
     pub price: i32,
     #[serde(rename = "recipe")]
     pub recipe: Vec<models::RecipeLineOut>,
+    /// The ingredient picking this option takes out of the drink.
+    #[serde(
+        rename = "removes_ingredient_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub removes_ingredient_id: Option<Option<uuid::Uuid>>,
     #[serde(
         rename = "replaces_ingredient_id",
         default,
@@ -70,6 +78,7 @@ impl ModifierOptionOut {
             name,
             price,
             recipe,
+            removes_ingredient_id: None,
             replaces_ingredient_id: None,
         }
     }

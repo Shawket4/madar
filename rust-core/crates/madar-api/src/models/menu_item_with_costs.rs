@@ -16,28 +16,55 @@ use serde::{Deserialize, Serialize};
 pub struct MenuItemWithCosts {
     #[serde(rename = "base_price")]
     pub base_price: i32,
-    #[serde(rename = "category_id", skip_serializing_if = "Option::is_none")]
-    pub category_id: Option<uuid::Uuid>,
-    #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
     #[serde(
-        rename = "default_milk_addon_id",
+        rename = "category_id",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub default_milk_addon_id: Option<String>,
-    #[serde(rename = "deleted_at", skip_serializing_if = "Option::is_none")]
-    pub deleted_at: Option<chrono::DateTime<chrono::FixedOffset>>,
-    #[serde(rename = "description", skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
+    pub category_id: Option<Option<uuid::Uuid>>,
+    #[serde(rename = "created_at")]
+    pub created_at: String,
+    #[serde(
+        rename = "default_milk_addon_id",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub default_milk_addon_id: Option<Option<String>>,
+    #[serde(
+        rename = "deleted_at",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub deleted_at: Option<Option<String>>,
+    #[serde(
+        rename = "description",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub description: Option<Option<String>>,
     #[serde(rename = "description_translations")]
     pub description_translations: serde_json::Value,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Asset refs (Track B4, §11.10); null when no asset or not attached by this endpoint.
-    #[serde(rename = "image", skip_serializing_if = "Option::is_none")]
-    pub image: Option<Box<models::AssetGroupRef>>,
-    #[serde(rename = "image_url", skip_serializing_if = "Option::is_none")]
-    pub image_url: Option<String>,
+    #[serde(
+        rename = "image",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image: Option<Option<Box<models::AssetGroupRef>>>,
+    #[serde(
+        rename = "image_url",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub image_url: Option<Option<String>>,
     #[serde(rename = "is_active")]
     pub is_active: bool,
     /// `item` | `combo` (combos module). A combo's price is its `one_size` row like any item; its slots are on `GET /combos/{id}`. Additive.
@@ -50,7 +77,7 @@ pub struct MenuItemWithCosts {
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(rename = "sku_costs")]
     pub sku_costs: Vec<models::SkuCost>,
 }
@@ -59,14 +86,14 @@ impl MenuItemWithCosts {
     /// A menu item with its per-SKU recipe-cost rollup embedded, so the catalog list needs no separate `/costing/menu-items` round trip. `sku_costs` is one row per sellable size (or a single `one_size` row); empty when the item is inactive or has no recipe.
     pub fn new(
         base_price: i32,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         description_translations: serde_json::Value,
         id: uuid::Uuid,
         is_active: bool,
         name: String,
         name_translations: serde_json::Value,
         org_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         sku_costs: Vec<models::SkuCost>,
     ) -> MenuItemWithCosts {
         MenuItemWithCosts {

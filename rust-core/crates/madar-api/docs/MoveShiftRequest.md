@@ -5,7 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **employee_id** | **uuid::Uuid** | Who has the shift now. | 
-**on_date** | **chrono::NaiveDate** |  | 
+**on_date** | **String** |  | 
 **to_employee_id** | **uuid::Uuid** | Who gets it. | 
 **work_shift_id** | **uuid::Uuid** |  | 
 

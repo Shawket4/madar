@@ -19,7 +19,7 @@ pub struct StaffDrink {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "business_date")]
-    pub business_date: chrono::NaiveDate,
+    pub business_date: String,
     /// What the pool comped on the sale's line, minor units, as the SERVER prices it. `null` on a record-only drink (no priced line behind it).
     #[serde(
         rename = "comp_minor",
@@ -80,7 +80,7 @@ pub struct StaffDrink {
     #[serde(rename = "quantity")]
     pub quantity: i32,
     #[serde(rename = "recorded_at")]
-    pub recorded_at: chrono::DateTime<chrono::FixedOffset>,
+    pub recorded_at: String,
     #[serde(
         rename = "recorded_by",
         default,
@@ -104,14 +104,14 @@ impl StaffDrink {
     pub fn new(
         allowance_at_record: i32,
         branch_id: uuid::Uuid,
-        business_date: chrono::NaiveDate,
+        business_date: String,
         id: uuid::Uuid,
         item_name: String,
         note: String,
         overspent: bool,
         overspent_on_replay: bool,
         quantity: i32,
-        recorded_at: chrono::DateTime<chrono::FixedOffset>,
+        recorded_at: String,
         used_before: i32,
     ) -> StaffDrink {
         StaffDrink {

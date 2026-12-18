@@ -102,7 +102,9 @@ void main() {
     expect(
       find.descendant(
         of: _tolerance,
-        matching: textHas('at least this percent. Flagged items need a reason'),
+        matching: textHas(
+          'flagged only at double or more. Flagged items need a reason',
+        ),
       ),
       findsOneWidget,
     );

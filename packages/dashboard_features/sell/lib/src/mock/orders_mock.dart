@@ -10,6 +10,7 @@
 /// | GET /delivery-orders/{id} | `delivery::staff::get_delivery_order` | `delivery.orders.read` + branch |
 /// | GET /inventory/orgs/{org_id}/catalog | `inventory::list_catalog` | `inventory.read` + same org (only when no other area answers it) |
 /// | GET /menu-items | `menu::list_menu_items` | `menu.items.read` + same org (only when no other area answers it) |
+/// | GET /categories | `menu::list_categories` | `menu.categories.read` + same org (only when no other area answers it) |
 ///
 /// Capability refusals are the 403 envelope WITHOUT a code (SELL-ALL-017).
 ///
@@ -104,9 +105,27 @@ void registerOrdersMocks(MockServer server, MockDb db) {
 
   onIfAbsent('GET', '/inventory/orgs/{org_id}/catalog', h.catalog);
   onIfAbsent('GET', '/menu-items', h.menuItems);
+  onIfAbsent('GET', '/categories', h.categories);
 }
 
 // ── Ingredients and recipes ──────────────────────────────────────────────
+
+/// The name of the org's inventory item [id], as the catalog read lists it
+/// (the db's `org_ingredients` when another area seeded them, else this
+/// unit's own list); null when the org has no such item. A pay-out's
+/// "What was bought" is checked against it.
+String? catalogItemName(MockDb db, String orgId, String id) {
+  if (db.hasTable('org_ingredients') && db['org_ingredients'].length > 0) {
+    final row = db['org_ingredients'].find(id);
+    return row != null && row['org_id'] == orgId
+        ? row['name'] as String?
+        : null;
+  }
+  for (final (key, name, _, _, _) in _ingredients) {
+    if (OrderSeedIds.ingredient(key) == id) return name;
+  }
+  return null;
+}
 
 /// (key, name, category, unit, piastres per unit or null) — the same
 /// catalogue the menu area seeds.
@@ -1098,8 +1117,9 @@ class _Handlers {
         legs.any((l) => l is Map && methods.contains(l['method']));
   }
 
-  /// The filters both reads share; [full] adds the list's own (type,
-  /// channel, `updated_after`), which the export does not know.
+  /// The filters both reads share (type and channel too, since 2026-12-04);
+  /// [full] adds the list's own `updated_after`, which the export does not
+  /// know.
   List<MockRow> _filtered(MockRequest req, {required bool full}) {
     final org = _org(req);
     final inScope = _scope(req, org);
@@ -1110,8 +1130,8 @@ class _Handlers {
     final from = req.qDateTime('from');
     final to = req.qDateTime('to');
     final updatedAfter = full ? req.qDateTime('updated_after') : null;
-    final type = full ? req.q('order_type') : null;
-    final channel = full ? req.q('channel') : null;
+    final type = req.q('order_type');
+    final channel = req.q('channel');
     final rows = db[OrderTables.orders].where((o) {
       if (!inScope(o)) return false;
       if (!_ilike(o['teller_name'], teller)) return false;
@@ -1345,15 +1365,16 @@ class _Handlers {
     req.requireCap('orders.read');
     _throttle(req);
     final rows = _filtered(req, full: false);
-    if (rows.length > 50000) {
-      req.badRequest(
-        'Export too large: ${rows.length} orders match. Narrow the date range '
-        'or add filters (limit: 50000).',
-      );
-    }
+    // No row cap. With `limit` (1..2,000) the answer is one page; `total`
+    // and `summary` describe the whole export on every page.
+    final limit = req.qInt('limit');
+    final offset = req.qInt('offset') ?? 0;
+    final page = limit == null
+        ? rows
+        : rows.skip(offset).take(limit.clamp(1, 2000)).toList();
     final costs = <String, int>{};
     final data = [
-      for (final o in rows)
+      for (final o in page)
         () {
           final id = o['id']! as String;
           final items = linesOf(id);
@@ -1462,6 +1483,20 @@ class _Handlers {
             updatedAt: at,
           ),
       ]..sort((a, b) => a.name.compareTo(b.name)),
+    );
+  }
+
+  /// The categories the exclude list is ordered by (the menu's order).
+  MockResponse categories(MockRequest req) {
+    req.requireCap('menu.categories.read');
+    final org = req.q('org_id');
+    req.requireSameOrg(org);
+    return MockResponse.ok(
+      db['categories'].query(
+        filters: {'org_id': org},
+        where: (c) => c['deleted_at'] == null,
+        sort: 'display_order',
+      ),
     );
   }
 

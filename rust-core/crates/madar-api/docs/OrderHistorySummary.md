@@ -8,7 +8,7 @@ Name | Type | Description | Notes
 **branch_id** | **uuid::Uuid** |  | 
 **branch_name** | **String** |  | 
 **channel** | **String** |  | 
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**created_at** | **String** |  | 
 **customer_lat** | Option<**f64**> |  | [optional]
 **customer_lng** | Option<**f64**> |  | [optional]
 **customer_name** | **String** |  | 

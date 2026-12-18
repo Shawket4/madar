@@ -62,7 +62,9 @@ pub struct ManagerActionView {
     /// Opaque; pass back to [`MadarCore::authorize_manager_actions`].
     pub id: String,
     /// `refused` (still queued, will be re-sent) | `flagged` (already on the
-    /// books, waiting to be approved after the fact).
+    /// books, waiting to be approved after the fact) | `dashboard` (a flag
+    /// about trust: the owner reviews it on the dashboard; a PIN here does not
+    /// clear it).
     pub kind: String,
     /// What it was, in the till's language: "Void", "Refund", "Discount over
     /// the cap", "Waste", "Resumed someone else's held order".
@@ -115,7 +117,10 @@ pub struct BatchAuthorizeView {
 /// problem and does not belong in this list.
 pub(crate) fn capability_for_op(op_type: &str, payload: &str) -> Option<&'static str> {
     Some(match op_type {
-        "void_order" | "void_ticket" | "void_ticket_line" => "orders.void",
+        "void_order" => "orders.void",
+        // A bill's void is the ticket's own capability (`tickets.void`, the
+        // server's `open_tickets:delete`), never the sale's (TILL-6).
+        "void_ticket" | "void_ticket_line" => "tickets.void",
         "refund_order" => "refunds.create",
         "record_waste" => "inventory.waste.record",
         "record_staff_drink" => "orders.staff_drink.record",
@@ -166,7 +171,12 @@ fn amount_of(payload: &str) -> Option<i64> {
 fn amount_in(v: &Value) -> Option<i64> {
     match v {
         Value::Object(m) => {
-            for k in ["amount_minor", "total_minor", "value_minor", "refund_amount_minor"] {
+            for k in [
+                "amount_minor",
+                "total_minor",
+                "value_minor",
+                "refund_amount_minor",
+            ] {
                 if let Some(n) = m.get(k).and_then(Value::as_i64) {
                     return Some(n);
                 }
@@ -182,7 +192,7 @@ fn amount_in(v: &Value) -> Option<i64> {
 /// same.
 fn what_key(capability: &str, op: &str) -> &'static str {
     match capability {
-        "orders.void" => "review.what_void",
+        "orders.void" | "tickets.void" => "review.what_void",
         "refunds.create" => "review.what_refund",
         "inventory.waste.record" => "review.what_waste",
         "till.cash_spot_check" => "review.what_cash_spot",
@@ -195,11 +205,33 @@ fn what_key(capability: &str, op: &str) -> &'static str {
     }
 }
 
+/// Flag reasons a manager's PIN on the till does not clear: they are about
+/// trust, and the owner clears them on the dashboard (the server's
+/// `authz::api::DASHBOARD_ONLY_REASONS`; review round 3, R3-S4).
+pub(crate) const DASHBOARD_ONLY_REASONS: &[&str] = &[
+    "author_not_on_device",
+    "approved_offline",
+    "value_unknown",
+    "discarded",
+    "bill_mismatch",
+    "settled_twice",
+    "pin_wrong_branch",
+];
+
+/// The `kind` of a listed flag only the dashboard clears.
+pub(crate) const KIND_DASHBOARD: &str = "dashboard";
+
 /// The i18n key for why the server would not back it.
 fn why_key(kind: &str, reason: &str) -> &'static str {
     match (kind, reason) {
         (_, "stale_snapshot") => "review.why_stale",
         (_, "pin_wrong_branch") => "review.why_wrong_branch",
+        (_, "approved_offline") => "review.why_approved_offline",
+        (_, "author_not_on_device") => "review.why_author_not_on_device",
+        (_, "discarded") => "review.why_discarded",
+        (_, "value_unknown") => "review.why_value_unknown",
+        (_, "bill_mismatch") => "review.why_bill_mismatch",
+        (_, "settled_twice") => "review.why_settled_twice",
         ("flagged", _) => "review.why_flagged",
         _ => "review.why_refused",
     }
@@ -228,7 +260,14 @@ impl MadarCore {
         let tr = |k: &str| crate::i18n::tr(&locale, k);
         let mut items = Vec::new();
 
-        for (op, cap) in self.store.refused_ops().unwrap_or_default() {
+        for (op, stored) in self.store.refused_ops().unwrap_or_default() {
+            // The capability as THIS build judges the op, not as stored when
+            // it was refused: a bill void refused before the upgrade was
+            // stored as `orders.void` and is `tickets.void` now, and an
+            // approval for the stored one would never clear it (N4).
+            let cap = capability_for_op(&op.op_type, &op.payload)
+                .map(str::to_string)
+                .unwrap_or(stored);
             items.push(ManagerActionView {
                 id: format!("{P_OP}{}", op.seq),
                 kind: "refused".into(),
@@ -242,9 +281,12 @@ impl MadarCore {
             });
         }
         for f in self.cached_flags() {
+            // A flag about trust is the owner's, on the dashboard; a manager's
+            // PIN here does not clear it (review round 3, R3-S4).
+            let dashboard = DASHBOARD_ONLY_REASONS.contains(&f.reason.as_str());
             items.push(ManagerActionView {
                 id: format!("{P_FLAG}{}", f.id),
-                kind: "flagged".into(),
+                kind: if dashboard { KIND_DASHBOARD } else { "flagged" }.into(),
                 what: tr(what_key(&f.capability, &f.op)),
                 why: tr(why_key("flagged", &f.reason)),
                 capability: f.capability,
@@ -257,20 +299,32 @@ impl MadarCore {
         items.sort_by(|a, b| a.occurred_at.cmp(&b.occurred_at));
 
         let online = self.current_session().map(|s| s.online).unwrap_or(false);
+        // The badge counts what a manager can clear HERE: a flag only the
+        // dashboard clears is listed, not counted (T1b, R4-N5).
+        let clearable = items.iter().filter(|i| i.kind != KIND_DASHBOARD).count();
         ManagerActionsView {
-            count: items.len() as u32,
-            headline: format!("{} {}", items.len(), tr("review.needs_manager")),
-            can_authorize: online && !items.is_empty(),
-            blocked_reason: if online { String::new() } else { tr("review.needs_connection") },
+            count: clearable as u32,
+            headline: format!("{clearable} {}", tr("review.needs_manager")),
+            can_authorize: online && clearable > 0,
+            blocked_reason: if online {
+                String::new()
+            } else {
+                tr("review.needs_connection")
+            },
             items,
         }
     }
 
     /// Whoever queued an op, by name, from the offline people bundle.
     fn person_name(&self, user_id: Option<&str>) -> String {
-        let Some(id) = user_id else { return String::new() };
+        let Some(id) = user_id else {
+            return String::new();
+        };
         if self.current_session().map(|s| s.user_id).as_deref() == Some(id) {
-            return self.current_session().map(|s| s.display_name).unwrap_or_default();
+            return self
+                .current_session()
+                .map(|s| s.display_name)
+                .unwrap_or_default();
         }
         crate::session::bundle_person_name(&self.store, id).unwrap_or_default()
     }
@@ -289,17 +343,25 @@ impl MadarCore {
     /// `GET /authz/flags`, optionally carrying a one-time manager approval.
     /// The server scopes an approval-opened pull to this session's own branch;
     /// the local filter below stays as the second belt.
-    async fn pull_flags(&self, approval: Option<&ApprovalView>) -> Result<u32, CoreError> {
-        let query: Vec<(&str, String)> = match approval {
-            Some(a) => vec![("approval", approval_wire(a).to_string())],
-            None => Vec::new(),
-        };
+    pub(crate) async fn pull_flags(
+        &self,
+        approval: Option<&ApprovalView>,
+    ) -> Result<u32, CoreError> {
+        // The approval (it carries the server's token) goes in a header, not
+        // the URL: a URL lands in proxy and access logs (review round 1, N7).
+        let wire = approval.map(|a| approval_wire(a).to_string());
+        let headers: Vec<(&str, &str)> = wire
+            .as_deref()
+            .map(|w| vec![(crate::approvals::APPROVAL_HEADER, w)])
+            .unwrap_or_default();
         // Retried once on a dropped connection, exactly like [`Self::bulk_review`]:
         // an idle keep-alive socket the server closed must not read as "this
         // till may not see its flags".
-        let body = match self.api.get_text("/authz/flags", &query).await {
+        let body = match self.api.get_text_with("/authz/flags", &[], &headers).await {
             Err(e) if crate::net::is_connectivity_failure(&e) => {
-                self.api.get_text("/authz/flags", &query).await?
+                self.api
+                    .get_text_with("/authz/flags", &[], &headers)
+                    .await?
             }
             other => other?,
         };
@@ -334,20 +396,29 @@ impl MadarCore {
                 detail: tr("review.needs_connection"),
             });
         }
-        // A wrong PIN is one error for the batch, not a per-item refusal.
-        let (approver_id, approver_name) =
-            crate::session::bundle_person_by_pin(&self.store, approver_pin.trim())?;
+        // A wrong PIN is one error for the batch, not a per-item refusal. The
+        // server says whose PIN it is (it knows every PIN as it is now); the
+        // device's list stands in only when it gives no answer, and only a PIN
+        // checked there counts toward this device's wait (review round 1, S5).
+        let (approver_id, approver_name) = self.whose_pin(approver_pin.trim())?;
 
         // One approval for the flag half, minted from the SAME PIN: it is what
         // lets a till signed in as a teller both pull and clear its own flags.
         // `None` here is not an error — a manager signed in at the till holds
         // `approvals.review` outright (and cannot approve for themselves), so
         // the calls below simply go out plain, exactly as they used to.
+        // Bound to this branch's flag queue: the server's token covers the
+        // list and the review below, and nothing else.
+        let flags_act = self
+            .current_session()
+            .and_then(|s| s.branch_id)
+            .map(|b| format!("flags:{b}"));
         let review_approval = self
-            .approve_request_for(
+            .approve_request_on(
                 approver_pin.clone(),
                 &request(Cap::ApprovalsReview, None, None, Some(false)),
                 None,
+                flags_act,
             )
             .ok();
         if let Some(a) = review_approval.as_ref() {
@@ -369,6 +440,10 @@ impl MadarCore {
         let mut flag_items: Vec<ManagerActionView> = Vec::new();
 
         for item in wanted {
+            if item.kind == KIND_DASHBOARD {
+                left.push(with_why(item, tr("review.on_dashboard")));
+                continue;
+            }
             let Some(cap) = Cap::from_key(&item.capability) else {
                 left.push(with_why(item, tr("review.unknown_capability")));
                 continue;
@@ -377,21 +452,28 @@ impl MadarCore {
             // approved, which is exactly what an `own` limit must not cover.
             let req = request(cap, item.amount_minor, None, Some(false));
             let actor = (!item.person_id.is_empty()).then(|| item.person_id.clone());
-            let approval = match self.approve_request_for(approver_pin.clone(), &req, actor.as_deref())
+            let approval =
+                match self.approve_request_for(approver_pin.clone(), &req, actor.as_deref()) {
+                    Ok(a) => a,
+                    Err(CoreError::Forbidden { action, .. }) => {
+                        left.push(with_why(item, action));
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+            if let Some(seq) = item
+                .id
+                .strip_prefix(P_OP)
+                .and_then(|s| s.parse::<i64>().ok())
             {
-                Ok(a) => a,
-                Err(CoreError::Forbidden { action, .. }) => {
-                    left.push(with_why(item, action));
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-            if let Some(seq) = item.id.strip_prefix(P_OP).and_then(|s| s.parse::<i64>().ok()) {
                 match self.attach_approval(seq, &approval) {
                     Ok(()) => authorized.push(item.id.clone()),
                     Err(e) => left.push(with_why(item, e.to_string())),
                 }
-            } else if let Some(id) = item.id.strip_prefix(P_FLAG).and_then(|s| s.parse::<i64>().ok())
+            } else if let Some(id) = item
+                .id
+                .strip_prefix(P_FLAG)
+                .and_then(|s| s.parse::<i64>().ok())
             {
                 flag_ids.push(id);
                 flag_items.push(item);
@@ -401,7 +483,10 @@ impl MadarCore {
         if !flag_ids.is_empty() {
             // The flags half: one call, the approver named in the note so the
             // dashboard's queue shows who cleared it and from where.
-            let note = format!("{} {approver_name} ({approver_id})", tr("review.note_prefix"));
+            let note = format!(
+                "{} {approver_name} ({approver_id})",
+                tr("review.note_prefix")
+            );
             let mut body = serde_json::json!({ "flag_ids": flag_ids, "note": note });
             if let (Some(a), Some(map)) = (review_approval.as_ref(), body.as_object_mut()) {
                 map.insert("approval".into(), approval_wire(a));
@@ -428,7 +513,10 @@ impl MadarCore {
                 .map(|a| a.iter().filter_map(Value::as_i64).collect())
                 .unwrap_or_default();
             for item in flag_items {
-                let id = item.id.strip_prefix(P_FLAG).and_then(|s| s.parse::<i64>().ok());
+                let id = item
+                    .id
+                    .strip_prefix(P_FLAG)
+                    .and_then(|s| s.parse::<i64>().ok());
                 match id {
                     Some(i) if done.contains(&i) => authorized.push(item.id.clone()),
                     _ => {
@@ -441,8 +529,11 @@ impl MadarCore {
             }
             // Drop what is settled from the local cache so the indicator falls
             // straight away, offline, without waiting for the next pull.
-            let kept: Vec<CachedFlag> =
-                self.cached_flags().into_iter().filter(|f| !done.contains(&f.id)).collect();
+            let kept: Vec<CachedFlag> = self
+                .cached_flags()
+                .into_iter()
+                .filter(|f| !done.contains(&f.id))
+                .collect();
             self.put_flags(&kept);
         }
 

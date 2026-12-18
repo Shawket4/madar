@@ -315,9 +315,10 @@ void _holdHintsMain() {
           bridge: bridge,
         );
         if (size == _phone) {
-          // The header's parked button: a bag and a count, "Parked" dropped.
+          // The header's parked button: parking's pause glyph and a count,
+          // "Parked" dropped.
           final parked = find.byWidgetPredicate(
-            (w) => w is MadarButton && w.glyph == MadarGlyph.bag,
+            (w) => w is MadarButton && w.glyph == MadarGlyph.pause,
           );
           expect(parked, findsOneWidget);
           final word = bridge.trChecked('sell.parked');

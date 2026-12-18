@@ -119,10 +119,15 @@ pub struct ReceiptLabels {
     /// Under the stub, the tagline, QR and web address (Settings › Printer's
     /// sub-toggle); printed only with the stub.
     pub get_madar: bool,
+    /// "Track your order", over the order flow's tracking QR.
+    pub track_caption: String,
+    /// The address the tracking QR holds; `None` prints none (the branch's
+    /// order flow or its receipt QR is off, or this sale is not in the flow).
+    pub track_url: Option<String>,
     /// The language the labels are in — the date's AM/PM follows it.
     pub locale: String,
     /// The zone every printed time is shown in (the branch's effective zone).
-    pub tz: chrono_tz::Tz,
+    pub tz: madar_time::Tz,
 }
 
 /// The printed word for an order's service mode: `dine_in` is Dine in,
@@ -196,7 +201,9 @@ pub fn layout(receipt: &ReceiptView, ctx: &EscPosCtx) -> Vec<Line> {
         &lab.locale,
     );
     let id_label = match receipt.order_number {
-        _ if !receipt.display_number.is_empty() => format!("{} #{}", lab.order, receipt.display_number),
+        _ if !receipt.display_number.is_empty() => {
+            format!("{} #{}", lab.order, receipt.display_number)
+        }
         Some(n) => format!("{} #{}", lab.order, n),
         None => format!("{} {}", lab.order, short_id(&receipt.local_order_id)),
     };
@@ -206,7 +213,8 @@ pub fn layout(receipt: &ReceiptView, ctx: &EscPosCtx) -> Vec<Line> {
     }
     // Pickup / Dine in, on every plan. A delivery says so in its own flag.
     if !receipt.is_delivery {
-        if let Some(word) = service_word(receipt.service_mode.as_deref(), &lab.pickup, &lab.dine_in) {
+        if let Some(word) = service_word(receipt.service_mode.as_deref(), &lab.pickup, &lab.dine_in)
+        {
             out.push(bold_left(word.to_string()));
         }
     }
@@ -348,7 +356,11 @@ pub fn layout(receipt: &ReceiptView, ctx: &EscPosCtx) -> Vec<Line> {
     // already inside subtotal − discount + service. A tax-free bill has none.
     if receipt.tax_minor > 0 {
         out.push(Line::plain(row(
-            if receipt.tax_inclusive { &lab.vat_included } else { &lab.tax },
+            if receipt.tax_inclusive {
+                &lab.vat_included
+            } else {
+                &lab.tax
+            },
             &money(receipt.tax_minor, cur),
             w,
         )));
@@ -396,8 +408,19 @@ pub fn layout(receipt: &ReceiptView, ctx: &EscPosCtx) -> Vec<Line> {
             out.push(Line::plain(row(&lab.customer, v, w)));
         }
     }
-    if let Some(v) = &receipt.teller_name {
-        out.push(Line::plain(row(&lab.teller, v, w)));
+    // The person picked as serving, IN PLACE OF the signed-in teller: one
+    // person on the paper. Nobody picked: the teller row, as before.
+    match receipt
+        .served_by_name
+        .as_deref()
+        .filter(|n| !n.trim().is_empty())
+    {
+        Some(by) => out.push(Line::plain(row(&lab.served_by, by, w))),
+        None => {
+            if let Some(v) = &receipt.teller_name {
+                out.push(Line::plain(row(&lab.teller, v, w)));
+            }
+        }
     }
     if receipt.queued_offline {
         out.push(Line::centered(lab.queued.clone()));
@@ -465,7 +488,7 @@ pub struct TillReportLabels {
     /// The language the labels are in — dates' AM/PM follow it.
     pub locale: String,
     /// The zone every printed time is shown in (the branch's effective zone).
-    pub tz: chrono_tz::Tz,
+    pub tz: madar_time::Tz,
 }
 
 /// Render the shift report (Z-report) to ESC/POS bytes.
@@ -541,11 +564,13 @@ pub fn layout_till_report(
         out.push(Line::plain(divider(w)));
         out.push(Line::plain(labels.cash_moves.clone()));
         for m in &report.cash_movements {
-            let label = if m.note.trim().is_empty() {
-                m.moved_by_name.clone()
-            } else {
-                m.note.clone()
-            };
+            let label = crate::pay_out::cash_line_label(
+                &labels.locale,
+                m.payout_type.as_deref(),
+                m.payout_item_name.as_deref(),
+                &m.note,
+                &m.moved_by_name,
+            );
             out.push(Line::plain(row(
                 &format!("  {label}"),
                 &money(m.amount_minor, cur),
@@ -596,9 +621,16 @@ pub fn layout_till_report(
     }
     // Tax and service charge on the till's sales, net of what their refunds
     // took back; and the service charges someone waived.
-    if report.total_tax_minor != 0 || report.total_service_charge_minor != 0 || report.service_charge_waived_count > 0 {
+    if report.total_tax_minor != 0
+        || report.total_service_charge_minor != 0
+        || report.service_charge_waived_count > 0
+    {
         out.push(Line::plain(divider(w)));
-        out.push(Line::plain(row(&labels.total_tax, &money(report.total_tax_minor, cur), w)));
+        out.push(Line::plain(row(
+            &labels.total_tax,
+            &money(report.total_tax_minor, cur),
+            w,
+        )));
         if report.total_service_charge_minor != 0 {
             out.push(Line::plain(row(
                 &labels.total_service,
@@ -608,7 +640,10 @@ pub fn layout_till_report(
         }
         if report.service_charge_waived_count > 0 {
             out.push(Line::plain(row(
-                &format!("{} ({})", labels.service_waived, report.service_charge_waived_count),
+                &format!(
+                    "{} ({})",
+                    labels.service_waived, report.service_charge_waived_count
+                ),
                 &money(report.service_charge_waived_minor, cur),
                 w,
             )));
@@ -933,12 +968,16 @@ mod tests {
                     note: "float".into(),
                     moved_by_name: "Mona".into(),
                     created_at: "t".into(),
+                    payout_type: None,
+                    payout_item_name: None,
                 },
                 crate::till::TillReportCashLine {
                     amount_minor: -2000,
                     note: "".into(),
                     moved_by_name: "Mona".into(),
                     created_at: "t".into(),
+                    payout_type: None,
+                    payout_item_name: None,
                 },
             ],
             from_server: true,
@@ -953,6 +992,7 @@ mod tests {
             opened_while_another_open: false,
             verification: "server".into(),
             spot_views: Vec::new(),
+            by_person: Vec::new(),
         };
         let labels = z_labels();
         let lines = layout_till_report(&report, "Cafe Madar", "EGP", 32, &labels);
@@ -1054,6 +1094,7 @@ mod tests {
             opened_while_another_open: false,
             verification: "server".into(),
             spot_views: Vec::new(),
+            by_person: Vec::new(),
         }
     }
 
@@ -1079,7 +1120,9 @@ mod tests {
             store_name: "MADAR CAFE".into(),
             currency: "EGP".into(),
             width: 32,
-            labels: ReceiptLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+            labels: ReceiptLabels {
+                pickup: "Pickup".into(),
+                dine_in: "Dine in".into(),
                 order: "Order".into(),
                 reference: "Ref:".into(),
                 voided: "VOIDED".into(),
@@ -1112,8 +1155,10 @@ mod tests {
                 thank_you: "Thank you!".into(),
                 powered_by: Some("Powered by".into()),
                 get_madar: true,
+                track_caption: "Track your order".into(),
+                track_url: None,
                 locale: "en".into(),
-                tz: chrono_tz::UTC,
+                tz: crate::time_compat::testing::zone("UTC"),
             },
         }
     }
@@ -1147,9 +1192,17 @@ mod tests {
         l.staff_comp_minor = 6500;
         r.lines = vec![l, line("Cake", 1, 4000)];
         let text: Vec<String> = layout(&r, &ctx()).into_iter().map(|l| l.text).collect();
-        let at = text.iter().position(|t| t.contains("Latte")).expect("the line");
+        let at = text
+            .iter()
+            .position(|t| t.contains("Latte"))
+            .expect("the line");
         assert!(text[at].contains("110.00"), "{}", text[at]);
-        assert!(text[at + 1].contains("* Staff drink") && text[at + 1].contains("-EGP 65.00") || text[at + 1].contains("-65.00"), "{}", text[at + 1]);
+        assert!(
+            text[at + 1].contains("* Staff drink") && text[at + 1].contains("-EGP 65.00")
+                || text[at + 1].contains("-65.00"),
+            "{}",
+            text[at + 1]
+        );
         // A paid line grows no such row.
         assert_eq!(text.iter().filter(|t| t.contains("Staff drink")).count(), 1);
     }
@@ -1164,16 +1217,26 @@ mod tests {
         r.lines = vec![latte, line("Cake", 1, 4000)];
         r.note = Some("birthday".into());
         let text: Vec<String> = layout(&r, &ctx()).into_iter().map(|l| l.text).collect();
-        let at = text.iter().position(|t| t.contains("Latte")).expect("the line");
+        let at = text
+            .iter()
+            .position(|t| t.contains("Latte"))
+            .expect("the line");
         assert_eq!(text[at + 1].trim(), "Notes: no sugar");
-        let cake = text.iter().position(|t| t.contains("Cake")).expect("the cake");
-        let order = text.iter().position(|t| t == "Notes: birthday").expect("the order note");
+        let cake = text
+            .iter()
+            .position(|t| t.contains("Cake"))
+            .expect("the cake");
+        let order = text
+            .iter()
+            .position(|t| t == "Notes: birthday")
+            .expect("the order note");
         assert!(order > cake, "{text:?}");
         assert_eq!(text.iter().filter(|t| t.contains("Notes:")).count(), 2);
     }
 
     fn cash_receipt() -> ReceiptView {
-        ReceiptView { service_mode: None,
+        ReceiptView {
+            service_mode: None,
             local_order_id: "1a2b3c4d-0000-0000-0000-000000000000".into(),
             order_number: None,
             display_number: String::new(),
@@ -1197,6 +1260,7 @@ mod tests {
             is_cash: true,
             customer_name: None,
             teller_name: None,
+            served_by_name: None,
             is_delivery: false,
             delivery_channel: None,
             customer_phone: None,
@@ -1236,8 +1300,7 @@ mod tests {
 
             // The round trip the stash performs.
             let json = serde_json::to_string(&printed).expect("stash serialises");
-            let previewed: ReceiptView =
-                serde_json::from_str(&json).expect("stash deserialises");
+            let previewed: ReceiptView = serde_json::from_str(&json).expect("stash deserialises");
             assert_eq!(previewed, printed, "the stash is lossless");
 
             // ...and through the SAME renderer, the same paper.
@@ -1249,7 +1312,10 @@ mod tests {
             // The things the owner names, still on it.
             let text: Vec<String> = preview_lines.iter().map(|l| l.text.clone()).collect();
             let joined = text.join("\n");
-            assert!(joined.contains("VAT (14%)"), "the VAT line and its rate: {joined}");
+            assert!(
+                joined.contains("VAT (14%)"),
+                "the VAT line and its rate: {joined}"
+            );
             if printed.tax_inclusive {
                 assert!(
                     joined.contains("Prices include VAT (14%)"),
@@ -1258,7 +1324,10 @@ mod tests {
             }
             assert!(joined.contains("Thank you!"), "the org footer: {joined}");
             if printed.teller_name.is_some() {
-                assert!(joined.contains("سارة"), "Arabic teller in the footer: {joined}");
+                assert!(
+                    joined.contains("سارة"),
+                    "Arabic teller in the footer: {joined}"
+                );
             }
         }
     }
@@ -1379,6 +1448,37 @@ mod tests {
         assert!(lines.iter().any(|l| l.text == "Saved - will sync"));
     }
 
+    /// "Who's serving?": the picked person prints as "Served by", IN PLACE OF
+    /// the signed-in teller — one person on the paper. Nobody picked: exactly
+    /// the footer it always had.
+    #[test]
+    fn a_picked_person_prints_as_served_by_in_place_of_the_teller() {
+        let mut r = cash_receipt();
+        r.teller_name = Some("Sara".into());
+        r.served_by_name = Some("Mona".into());
+        let text: Vec<String> = layout(&r, &ctx()).into_iter().map(|l| l.text).collect();
+        assert!(
+            text.iter()
+                .any(|l| l.starts_with("Served by") && l.ends_with("Mona")),
+            "{text:?}"
+        );
+        assert!(
+            !text
+                .iter()
+                .any(|l| l.starts_with("Teller") || l.contains("Sara")),
+            "{text:?}"
+        );
+
+        r.served_by_name = None;
+        let text: Vec<String> = layout(&r, &ctx()).into_iter().map(|l| l.text).collect();
+        assert!(
+            text.iter()
+                .any(|l| l.starts_with("Teller") && l.ends_with("Sara")),
+            "{text:?}"
+        );
+        assert!(!text.iter().any(|l| l.contains("Served by")), "{text:?}");
+    }
+
     #[test]
     fn layout_voided_stamp_and_teller_footer() {
         let mut r = cash_receipt();
@@ -1431,7 +1531,7 @@ mod tests {
             .iter()
             .any(|t| t.trim_start().starts_with("+ Oat milk") && t.contains("+8.00 EGP")));
         assert!(text.iter().any(|t| t.trim() == "+ No sugar")); // free → no price
-        // Delivery fee forces a Subtotal row and prints the fee.
+                                                                // Delivery fee forces a Subtotal row and prints the fee.
         assert!(text.iter().any(|t| t.starts_with("Subtotal")));
         assert!(text
             .iter()
@@ -1711,7 +1811,10 @@ mod tests {
                 .rfind(|c: char| !(c.is_ascii_digit() || c == '.' || c == '-'))
                 .map(|i| i + 1)
                 .unwrap_or(0);
-            let n: String = value[start..].chars().filter(|c| c.is_ascii_digit() || *c == '-').collect();
+            let n: String = value[start..]
+                .chars()
+                .filter(|c| c.is_ascii_digit() || *c == '-')
+                .collect();
             n.parse().ok()
         };
         // Exclusive: 2000 − 200 + 180 + 277 = 2257.
@@ -1742,10 +1845,14 @@ mod tests {
         r.total_minor = 1980;
         r.service_charge_waived_minor = 0;
         let lines = layout(&r, &ctx());
-        assert!(lines.iter().any(|l| l.text.starts_with("VAT (14%)") && l.text.ends_with("2.43 EGP")));
+        assert!(lines
+            .iter()
+            .any(|l| l.text.starts_with("VAT (14%)") && l.text.ends_with("2.43 EGP")));
         assert!(lines.iter().any(|l| l.text == "Prices include VAT (14%)"));
         assert_eq!(
-            amount(&lines, "Subtotal").unwrap() + amount(&lines, "Discount").unwrap() + amount(&lines, "Service").unwrap(),
+            amount(&lines, "Subtotal").unwrap()
+                + amount(&lines, "Discount").unwrap()
+                + amount(&lines, "Service").unwrap(),
             amount(&lines, "Total").unwrap()
         );
 
@@ -1756,13 +1863,20 @@ mod tests {
         r.service_charge_waived_minor = 180;
         r.service_charge_waived_by_name = Some("Mona".into());
         let lines = layout(&r, &ctx());
-        assert!(!lines
-            .iter()
-            .any(|l| l.text.starts_with("Service") && !l.text.starts_with("Service charge removed")));
-        assert!(lines
-            .iter()
-            .any(|l| l.text.starts_with("Service charge removed") && l.text.ends_with("-1.80 EGP")), "{lines:?}");
-        assert!(lines.iter().any(|l| l.text.trim() == "Mona"), "who removed it");
+        assert!(!lines.iter().any(
+            |l| l.text.starts_with("Service") && !l.text.starts_with("Service charge removed")
+        ));
+        assert!(
+            lines
+                .iter()
+                .any(|l| l.text.starts_with("Service charge removed")
+                    && l.text.ends_with("-1.80 EGP")),
+            "{lines:?}"
+        );
+        assert!(
+            lines.iter().any(|l| l.text.trim() == "Mona"),
+            "who removed it"
+        );
     }
 
     #[test]
@@ -1778,8 +1892,14 @@ mod tests {
     #[test]
     fn vat_label_joins_the_word_and_the_rate() {
         assert_eq!(vat_label("VAT", 0.14), "VAT (14%)");
-        assert_eq!(vat_label("Prices include VAT", 0.125), "Prices include VAT (12.5%)");
-        assert_eq!(vat_label("ضريبة القيمة المضافة", 0.14), "ضريبة القيمة المضافة (14%)");
+        assert_eq!(
+            vat_label("Prices include VAT", 0.125),
+            "Prices include VAT (12.5%)"
+        );
+        assert_eq!(
+            vat_label("ضريبة القيمة المضافة", 0.14),
+            "ضريبة القيمة المضافة (14%)"
+        );
     }
 
     #[test]
@@ -2017,7 +2137,7 @@ mod tests {
             cash_moves: "Cash moves".into(),
             by_method: "By method".into(),
             locale: "en".into(),
-            tz: chrono_tz::UTC,
+            tz: crate::time_compat::testing::zone("UTC"),
         }
     }
 
@@ -2062,6 +2182,7 @@ mod tests {
             opened_while_another_open: false,
             verification: "server".into(),
             spot_views: Vec::new(),
+            by_person: Vec::new(),
         }
     }
 
@@ -2114,6 +2235,8 @@ mod tests {
             note: "   ".into(),
             moved_by_name: "Mona".into(),
             created_at: "t".into(),
+            payout_type: None,
+            payout_item_name: None,
         }];
         let lines = layout_till_report(&rep, "Cafe", "EGP", 32, &z_labels());
         // A whitespace-only note falls back to the mover's name.
@@ -2372,15 +2495,28 @@ pub fn kitchen_chit_layout(
             size: Size::Double,
         });
     }
-    if let Some(word) = service_word(chit.service_mode.as_deref(), &labels.pickup, &labels.dine_in) {
-        out.push(Line { text: word.to_string(), align: Align::Center, bold: true, size: Size::Normal });
+    if let Some(word) = service_word(
+        chit.service_mode.as_deref(),
+        &labels.pickup,
+        &labels.dine_in,
+    ) {
+        out.push(Line {
+            text: word.to_string(),
+            align: Align::Center,
+            bold: true,
+            size: Size::Normal,
+        });
     }
     out.push(Line::plain("-".repeat(w)));
 
     // The item, big, with its count in front of it. `2x` before the name rather
     // than after: the number is what decides how many pans come out, and a cook
     // scanning a rail sees the left edge first.
-    let name = match chit.size_label.as_deref().filter(|s| !s.trim().is_empty() && !crate::cart::is_one_size(s)) {
+    let name = match chit
+        .size_label
+        .as_deref()
+        .filter(|s| !s.trim().is_empty() && !crate::cart::is_one_size(s))
+    {
         Some(sz) => format!("{} ({})", chit.item.trim(), sz.trim()),
         None => chit.item.trim().to_string(),
     };
@@ -2392,7 +2528,12 @@ pub fn kitchen_chit_layout(
     });
 
     if let Some(c) = chit.combo.as_deref().filter(|s| !s.trim().is_empty()) {
-        out.push(Line { text: format!("  » {}", c.trim()), align: Align::Left, bold: true, size: Size::Normal });
+        out.push(Line {
+            text: format!("  » {}", c.trim()),
+            align: Align::Left,
+            bold: true,
+            size: Size::Normal,
+        });
     }
     // Modifications, indented under what they modify.
     for m in chit.modifiers.iter().filter(|m| !m.trim().is_empty()) {
@@ -2480,7 +2621,11 @@ pub struct KitchenSlip {
 }
 
 /// The chit's lines as the preview draws them.
-pub fn kitchen_chit_preview(chit: &KitchenChit, labels: &KitchenChitLabels, width: u32) -> Vec<ChitLineView> {
+pub fn kitchen_chit_preview(
+    chit: &KitchenChit,
+    labels: &KitchenChitLabels,
+    width: u32,
+) -> Vec<ChitLineView> {
     kitchen_chit_layout(chit, labels, width)
         .into_iter()
         .map(line_to_preview)
@@ -2502,7 +2647,11 @@ fn line_to_preview(l: Line) -> ChitLineView {
 pub fn slip_item_for_cart_line(line: &crate::cart::CartLineView) -> KitchenSlipItem {
     let mut modifiers: Vec<String> = Vec::new();
     for a in &line.addons {
-        modifiers.push(if a.qty > 1 { format!("{} x{}", a.name, a.qty) } else { a.name.clone() });
+        modifiers.push(if a.qty > 1 {
+            format!("{} x{}", a.name, a.qty)
+        } else {
+            a.name.clone()
+        });
     }
     for o in &line.optionals {
         modifiers.push(o.name.clone());
@@ -2511,8 +2660,16 @@ pub fn slip_item_for_cart_line(line: &crate::cart::CartLineView) -> KitchenSlipI
     // kitchen-only note (never on the receipt, local-only) — joined so
     // neither is silently dropped when both are set. The CART-level notes
     // are a different thing entirely and never reach here.
-    let order_note = line.notes.as_deref().map(str::trim).filter(|s| !s.is_empty());
-    let kitchen_note = line.kitchen_note.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let order_note = line
+        .notes
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let kitchen_note = line
+        .kitchen_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     let note = match (order_note, kitchen_note) {
         (Some(o), Some(k)) => Some(format!("{o} — {k}")),
         (Some(o), None) => Some(o.to_string()),
@@ -2536,7 +2693,10 @@ pub fn slip_item_for_cart_line(line: &crate::cart::CartLineView) -> KitchenSlipI
 /// the whole line — each tagged with the combo's name, so every station
 /// sees its part and knows what it belongs to. The combo's own note and
 /// kitchen note ride every one of its dishes.
-pub fn slip_items_for_cart_line(line: &crate::cart::CartLineView, locale: &str) -> Vec<KitchenSlipItem> {
+pub fn slip_items_for_cart_line(
+    line: &crate::cart::CartLineView,
+    locale: &str,
+) -> Vec<KitchenSlipItem> {
     if line.kind != crate::menu::KIND_COMBO {
         return vec![slip_item_for_cart_line(line)];
     }
@@ -2547,7 +2707,11 @@ pub fn slip_items_for_cart_line(line: &crate::cart::CartLineView, locale: &str) 
         .map(|p| {
             let mut modifiers: Vec<String> = Vec::new();
             for a in &p.addons {
-                modifiers.push(if a.qty > 1 { format!("{} x{}", a.name, a.qty) } else { a.name.clone() });
+                modifiers.push(if a.qty > 1 {
+                    format!("{} x{}", a.name, a.qty)
+                } else {
+                    a.name.clone()
+                });
             }
             for o in &p.optionals {
                 modifiers.push(o.name.clone());
@@ -2584,7 +2748,8 @@ pub fn chits_for_cart_line(
     locale: &str,
 ) -> Vec<KitchenChit> {
     // A fired round is a table's (or a bill's): dine in.
-    let service_mode = (table_label.is_some() || ticket_ref.is_some()).then(|| "dine_in".to_string());
+    let service_mode =
+        (table_label.is_some() || ticket_ref.is_some()).then(|| "dine_in".to_string());
     slip_items_for_cart_line(line, locale)
         .into_iter()
         .map(|it| KitchenChit {
@@ -2606,7 +2771,10 @@ pub fn chits_for_cart_line(
 /// Build a ONE-ITEM slip — the per-item print button. Still the same
 /// layout as a whole-cart slip: the order note and the cart-level kitchen
 /// note print once at the top, above this row's own note.
-#[allow(clippy::too_many_arguments, reason = "every field a slip prints, named")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "every field a slip prints, named"
+)]
 pub fn slip_for_cart_line(
     line: &crate::cart::CartLineView,
     table_label: Option<String>,
@@ -2644,11 +2812,20 @@ pub fn top_notes(order_note: Option<String>, cart_kitchen_note: Option<String>) 
 /// every item with only its own note, one footer. Rendered as ONE document
 /// — [`escpos_kitchen_slip`] cuts exactly once, at the very end, however
 /// many items are on it.
-pub fn kitchen_slip_layout(slip: &KitchenSlip, labels: &KitchenChitLabels, width: u32) -> Vec<Line> {
+pub fn kitchen_slip_layout(
+    slip: &KitchenSlip,
+    labels: &KitchenChitLabels,
+    width: u32,
+) -> Vec<Line> {
     let w = width.max(16) as usize;
     let mut out: Vec<Line> = Vec::new();
 
-    out.push(Line { text: labels.heading.clone(), align: Align::Center, bold: true, size: Size::Normal });
+    out.push(Line {
+        text: labels.heading.clone(),
+        align: Align::Center,
+        bold: true,
+        size: Size::Normal,
+    });
     if let Some(t) = slip.table_label.as_deref().filter(|s| !s.trim().is_empty()) {
         out.push(Line {
             text: format!("{} {}", labels.table, t.trim()),
@@ -2657,14 +2834,27 @@ pub fn kitchen_slip_layout(slip: &KitchenSlip, labels: &KitchenChitLabels, width
             size: Size::Double,
         });
     }
-    if let Some(word) = service_word(slip.service_mode.as_deref(), &labels.pickup, &labels.dine_in) {
-        out.push(Line { text: word.to_string(), align: Align::Center, bold: true, size: Size::Normal });
+    if let Some(word) = service_word(
+        slip.service_mode.as_deref(),
+        &labels.pickup,
+        &labels.dine_in,
+    ) {
+        out.push(Line {
+            text: word.to_string(),
+            align: Align::Center,
+            bold: true,
+            size: Size::Normal,
+        });
     }
     out.push(Line::plain("-".repeat(w)));
 
     // The notes that apply to the WHOLE slip, once — above every item, never
     // repeated per row.
-    let notes: Vec<&String> = slip.top_notes.iter().filter(|n| !n.trim().is_empty()).collect();
+    let notes: Vec<&String> = slip
+        .top_notes
+        .iter()
+        .filter(|n| !n.trim().is_empty())
+        .collect();
     for n in &notes {
         out.push(Line {
             text: format!("{} {}", labels.note, n.trim()),
@@ -2682,7 +2872,11 @@ pub fn kitchen_slip_layout(slip: &KitchenSlip, labels: &KitchenChitLabels, width
             // Space, not a rule and never a cut — one continuous slip.
             out.push(Line::plain(""));
         }
-        let name = match item.size_label.as_deref().filter(|s| !s.trim().is_empty() && !crate::cart::is_one_size(s)) {
+        let name = match item
+            .size_label
+            .as_deref()
+            .filter(|s| !s.trim().is_empty() && !crate::cart::is_one_size(s))
+        {
             Some(sz) => format!("{} ({})", item.item.trim(), sz.trim()),
             None => item.item.trim().to_string(),
         };
@@ -2693,7 +2887,12 @@ pub fn kitchen_slip_layout(slip: &KitchenSlip, labels: &KitchenChitLabels, width
             size: Size::Double,
         });
         if let Some(c) = item.combo.as_deref().filter(|s| !s.trim().is_empty()) {
-            out.push(Line { text: format!("  » {}", c.trim()), align: Align::Left, bold: true, size: Size::Normal });
+            out.push(Line {
+                text: format!("  » {}", c.trim()),
+                align: Align::Left,
+                bold: true,
+                size: Size::Normal,
+            });
         }
         for m in item.modifiers.iter().filter(|m| !m.trim().is_empty()) {
             out.push(Line::plain(format!("  - {}", m.trim())));
@@ -2707,13 +2906,23 @@ pub fn kitchen_slip_layout(slip: &KitchenSlip, labels: &KitchenChitLabels, width
             });
         }
         if !item.recipe.is_empty() {
-            out.push(Line { text: labels.recipe.clone(), align: Align::Left, bold: true, size: Size::Normal });
+            out.push(Line {
+                text: labels.recipe.clone(),
+                align: Align::Left,
+                bold: true,
+                size: Size::Normal,
+            });
             for r in &item.recipe {
                 out.push(Line::plain(format!("  • {}", r.trim())));
             }
         }
         if !item.steps.is_empty() {
-            out.push(Line { text: labels.steps.clone(), align: Align::Left, bold: true, size: Size::Normal });
+            out.push(Line {
+                text: labels.steps.clone(),
+                align: Align::Left,
+                bold: true,
+                size: Size::Normal,
+            });
             for (n, st) in item.steps.iter().enumerate() {
                 out.push(Line::plain(format!("  {}. {}", n + 1, st.trim())));
             }
@@ -2758,8 +2967,15 @@ pub fn slip_for_kitchen_chit(chit: &KitchenChit) -> KitchenSlip {
 }
 
 /// The slip's lines as the preview draws them — the same document.
-pub fn kitchen_slip_preview(slip: &KitchenSlip, labels: &KitchenChitLabels, width: u32) -> Vec<ChitLineView> {
-    kitchen_slip_layout(slip, labels, width).into_iter().map(line_to_preview).collect()
+pub fn kitchen_slip_preview(
+    slip: &KitchenSlip,
+    labels: &KitchenChitLabels,
+    width: u32,
+) -> Vec<ChitLineView> {
+    kitchen_slip_layout(slip, labels, width)
+        .into_iter()
+        .map(line_to_preview)
+        .collect()
 }
 
 /// One cart line's slip, ready to print and to preview: the printer bytes
@@ -2805,7 +3021,8 @@ mod kitchen_chit_tests {
 
     #[test]
     fn a_recipe_card_prints_the_ingredients_then_the_numbered_steps() {
-        let slip = KitchenSlip { service_mode: None,
+        let slip = KitchenSlip {
+            service_mode: None,
             table_label: None,
             ticket_ref: None,
             at: "09:12".into(),
@@ -2822,8 +3039,15 @@ mod kitchen_chit_tests {
                 steps: vec!["Pull the shot".into(), "Steam the milk — 65°C".into()],
             }],
         };
-        let text: Vec<String> = kitchen_slip_layout(&slip, &labels(), 32).into_iter().map(|l| l.text).collect();
-        let at = |needle: &str| text.iter().position(|t| t == needle).unwrap_or_else(|| panic!("{needle}: {text:#?}"));
+        let text: Vec<String> = kitchen_slip_layout(&slip, &labels(), 32)
+            .into_iter()
+            .map(|l| l.text)
+            .collect();
+        let at = |needle: &str| {
+            text.iter()
+                .position(|t| t == needle)
+                .unwrap_or_else(|| panic!("{needle}: {text:#?}"))
+        };
         assert!(at("Recipe:") < at("  • 18 g Espresso"));
         assert!(at("  • 240 ml Oat milk") < at("Steps:"));
         assert!(at("Steps:") < at("  1. Pull the shot"));
@@ -2833,19 +3057,32 @@ mod kitchen_chit_tests {
     #[test]
     fn an_ordinary_chit_prints_no_recipe_section() {
         let slip = slip_for_kitchen_chit(&chit());
-        let text: Vec<String> = kitchen_slip_layout(&slip, &labels(), 32).into_iter().map(|l| l.text).collect();
-        assert!(!text.iter().any(|t| t == "Recipe:" || t == "Steps:"), "{text:#?}");
+        let text: Vec<String> = kitchen_slip_layout(&slip, &labels(), 32)
+            .into_iter()
+            .map(|l| l.text)
+            .collect();
+        assert!(
+            !text.iter().any(|t| t == "Recipe:" || t == "Steps:"),
+            "{text:#?}"
+        );
     }
 
     #[test]
     fn a_chit_says_whether_it_leaves_in_a_bag_or_goes_to_a_table() {
         let mut c = chit();
         let text = |c: &KitchenChit| -> Vec<String> {
-            kitchen_slip_layout(&slip_for_kitchen_chit(c), &labels(), 32).into_iter().map(|l| l.text).collect()
+            kitchen_slip_layout(&slip_for_kitchen_chit(c), &labels(), 32)
+                .into_iter()
+                .map(|l| l.text)
+                .collect()
         };
         c.service_mode = Some("dine_in".into());
         let t = text(&c);
-        let at = |needle: &str| t.iter().position(|x| x == needle).unwrap_or_else(|| panic!("{needle}: {t:?}"));
+        let at = |needle: &str| {
+            t.iter()
+                .position(|x| x == needle)
+                .unwrap_or_else(|| panic!("{needle}: {t:?}"))
+        };
         assert!(at("Table T4") < at("Dine in"), "under the table: {t:?}");
         c.service_mode = Some("takeaway".into());
         assert!(text(&c).contains(&"Pickup".to_string()));
@@ -2853,11 +3090,15 @@ mod kitchen_chit_tests {
         assert!(!text(&c).iter().any(|x| x == "Pickup" || x == "Dine in"));
         // The legacy single-chit layout says it too.
         c.service_mode = Some("dine_in".into());
-        assert!(kitchen_chit_layout(&c, &labels(), 32).iter().any(|l| l.text == "Dine in"));
+        assert!(kitchen_chit_layout(&c, &labels(), 32)
+            .iter()
+            .any(|l| l.text == "Dine in"));
     }
 
     fn labels() -> KitchenChitLabels {
-        KitchenChitLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+        KitchenChitLabels {
+            pickup: "Pickup".into(),
+            dine_in: "Dine in".into(),
             heading: "KITCHEN".into(),
             table: "Table".into(),
             note: "NOTE:".into(),
@@ -2867,7 +3108,8 @@ mod kitchen_chit_tests {
     }
 
     fn chit() -> KitchenChit {
-        KitchenChit { service_mode: None,
+        KitchenChit {
+            service_mode: None,
             item: "Flat White".into(),
             qty: 2,
             size_label: Some("Large".into()),
@@ -2930,9 +3172,8 @@ mod kitchen_chit_tests {
         // Every money figure this line could possibly print, plus currency,
         // VAT and logo/QR/loyalty/promo markers — none belong on a chit.
         for forbidden in [
-            "EGP", "$", "5.00", "9.00", "120.00", "360.00", "Total",
-            "Subtotal", "VAT", "Tax", "Discount", "QR", "logo", "loyalty",
-            "points", "promo",
+            "EGP", "$", "5.00", "9.00", "120.00", "360.00", "Total", "Subtotal", "VAT", "Tax",
+            "Discount", "QR", "logo", "loyalty", "points", "promo",
         ] {
             assert!(
                 !text.to_lowercase().contains(&forbidden.to_lowercase()),
@@ -2945,7 +3186,16 @@ mod kitchen_chit_tests {
 
         // Allowed content IS present: item, size, modifiers, qty, note,
         // table, ticket ref, time, teller — this is what a chit is FOR.
-        for allowed in ["Burger", "Double", "Cheese", "well done", "T9", "R-1", "12:00", "Ken"] {
+        for allowed in [
+            "Burger",
+            "Double",
+            "Cheese",
+            "well done",
+            "T9",
+            "R-1",
+            "12:00",
+            "Ken",
+        ] {
             assert!(text.contains(allowed), "missing {allowed:?}:\n{text}");
         }
     }
@@ -2996,7 +3246,8 @@ mod kitchen_chit_tests {
     #[test]
     fn the_thin_case_still_reads() {
         // No table, no note, no ref, no size — a counter sale of one thing.
-        let bare = KitchenChit { service_mode: None,
+        let bare = KitchenChit {
+            service_mode: None,
             item: "Espresso".into(),
             qty: 1,
             size_label: None,
@@ -3042,10 +3293,26 @@ mod kitchen_chit_tests {
             name: "Burger".into(),
             size_label: Some("Double".into()),
             addons: vec![
-                CartAddonView { addon_item_id: "a1".into(), name: "Cheese".into(), qty: 2, price_modifier_minor: 500 },
-                CartAddonView { addon_item_id: "a2".into(), name: "Bacon".into(), qty: 1, price_modifier_minor: 900 },
+                CartAddonView {
+                    addon_item_id: "a1".into(),
+                    name: "Cheese".into(),
+                    qty: 2,
+                    price_modifier_minor: 500,
+                    dose: None,
+                },
+                CartAddonView {
+                    addon_item_id: "a2".into(),
+                    name: "Bacon".into(),
+                    qty: 1,
+                    price_modifier_minor: 900,
+                    dose: None,
+                },
             ],
-            optionals: vec![CartOptionalView { optional_field_id: "o1".into(), name: "No onions".into(), price_minor: 0 }],
+            optionals: vec![CartOptionalView {
+                optional_field_id: "o1".into(),
+                name: "No onions".into(),
+                price_minor: 0,
+            }],
             notes: Some("well done".into()),
             unit_price_minor: 12_000,
             qty: 3,
@@ -3056,6 +3323,7 @@ mod kitchen_chit_tests {
             parts: vec![],
             deal_cut_minor: 0,
             deal_name: None,
+            dine_in: None,
         }
     }
 
@@ -3076,16 +3344,37 @@ mod kitchen_chit_tests {
         let item = &slip.items[0];
         assert_eq!(item.item, "Burger");
         assert_eq!(item.qty, 3);
-        assert_eq!(item.modifiers, vec!["Cheese x2".to_string(), "Bacon".into(), "No onions".into()]);
+        assert_eq!(
+            item.modifiers,
+            vec!["Cheese x2".to_string(), "Bacon".into(), "No onions".into()]
+        );
         let lines = kitchen_slip_preview(&slip, &labels(), 32);
         let all: Vec<String> = lines.iter().map(|l| l.text.clone()).collect();
         let joined = all.join("\n");
-        let item_line = lines.iter().find(|l| l.text == "3x Burger (Double)").expect("item line");
-        assert!(item_line.large && item_line.bold, "the dish prints big:\n{joined}");
-        for want in ["KITCHEN", "Table T7", "  - Cheese x2", "  - Bacon", "  - No onions", "NOTE: well done", "R-9  13:05", "Sara"] {
+        let item_line = lines
+            .iter()
+            .find(|l| l.text == "3x Burger (Double)")
+            .expect("item line");
+        assert!(
+            item_line.large && item_line.bold,
+            "the dish prints big:\n{joined}"
+        );
+        for want in [
+            "KITCHEN",
+            "Table T7",
+            "  - Cheese x2",
+            "  - Bacon",
+            "  - No onions",
+            "NOTE: well done",
+            "R-9  13:05",
+            "Sara",
+        ] {
             assert!(all.iter().any(|l| l == want), "missing {want:?}:\n{joined}");
         }
-        assert!(!joined.contains("120") && !joined.contains("360"), "no money on a chit:\n{joined}");
+        assert!(
+            !joined.contains("120") && !joined.contains("360"),
+            "no money on a chit:\n{joined}"
+        );
         // The preview is the printed document, line for line.
         assert_eq!(all, text_of(&kitchen_slip_layout(&slip, &labels(), 32)));
     }
@@ -3094,7 +3383,17 @@ mod kitchen_chit_tests {
     fn a_counter_cart_line_chit_has_no_table() {
         let mut line = cart_line();
         line.notes = None;
-        let slip = slip_for_cart_line(&line, None, None, "13:05".into(), None, None, None, None, "en");
+        let slip = slip_for_cart_line(
+            &line,
+            None,
+            None,
+            "13:05".into(),
+            None,
+            None,
+            None,
+            None,
+            "en",
+        );
         let joined = text_of(&kitchen_slip_layout(&slip, &labels(), 32)).join("\n");
         assert!(!joined.contains("Table"));
         assert!(!joined.contains("NOTE:"));
@@ -3120,19 +3419,46 @@ mod kitchen_chit_tests {
         );
         assert_eq!(
             slip.top_notes,
-            vec!["Birthday — bring the cake last".to_string(), "rush this table".to_string()],
+            vec![
+                "Birthday — bring the cake last".to_string(),
+                "rush this table".to_string()
+            ],
             "order note first, then the cart-level kitchen note"
         );
         let lines = text_of(&kitchen_slip_layout(&slip, &labels(), 32));
-        let top_idx = lines.iter().position(|l| l.contains("Birthday")).expect("order note at the top");
-        let cart_idx = lines.iter().position(|l| l.contains("rush this table")).expect("cart note at the top");
-        let item_idx = lines.iter().position(|l| l.starts_with("3x Burger")).expect("the item");
-        let own_note_idx = lines.iter().position(|l| l.contains("well done")).expect("the row's own note");
-        assert!(top_idx < item_idx && cart_idx < item_idx, "both top notes come before the item:\n{lines:?}");
-        assert!(own_note_idx > item_idx, "the row's own note comes AFTER the item, not among the top notes:\n{lines:?}");
+        let top_idx = lines
+            .iter()
+            .position(|l| l.contains("Birthday"))
+            .expect("order note at the top");
+        let cart_idx = lines
+            .iter()
+            .position(|l| l.contains("rush this table"))
+            .expect("cart note at the top");
+        let item_idx = lines
+            .iter()
+            .position(|l| l.starts_with("3x Burger"))
+            .expect("the item");
+        let own_note_idx = lines
+            .iter()
+            .position(|l| l.contains("well done"))
+            .expect("the row's own note");
+        assert!(
+            top_idx < item_idx && cart_idx < item_idx,
+            "both top notes come before the item:\n{lines:?}"
+        );
+        assert!(
+            own_note_idx > item_idx,
+            "the row's own note comes AFTER the item, not among the top notes:\n{lines:?}"
+        );
         // Each top note appears exactly once — never repeated per item.
         assert_eq!(lines.iter().filter(|l| l.contains("Birthday")).count(), 1);
-        assert_eq!(lines.iter().filter(|l| l.contains("rush this table")).count(), 1);
+        assert_eq!(
+            lines
+                .iter()
+                .filter(|l| l.contains("rush this table"))
+                .count(),
+            1
+        );
     }
 
     /// A whole-cart slip with NO cart-level or order note has no top
@@ -3144,24 +3470,46 @@ mod kitchen_chit_tests {
         second.name = "Fries".into();
         second.notes = None;
         second.kitchen_note = Some("extra crispy".into());
-        let slip = KitchenSlip { service_mode: None,
+        let slip = KitchenSlip {
+            service_mode: None,
             table_label: Some("T2".into()),
             ticket_ref: None,
             at: "14:00".into(),
             teller: None,
             top_notes: top_notes(None, None),
-            items: vec![slip_item_for_cart_line(&cart_line()), slip_item_for_cart_line(&second)],
+            items: vec![
+                slip_item_for_cart_line(&cart_line()),
+                slip_item_for_cart_line(&second),
+            ],
         };
         assert!(slip.top_notes.is_empty());
         let lines = text_of(&kitchen_slip_layout(&slip, &labels(), 32));
-        assert!(lines.iter().any(|l| l.contains("well done")), "Burger's own note");
-        assert!(lines.iter().any(|l| l.contains("extra crispy")), "Fries' own note");
+        assert!(
+            lines.iter().any(|l| l.contains("well done")),
+            "Burger's own note"
+        );
+        assert!(
+            lines.iter().any(|l| l.contains("extra crispy")),
+            "Fries' own note"
+        );
         // Neither item's note leaks onto the other.
-        let burger_idx = lines.iter().position(|l| l.starts_with("3x Burger")).unwrap();
-        let fries_idx = lines.iter().position(|l| l.starts_with("3x Fries")).unwrap();
+        let burger_idx = lines
+            .iter()
+            .position(|l| l.starts_with("3x Burger"))
+            .unwrap();
+        let fries_idx = lines
+            .iter()
+            .position(|l| l.starts_with("3x Fries"))
+            .unwrap();
         let well_done_idx = lines.iter().position(|l| l.contains("well done")).unwrap();
-        let crispy_idx = lines.iter().position(|l| l.contains("extra crispy")).unwrap();
-        assert!(burger_idx < well_done_idx && well_done_idx < fries_idx, "{lines:?}");
+        let crispy_idx = lines
+            .iter()
+            .position(|l| l.contains("extra crispy"))
+            .unwrap();
+        assert!(
+            burger_idx < well_done_idx && well_done_idx < fries_idx,
+            "{lines:?}"
+        );
         assert!(fries_idx < crispy_idx, "{lines:?}");
     }
 
@@ -3172,18 +3520,25 @@ mod kitchen_chit_tests {
         let mut second = cart_line();
         second.key = "k2".into();
         second.name = "Fries".into();
-        let slip = KitchenSlip { service_mode: None,
+        let slip = KitchenSlip {
+            service_mode: None,
             table_label: Some("T2".into()),
             ticket_ref: Some("R-1".into()),
             at: "14:00".into(),
             teller: None,
             top_notes: vec![],
-            items: vec![slip_item_for_cart_line(&cart_line()), slip_item_for_cart_line(&second)],
+            items: vec![
+                slip_item_for_cart_line(&cart_line()),
+                slip_item_for_cart_line(&second),
+            ],
         };
         let lines = kitchen_slip_layout(&slip, &labels(), 32);
         // Exactly two rules: under the header, and the closing one before
         // the footer — none between the two items.
-        let rule_count = lines.iter().filter(|l| l.text.starts_with('-') && l.text.chars().all(|c| c == '-')).count();
+        let rule_count = lines
+            .iter()
+            .filter(|l| l.text.starts_with('-') && l.text.chars().all(|c| c == '-'))
+            .count();
         assert_eq!(rule_count, 2, "{lines:?}");
     }
 }

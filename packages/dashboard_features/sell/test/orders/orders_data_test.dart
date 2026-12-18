@@ -163,6 +163,31 @@ void main() {
     expect(c.profitShare, closeTo(23000 / 30000, 1e-9));
   });
 
+  // FDASH-W2-7 (the web's WEB-13): the server's profit measure (analytics
+  // `profit` / `margin_pct`): net revenue = total − tax − delivery fee;
+  // profit = net revenue − COGS; the share is of net revenue. Tax is the
+  // state's and the fee the courier's, never the shop's profit.
+  test('FDASH-W2-7 gross profit leaves out the tax and the delivery fee', () {
+    OrderCogs cogs({required int total, int tax = 0, int fee = 0}) => orderCogs(
+      OrderFull.fromJson({
+        ..._order(total: total),
+        'tax_amount': tax,
+        'delivery_fee': fee,
+        'items': [_line('a', lineCost: 4000).toJson()],
+      }),
+    );
+    // Exclusive 14 %: 100.00 + 14.00 tax, cost 40.00.
+    final taxed = cogs(total: 11400, tax: 1400);
+    expect(taxed.profit, 6000);
+    expect(taxed.profitShare, closeTo(0.6, 1e-9));
+    // A delivery order with a 30.00 fee: the same 60.00.
+    final delivered = cogs(total: 14400, tax: 1400, fee: 3000);
+    expect(delivered.profit, 6000);
+    expect(delivered.profitShare, closeTo(0.6, 1e-9));
+    // Nothing left after tax and fee: no share.
+    expect(cogs(total: 1400, tax: 1400).profitShare, isNull);
+  });
+
   test('a deduction costs its quantity × the catalogue cost, whole piastres '
       'half away from zero; the snapshot cost wins', () {
     const d = Deduction(

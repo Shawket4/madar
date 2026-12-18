@@ -50,7 +50,10 @@ impl MadarBridge {
 
     /// Pull this branch's open flags so the list is current. Best-effort.
     pub async fn refresh_review_flags(&self) -> Result<u32, MadarError> {
-        self.inner.refresh_review_flags().await.map_err(MadarError::from)
+        self.inner
+            .refresh_review_flags()
+            .await
+            .map_err(MadarError::from)
     }
 
     /// One manager PIN for the whole batch. The signed-in person does not

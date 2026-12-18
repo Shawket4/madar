@@ -34,7 +34,8 @@ impl MadarCore {
         locale: String,
         platform: String,
     ) -> Result<(), CoreError> {
-        self.register_push_token(KITCHEN_APP, token, locale, platform).await
+        self.register_push_token(KITCHEN_APP, token, locale, platform)
+            .await
     }
 
     async fn register_push_token(
@@ -52,13 +53,17 @@ impl MadarCore {
             });
         }
         let locale = if locale.starts_with("ar") { "ar" } else { "en" };
+        let body = json!({ "app": app, "token": token, "locale": locale, "platform": platform });
+        // The install's activation credential, when it has one: it proves this
+        // install, so the server may revoke every other token on it (one
+        // install, one live token per app; customer sweep review R5 / F7).
+        let credential = self.device_credential();
         self.api
-            .send_json(
+            .send_with_header(
                 reqwest::Method::PUT,
                 "/push/token",
-                Some(&json!({
-                    "app": app, "token": token, "locale": locale, "platform": platform,
-                })),
+                &body,
+                &credential_header(credential.as_deref()),
             )
             .await
             .map(|_| ())
@@ -70,15 +75,24 @@ impl MadarCore {
         if token.is_empty() {
             return Ok(());
         }
+        let credential = self.device_credential();
         self.api
-            .send_json(
+            .send_with_header(
                 reqwest::Method::DELETE,
                 "/push/token",
-                Some(&json!({ "app": APP, "token": token })),
+                &json!({ "app": APP, "token": token }),
+                &credential_header(credential.as_deref()),
             )
             .await
             .map(|_| ())
     }
+}
+
+/// `X-Madar-Device-Token`, when the install holds a credential.
+fn credential_header(credential: Option<&str>) -> Vec<(&'static str, &str)> {
+    credential
+        .map(|t| vec![("X-Madar-Device-Token", t)])
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -88,10 +102,8 @@ mod tests {
 
     #[tokio::test]
     async fn the_token_goes_up_with_the_app_name_and_language() {
-        let stub = Stub::start(|r| {
-            (r.path == "/push/token").then(|| StubResponse::text(204, ""))
-        })
-        .await;
+        let stub =
+            Stub::start(|r| (r.path == "/push/token").then(|| StubResponse::text(204, ""))).await;
         let core = testkit::online_core(&stub.base, "").await;
 
         core.set_push_token(" fcm-abc ".into(), "ar-EG".into(), "android".into())
@@ -110,6 +122,35 @@ mod tests {
         // Nothing to say, nothing sent.
         core.clear_push_token("  ".into()).await.unwrap();
         assert_eq!(stub.requests("/push/token").len(), 2);
-        assert!(core.set_push_token("".into(), "en".into(), "ios".into()).await.is_err());
+        assert!(core
+            .set_push_token("".into(), "en".into(), "ios".into())
+            .await
+            .is_err());
+        assert_eq!(
+            sent[0].header("x-madar-device-token"),
+            None,
+            "no credential, none sent"
+        );
+    }
+
+    /// Review R5 / F7: an activated install proves itself on the push
+    /// registration (and its clear), so the server keeps one live token per
+    /// install and app.
+    #[tokio::test]
+    async fn an_activated_install_sends_its_credential_with_the_token() {
+        let stub =
+            Stub::start(|r| (r.path == "/push/token").then(|| StubResponse::text(204, ""))).await;
+        let core = testkit::online_core(&stub.base, "").await;
+        core.store
+            .kv_put(crate::K_DEVICE_CREDENTIAL, "cred-7")
+            .unwrap();
+        core.set_kitchen_push_token("fcm-k".into(), "en".into(), "android".into())
+            .await
+            .unwrap();
+        core.clear_push_token("fcm-k".into()).await.unwrap();
+        for r in stub.requests("/push/token") {
+            assert_eq!(r.header("x-madar-device-token").as_deref(), Some("cred-7"));
+            assert!(r.header("x-madar-device").is_some());
+        }
     }
 }

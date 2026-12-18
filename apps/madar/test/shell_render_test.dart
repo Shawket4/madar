@@ -18,21 +18,28 @@ import 'dart:ui' as ui;
 import 'package:app_core/app_core.dart';
 import 'package:app_core/testing.dart';
 import 'package:design_system/design_system.dart';
+import 'package:feature_checkout/feature_checkout.dart' show CustomerSheet;
 import 'package:feature_history/feature_history.dart';
 import 'package:feature_order/feature_order.dart';
 import 'package:feature_settings/feature_settings.dart';
 import 'package:feature_till/feature_till.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:madar/app/shell.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
 part 'shell_order_messages.dart';
+part 'shell_tap_question.dart';
 part 'shell_till_state.dart';
 part 'shell_meal_tile.dart';
+part 'shell_customers.dart';
+part 'shell_parked.dart';
 
 const _render = bool.fromEnvironment('MADAR_RENDER');
 
@@ -112,9 +119,27 @@ final _items = <MenuItemView>[
 ];
 
 const _categories = <CategoryView>[
-  CategoryView(id: 'hot', name: 'Hot', isActive: true, displayOrder: 0),
-  CategoryView(id: 'cold', name: 'Cold', isActive: true, displayOrder: 0),
-  CategoryView(id: 'food', name: 'Food', isActive: true, displayOrder: 0),
+  CategoryView(
+    id: 'hot',
+    name: 'Hot',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'cold',
+    name: 'Cold',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
+  CategoryView(
+    id: 'food',
+    name: 'Food',
+    isActive: true,
+    displayOrder: 0,
+    imageSource: 'none',
+  ),
 ];
 
 CartLineView _cartLine(String id, String name, int price, int qty) =>
@@ -294,6 +319,8 @@ DeliveryOrderView _online({
     subtotalMinor: subtotal,
     discountMinor: 0,
     deliveryFeeMinor: 1500,
+    taxMinor: 0,
+    taxInclusive: false,
     totalMinor: subtotal + 1500,
     itemCount: lines.fold<int>(0, (s, l) => s + l.qty),
     lines: lines,
@@ -405,6 +432,7 @@ TillReportView _report({required bool fromServer}) => TillReportView(
   reconciliation: const [],
   verification: 'server',
   spotViews: const [],
+  byPerson: const [],
   openedWhileAnotherOpen: false,
   serviceChargeWaivedCount: 0,
   serviceChargeWaivedMinor: 0,
@@ -710,6 +738,27 @@ class _FakeBridge implements MadarBridge {
       final key = invocation.namedArguments[#key] as String? ?? '';
       return (rtl ? _ar[key] : null) ?? _en[key] ?? key;
     }
+    // What a pay-out was for (owner, 2026-12-12): the cash sheet's chips.
+    if (name == #payoutTypes) {
+      String word(String key) => (rtl ? _ar[key] : null) ?? _en[key] ?? key;
+      return [
+        for (final t in const [
+          'expense',
+          'stock_purchase',
+          'owner_withdrawal',
+          'staff_payment',
+          'bank_deposit',
+        ])
+          PayoutTypeView(key: t, label: word('cash.payout_type.$t')),
+      ];
+    }
+    if (name == #trCount) {
+      return coreWordCount(
+        invocation.namedArguments[#key] as String,
+        invocation.namedArguments[#n] as int,
+        arabic: rtl,
+      );
+    }
     if (name == #isRtl) return rtl;
     if (name == #locale) return rtl ? 'ar' : 'en';
     if (name == #setLocale) return null;
@@ -887,6 +936,11 @@ class _FakeBridge implements MadarBridge {
       return Future<void>.value();
     }
     // ── catalog, cart, drafts ──────────────────────────────────────────────
+    final categoryRow = fakeCategoryRowInvocation(
+      invocation,
+      () => _categories,
+    );
+    if (categoryRow != null) return categoryRow;
     if (name == #listCategories) {
       return Future<List<CategoryView>>.value(_categories);
     }
@@ -934,6 +988,15 @@ class _FakeBridge implements MadarBridge {
     if (name == #cartSetMeta) {
       metas[cartTable] = invocation.namedArguments[#meta]! as CartMeta;
       return Future<void>.value();
+    }
+    if (name == #cartSetCustomer) {
+      final next = fakeCartWithCustomer(
+        metas[cartTable] ?? const CartMeta(name: ''),
+        invocation.namedArguments[#customerId] as String?,
+        invocation.namedArguments[#customerName] as String?,
+      );
+      metas[cartTable] = next;
+      return Future<CartMeta>.value(next);
     }
     if (name == #cartTotals) {
       return Future<CartTotals>.value(
@@ -1059,6 +1122,7 @@ class _FakeBridge implements MadarBridge {
       );
     }
     if (name == #suggestedOpeningCashMinor) return Future<int>.value(85000);
+    if (name == #openingCashCarryoverMinor) return Future<int?>.value();
     if (name == #listPaymentMethods) {
       return Future<List<PaymentMethodView>>.value(const []);
     }
@@ -1115,6 +1179,7 @@ Future<ProviderContainer> _mount(
   required _FakeBridge bridge,
   required Size size,
   bool dark = false,
+  List<Override> overrides = const [],
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = size;
@@ -1130,6 +1195,7 @@ Future<ProviderContainer> _mount(
           initial: dark ? ThemeChoice.dark : ThemeChoice.light,
         ),
       ),
+      ...overrides,
     ],
   );
   addTearDown(container.dispose);
@@ -1316,6 +1382,9 @@ void main() {
   group('one till owner', tillStateMain);
   group('order messages reach the screen', orderMessagesMain);
   group('the sell tile after a meal', mealTileMain);
+  group('a customer tapped the stand', tapQuestionMain);
+  group('the Customers tab', customersMain);
+  group('parked orders', parkedMain);
 
   testWidgets('the teller shell on an iPad: Sell, Floor, Queue, Till', (
     tester,
@@ -1350,9 +1419,10 @@ void main() {
         )
         .title;
     // Takeaway: no table's title over the Sell tab (beside the cart column
-    // the page title is empty; the cart's own toggle says Pickup).
+    // the page has no header at all, search sits on the menu column; the
+    // cart's own toggle says Pickup).
     void expectTakeaway({String? reason}) {
-      expect(sellTitle(), '', reason: reason);
+      expect(sellTitle(), isNull, reason: reason);
       expect(
         find.descendant(
           of: find.byType(TakeawaySellScreen, skipOffstage: false),
@@ -1598,10 +1668,10 @@ void main() {
     // ...and the shared signal agrees: reachable, with work waiting. A screen
     // that only needs "is there queued work" reads `hasQueuedWork` and has no
     // business saying offline.
-    final signal = container.read(connectivityProvider);
-    expect(signal.reachable, isTrue);
+    final signal = container.read(tillConnectionProvider);
+    expect(signal.isOnline, isTrue);
     expect(signal.hasQueuedWork, isTrue);
-    expect(signal.queued, 7);
+    expect(signal.pending, 7);
   });
 
   testWidgets('online: the pill and the shared signal agree', (tester) async {
@@ -1611,15 +1681,15 @@ void main() {
       size: _ipad,
     );
     final pill = tester.widget<MadarOutboxPill>(find.byType(MadarOutboxPill));
-    final signal = container.read(connectivityProvider);
-    // One fact, two readers — the word on the bar and the flag every screen
-    // gates on are derived from the same `syncStatus().online`.
-    expect(signal.reachable, isTrue);
+    final signal = container.read(tillConnectionProvider);
+    // One fact, one state — the word on the bar and the flag every screen
+    // gates on are the same `tillConnectionProvider`.
+    expect(signal.isOnline, isTrue);
     expect(pill.state, OutboxState.queued);
     expect(
       pill.state == OutboxState.offline,
-      !signal.reachable,
-      reason: 'the bar may only say offline when the signal says unreachable',
+      signal.isOffline,
+      reason: 'the bar may only say offline when the state says offline',
     );
   });
 
@@ -1630,10 +1700,10 @@ void main() {
       size: _ipad,
     );
     final pill = tester.widget<MadarOutboxPill>(find.byType(MadarOutboxPill));
-    final signal = container.read(connectivityProvider);
-    expect(signal.reachable, isFalse);
+    final signal = container.read(tillConnectionProvider);
+    expect(signal.isOffline, isTrue);
     expect(pill.state, OutboxState.offline);
-    expect(pill.state == OutboxState.offline, !signal.reachable);
+    expect(pill.state == OutboxState.offline, signal.isOffline);
   });
 
   testWidgets('LAN peers are their own fact, not a reachability one', (
@@ -1646,9 +1716,132 @@ void main() {
       bridge: _FakeBridge(online: false),
       size: _ipad,
     );
-    final signal = container.read(connectivityProvider);
-    expect(signal.reachable, isFalse);
-    expect(signal.lanPeers, 2, reason: 'peers survive an unreachable server');
+    final signal = container.read(tillConnectionProvider);
+    expect(signal.isOffline, isTrue);
+    expect(signal.lan.peers, 2, reason: 'peers survive an unreachable server');
+  });
+
+  // ── One connection state, every surface ────────────────────────────────
+  //
+  // The owner's words: the offline state "shows up in multiple places with
+  // multiple states". Every surface now reads `tillConnectionProvider`; these
+  // move ONE fixed state and check that the pill, the avatar dot, the sync
+  // center and the open-till banner all say the same thing at the same time.
+
+  /// Every surface's word for [c], or the failure that says which disagreed.
+  void expectAgree(WidgetTester tester, TillConnection c, {bool sync = true}) {
+    final word = coreWord(c.pillWordKey);
+    final pill = tester.widget<MadarOutboxPill>(find.byType(MadarOutboxPill));
+    expect(pill.state, c.pill, reason: 'the pill');
+    expect(pill.label, word, reason: 'the pill word');
+    for (final avatar in tester.widgetList<MadarAvatar>(
+      find.byType(MadarAvatar),
+    )) {
+      expect(avatar.person.online, c.isOnline, reason: 'an avatar dot');
+    }
+    if (sync) {
+      // The sync center's health row leads with the same word as the pill
+      // (online adds "· Live …"; queued work is online there).
+      final health = switch (c.server) {
+        ServerReach.online => coreWord('chrome.online'),
+        ServerReach.offline => coreWord('chrome.offline'),
+        ServerReach.unknown => coreWord('chrome.checking'),
+      };
+      final texts = tester
+          .widgetList<Text>(find.byType(Text))
+          .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '');
+      expect(
+        texts.where((t) => t.startsWith(health)),
+        isNotEmpty,
+        reason: 'the sync center says $health',
+      );
+    }
+  }
+
+  testWidgets('one state: pill, avatar and sync center move together', (
+    tester,
+  ) async {
+    final container = await _mount(
+      tester,
+      bridge: _FakeBridge(),
+      size: _ipad,
+      overrides: [tillConnectionOverride(kOnlineConnection)],
+    );
+    final fixed =
+        container.read(tillConnectionProvider.notifier) as FixedTillConnection;
+    await tester.tap(find.byType(MadarOutboxPill));
+    await _settle(tester);
+    expect(find.byType(SyncScreen), findsOneWidget);
+
+    for (final c in const [
+      kOnlineConnection,
+      TillConnection(
+        signedIn: true,
+        server: ServerReach.offline,
+        pending: 3,
+        problem: ConnectionProblem.network,
+      ),
+      TillConnection(signedIn: true),
+      TillConnection(signedIn: true, server: ServerReach.online, pending: 2),
+    ]) {
+      fixed.set(c);
+      await tester.pump();
+      expectAgree(tester, c);
+    }
+  });
+
+  testWidgets('one state: the locked shell says it once, in the pill', (
+    tester,
+  ) async {
+    final container = await _mount(
+      tester,
+      bridge: _FakeBridge(tillOpen: false),
+      size: _ipad,
+      overrides: [tillConnectionOverride(kOnlineConnection)],
+    );
+    final fixed =
+        container.read(tillConnectionProvider.notifier) as FixedTillConnection;
+    final banner = coreWord('chrome.offline_banner');
+    expect(find.byType(OpenTillScreen), findsOneWidget);
+    for (final c in const [
+      kOfflineConnection,
+      TillConnection(signedIn: true),
+      kOnlineConnection,
+    ]) {
+      fixed.set(c);
+      await tester.pump();
+      expectAgree(tester, c, sync: false);
+      // The open-till form under the shell is embedded: the pill carries the
+      // state, and the form adds no second (possibly different) word.
+      expect(find.text(banner), findsNothing, reason: 'no second announcer');
+    }
+  });
+
+  testWidgets('one state: the Settings avatar agrees with the shell', (
+    tester,
+  ) async {
+    final container = await _mount(
+      tester,
+      bridge: _FakeBridge(),
+      size: _ipad,
+      overrides: [tillConnectionOverride(kOnlineConnection)],
+    );
+    final fixed =
+        container.read(tillConnectionProvider.notifier) as FixedTillConnection;
+    await tester.tap(find.byType(MadarAvatar).first);
+    await _settle(tester);
+    await tester.tap(find.text(coreWord('settings.title')).last);
+    await _settle(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    for (final c in const [
+      kOfflineConnection,
+      TillConnection(signedIn: true),
+      kOnlineConnection,
+    ]) {
+      fixed.set(c);
+      await tester.pump();
+      expectAgree(tester, c, sync: false);
+    }
   });
 
   testWidgets('stuck work and a paused session are said under the bar', (
@@ -1680,7 +1873,9 @@ void main() {
     await _shot(tester, 'shell-teller-till-phone');
   });
 
-  testWidgets('the waiter shell on an iPad: Floor, Bills, Me', (tester) async {
+  testWidgets('the waiter shell on an iPad: Floor, Bills, Customers, Me', (
+    tester,
+  ) async {
     await _mount(
       tester,
       bridge: _FakeBridge(role: 'waiter'),
@@ -1690,7 +1885,7 @@ void main() {
         .widgetList<MadarRailTab>(find.byType(MadarRailTab))
         .map((t) => t.tab.key)
         .toList();
-    expect(keys, ['floor', 'bills', 'me']);
+    expect(keys, ['floor', 'bills', 'customers', 'me']);
     await _shot(tester, 'shell-waiter-floor-ipad');
     await _tab(tester, 'bills');
     await _shot(tester, 'shell-waiter-bills-ipad');
@@ -1729,7 +1924,7 @@ void main() {
         // The Bills badge is a Text too; the tab words are what is asked.
         .where((d) => d != null && int.tryParse(d) == null)
         .toList();
-    expect(keys, [_en['nav.bills'], _en['nav.me']]);
+    expect(keys, [_en['nav.bills'], _en['nav.customers'], _en['nav.me']]);
     await _shot(tester, 'shell-waiter-nofloor-phone');
   });
 
@@ -2173,6 +2368,20 @@ void pageShellMain() {
           <String, ({double left, double top, double headerLeft, bool back})>{};
       for (final MapEntry(key: name, value: page) in _pages.entries) {
         await _openPage(tester, page, size);
+        // Beside its cart column the Sell tab has no page header: its header
+        // held only the search button, a band that pushed the cart down
+        // (owner, 2026-12-09). Search sits at the top of the menu column.
+        if (name == 'sell' &&
+            find.byKey(MadarPageScaffold.headerKey).evaluate().isEmpty) {
+          expect(
+            find.byKey(const ValueKey('sell-menu-top')),
+            findsOneWidget,
+            reason: 'sell on the $label: search on the menu column',
+          );
+          _expectChromeStands(tester, name, size);
+          await tester.pumpWidget(const SizedBox());
+          continue;
+        }
         seen[name] = _headerGeometry(tester, name);
         if (_specWidths[name] case final want?) {
           final page = tester.widget<MadarPageScaffold>(
@@ -2250,6 +2459,11 @@ const Size _tab8 = Size(800, 1280);
 /// A Lenovo Tab (M8 rotated, M10/M11 natural) in landscape.
 const Size _lenovo = Size(1280, 800);
 
+/// Windows: a 1366 x 768 laptop at 125% (Windows' default for it),
+/// maximised. The shortest window a Windows till really gets: by the
+/// desktop rule it keeps the rail (MadarLayout).
+const Size _win125 = Size(1093, 557);
+
 const _boardSizes = <String, Size>{
   'ipad': _ipad,
   'ipad-portrait': _ipadPortrait,
@@ -2258,8 +2472,12 @@ const _boardSizes = <String, Size>{
   'tab8': _tab8,
   'lenovo': _lenovo,
   'desktop': _desktop,
+  'win125': _win125,
   'phone': _phone,
 };
+
+/// The sizes that are a computer's window, laid out as Windows.
+const _boardDesktop = {'win125'};
 
 /// One screen on the board: who is signed in, whether a drawer is open, the
 /// tab it lives in, what is pushed or opened over it, and what is done to it
@@ -2388,8 +2606,17 @@ void specBoardMain() {
         if (!_render && !cheap) continue;
         for (final MapEntry(key: name, value: screen) in _board.entries) {
           testWidgets('board: $name · $device · $tag', (tester) async {
-            await _openBoard(tester, screen, size: size, ar: ar, dark: dark);
-            await _shot(tester, 'board/$name-$device-$tag');
+            // A computer's window lays out by the desktop rule; reset in the
+            // body, which the binding checks before any tear-down runs.
+            if (_boardDesktop.contains(device)) {
+              debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+            }
+            try {
+              await _openBoard(tester, screen, size: size, ar: ar, dark: dark);
+              await _shot(tester, 'board/$name-$device-$tag');
+            } finally {
+              debugDefaultTargetPlatformOverride = null;
+            }
           });
         }
       }

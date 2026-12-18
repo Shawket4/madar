@@ -286,6 +286,55 @@ void main() {
       expect(minor, 1250, reason: 'EGP 12.50, typed on an Arabic keyboard');
     });
 
+    // TILL-U3: the decimal key of a comma-locale keypad (Android in a comma
+    // locale, a Windows numpad) types `,`. It was dropped, so "12,50"
+    // tendered read as 1,250.00 and the change shown was huge.
+    testWidgets('a comma decimal key is the decimal point', (tester) async {
+      _size(tester, _ipad9);
+      int? minor;
+      await tester.pumpWidget(
+        _app(
+          MadarAmountField(
+            amountMinor: null,
+            currencyCode: 'EGP',
+            onAmountMinor: (v) => minor = v,
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '12,50');
+      await tester.pump();
+      expect(minor, 1250, reason: 'EGP 12.50, not 1,250.00');
+      expect(_field(tester).controller!.text, '12.50', reason: 'shown as kept');
+    });
+
+    test('a comma in an amount: decimal alone, grouping beside a point', () {
+      const f = MadarDigitsFormatter(decimal: true);
+      String typed(String s) => f
+          .formatEditUpdate(
+            TextEditingValue.empty,
+            TextEditingValue(
+              text: s,
+              selection: TextSelection.collapsed(offset: s.length),
+            ),
+          )
+          .text;
+      expect(typed('12,5'), '12.5');
+      expect(typed('12,'), '12.');
+      expect(typed('1,234.50'), '1234.50', reason: 'grouping beside a point');
+      expect(typed('1,234,567'), '1234567', reason: 'several commas group');
+      expect(typed('12.5,'), '12.5', reason: 'a comma after the point');
+      // Fields that take no decimal never gain one from a comma.
+      expect(
+        const MadarDigitsFormatter()
+            .formatEditUpdate(
+              TextEditingValue.empty,
+              const TextEditingValue(text: '12,5'),
+            )
+            .text,
+        '125',
+      );
+    });
+
     // The split rows: "EGP" sat outside the text box, so a tap on it (or on
     // the padding) did nothing. The whole box is the field.
     testWidgets('a tap on the currency focuses the amount field', (
@@ -559,6 +608,92 @@ void main() {
         lessThan(810 - _keyboard),
         reason: 'the field was brought above the keyboard',
       );
+    });
+  });
+
+  // A page of the Sell screen's panel (Charge, on every tablet since 0.19.1)
+  // sits inside a Scaffold, which has already taken the keyboard's inset off
+  // the MediaQuery its children see. Read from there the keyboard was "not
+  // up": the amount field never brought itself into view, the page's pinned
+  // foot rose over it, and the Done bar sat on that foot.
+  group('a field in a page with a pinned foot, the keyboard up', () {
+    const window = Size(800, 600);
+    const keys = 300.0;
+    final field = find.byType(MadarAmountField);
+    const foot = ValueKey('foot');
+
+    Future<void> mount(WidgetTester tester, {required bool inset}) async {
+      _size(tester, window);
+      Widget page = Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const SizedBox(height: 420),
+                  MadarAmountField(
+                    amountMinor: 0,
+                    currencyCode: 'EGP',
+                    onAmountMinor: (_) {},
+                  ),
+                  const SizedBox(height: 300),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(key: foot, height: 96, child: Placeholder()),
+        ],
+      );
+      if (inset) page = MadarKeyboardInset(child: page);
+      await tester.pumpWidget(_appWithBar(page));
+      // In view at the foot of the page, as Charge's amount field is.
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pump(const Duration(milliseconds: 60));
+      tester.view.viewInsets = const FakeViewPadding(bottom: keys);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the field comes whole into what is left of its page', (
+      tester,
+    ) async {
+      await mount(tester, inset: false);
+      final rect = tester.getRect(field);
+      final page = tester.getRect(find.byType(SingleChildScrollView));
+      expect(rect.top, greaterThanOrEqualTo(page.top));
+      expect(rect.bottom, lessThanOrEqualTo(page.bottom));
+      expect(rect.bottom, lessThanOrEqualTo(window.height - keys));
+      expect(field.hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('MadarKeyboardInset keeps the foot above the Done bar too', (
+      tester,
+    ) async {
+      await mount(tester, inset: true);
+      expect(find.text('Done'), findsOneWidget, reason: 'the bar is drawn');
+      const floor = 600 - keys - MadarKeyboardDoneBar.height;
+      expect(tester.getRect(find.byKey(foot)).bottom, floor);
+      final rect = tester.getRect(field);
+      expect(
+        rect.bottom,
+        lessThanOrEqualTo(floor - 96),
+        reason: 'the field is above the foot',
+      );
+      expect(field.hitTestable(), findsOneWidget);
+
+      // A keyboard with a return key wears no bar: nothing is reserved.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('Done'), findsNothing);
+      expect(tester.getRect(find.byKey(foot)).bottom, 600 - keys);
+    });
+
+    test('with no bar mounted, nothing is reserved for one', () {
+      expect(MadarKeyboardDone.heightOver(keys), 0);
     });
   });
 

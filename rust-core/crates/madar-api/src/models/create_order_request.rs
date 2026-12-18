@@ -35,7 +35,7 @@ pub struct CreateOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub created_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub created_at: Option<Option<String>>,
     /// A manual customer (phase 6), attached when the actor holds `customers.attach`. A merged id resolves; an unknown one is ignored — a sale is never refused over its customer.
     #[serde(
         rename = "customer_id",
@@ -147,6 +147,14 @@ pub struct CreateOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub live_approval: Option<Option<Box<models::ReplayApproval>>>,
+    /// The member's birthday gift on ONE line: one unit of it free, whatever it costs, no balance spent (`loyalty::gifts`). Needs `loyalty_customer_id`. Refused live with `LOYALTY_GIFT_NONE`, `LOYALTY_GIFT_NOT_A_REWARD` or `LOYALTY_GIFT_LINE`. Additive.
+    #[serde(
+        rename = "loyalty_birthday_gift",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub loyalty_birthday_gift: Option<Option<Box<models::LoyaltyGiftInput>>>,
     /// The loyalty member spending a balance on this sale. Required when `loyalty_redemptions` is non-empty, and ONLY for that: earning is a separate, later act (`POST /loyalty/award`), so a sale that redeems nothing never names a member here.
     #[serde(
         rename = "loyalty_customer_id",
@@ -193,6 +201,22 @@ pub struct CreateOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub payment_splits: Option<Option<Vec<models::PaymentSplitInput>>>,
+    /// The branch asks \"Who's serving?\" when the order is handed over, not at Charge (`branches.serve_pick` = `at_handover`, with the order flow on): the till took the money with nobody named. The server stores the sale's basis and credits it from the handover's pick when it comes (`orders::serve_pick`); `sold_by` and `serve_split` are then ignored. Counter sales only (a bill says it on its settle). Additive.
+    #[serde(
+        rename = "serve_at_handover",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_at_handover: Option<Option<bool>>,
+    /// Who served what, when the sale is split across people (the branch asks who is serving, and the answer was more than one person). Each line names people and units by its index in `items`; `sold_by` should then be the person with the largest share (the server sets it so either way). Attribution only: what is valid is kept, units left without a person go to `sold_by`, and a split that cannot be read is dropped with a warning, never refused. Additive; older tills omit it.
+    #[serde(
+        rename = "serve_split",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_split: Option<Option<Box<models::ServeSplitInput>>>,
     /// Where the drink is going: `\"takeaway\"` (default) or `\"dine_in\"`. NOT `order_type`: that is derived from whether a waiter's ticket was settled and decides the service charge. This says only whether the customer is drinking in — so a counter shop with no floor can say it — and its only effect is that packaging (cups, lids, straws) is not deducted from stock. Absent ⇒ takeaway, which is what every client before this did.
     #[serde(
         rename = "service_mode",
@@ -201,6 +225,14 @@ pub struct CreateOrderRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub service_mode: Option<Option<String>>,
+    /// Who was picked as serving at checkout, on a branch that asks (`branches.serve_pick`: at Charge). Attribution only: `teller_id` stays the signed-in person. Recorded when it names someone who can ring sales at the branch (on replay: someone of the org); anything else is recorded as nobody with a warning, never refused. Additive; older tills omit it.
+    #[serde(
+        rename = "sold_by",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub sold_by: Option<Option<uuid::Uuid>>,
     /// The person who started this sale's cart, when the till says it was not the person ringing it (a held order resumed after a teller switch). Recorded when it names someone of the same org; anything else is dropped with a warning, never refused. Additive; older tills omit it.
     #[serde(
         rename = "started_by",
@@ -284,6 +316,7 @@ impl CreateOrderRequest {
             idempotency_key: None,
             items,
             live_approval: None,
+            loyalty_birthday_gift: None,
             loyalty_customer_id: None,
             loyalty_redemptions: None,
             notes: None,
@@ -291,7 +324,10 @@ impl CreateOrderRequest {
             order_ref: None,
             payment_method,
             payment_splits: None,
+            serve_at_handover: None,
+            serve_split: None,
             service_mode: None,
+            sold_by: None,
             started_by: None,
             subtotal: None,
             tax_amount: None,

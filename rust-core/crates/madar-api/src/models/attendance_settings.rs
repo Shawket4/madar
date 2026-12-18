@@ -31,7 +31,7 @@ pub struct AttendanceSettings {
     #[serde(rename = "cover_pay_mode")]
     pub cover_pay_mode: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "default_overtime_multiplier")]
     pub default_overtime_multiplier: f64,
     /// Whether an approved mid-shift permission or early departure is PAID by default. The approver may override it on any individual request.
@@ -96,12 +96,12 @@ pub struct AttendanceSettings {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub rules_saved_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub rules_saved_at: Option<Option<String>>,
     /// The ladder the set-up step suggests (RU-1). Never used for pricing.
     #[serde(rename = "suggested_tiers", skip_serializing_if = "Option::is_none")]
     pub suggested_tiers: Option<Vec<models::LateTier>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
     #[serde(rename = "working_days_per_month")]
     pub working_days_per_month: f64,
 }
@@ -112,7 +112,7 @@ impl AttendanceSettings {
         advance_cap_percent: f64,
         auto_checkout_buffer_minutes: i32,
         cover_pay_mode: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         default_overtime_multiplier: f64,
         excused_time_paid_default: bool,
         gender_mode: String,
@@ -134,7 +134,7 @@ impl AttendanceSettings {
         overtime_night_multiplier: f64,
         period_start_day: i32,
         require_geofence: bool,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
         working_days_per_month: f64,
     ) -> AttendanceSettings {
         AttendanceSettings {

@@ -61,6 +61,7 @@ struct Row {
 /// server's): the preview shows the cup the line is charged for.
 /// `addon_catalog` supplies the additive options' ingredient quantities and
 /// `addon_categories` their ingredients' categories.
+#[cfg(test)]
 pub(crate) fn compute_recipe(
     item: &MenuItemView,
     addon_catalog: &[AddonItemView],
@@ -68,6 +69,42 @@ pub(crate) fn compute_recipe(
     pricing: &PricingMirror,
     size_label: Option<&str>,
     addons: &[AddonSelection],
+    optional_ids: &[String],
+) -> Vec<ComputedRecipeLineView> {
+    compute_recipe_dosed(
+        item,
+        addon_catalog,
+        addon_categories,
+        pricing,
+        size_label,
+        addons,
+        &[],
+        optional_ids,
+    )
+}
+
+/// Does any of `option_ids` carry ingredient lines in the add-on catalogue
+/// (the rows [`compute_recipe_dosed`] adds for a picked option)?
+pub(crate) fn any_option_has_lines(option_ids: &[String], addon_catalog: &[AddonItemView]) -> bool {
+    option_ids.iter().any(|id| {
+        addon_catalog
+            .iter()
+            .any(|a| a.id == *id && !a.ingredients.is_empty())
+    })
+}
+
+/// [`compute_recipe`] with the doses someone dialled (`crate::dose`): a dose
+/// option's ingredients are its recipe of ONE unit times the amount. A dose
+/// nobody named is the size's own amount, as on the sale.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compute_recipe_dosed(
+    item: &MenuItemView,
+    addon_catalog: &[AddonItemView],
+    addon_categories: &AddonCategories,
+    pricing: &PricingMirror,
+    size_label: Option<&str>,
+    addons: &[AddonSelection],
+    doses: &[crate::dose::DoseSelection],
     optional_ids: &[String],
 ) -> Vec<ComputedRecipeLineView> {
     let view = pricing.view_for(item, addon_catalog);
@@ -99,19 +136,45 @@ pub(crate) fn compute_recipe(
     // 2 + 3. The options as the rule charges them (one per swap family, the
     //        last pick): a swap replaces the base line of its category (unless
     //        it is the recipe's own choice); an add-on adds its ingredients.
+    let dosed = crate::dose::option_ids(&view);
     let selection = madar_catalog::Selection {
         size_label: size_label.map(str::to_string),
+        // A dose option is sold in an amount, never ticked (`cart::selection_for`).
         options: addons
             .iter()
             .filter(|a| view.option(&a.addon_item_id).is_some())
+            .filter(|a| !dosed.contains(&a.addon_item_id))
             .map(|a| madar_catalog::Pick {
                 id: a.addon_item_id.clone(),
                 quantity: a.qty,
             })
+            .chain(
+                doses
+                    .iter()
+                    .filter(|d| dosed.contains(&d.option_id))
+                    .map(|d| madar_catalog::Pick {
+                        id: d.option_id.clone(),
+                        quantity: d.ticks,
+                    }),
+            )
             .collect(),
         optionals: Vec::new(),
+        as_dialled: false,
     };
     let priced = madar_catalog::price_options(&view, &selection).unwrap_or_default();
+    // An option that takes an ingredient out ("Without cashews") drops the
+    // drink's own lines of it, before any swap: the server deducts the same.
+    let removed: Vec<&str> = priced
+        .options
+        .iter()
+        .filter_map(|p| p.removes.as_ref().map(|r| r.id.as_str()))
+        .collect();
+    rows.retain(|r| {
+        !(r.is_base
+            && r.ingredient_id
+                .as_deref()
+                .is_some_and(|i| removed.contains(&i)))
+    });
     for p in &priced.options {
         let Some(addon) = addon_catalog.iter().find(|a| a.id == p.id) else {
             continue;
@@ -148,7 +211,12 @@ pub(crate) fn compute_recipe(
             rows.push(Row {
                 name: ing.ingredient_name.clone(),
                 unit: ing.unit.clone(),
-                quantity: ing.quantity * p.quantity as f64,
+                // A dose is one line sold in an amount: its recipe of one
+                // unit, times the amount.
+                quantity: ing.quantity
+                    * p.dose.map_or(p.quantity as f64, |d| {
+                        madar_catalog::dose::from_ticks(d.decimals, d.ticks)
+                    }),
                 category,
                 is_base: false,
                 source_label: Some("addon".into()),
@@ -1031,26 +1099,55 @@ mod tests {
     fn cats(pairs: &[(&str, &[Option<&str>])]) -> AddonCategories {
         pairs
             .iter()
-            .map(|(id, slugs)| (id.to_string(), slugs.iter().map(|s| s.map(str::to_string)).collect()))
+            .map(|(id, slugs)| {
+                (
+                    id.to_string(),
+                    slugs.iter().map(|s| s.map(str::to_string)).collect(),
+                )
+            })
             .collect()
     }
 
     fn house_latte() -> MenuItemView {
         item(
             vec![
-                recipe("House Beans", "g", 18.0, Some("M"), "coffee_bean", Some("o-house")),
-                recipe("Whole milk", "ml", 200.0, Some("M"), "milk", Some("o-whole")),
+                recipe(
+                    "House Beans",
+                    "g",
+                    18.0,
+                    Some("M"),
+                    "coffee_bean",
+                    Some("o-house"),
+                ),
+                recipe(
+                    "Whole milk",
+                    "ml",
+                    200.0,
+                    Some("M"),
+                    "milk",
+                    Some("o-whole"),
+                ),
             ],
             vec![],
         )
     }
 
     fn extra_shot() -> AddonItemView {
-        addon("a-shot", "Extra shot", "extra", vec![ing("House Beans", "g", 9.0, Some("o-house"))])
+        addon(
+            "a-shot",
+            "Extra shot",
+            "extra",
+            vec![ing("House Beans", "g", 9.0, Some("o-house"))],
+        )
     }
 
     fn decaf() -> AddonItemView {
-        addon("a-decaf", "Decaf", "coffee_type", vec![ing("Decaf beans", "g", 99.0, Some("o-decaf"))])
+        addon(
+            "a-decaf",
+            "Decaf",
+            "coffee_type",
+            vec![ing("Decaf beans", "g", 99.0, Some("o-decaf"))],
+        )
     }
 
     #[test]
@@ -1058,7 +1155,10 @@ mod tests {
         let out = compute_recipe(
             &house_latte(),
             &[decaf(), extra_shot()],
-            &cats(&[("a-shot", &[Some("coffee_bean")]), ("a-decaf", &[Some("coffee_bean")])]),
+            &cats(&[
+                ("a-shot", &[Some("coffee_bean")]),
+                ("a-decaf", &[Some("coffee_bean")]),
+            ]),
             &crate::catalog_pricing::PricingMirror::default(),
             Some("M"),
             &[sel("a-decaf", 1), sel("a-shot", 1)],
@@ -1066,8 +1166,15 @@ mod tests {
         );
         assert_eq!(out[0].ingredient_name, "Decaf beans", "the swap");
         let shot = out.iter().find(|r| r.source_label == "addon").unwrap();
-        assert_eq!(shot.ingredient_name, "Decaf beans", "the shot follows the swapped coffee: {out:?}");
-        assert_eq!((shot.unit.as_str(), shot.quantity), ("g", 9.0), "its own quantity");
+        assert_eq!(
+            shot.ingredient_name, "Decaf beans",
+            "the shot follows the swapped coffee: {out:?}"
+        );
+        assert_eq!(
+            (shot.unit.as_str(), shot.quantity),
+            ("g", 9.0),
+            "its own quantity"
+        );
         // Picked in the other order, the same cup.
         let again = compute_recipe(
             &house_latte(),
@@ -1079,7 +1186,10 @@ mod tests {
             &[],
         );
         let shot = again.iter().find(|r| r.source_label == "addon").unwrap();
-        assert_eq!((shot.ingredient_name.as_str(), shot.quantity), ("Decaf beans", 18.0));
+        assert_eq!(
+            (shot.ingredient_name.as_str(), shot.quantity),
+            ("Decaf beans", 18.0)
+        );
     }
 
     #[test]
@@ -1094,13 +1204,26 @@ mod tests {
             &[],
         );
         let shot = out.iter().find(|r| r.source_label == "addon").unwrap();
-        assert_eq!((shot.ingredient_name.as_str(), shot.quantity), ("House Beans", 9.0));
+        assert_eq!(
+            (shot.ingredient_name.as_str(), shot.quantity),
+            ("House Beans", 9.0)
+        );
     }
 
     #[test]
     fn extra_milk_follows_a_swapped_milk_and_converts_its_unit() {
-        let oat = addon("a-oat", "Oat Milk", "milk_type", vec![ing("Oat milk", "ml", 999.0, Some("o-oat"))]);
-        let splash = addon("a-splash", "Extra milk", "extra", vec![ing("Whole milk", "l", 0.05, Some("o-whole"))]);
+        let oat = addon(
+            "a-oat",
+            "Oat Milk",
+            "milk_type",
+            vec![ing("Oat milk", "ml", 999.0, Some("o-oat"))],
+        );
+        let splash = addon(
+            "a-splash",
+            "Extra milk",
+            "extra",
+            vec![ing("Whole milk", "l", 0.05, Some("o-whole"))],
+        );
         let out = compute_recipe(
             &house_latte(),
             &[oat, splash],
@@ -1112,7 +1235,11 @@ mod tests {
         );
         let extra = out.iter().find(|r| r.source_label == "addon").unwrap();
         assert_eq!(extra.ingredient_name, "Oat milk");
-        assert_eq!((extra.unit.as_str(), extra.quantity), ("ml", 50.0), "0.05 l in the chosen milk's ml");
+        assert_eq!(
+            (extra.unit.as_str(), extra.quantity),
+            ("ml", 50.0),
+            "0.05 l in the chosen milk's ml"
+        );
     }
 
     #[test]
@@ -1130,7 +1257,12 @@ mod tests {
         let shot = out.iter().find(|r| r.source_label == "addon").unwrap();
         assert_eq!(shot.ingredient_name, "House Beans");
         // A shot counted in pieces cannot become grams of the chosen bean.
-        let pod = addon("a-pod", "Pod", "extra", vec![ing("House pod", "pcs", 1.0, Some("o-pod"))]);
+        let pod = addon(
+            "a-pod",
+            "Pod",
+            "extra",
+            vec![ing("House pod", "pcs", 1.0, Some("o-pod"))],
+        );
         let out = compute_recipe(
             &house_latte(),
             &[decaf(), pod],
@@ -1141,12 +1273,24 @@ mod tests {
             &[],
         );
         let pod = out.iter().find(|r| r.source_label == "addon").unwrap();
-        assert_eq!((pod.ingredient_name.as_str(), pod.unit.as_str(), pod.quantity), ("House pod", "pcs", 1.0));
+        assert_eq!(
+            (
+                pod.ingredient_name.as_str(),
+                pod.unit.as_str(),
+                pod.quantity
+            ),
+            ("House pod", "pcs", 1.0)
+        );
     }
 
     #[test]
     fn a_general_add_on_never_follows_anything() {
-        let syrup = addon("a-syrup", "Vanilla", "extra", vec![ing("Vanilla syrup", "ml", 10.0, Some("o-van"))]);
+        let syrup = addon(
+            "a-syrup",
+            "Vanilla",
+            "extra",
+            vec![ing("Vanilla syrup", "ml", 10.0, Some("o-van"))],
+        );
         let out = compute_recipe(
             &house_latte(),
             &[decaf(), syrup],
@@ -1158,6 +1302,65 @@ mod tests {
         );
         let syrup = out.iter().find(|r| r.source_label == "addon").unwrap();
         assert_eq!(syrup.ingredient_name, "Vanilla syrup");
+    }
+
+    #[test]
+    fn an_option_that_takes_an_ingredient_out_drops_only_the_drinks_own_line() {
+        // The server ships `removes` on the option's `pricing`.
+        let store = crate::store::Store::open("").unwrap();
+        let pricing = serde_json::json!({"id": "a-without", "name": "Without cashews", "kind": "extra",
+            "price": 0, "removes": {"id": "o-cashews", "name": "Cashews", "unit": "g"}});
+        store
+            .kv_put(
+                crate::menu::K_ADDONS,
+                &serde_json::json!([{"id": "a-without", "pricing": pricing}]).to_string(),
+            )
+            .unwrap();
+        let it = item(
+            vec![
+                recipe(
+                    "House Beans",
+                    "g",
+                    18.0,
+                    Some("M"),
+                    "coffee_bean",
+                    Some("o-house"),
+                ),
+                recipe("Cashews", "g", 3.0, Some("M"), "nuts", Some("o-cashews")),
+            ],
+            vec![],
+        );
+        let without = addon("a-without", "Without cashews", "extra", vec![]);
+        let extra = addon(
+            "a-extra",
+            "Extra cashews",
+            "extra",
+            vec![ing("Cashews", "g", 2.0, Some("o-cashews"))],
+        );
+        let out = compute_recipe(
+            &it,
+            &[without, extra],
+            &Default::default(),
+            &crate::catalog_pricing::PricingMirror::load(&store),
+            Some("M"),
+            &[sel("a-without", 1), sel("a-extra", 1)],
+            &[],
+        );
+        let lines: Vec<(&str, f64, &str)> = out
+            .iter()
+            .map(|r| {
+                (
+                    r.ingredient_name.as_str(),
+                    r.quantity,
+                    r.source_label.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            lines,
+            [("House Beans", 18.0, "base"), ("Cashews", 2.0, "addon")],
+            "the recipe's 3 g are out; the extra's 2 g stay"
+        );
     }
 
     #[test]

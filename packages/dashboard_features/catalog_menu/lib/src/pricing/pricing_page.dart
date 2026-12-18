@@ -4,6 +4,9 @@
 /// Every priceable target (an item's sizes, an add-on) × every scope of the
 /// ONE branch in the top bar (In-store and the four delivery channels). Edits
 /// are staged per cell and written together from the floating save bar.
+///
+/// Above the matrix, for an org with a dose group, the branch's named stops
+/// on each dose dial ([BranchDoseStopsSection]); they save on their own.
 library;
 
 import 'package:dashboard_api/dashboard_api.dart'
@@ -29,6 +32,7 @@ import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
 import '../shared/unsaved_bar.dart';
 import '../studio/studio_providers.dart';
+import 'branch_dose_stops.dart';
 import 'pricing_model.dart';
 import 'pricing_providers.dart';
 import 'pricing_widgets.dart';
@@ -325,9 +329,16 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
       ref.watch(menuCatalogProvider(_itemsKey(org)));
       ref.watch(pricingAddonCatalogProvider(_addonsKey(org)));
       _addonOverrides(branchId);
-      body = _tab == 'items'
-          ? _itemsTab(t, org, branchId, phone)
-          : _addonsTab(t, org, branchId, phone);
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          BranchDoseStopsSection(branchId: branchId),
+          if (_tab == 'items')
+            _itemsTab(t, org, branchId, phone)
+          else
+            _addonsTab(t, org, branchId, phone),
+        ],
+      );
       toolbar = _toolbar(t, branch, phone);
     }
 
@@ -424,20 +435,20 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
 
   Widget _pager(
     int page,
-    int count,
+    int total,
+    int shown,
     ValueChanged<int> onChanged,
     ValueChanged<int> onIntent,
-  ) => count > 1
-      ? Padding(
-          padding: const EdgeInsets.only(top: Space.lg),
-          child: DashPagination(
-            pageIndex: page,
-            pageCount: count,
-            onChanged: onChanged,
-            onIntent: onIntent,
-          ),
-        )
-      : const SizedBox.shrink();
+  ) => Padding(
+    padding: const EdgeInsets.only(top: Space.lg),
+    child: DashListPager(
+      pageIndex: page,
+      total: total,
+      shown: shown,
+      onPageChanged: onChanged,
+      onPageIntent: onIntent,
+    ),
+  );
 
   // ── items tab ───────────────────────────────────────────────────────────
 
@@ -494,7 +505,8 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
         content,
         _pager(
           _itemsPage,
-          data.totalPages,
+          data.total,
+          list.length,
           (p) => setState(() => _itemsPage = p),
           (p) => ref.warm(
             menuCatalogProvider(pricingCatalogKey(org, key.search, p + 1)),
@@ -996,7 +1008,8 @@ class _PricingPageState extends ConsumerState<PricingAvailabilityPage>
         content,
         _pager(
           _addonsPage,
-          data.totalPages,
+          data.total,
+          data.data.length,
           (p) => setState(() => _addonsPage = p),
           (p) => ref.warm(
             pricingAddonCatalogProvider(

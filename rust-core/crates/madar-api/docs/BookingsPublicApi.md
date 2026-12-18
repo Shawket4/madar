@@ -76,7 +76,7 @@ No authorization required
 
 ## booking_slots
 
-> models::PublicSlots booking_slots(id, date, party_size)
+> models::PublicSlots booking_slots(id, date, party_size, manage_token)
 The free booking times at a branch for one date and party size.
 
 Refused when the branch takes no online bookings, or the date or party size is outside its rules.
@@ -89,6 +89,7 @@ Name | Type | Description  | Required | Notes
 **id** | **uuid::Uuid** | Branch ID | [required] |
 **date** | **String** |  | [required] |
 **party_size** | **i32** |  | [required] |
+**manage_token** | Option<**String**> | The guest's own manage token when moving a booking: its own tables and guests are left out of the count, so a move inside its current window is offered. An unknown token is ignored. Additive (CUST-B9). |  |
 
 ### Return type
 
@@ -138,7 +139,7 @@ No authorization required
 
 ## create_public_booking
 
-> models::PublicBookingView create_public_booking(public_booking_input)
+> models::PublicBookingView create_public_booking(public_booking_input, idempotency_key)
 Book a table at a branch.
 
 Answers 201 with the booking. The time must be a free slot after the branch's lead time. Where the branch's `require_otp` is on, send the `device_token` from `/public/otp/verify`.
@@ -149,6 +150,7 @@ Answers 201 with the booking. The time must be a free slot after the branch's le
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **public_booking_input** | [**PublicBookingInput**](PublicBookingInput.md) |  | [required] |
+**idempotency_key** | Option<**String**> | A uuid per booking attempt, kept across its retries: a repeat answers 200 with the booking it made |  |
 
 ### Return type
 

@@ -5,30 +5,36 @@ part of '../models.dart';
 @immutable
 class MetricsQueryRequest {
   const MetricsQueryRequest({
+    this.branchId,
     this.locale,
     this.period,
     required this.widgets,
     this.explicitNulls = const {},
   });
 
-  factory MetricsQueryRequest.fromJson(Map<String, Object?> json) =>
-      MetricsQueryRequest(
-        locale: decStringN(json['locale'], 'MetricsQueryRequest.locale'),
-        period: decObjectN(
-          json['period'],
-          'MetricsQueryRequest.period',
-          Period.fromJson,
-        ),
-        widgets: decList<WidgetRequest>(
-          json['widgets'],
-          'MetricsQueryRequest.widgets',
-          (e) => decObject(
-            e,
-            'MetricsQueryRequest.widgets[]',
-            WidgetRequest.fromJson,
-          ),
-        ),
-      );
+  factory MetricsQueryRequest.fromJson(
+    Map<String, Object?> json,
+  ) => MetricsQueryRequest(
+    branchId: decStringN(json['branch_id'], 'MetricsQueryRequest.branch_id'),
+    locale: decStringN(json['locale'], 'MetricsQueryRequest.locale'),
+    period: decObjectN(
+      json['period'],
+      'MetricsQueryRequest.period',
+      Period.fromJson,
+    ),
+    widgets: decList<WidgetRequest>(
+      json['widgets'],
+      'MetricsQueryRequest.widgets',
+      (e) =>
+          decObject(e, 'MetricsQueryRequest.widgets[]', WidgetRequest.fromJson),
+    ),
+  );
+
+  /// The scope, as the dashboard's scope bar says it: a branch id, or the
+  /// nil id for every branch the caller may see. A branch the caller cannot
+  /// see is refused (403). Omit it and the `X-Branch-Id` header decides, as
+  /// before.
+  final String? branchId;
 
   /// Answer language for translated labels ("en" or "ar").
   final String? locale;
@@ -42,6 +48,8 @@ class MetricsQueryRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (branchId != null || explicitNulls.contains('branch_id'))
+      'branch_id': branchId,
     if (locale != null || explicitNulls.contains('locale')) 'locale': locale,
     if (period != null || explicitNulls.contains('period'))
       'period': period?.toJson(),

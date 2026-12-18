@@ -27,6 +27,7 @@ pub(crate) mod spot;
 pub(crate) mod staff_drinks;
 pub(crate) mod views;
 
+use madar_time::ext::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
@@ -39,7 +40,7 @@ pub(crate) const T_CASH: &str = "cash_movement";
 pub(crate) const T_REFUND: &str = "refund";
 
 pub(crate) fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    madar_time::OffsetDateTime::now_utc().unix_millis()
 }
 
 pub(crate) fn s<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
@@ -94,6 +95,31 @@ pub(crate) fn is_protected(conn: &Connection, ty: &str, key: &str) -> CoreResult
         .is_some())
 }
 
+/// The server says this till is closed, and no close of this device's own is
+/// still on its way. Then the server's row is taken as it is, whatever else
+/// this device still holds on the till: an `open_till` whose answer never
+/// came (pending, in flight or dead) must not keep a force-closed till open
+/// here and selling, a dead one for ever (owner, 2026-12-05).
+pub(crate) fn server_close_wins(
+    conn: &Connection,
+    ty: &str,
+    key: &str,
+    v: &Value,
+) -> CoreResult<bool> {
+    if ty != T_TILL || s(v, "status").is_none_or(|st| st == "open") {
+        return Ok(false);
+    }
+    let own_close = conn
+        .prepare_cached(
+            "SELECT 1 FROM outbox WHERE entity_type=?1 AND entity_id=?2 AND status IN ('pending','inflight','dead') \
+             AND op_type IN ('close_till','close_shift') LIMIT 1",
+        )?
+        .query_row(params![ty, key], |_| Ok(()))
+        .optional()?
+        .is_some();
+    Ok(!own_close)
+}
+
 /// What the store holds for one ledger row.
 #[derive(Debug, Clone)]
 pub(crate) struct Stored {
@@ -108,8 +134,12 @@ pub(crate) fn stored(conn: &Connection, ty: &str, key: &str) -> CoreResult<Optio
     let (table, kcol) = table_of(ty).expect("ledger type");
     let acked = "acked";
     let row: Option<(String, Option<String>, i64, String, i64)> = conn
-        .prepare_cached(&format!("SELECT raw, srv_raw, srv_seq, origin, {acked} FROM {table} WHERE {kcol}=?1"))?
-        .query_row([key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .prepare_cached(&format!(
+            "SELECT raw, srv_raw, srv_seq, origin, {acked} FROM {table} WHERE {kcol}=?1"
+        ))?
+        .query_row([key], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+        })
         .optional()?;
     Ok(row.map(|(raw, srv_raw, srv_seq, origin, acked)| Stored {
         raw: serde_json::from_str(&raw).unwrap_or(Value::Null),
@@ -135,7 +165,9 @@ pub(crate) struct Meta {
 pub(crate) fn stored_meta(conn: &Connection, ty: &str, key: &str) -> CoreResult<Option<Meta>> {
     let (table, kcol) = table_of(ty).expect("ledger type");
     Ok(conn
-        .prepare_cached(&format!("SELECT srv_seq, origin, acked, ack_seq, peer_seq FROM {table} WHERE {kcol}=?1"))?
+        .prepare_cached(&format!(
+            "SELECT srv_seq, origin, acked, ack_seq, peer_seq FROM {table} WHERE {kcol}=?1"
+        ))?
         .query_row([key], |r| {
             Ok(Meta {
                 srv_seq: r.get(0)?,
@@ -162,7 +194,8 @@ pub(crate) fn order_key_for(conn: &Connection, id_or_key: &str) -> CoreResult<Op
 /// The one identity rule (OFFLINE_B_DESIGN §7), for EVERY writer: a wire row is
 /// the stored row whose key is its client key (order `idempotency_key`, movement
 /// and refund `client_ref`), else whose `server_id` is its `id`, else (orders)
-/// whose `order_ref` is its `order_ref` or whose key is its `open_ticket_id`
+/// whose `order_ref` is its `order_ref` (unless both carry client keys and they
+/// differ: two sales sharing a number) or whose key is its `open_ticket_id`
 /// (a settled bill's row is keyed by its ticket). A row first stored under its
 /// server id (a history fetch, a pre-B cache, an ack with no body) is RE-KEYED
 /// to the client key when that key becomes known, and rows that turn out to be
@@ -170,11 +203,18 @@ pub(crate) fn order_key_for(conn: &Connection, id_or_key: &str) -> CoreResult<Op
 /// `server_id` failure that rolls back a whole feed page.
 ///
 /// Returns the key the row now lives under (`proposed` when nothing matches).
-pub(crate) fn resolve_key(conn: &Connection, ty: &str, v: &Value, proposed: &str) -> CoreResult<String> {
+pub(crate) fn resolve_key(
+    conn: &Connection,
+    ty: &str,
+    v: &Value,
+    proposed: &str,
+) -> CoreResult<String> {
     if ty == T_TILL {
         return Ok(proposed.to_string());
     }
-    let Some((table, kcol)) = table_of(ty) else { return Ok(proposed.to_string()) };
+    let Some((table, kcol)) = table_of(ty) else {
+        return Ok(proposed.to_string());
+    };
     let client = match ty {
         T_ORDER => s(v, "idempotency_key"),
         _ => s(v, "client_ref"),
@@ -195,28 +235,55 @@ pub(crate) fn resolve_key(conn: &Connection, ty: &str, v: &Value, proposed: &str
     if let Some(id) = sid.as_deref() {
         probe_keys.push(id);
     }
-    let ticket = if ty == T_ORDER { s(v, "open_ticket_id") } else { None };
+    let ticket = if ty == T_ORDER {
+        s(v, "open_ticket_id")
+    } else {
+        None
+    };
     if let Some(t) = ticket {
         probe_keys.push(t);
     }
     for k in probe_keys {
-        if let Some(hit) = conn.prepare_cached(&by_key)?.query_row([k], |r| r.get::<_, String>(0)).optional()? {
+        if let Some(hit) = conn
+            .prepare_cached(&by_key)?
+            .query_row([k], |r| r.get::<_, String>(0))
+            .optional()?
+        {
             add(hit, &mut found);
         }
     }
     if let Some(id) = sid.as_deref() {
         let q = format!("SELECT {kcol} FROM {table} WHERE server_id=?1");
-        if let Some(hit) = conn.prepare_cached(&q)?.query_row([id], |r| r.get::<_, String>(0)).optional()? {
+        if let Some(hit) = conn
+            .prepare_cached(&q)?
+            .query_row([id], |r| r.get::<_, String>(0))
+            .optional()?
+        {
             add(hit, &mut found);
         }
     }
     if ty == T_ORDER {
         if let Some(r) = s(v, "order_ref") {
-            let hits: Vec<String> = conn
-                .prepare_cached("SELECT okey FROM ledger_orders WHERE order_ref=?1")?
-                .query_map([r], |row| row.get(0))?
+            let hits: Vec<(String, String, Option<String>)> = conn
+                .prepare_cached("SELECT okey, raw, srv_raw FROM ledger_orders WHERE order_ref=?1")?
+                .query_map([r], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
                 .collect::<Result<_, _>>()?;
-            for h in hits {
+            for (h, raw, srv_raw) in hits {
+                // The receipt number joins rows only when one side has no
+                // client key (a list read, an older server). Two DIFFERENT
+                // keys are two sales that share a number — a till restored
+                // from an old copy, or two cloned tills — and merging them
+                // folded a pending sale into another (SYNC-U6-till).
+                let theirs = [Some(raw.as_str()), srv_raw.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|j| serde_json::from_str::<Value>(j).ok())
+                    .find_map(|row| s(&row, "idempotency_key").map(str::to_string));
+                if let (Some(mine), Some(theirs)) = (client.as_deref(), theirs.as_deref()) {
+                    if mine != theirs {
+                        continue;
+                    }
+                }
                 add(h, &mut found);
             }
         }
@@ -226,7 +293,12 @@ pub(crate) fn resolve_key(conn: &Connection, ty: &str, v: &Value, proposed: &str
     let canonical = client
         .clone()
         .or_else(|| found.iter().find(|k| k.as_str() == proposed).cloned())
-        .or_else(|| found.iter().find(|k| Some(k.as_str()) != sid.as_deref()).cloned())
+        .or_else(|| {
+            found
+                .iter()
+                .find(|k| Some(k.as_str()) != sid.as_deref())
+                .cloned()
+        })
         .or_else(|| found.first().cloned())
         .unwrap_or_else(|| proposed.to_string());
     let others: Vec<String> = found.iter().filter(|k| **k != canonical).cloned().collect();
@@ -269,7 +341,10 @@ pub(crate) fn resolve_key(conn: &Connection, ty: &str, v: &Value, proposed: &str
         for k in &to_delete {
             conn.execute(&format!("DELETE FROM {table} WHERE {kcol}=?1"), [k])?;
         }
-        conn.execute(&format!("UPDATE {table} SET {kcol}=?1 WHERE {kcol}=?2"), params![canonical, best])?;
+        conn.execute(
+            &format!("UPDATE {table} SET {kcol}=?1 WHERE {kcol}=?2"),
+            params![canonical, best],
+        )?;
         conn.execute(
             "UPDATE outbox SET entity_id=?1 WHERE entity_type=?2 AND entity_id=?3",
             params![canonical, ty, best],
@@ -328,6 +403,9 @@ pub(crate) fn write_row(
     let prev = stored_meta(conn, ty, key)?;
     let srv_seq = match origin {
         Origin::Feed(seq) => seq,
+        // A peer's copy keeps the seq of the server version it shadows
+        // (`srv_raw`, review round 2), and has none of its own.
+        Origin::Peer(_) if srv_raw.is_some() => prev.as_ref().map(|p| p.srv_seq).unwrap_or(0),
         Origin::Peer(_) => 0,
         _ => prev.as_ref().map(|p| p.srv_seq).unwrap_or(0),
     };
@@ -347,7 +425,7 @@ pub(crate) fn write_row(
     let now = now_ms();
     match ty {
         T_TILL => {
-            exec(conn, 
+            exec(conn,
                 "INSERT INTO ledger_tills(id, branch_id, teller_id, status, opening_cash, closing_cash_system, opened_at,
                                           closed_at, raw, srv_raw, srv_seq, origin, local_updated_at, acked)
                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
@@ -380,7 +458,7 @@ pub(crate) fn write_row(
             }
         }
         T_ORDER => {
-            exec(conn, 
+            exec(conn,
                 "INSERT INTO ledger_orders(okey, server_id, order_ref, branch_id, till_id, status, payment_method,
                                            total_amount, tip_amount, tip_is_cash, tip_payment_method, created_at,
                                            raw, srv_raw, srv_seq, origin, acked, local_updated_at, order_number, device_code)
@@ -421,7 +499,7 @@ pub(crate) fn write_row(
             exec(conn, "DELETE FROM ledger_payments WHERE okey=?1", [key])?;
             if let Some(legs) = v.get("payment_legs").and_then(Value::as_array) {
                 for (n, leg) in legs.iter().enumerate() {
-                    exec(conn, 
+                    exec(conn,
                         "INSERT INTO ledger_payments(okey, idx, method, amount, is_cash) VALUES(?1,?2,?3,?4,?5)",
                         params![key, n as i64, s(leg, "method").unwrap_or(""), i(leg, "amount"), b(leg, "is_cash")],
                     )?;
@@ -429,7 +507,7 @@ pub(crate) fn write_row(
             }
         }
         T_CASH => {
-            exec(conn, 
+            exec(conn,
                 "INSERT INTO ledger_cash(ckey, server_id, till_id, amount, kind, corrects_id, created_at, raw, srv_raw,
                                          srv_seq, origin, acked, local_updated_at)
                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
@@ -456,7 +534,7 @@ pub(crate) fn write_row(
             )?;
         }
         T_REFUND => {
-            exec(conn, 
+            exec(conn,
                 "INSERT INTO ledger_refunds(rkey, server_id, order_id, till_id, amount, method, is_cash, issued_at, raw,
                                             srv_raw, srv_seq, origin, acked, local_updated_at)
                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
@@ -496,7 +574,11 @@ pub(crate) fn write_row(
         }
         Origin::Peer(seq) => {
             let (table, kcol) = table_of(ty).expect("ledger type");
-            exec(conn, &format!("UPDATE {table} SET peer_seq=?1 WHERE {kcol}=?2"), params![seq, key])?;
+            exec(
+                conn,
+                &format!("UPDATE {table} SET peer_seq=?1 WHERE {kcol}=?2"),
+                params![seq, key],
+            )?;
         }
         _ => {}
     }
@@ -519,7 +601,9 @@ fn server_id_of(_ty: &str, key: &str, v: &Value, origin: Origin) -> Option<Strin
 /// Record the feed horizon a replay answer named for the row an op acked. A
 /// feed row arriving later clears the ack (and this with it) the usual way.
 pub(crate) fn set_ack_seq(conn: &Connection, ty: &str, key: &str, seq: i64) -> CoreResult<()> {
-    let Some((table, kcol)) = table_of(ty) else { return Ok(()) };
+    let Some((table, kcol)) = table_of(ty) else {
+        return Ok(());
+    };
     conn.execute(
         &format!("UPDATE {table} SET ack_seq=MAX(COALESCE(ack_seq, 0), ?1) WHERE {kcol}=?2 AND acked=1 AND srv_seq=0"),
         params![seq, key],
@@ -530,14 +614,24 @@ pub(crate) fn set_ack_seq(conn: &Connection, ty: &str, key: &str, seq: i64) -> C
 /// The branch cursor (`sync:next:<branch>`), 0 when never pulled.
 pub(crate) fn cursor_of(conn: &Connection, branch: &str) -> CoreResult<i64> {
     Ok(conn
-        .query_row("SELECT v FROM kv WHERE k=?1", [format!("{}{branch}", crate::sync_pull::K_NEXT)], |r| r.get::<_, String>(0))
+        .query_row(
+            "SELECT v FROM kv WHERE k=?1",
+            [format!("{}{branch}", crate::sync_pull::K_NEXT)],
+            |r| r.get::<_, String>(0),
+        )
         .optional()?
         .and_then(|v| v.parse().ok())
         .unwrap_or(0))
 }
 
 /// Remember `data` as the server's version of a PROTECTED row, advancing its seq.
-pub(crate) fn shadow(conn: &Connection, ty: &str, key: &str, data: &Value, seq: i64) -> CoreResult<()> {
+pub(crate) fn shadow(
+    conn: &Connection,
+    ty: &str,
+    key: &str,
+    data: &Value,
+    seq: i64,
+) -> CoreResult<()> {
     let (table, kcol) = table_of(ty).expect("ledger type");
     conn.execute(
         &format!("UPDATE {table} SET srv_raw=?1, srv_seq=MAX(srv_seq, ?2) WHERE {kcol}=?3"),
@@ -553,6 +647,6 @@ pub(crate) fn delete_row(conn: &Connection, ty: &str, key: &str) -> CoreResult<u
 }
 
 #[cfg(test)]
-mod tests;
-#[cfg(test)]
 mod prop_tests;
+#[cfg(test)]
+mod tests;

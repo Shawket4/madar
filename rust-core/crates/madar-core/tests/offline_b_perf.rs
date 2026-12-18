@@ -29,7 +29,11 @@ fn rss_mb() -> f64 {
         .args(["-o", "rss=", "-p", &std::process::id().to_string()])
         .output()
         .expect("ps");
-    String::from_utf8_lossy(&out.stdout).trim().parse::<f64>().unwrap_or(0.0) / 1024.0
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse::<f64>()
+        .unwrap_or(0.0)
+        / 1024.0
 }
 
 fn core_at(base: &str, db: &str) -> std::sync::Arc<MadarCore> {
@@ -47,12 +51,18 @@ fn core_at(base: &str, db: &str) -> std::sync::Arc<MadarCore> {
 #[ignore]
 async fn a_large_branch_syncs_and_starts_within_budget() {
     let (base, branch) = (env("MADAR_OB_BASE"), env("MADAR_OB_BRANCH"));
-    let (dbc, conn) = tokio_postgres::connect(&env("MADAR_OB_DB"), tokio_postgres::NoTls).await.unwrap();
+    let (dbc, conn) = tokio_postgres::connect(&env("MADAR_OB_DB"), tokio_postgres::NoTls)
+        .await
+        .unwrap();
     tokio::spawn(async move {
         let _ = conn.await;
     });
     let branch_uuid = uuid::Uuid::parse_str(&branch).unwrap();
-    let org: uuid::Uuid = dbc.query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch_uuid]).await.unwrap().get(0);
+    let org: uuid::Uuid = dbc
+        .query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch_uuid])
+        .await
+        .unwrap()
+        .get(0);
     let teller = format!("PERF-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
     dbc.execute(
         "INSERT INTO users (org_id, name, role, pin_hash) VALUES ($1, $2, 'teller'::public.user_role, crypt('1234', gen_salt('bf', 4)))",
@@ -73,7 +83,10 @@ async fn a_large_branch_syncs_and_starts_within_budget() {
     };
     let big_till = big_till.to_string();
 
-    let db = std::env::temp_dir().join(format!("madar_ob_perf_{}.sqlite", uuid::Uuid::new_v4().simple()));
+    let db = std::env::temp_dir().join(format!(
+        "madar_ob_perf_{}.sqlite",
+        uuid::Uuid::new_v4().simple()
+    ));
     let db = db.to_string_lossy().into_owned();
     let login = || LoginRequest {
         mode: LoginMode::Pin,
@@ -105,13 +118,25 @@ async fn a_large_branch_syncs_and_starts_within_budget() {
     // then the history screens for the big till.
     let reads = |core: std::sync::Arc<MadarCore>, till: String| async move {
         let t = Instant::now();
-        let tills = core.list_tills().await.map(|v| v.len().to_string()).unwrap_or_else(|e| format!("error {e}"));
+        let tills = core
+            .list_tills()
+            .await
+            .map(|v| v.len().to_string())
+            .unwrap_or_else(|e| format!("error {e}"));
         let list_tills = t.elapsed();
         let t = Instant::now();
-        let rows = core.list_orders_for_till(till.clone()).await.map(|v| v.len().to_string()).unwrap_or_else(|e| format!("error {e}"));
+        let rows = core
+            .list_orders_for_till(till.clone())
+            .await
+            .map(|v| v.len().to_string())
+            .unwrap_or_else(|e| format!("error {e}"));
         let list_orders = t.elapsed();
         let t = Instant::now();
-        let report = core.till_report_for(till).await.map(|r| format!("{} from_server={}", r.total_payments_minor, r.from_server)).unwrap_or_else(|e| format!("error {e}"));
+        let report = core
+            .till_report_for(till)
+            .await
+            .map(|r| format!("{} from_server={}", r.total_payments_minor, r.from_server))
+            .unwrap_or_else(|e| format!("error {e}"));
         let report_t = t.elapsed();
         format!(
             "list_tills_ms={} (n {tills}) list_orders_for_till_ms={} (n {rows}) till_report_for_ms={} (total {report})",
@@ -141,14 +166,23 @@ async fn a_large_branch_syncs_and_starts_within_budget() {
     drop(off);
 
     let bytes = std::fs::metadata(&db).map(|m| m.len()).unwrap_or(0)
-        + std::fs::metadata(format!("{db}-wal")).map(|m| m.len()).unwrap_or(0);
+        + std::fs::metadata(format!("{db}-wal"))
+            .map(|m| m.len())
+            .unwrap_or(0);
     eprintln!(
         "PERF orders_on_big_till={orders} cold_first_sync_ms={} incremental_ms={} store_mb={:.1} rss_mb start={rss0:.0} after_sync={rss_sync:.0} end={rss_end:.0}",
         cold.as_millis(),
         incremental.as_millis(),
         bytes as f64 / 1_048_576.0,
     );
-    eprintln!("PERF warm_online open_core_ms={} connectivity_ms={} {online_reads}", opened.as_millis(), probe.as_millis());
-    eprintln!("PERF warm_offline open_core_ms={} {offline_reads}", opened_off.as_millis());
+    eprintln!(
+        "PERF warm_online open_core_ms={} connectivity_ms={} {online_reads}",
+        opened.as_millis(),
+        probe.as_millis()
+    );
+    eprintln!(
+        "PERF warm_offline open_core_ms={} {offline_reads}",
+        opened_off.as_millis()
+    );
     let _ = std::fs::remove_file(&db);
 }

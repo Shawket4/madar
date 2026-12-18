@@ -24,7 +24,7 @@ pub struct TableHistory {
     #[serde(rename = "covers")]
     pub covers: i64,
     #[serde(rename = "from")]
-    pub from: chrono::DateTime<chrono::FixedOffset>,
+    pub from: String,
     #[serde(rename = "label")]
     pub label: String,
     #[serde(rename = "settled_count")]
@@ -35,7 +35,7 @@ pub struct TableHistory {
     #[serde(rename = "table_id")]
     pub table_id: uuid::Uuid,
     #[serde(rename = "to")]
-    pub to: chrono::DateTime<chrono::FixedOffset>,
+    pub to: String,
     #[serde(rename = "total_minor")]
     pub total_minor: i64,
     /// Settled bills per day over the window, x100 so the wire stays integer.
@@ -49,12 +49,12 @@ impl TableHistory {
         average_bill_minor: i64,
         average_minutes: i64,
         covers: i64,
-        from: chrono::DateTime<chrono::FixedOffset>,
+        from: String,
         label: String,
         settled_count: i64,
         sittings: Vec<models::TableSitting>,
         table_id: uuid::Uuid,
-        to: chrono::DateTime<chrono::FixedOffset>,
+        to: String,
         total_minor: i64,
         turns_per_day_x100: i64,
     ) -> TableHistory {

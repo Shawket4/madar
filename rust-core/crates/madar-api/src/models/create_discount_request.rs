@@ -13,6 +13,14 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CreateDiscountRequest {
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "dtype")]
     pub dtype: String,
     #[serde(
@@ -45,6 +53,7 @@ impl CreateDiscountRequest {
         value: f64,
     ) -> CreateDiscountRequest {
         CreateDiscountRequest {
+            client_ref: None,
             dtype,
             is_active: None,
             name,

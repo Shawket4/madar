@@ -617,6 +617,7 @@ void main() {
 
   testWidgets('REP-OPS-020 / REP-ALL-015 search: over every column\'s raw '
       'value, case-insensitive; back to page 1', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpOps(tester);
     expect(
       tester.widget<DashDataTable<OpsTableRow>>(_table).searchPlaceholder,
@@ -626,10 +627,7 @@ void main() {
     await h.tap(
       find.descendant(of: _table, matching: find.bySemanticsLabel('Next')),
     );
-    expect(
-      find.descendant(of: _table, matching: textHas('Page 2 of')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), startsWith('Page 2 of'));
     final search = find.descendant(
       of: _table,
       matching: find.byType(DashSearchInput),
@@ -637,11 +635,17 @@ void main() {
     await h.enterText(search, 'zamalek');
     final shown = _shownTables(tester);
     expect(shown, isNotEmpty);
-    expect(
-      find.descendant(of: _table, matching: textHas('Page 2 of')),
-      findsNothing,
-    );
     final rows = _rows(tester).where((r) => r.branch == 'Zamalek').toList();
+    // Back on page 1 (no pager at all when the matches fit a short page).
+    final pager = find.descendant(
+      of: _table,
+      matching: find.byType(DashPagination),
+    );
+    if (rows.length > 10) {
+      expect(dashPagerPage(tester, of: _table), startsWith('Page 1 of'));
+    } else {
+      expect(pager, findsNothing);
+    }
     expect(shown.length, rows.length.clamp(0, 10));
     // A formatted figure never matches (the raw piastres do).
     await h.enterText(search, 'EGP');
@@ -660,29 +664,21 @@ void main() {
 
   testWidgets('REP-OPS-021 / REP-ALL-016 / 017 ten rows a page with Previous '
       '/ Next; the Columns menu lists only "Table"', (tester) async {
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpOps(tester);
     final rows = _rows(tester);
     expect(rows.length, greaterThan(10));
     expect(_shownTables(tester), hasLength(10));
     final pages = (rows.length / 10).ceil();
-    expect(
-      find.descendant(of: _table, matching: find.text('Page 1 of $pages')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), 'Page 1 of $pages');
     await h.tap(
       find.descendant(of: _table, matching: find.bySemanticsLabel('Next')),
     );
-    expect(
-      find.descendant(of: _table, matching: find.text('Page 2 of $pages')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), 'Page 2 of $pages');
     await h.tap(
       find.descendant(of: _table, matching: find.bySemanticsLabel('Previous')),
     );
-    expect(
-      find.descendant(of: _table, matching: find.text('Page 1 of $pages')),
-      findsOneWidget,
-    );
+    expect(dashPagerPage(tester, of: _table), 'Page 1 of $pages');
     // The Columns menu: one more "Table" (its only entry), no other label.
     final tables = find.text('Table').evaluate().length;
     final sections = find.text('Section').evaluate().length;
@@ -1064,6 +1060,99 @@ void main() {
         findsWidgets,
       );
       await h.shot('operations/order');
+    });
+
+    testWidgets('teller pick: the order names who sold as the Teller and '
+        'who was signed in under it; nobody picked reads as before', (
+      tester,
+    ) async {
+      final s = opsServer();
+      final customer = MockSeed.instance.customers[0];
+      final theirs = s.db['orders']
+          .where((o) => o['customer_id'] == customer.id)
+          .toList();
+      expect(theirs, isNotEmpty);
+      for (final o in theirs) {
+        o
+          ..['sold_by'] = SeedIds.user('mona')
+          ..['sold_by_name'] = 'Mona Adel';
+      }
+      final h = await pumpOps(
+        tester,
+        branchId: SeedIds.heliopolis,
+        server: s.server,
+        db: s.db,
+      );
+      await _openRow(h, 'T1');
+      await h.tap(
+        find.descendant(
+          of: _sheet,
+          matching: find.widgetWithText(DashPressable, customer.name),
+        ),
+      );
+      await h.tap(
+        find
+            .descendant(
+              of: find.byType(OpsCustomerSheet),
+              matching: find.byType(DashButton),
+            )
+            .first,
+      );
+      final id = h.server
+          .callsTo('/orders/{order_id}')
+          .single
+          .path
+          .split('/')[2];
+      final signedIn = s.db['orders'].find(id)!['teller_name']! as String;
+      Finder line(String key) => find.descendant(
+        of: find.byType(OpsOrderSheet),
+        matching: find.byKey(ValueKey(key)),
+      );
+      DashSummaryLine at(String key) => tester.widget(line(key));
+      expect(at('ops-order-teller').label, 'Teller');
+      expect(at('ops-order-teller').value, 'Mona Adel');
+      expect(at('ops-order-signed-in').label, 'Signed in');
+      expect(at('ops-order-signed-in').value, signedIn);
+    });
+
+    testWidgets('teller pick: nobody picked: the Teller is the signed-in '
+        'person, no "Signed in" line', (tester) async {
+      final h = await pumpOps(tester, branchId: SeedIds.heliopolis);
+      await _openRow(h, 'T1');
+      final customer = MockSeed.instance.customers[0];
+      await h.tap(
+        find.descendant(
+          of: _sheet,
+          matching: find.widgetWithText(DashPressable, customer.name),
+        ),
+      );
+      await h.tap(
+        find
+            .descendant(
+              of: find.byType(OpsCustomerSheet),
+              matching: find.byType(DashButton),
+            )
+            .first,
+      );
+      final id = h.server
+          .callsTo('/orders/{order_id}')
+          .single
+          .path
+          .split('/')[2];
+      final o = h.db!['orders'].find(id)!;
+      expect(o['sold_by'], isNull);
+      final teller = tester.widget<DashSummaryLine>(
+        find.byKey(const ValueKey('ops-order-teller')),
+      );
+      expect(teller.value, o['teller_name']);
+      expect(find.byKey(const ValueKey('ops-order-signed-in')), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(OpsOrderSheet),
+          matching: find.text('Signed in'),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('REP-OPS-032 the customer could not be read: the error and '

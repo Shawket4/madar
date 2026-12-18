@@ -1,4 +1,4 @@
-/* The settings file beside the kitchen's data. A failure only costs the defaults. */
+/* The settings file beside the kitchen's data (from madar #21). A failure only costs the defaults. */
 import { File, Paths } from "expo-file-system";
 
 import { parsePrefs, type Prefs } from "@/data/prefs";

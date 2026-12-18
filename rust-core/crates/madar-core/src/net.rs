@@ -12,6 +12,7 @@
 //! lands with the cart/checkout module that needs it — the header name is
 //! verified against the backend there, not guessed here.
 
+use madar_time::ext::*;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
@@ -77,6 +78,10 @@ pub struct ApiClient {
     /// `TimeUtils.updateFromHeaders`), so `corrected_now` stays aligned to the
     /// server clock between heartbeats — not just on the ping/login.
     clock_skew: Arc<std::sync::atomic::AtomicI64>,
+    /// This build understands the server's "update required" (`updates.rs`):
+    /// every call says so in `X-Madar-Capabilities`, so the server may answer
+    /// it 426 instead of only a header.
+    upgrade_capable: std::sync::atomic::AtomicBool,
 }
 
 impl ApiClient {
@@ -113,6 +118,7 @@ impl ApiClient {
             stream_http: RwLock::new(stream_http),
             bearer: Arc::new(RwLock::new(None)),
             clock_skew,
+            upgrade_capable: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -123,7 +129,10 @@ impl ApiClient {
     pub fn realtime_client(&self) -> crate::realtime::RealtimeClient {
         crate::realtime::RealtimeClient::new(
             self.base_url.clone(),
-            self.stream_http.read().unwrap_or_else(|e| e.into_inner()).clone(),
+            self.stream_http
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone(),
             self.bearer.clone(),
         )
     }
@@ -134,6 +143,14 @@ impl ApiClient {
     /// the raw client handles (login, `/sync/replay` drain, catalog) — keeping the
     /// recorded-time correction continuously fresh, like Flutter's interceptor.
     fn observe_clock(&self, resp: &reqwest::Response) {
+        if resp
+            .headers()
+            .get("x-madar-upgrade")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.eq_ignore_ascii_case("required"))
+        {
+            crate::updates::note_server_upgrade(None);
+        }
         if let Some(signed) = resp
             .headers()
             .get(DAWAM_TIME_HEADER)
@@ -143,7 +160,7 @@ impl ApiClient {
             *self.staff_anchor.write().unwrap_or_else(|e| e.into_inner()) = Some(StaffAnchor {
                 signed: signed.to_string(),
                 boot_ms: crate::dawam::boot_ms(),
-                wall_ms: chrono::Utc::now().timestamp_millis(),
+                wall_ms: madar_time::OffsetDateTime::now_utc().unix_millis(),
             });
         }
         if let Some(server_epoch) = resp
@@ -152,7 +169,8 @@ impl ApiClient {
             .and_then(|v| v.to_str().ok())
             .and_then(parse_http_date)
         {
-            let skew = server_epoch.saturating_sub(chrono::Utc::now().timestamp());
+            let skew =
+                server_epoch.saturating_sub(madar_time::OffsetDateTime::now_utc().unix_timestamp());
             // Clamp so one bogus/proxy `Date` header can't poison the shared skew
             // (or overflow the ×1000 ms math that re-bases queued timestamps).
             self.clock_skew
@@ -174,7 +192,10 @@ impl ApiClient {
     /// The streaming client (no total timeout, 60 s read timeout), for the
     /// dashboard's generic event streams (`crate::api_raw`).
     pub(crate) fn stream_client(&self) -> reqwest::Client {
-        self.stream_http.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.stream_http
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// [`Self::observe_clock`] for a response the pass-through received, so its
@@ -196,6 +217,18 @@ impl ApiClient {
         self.rebuild_clients()
     }
 
+    /// Declare (once, after boot) that this build shows the mandatory-update
+    /// screen, so the server may refuse it with a 426 when it is too old.
+    pub(crate) fn set_upgrade_capable(&self, on: bool) -> CoreResult<()> {
+        let was = self
+            .upgrade_capable
+            .swap(on, std::sync::atomic::Ordering::Relaxed);
+        if was == on {
+            return Ok(());
+        }
+        self.rebuild_clients()
+    }
+
     /// Bind (or unbind) the staff app's phone token; every later call carries it.
     pub(crate) fn set_staff_device(&self, token: Option<String>) -> CoreResult<()> {
         *self.staff_device.write().unwrap_or_else(|e| e.into_inner()) = token;
@@ -205,18 +238,30 @@ impl ApiClient {
     /// When the staff token expires (RFC 3339, from sign-in or a refresh).
     pub(crate) fn set_staff_expiry(&self, expires_at: Option<&str>) {
         let ms = expires_at
-            .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
-            .map(|t| t.timestamp_millis());
-        *self.staff_expires_ms.write().unwrap_or_else(|e| e.into_inner()) = ms;
+            .and_then(madar_time::wire::parse_rfc3339)
+            .map(|t| t.unix_millis());
+        *self
+            .staff_expires_ms
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = ms;
     }
 
     pub(crate) fn is_staff(&self) -> bool {
-        self.staff_device.read().unwrap_or_else(|e| e.into_inner()).is_some()
+        self.staff_device
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
     }
 
     fn staff_token_due(&self) -> bool {
-        let at = *self.staff_expires_ms.read().unwrap_or_else(|e| e.into_inner());
-        self.is_staff() && at.is_some_and(|at| chrono::Utc::now().timestamp_millis() + STAFF_REFRESH_EARLY_MS >= at)
+        let at = *self
+            .staff_expires_ms
+            .read()
+            .unwrap_or_else(|e| e.into_inner());
+        self.is_staff()
+            && at.is_some_and(|at| {
+                madar_time::OffsetDateTime::now_utc().unix_millis() + STAFF_REFRESH_EARLY_MS >= at
+            })
     }
 
     /// A fresh staff token for this phone (`POST /auth/staff/refresh`; the
@@ -230,7 +275,12 @@ impl ApiClient {
             return Ok(());
         }
         let url = format!("{}/auth/staff/refresh", self.base_url);
-        let resp = self.http().post(&url).send().await.map_err(|e| classify_reqwest(&e))?;
+        let resp = self
+            .http()
+            .post(&url)
+            .send()
+            .await
+            .map_err(|e| classify_reqwest(&e))?;
         self.observe_clock(&resp);
         let status = resp.status();
         let text = resp.text().await.map_err(|e| classify_reqwest(&e))?;
@@ -239,7 +289,9 @@ impl ApiClient {
         }
         let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
         let Some(token) = v["token"].as_str() else {
-            return Err(CoreError::Transient { detail: "refresh: no token".into() });
+            return Err(CoreError::Transient {
+                detail: "refresh: no token".into(),
+            });
         };
         self.set_bearer(Some(token.to_string()));
         self.set_staff_expiry(v["expires_at"].as_str());
@@ -248,33 +300,52 @@ impl ApiClient {
 
     /// The live bearer token.
     pub(crate) fn bearer(&self) -> Option<String> {
-        self.bearer.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.bearer
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     /// The last signed server time a staff response carried, if any.
     pub(crate) fn staff_anchor(&self) -> Option<StaffAnchor> {
-        self.staff_anchor.read().unwrap_or_else(|e| e.into_inner()).clone()
+        self.staff_anchor
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
-    /// Replace the kept signed time (tests: an anchor received hours ago).
-    #[cfg(test)]
+    /// Replace the kept signed time: none at sign-out (APPS-W2-4); in tests,
+    /// an anchor received hours ago.
     pub(crate) fn set_staff_anchor(&self, a: Option<StaffAnchor>) {
         *self.staff_anchor.write().unwrap_or_else(|e| e.into_inner()) = a;
     }
 
     /// The staff token's expiry as epoch ms, if known.
     pub(crate) fn staff_expires_ms(&self) -> Option<i64> {
-        *self.staff_expires_ms.read().unwrap_or_else(|e| e.into_inner())
+        *self
+            .staff_expires_ms
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     fn rebuild_clients(&self) -> CoreResult<()> {
-        let device = self.device_id.read().unwrap_or_else(|e| e.into_inner()).clone();
-        let staff = self.staff_device.read().unwrap_or_else(|e| e.into_inner()).clone();
-        let (http, stream) = build_clients(
+        let device = self
+            .device_id
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let staff = self
+            .staff_device
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let (http, stream) = build_clients_with(
             &self.user_agent,
             device.as_deref(),
             self.app_version.as_deref(),
             staff.as_deref(),
+            self.upgrade_capable
+                .load(std::sync::atomic::Ordering::Relaxed),
         )?;
         *self.http.write().unwrap_or_else(|e| e.into_inner()) = http;
         *self.stream_http.write().unwrap_or_else(|e| e.into_inner()) = stream;
@@ -291,7 +362,9 @@ impl ApiClient {
         path: &str,
         body: Option<&serde_json::Value>,
     ) -> CoreResult<String> {
-        self.send_json_raw(method, path, body).await.map_err(|(e, _)| e)
+        self.send_json_raw(method, path, body)
+            .await
+            .map_err(|(e, _)| e)
     }
 
     /// [`Self::send_json`], keeping a refusal as the server sent it (status
@@ -316,8 +389,12 @@ impl ApiClient {
         }
         let sent = self.bearer();
         match self.send_json_once(method.clone(), path, body).await {
-            Err((CoreError::Unauthenticated { detail }, _)) if self.is_staff() && detail == TOKEN_EXPIRED => {
-                self.refresh_staff(sent.as_deref()).await.map_err(|e| (e, None))?;
+            Err((CoreError::Unauthenticated { detail }, _))
+                if self.is_staff() && detail == TOKEN_EXPIRED =>
+            {
+                self.refresh_staff(sent.as_deref())
+                    .await
+                    .map_err(|e| (e, None))?;
                 self.send_json_once(method, path, body).await
             }
             r => r,
@@ -335,17 +412,28 @@ impl ApiClient {
         if let Some(b) = body {
             rb = rb.json(b);
         }
-        if let Some(token) = self.bearer.read().unwrap_or_else(|e| e.into_inner()).clone() {
+        if let Some(token) = self
+            .bearer
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+        {
             rb = rb.bearer_auth(token);
         }
         let resp = rb.send().await.map_err(|e| (classify_reqwest(&e), None))?;
         self.observe_clock(&resp);
         let status = resp.status();
-        let text = resp.text().await.map_err(|e| (classify_reqwest(&e), None))?;
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| (classify_reqwest(&e), None))?;
         if status.is_success() {
             Ok(text)
         } else {
-            Err((status_to_error(status.as_u16(), &text), Some((status.as_u16(), text))))
+            Err((
+                status_to_error(status.as_u16(), &text),
+                Some((status.as_u16(), text)),
+            ))
         }
     }
 
@@ -367,7 +455,11 @@ impl ApiClient {
     /// the generator types it `Vec<MenuItem>` (dropping sizes/slots). The mirror
     /// stores canonical JSON anyway (§8), so a text body is exactly what we want.
     /// GET `path` with extra headers and no bearer (a device-authenticated read).
-    pub async fn get_with_headers(&self, path: &str, headers: &[(&str, &str)]) -> CoreResult<String> {
+    pub async fn get_with_headers(
+        &self,
+        path: &str,
+        headers: &[(&str, &str)],
+    ) -> CoreResult<String> {
         let url = format!("{}{}", self.base_url, path);
         let mut rb = self.http().request(reqwest::Method::GET, &url);
         for (name, value) in headers {
@@ -385,8 +477,22 @@ impl ApiClient {
     }
 
     pub async fn get_text(&self, path: &str, query: &[(&str, String)]) -> CoreResult<String> {
+        self.get_text_with(path, query, &[]).await
+    }
+
+    /// [`Self::get_text`] with extra headers (the device credential, for a
+    /// read only a registered device may make).
+    pub async fn get_text_with(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, &str)],
+    ) -> CoreResult<String> {
         let url = format!("{}{}", self.base_url, path);
         let mut rb = self.http().request(reqwest::Method::GET, &url).query(query);
+        for (name, value) in headers {
+            rb = rb.header(*name, *value);
+        }
         if let Some(token) = self
             .bearer
             .read()
@@ -442,7 +548,11 @@ impl ApiClient {
 
     /// [`Self::post_json`], also returning the `X-Madar-Sync-Seq` answer header
     /// (the feed horizon that includes a replayed op).
-    pub async fn post_json_seq<B: serde::Serialize>(&self, path: &str, body: &B) -> CoreResult<(String, Option<i64>)> {
+    pub async fn post_json_seq<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> CoreResult<(String, Option<i64>)> {
         self.post_json_seq_raw(path, body).await.map_err(|(e, _)| e)
     }
 
@@ -456,8 +566,23 @@ impl ApiClient {
         path: &str,
         body: &B,
     ) -> Result<(String, Option<i64>), (CoreError, Option<(u16, String)>)> {
+        self.post_json_seq_raw_with(path, body, &[]).await
+    }
+
+    /// [`Self::post_json_seq_raw`] with extra headers: a replay carries this
+    /// device's credential, so the server takes its word on who signed in on
+    /// it (sweep 2026-12-11, AUTH-9).
+    pub(crate) async fn post_json_seq_raw_with<B: serde::Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        headers: &[(&str, &str)],
+    ) -> Result<(String, Option<i64>), (CoreError, Option<(u16, String)>)> {
         let url = format!("{}{}", self.base_url, path);
         let mut rb = self.http().request(reqwest::Method::POST, &url).json(body);
+        for (name, value) in headers {
+            rb = rb.header(*name, *value);
+        }
         if let Some(token) = self
             .bearer
             .read()
@@ -475,7 +600,10 @@ impl ApiClient {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.trim().parse::<i64>().ok())
             .filter(|s| *s > 0);
-        let text = resp.text().await.map_err(|e| (classify_reqwest(&e), None))?;
+        let text = resp
+            .text()
+            .await
+            .map_err(|e| (classify_reqwest(&e), None))?;
         if status.is_success() {
             Ok((text, seq))
         } else {
@@ -496,8 +624,21 @@ impl ApiClient {
         body: &B,
         headers: &[(&str, &str)],
     ) -> CoreResult<String> {
+        self.send_with_header(reqwest::Method::POST, path, body, headers)
+            .await
+    }
+
+    /// [`Self::post_with_header`] for any method (the push registration's PUT
+    /// and DELETE carry the device credential this way).
+    pub async fn send_with_header<B: serde::Serialize>(
+        &self,
+        method: reqwest::Method,
+        path: &str,
+        body: &B,
+        headers: &[(&str, &str)],
+    ) -> CoreResult<String> {
         let url = format!("{}{}", self.base_url, path);
-        let mut rb = self.http().request(reqwest::Method::POST, &url).json(body);
+        let mut rb = self.http().request(method, &url).json(body);
         for (name, value) in headers {
             rb = rb.header(*name, *value);
         }
@@ -542,7 +683,10 @@ impl ApiClient {
             .and_then(|v| v.to_str().ok())
             .and_then(parse_http_date)
             .map(|server_epoch| {
-                clamp_skew(server_epoch.saturating_sub(chrono::Utc::now().timestamp()))
+                clamp_skew(
+                    server_epoch
+                        .saturating_sub(madar_time::OffsetDateTime::now_utc().unix_timestamp()),
+                )
             });
         Ok(skew)
     }
@@ -565,6 +709,11 @@ impl ApiClient {
     }
 }
 
+/// The capability an OTA build declares: it maps a 426 / `X-Madar-Upgrade:
+/// required` to its mandatory-update screen (MadarRust `version_gate.rs`
+/// refuses only a build that sends it).
+pub(crate) const CAPABILITIES_HEADER: &str = "X-Madar-Capabilities";
+pub(crate) const UPGRADE_CAPABILITY: &str = "upgrade-required";
 
 /// The request + streaming clients, both carrying the install's identity headers.
 fn build_clients(
@@ -573,7 +722,44 @@ fn build_clients(
     app_version: Option<&str>,
     staff_device: Option<&str>,
 ) -> CoreResult<(reqwest::Client, reqwest::Client)> {
+    build_clients_with(user_agent, device_id, app_version, staff_device, false)
+}
+
+/// Redirects are followed only within the server's own origin (scheme, host,
+/// port). reqwest drops `Authorization` and cookies on a cross-host hop but
+/// keeps custom headers, and a till's calls carry its device credential
+/// (`X-Madar-Device-Token`): a 301 to another host must not hand it over
+/// (review round 1, N8). The redirect itself comes back as the answer.
+pub(crate) fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let same = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| first.origin() == attempt.url().origin());
+        if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else if same {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
+}
+
+fn build_clients_with(
+    user_agent: &str,
+    device_id: Option<&str>,
+    app_version: Option<&str>,
+    staff_device: Option<&str>,
+    upgrade_capable: bool,
+) -> CoreResult<(reqwest::Client, reqwest::Client)> {
     let mut headers = reqwest::header::HeaderMap::new();
+    if upgrade_capable {
+        headers.insert(
+            CAPABILITIES_HEADER,
+            reqwest::header::HeaderValue::from_static(UPGRADE_CAPABILITY),
+        );
+    }
     if let Some(Ok(v)) = device_id.map(reqwest::header::HeaderValue::from_str) {
         headers.insert("X-Madar-Device", v);
     }
@@ -593,6 +779,7 @@ fn build_clients(
         .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(20))
         .user_agent(user_agent)
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|e| CoreError::Internal {
             detail: format!("http client: {e}"),
@@ -605,6 +792,7 @@ fn build_clients(
         .connect_timeout(Duration::from_secs(4))
         .read_timeout(Duration::from_secs(60))
         .user_agent(user_agent)
+        .redirect(same_origin_redirects())
         .build()
         .map_err(|e| CoreError::Internal {
             detail: format!("stream client: {e}"),
@@ -623,7 +811,10 @@ pub(crate) fn app_version(host: Option<&str>) -> String {
         .to_string()
 }
 
-/// `pos/<semver> (<platform>)` — the `X-Madar-Client` value.
+/// `<app>/<semver> (<platform>)` — the `X-Madar-Client` value. A bare version
+/// is a POS's (`pos/0.18.1`); a host that is not a till names its app in the
+/// version it passes (`dashboard/0.8.2`), so the server reads it as that app —
+/// the Flutter dashboard as the web dashboard is read, not as an old POS.
 pub(crate) fn client_header(host_version: Option<&str>) -> String {
     let platform = match std::env::consts::OS {
         "macos" => "macos",
@@ -633,7 +824,12 @@ pub(crate) fn client_header(host_version: Option<&str>) -> String {
         _ => "linux",
     };
     // The core crate's own version is not the app's: the host passes it.
-    format!("pos/{} ({platform})", app_version(host_version))
+    let version = app_version(host_version);
+    if version.contains('/') {
+        format!("{version} ({platform})")
+    } else {
+        format!("pos/{version} ({platform})")
+    }
 }
 
 /// Translate the generated client's transport/response error into the coarse,
@@ -808,6 +1004,29 @@ pub(crate) const TOKEN_EXPIRED: &str = "TOKEN_EXPIRED";
 /// 401: this phone was signed out (a new phone, a new number, deactivated).
 pub(crate) const DEVICE_REVOKED: &str = "DEVICE_REVOKED";
 
+/// 401: the signed-in person's account was removed by a manager (MadarRust
+/// `auth::sessions::ACCOUNT_REMOVED`, P1). Their session ended with it.
+pub(crate) const ACCOUNT_REMOVED: &str = "ACCOUNT_REMOVED";
+/// 401: the signed-in person's account was turned off by a manager.
+pub(crate) const ACCOUNT_INACTIVE: &str = "ACCOUNT_INACTIVE";
+/// A 401 that says the PERSON is gone, not just their session: the core
+/// signs them out with words instead of asking for a PIN that can never
+/// work again (`MadarCore::account_ended`). It becomes
+/// `Unauthenticated { detail: code }`; a server older than these codes sends
+/// `SESSION_REVOKED` and nothing changes.
+pub(crate) const ACCOUNT_ENDED_CODES: &[&str] = &[ACCOUNT_REMOVED, ACCOUNT_INACTIVE];
+
+/// The account-ended code an error carries, if it carries one.
+pub(crate) fn account_ended_code(e: &CoreError) -> Option<&'static str> {
+    match e {
+        CoreError::Unauthenticated { detail } => ACCOUNT_ENDED_CODES
+            .iter()
+            .copied()
+            .find(|c| *c == detail.as_str()),
+        _ => None,
+    }
+}
+
 /// The staff principal's coded refusals. A 401 one becomes
 /// `Unauthenticated { detail: code }`, a 403 one `Forbidden { resource: code }`.
 pub(crate) const STAFF_CODES: &[&str] = &[
@@ -866,7 +1085,29 @@ pub(crate) const DAWAM_CODES: &[&str] = &[
 ];
 
 /// Map an HTTP status + raw body to a `CoreError` variant.
+/// Backend codes the core has words for (`i18n` `err.<code>`), kept through
+/// [`status_to_error`] whatever their status.
+const WORDED_CODES: &[&str] = &["DELIVERY_PAST_PREPARING", "PUSH_TOKEN_MOVED"];
+
 pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
+    // The server's minimum-client gate (MadarRust `version_gate.rs`): this
+    // build is too old. Only a build that declared the capability is refused;
+    // the update screen takes it from here (`updates.rs`).
+    if status == 426 {
+        let min = serde_json::from_str::<serde_json::Value>(body)
+            .ok()
+            .and_then(|v| {
+                v.get("min_supported")
+                    .and_then(|x| x.as_str())
+                    .map(str::to_string)
+            });
+        crate::updates::note_server_upgrade(min.clone());
+        return CoreError::Server {
+            status,
+            code: "CLIENT_UPGRADE_REQUIRED".into(),
+            detail: min.unwrap_or_default(),
+        };
+    }
     if extract_error_code(body).as_deref() == Some("PAYMENT_METHOD_UNAVAILABLE") {
         return payment_method_unavailable();
     }
@@ -891,7 +1132,10 @@ pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
     // English sentence, for a log or a stuck-op list.
     if status == 403 {
         if let Some(r) = crate::plan::refusal_of_body(body) {
-            return CoreError::Forbidden { resource: crate::plan::refusal_resource(&r), action: r.en().to_string() };
+            return CoreError::Forbidden {
+                resource: crate::plan::refusal_resource(&r),
+                action: r.en().to_string(),
+            };
         }
     }
     // Our backend ALWAYS answers an error with the `{ "error": "…" }` envelope
@@ -904,29 +1148,82 @@ pub(crate) fn status_to_error(status: u16, body: &str) -> CoreError {
     if let Some(code) = extract_error_code(body).filter(|c| STAFF_CODES.contains(&c.as_str())) {
         return match status {
             401 => CoreError::Unauthenticated { detail: code },
-            _ => CoreError::Forbidden { resource: code, action: backend_envelope.unwrap_or_default() },
+            _ => CoreError::Forbidden {
+                resource: code,
+                action: backend_envelope.unwrap_or_default(),
+            },
         };
     }
+    if status == 401 {
+        if let Some(code) =
+            extract_error_code(body).filter(|c| ACCOUNT_ENDED_CODES.contains(&c.as_str()))
+        {
+            return CoreError::Unauthenticated { detail: code };
+        }
+    }
     if let Some(code) = extract_error_code(body).filter(|c| DAWAM_CODES.contains(&c.as_str())) {
-        return CoreError::Server { status, code, detail: backend_envelope.unwrap_or_else(|| reason(status).to_string()) };
+        return CoreError::Server {
+            status,
+            code,
+            detail: backend_envelope.unwrap_or_else(|| reason(status).to_string()),
+        };
     }
     let message = backend_envelope
         .clone()
         .unwrap_or_else(|| reason(status).to_string());
+    // Codes the core words itself (`err.<code>`, in the till's language): kept,
+    // so the call that receives one can say it (customer sweep review F4).
+    if let Some(code) = extract_error_code(body).filter(|c| WORDED_CODES.contains(&c.as_str())) {
+        return CoreError::Server {
+            status,
+            code,
+            detail: message,
+        };
+    }
     // The Dawam roster's refusals keep their code whatever the status, so the
     // core can word them for the person (`dawam::ROSTER_CODES`).
-    if let Some(code) = extract_error_code(body).filter(|c| crate::dawam::ROSTER_CODES.contains(&c.as_str())) {
-        return CoreError::Server { status, code, detail: message };
+    if let Some(code) =
+        extract_error_code(body).filter(|c| crate::dawam::ROSTER_CODES.contains(&c.as_str()))
+    {
+        return CoreError::Server {
+            status,
+            code,
+            detail: message,
+        };
+    }
+    // A keyed write sent again (sweep T4: 409 ALREADY_SAVED, 422
+    // IDEMPOTENCY_KEY_REUSED) keeps its code, so the staff app words it
+    // (`dawam::KEY_CODES`) instead of a bare "Conflict" or a validation line.
+    if let Some(code) =
+        extract_error_code(body).filter(|c| crate::dawam::KEY_CODES.contains(&c.as_str()))
+    {
+        return CoreError::Server {
+            status,
+            code,
+            detail: message,
+        };
     }
     // A punch refusal keeps the whole body: its `vars` (the distance, the
     // opening time…) are what the core words it with (`dawam::punch_words`).
-    if let Some(code) = extract_error_code(body).filter(|c| crate::dawam::PUNCH_CODES.contains(&c.as_str())) {
-        return CoreError::Server { status, code, detail: body.to_string() };
+    if let Some(code) =
+        extract_error_code(body).filter(|c| crate::dawam::PUNCH_CODES.contains(&c.as_str()))
+    {
+        return CoreError::Server {
+            status,
+            code,
+            detail: body.to_string(),
+        };
     }
     // So does a money refusal (the advance cap's `more_piastres`,
     // `dawam::money_words`).
-    if let Some(code) = extract_error_code(body).filter(|c| crate::dawam::MONEY_CODES.contains(&c.as_str())) {
-        return CoreError::Server { status, code, detail: body.to_string() };
+    if let Some(code) =
+        extract_error_code(body).filter(|c| crate::dawam::MONEY_CODES.contains(&c.as_str()))
+    {
+        return CoreError::Server {
+            status,
+            code,
+            detail: body.to_string(),
+        };
     }
     match status {
         // A genuine backend 401 carries our error envelope → the token really was
@@ -1006,10 +1303,92 @@ pub(crate) fn clamp_skew(secs: i64) -> i64 {
 
 /// Parse an HTTP `Date` header (RFC 7231 IMF-fixdate, e.g.
 /// "Tue, 21 Jun 2026 10:00:00 GMT") to a UTC epoch second.
+///
+/// Exactly what chrono's `NaiveDateTime::parse_from_str(s.trim(),
+/// "%a, %d %b %Y %H:%M:%S GMT")` accepted (pinned by vectors recorded from
+/// chrono 0.4.45): three-letter day and month names in any case; any run of
+/// whitespace, or none, where the pattern has a space; whitespace before a
+/// number; 1–2 digit fields and a 1–4 digit (or signed) year; a leap second
+/// `:60` read as `:59`; the weekday checked against the date.
 fn parse_http_date(s: &str) -> Option<i64> {
-    chrono::NaiveDateTime::parse_from_str(s.trim(), "%a, %d %b %Y %H:%M:%S GMT")
-        .ok()
-        .map(|dt| dt.and_utc().timestamp())
+    const DAYS: [&str; 7] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    // Three letters naming one of `names`, any case: its index.
+    fn name<'a>(s: &'a str, names: &[&str]) -> Option<(usize, &'a str)> {
+        let head = s.get(..3)?;
+        let i = names.iter().position(|n| head.eq_ignore_ascii_case(n))?;
+        Some((i, &s[3..]))
+    }
+    // 1..=`max` digits after any whitespace.
+    fn number(s: &str, max: usize) -> Option<(i64, &str)> {
+        let s = s.trim_start();
+        let len = s.bytes().take(max).take_while(u8::is_ascii_digit).count();
+        if len == 0 {
+            return None;
+        }
+        Some((s[..len].parse().ok()?, &s[len..]))
+    }
+    fn year(s: &str) -> Option<(i64, &str)> {
+        fn signed(rest: &str, neg: bool) -> Option<(i64, &str)> {
+            let len = rest.bytes().take_while(u8::is_ascii_digit).count();
+            let v: i64 = rest.get(..len).filter(|d| !d.is_empty())?.parse().ok()?;
+            Some((if neg { -v } else { v }, &rest[len..]))
+        }
+        let s = s.trim_start();
+        match s.as_bytes().first()? {
+            b'+' => signed(&s[1..], false),
+            b'-' => signed(&s[1..], true),
+            _ => number(s, 4),
+        }
+    }
+    fn lit<'a>(s: &'a str, l: &str) -> Option<&'a str> {
+        s.strip_prefix(l)
+    }
+    let s = s.trim();
+    let (weekday, s) = name(s, &DAYS)?;
+    let s = lit(s, ",")?.trim_start();
+    let (day, s) = number(s, 2)?;
+    let (month, s) = name(s.trim_start(), &MONTHS)?;
+    let (y, s) = year(s.trim_start())?;
+    let (h, s) = number(s.trim_start(), 2)?;
+    let (m, s) = number(lit(s, ":")?, 2)?;
+    let (sec, s) = number(lit(s, ":")?, 2)?;
+    if !lit(s.trim_start(), "GMT")?.is_empty() || h > 23 || m > 59 || sec > 60 {
+        return None;
+    }
+    // chrono's calendar: proleptic Gregorian, years -262143..=262142.
+    if !(-262_143..=262_142).contains(&y) {
+        return None;
+    }
+    let month = month as i64 + 1;
+    let leap = y.rem_euclid(4) == 0 && (y.rem_euclid(100) != 0 || y.rem_euclid(400) == 0);
+    let len = match month {
+        2 if leap => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    if !(1..=len).contains(&day) {
+        return None;
+    }
+    // Days since 1970-01-01 (Howard Hinnant's days_from_civil).
+    let (yy, mm) = if month <= 2 {
+        (y - 1, month + 9)
+    } else {
+        (y, month - 3)
+    };
+    let era = yy.div_euclid(400);
+    let yoe = yy - era * 400;
+    let doy = (153 * mm + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    // 1970-01-01 was a Thursday (index 4 from Sunday).
+    if (days + 4).rem_euclid(7) != weekday as i64 {
+        return None;
+    }
+    Some(days * 86_400 + h * 3600 + m * 60 + sec.min(59))
 }
 
 fn reason(status: u16) -> &'static str {
@@ -1038,6 +1417,8 @@ mod tests {
             let h = client_header(host);
             assert!(!h.starts_with("pos/ ") && h.starts_with("pos/"), "{h}");
         }
+        // A host that names its app is that app, not a POS.
+        assert!(client_header(Some("dashboard/0.8.2")).starts_with("dashboard/0.8.2 ("));
     }
 
     #[test]
@@ -1211,7 +1592,12 @@ mod tests {
             other => panic!("expected Forbidden, got {other:?}"),
         }
         // The codes without a feature.
-        for code in ["plan_branch_limit", "plan_device_limit", "plan_no_realtime", "plan_till_inactive"] {
+        for code in [
+            "plan_branch_limit",
+            "plan_device_limit",
+            "plan_no_realtime",
+            "plan_till_inactive",
+        ] {
             match status_to_error(403, &format!(r#"{{"error":"x","code":"{code}"}}"#)) {
                 CoreError::Forbidden { resource, .. } => assert_eq!(resource, code),
                 other => panic!("{code}: expected Forbidden, got {other:?}"),
@@ -1233,12 +1619,16 @@ mod tests {
         }
         assert!(is_connectivity_failure(&status_to_error(403, "<html/>")));
         // Our own 403 is still a refusal.
-        assert!(!is_connectivity_failure(&status_to_error(403, r#"{"error":"no"}"#)));
+        assert!(!is_connectivity_failure(&status_to_error(
+            403,
+            r#"{"error":"no"}"#
+        )));
     }
 
     #[test]
     fn a_coded_sign_in_refusal_keeps_its_code() {
-        let body = r#"{"error":"You can't sign in at a till in this branch","code":"PIN_WRONG_BRANCH"}"#;
+        let body =
+            r#"{"error":"You can't sign in at a till in this branch","code":"PIN_WRONG_BRANCH"}"#;
         match status_to_error(403, body) {
             CoreError::Forbidden { resource, action } => {
                 assert_eq!(resource, "PIN_WRONG_BRANCH");
@@ -1288,6 +1678,36 @@ mod tests {
         ));
     }
 
+    /// P1: a 401 that says the PERSON is gone keeps its code, so the core can
+    /// sign them out with words; every other 401 is as before.
+    #[test]
+    fn status_to_error_401_keeps_an_account_ended_code() {
+        for code in [ACCOUNT_REMOVED, ACCOUNT_INACTIVE] {
+            let e = status_to_error(401, &format!(r#"{{"error":"Gone","code":"{code}"}}"#));
+            assert!(
+                matches!(&e, CoreError::Unauthenticated { detail } if detail == code),
+                "{e:?}"
+            );
+            assert_eq!(account_ended_code(&e), Some(code));
+        }
+        let old = status_to_error(
+            401,
+            r#"{"error":"Your session has ended.","code":"SESSION_REVOKED"}"#,
+        );
+        assert!(
+            matches!(&old, CoreError::Unauthenticated { detail } if detail == "Your session has ended.")
+        );
+        assert_eq!(account_ended_code(&old), None);
+        // Not a 401: never an account-ended answer.
+        assert_eq!(
+            account_ended_code(&status_to_error(
+                403,
+                r#"{"error":"x","code":"ACCOUNT_REMOVED"}"#
+            )),
+            None
+        );
+    }
+
     #[test]
     fn status_to_error_401_carries_message_in_detail() {
         match status_to_error(401, r#"{"error":"token expired"}"#) {
@@ -1300,14 +1720,26 @@ mod tests {
     /// staff app says it in the person's language (`staff_error`).
     #[test]
     fn a_closed_period_keeps_its_code() {
-        match status_to_error(409, r#"{"error":"PERIOD_CLOSED: approved","code":"PERIOD_CLOSED"}"#) {
-            CoreError::Server { status, code, detail } => {
-                assert_eq!((status, code.as_str(), detail.as_str()), (409, "PERIOD_CLOSED", "PERIOD_CLOSED: approved"));
+        match status_to_error(
+            409,
+            r#"{"error":"PERIOD_CLOSED: approved","code":"PERIOD_CLOSED"}"#,
+        ) {
+            CoreError::Server {
+                status,
+                code,
+                detail,
+            } => {
+                assert_eq!(
+                    (status, code.as_str(), detail.as_str()),
+                    (409, "PERIOD_CLOSED", "PERIOD_CLOSED: approved")
+                );
             }
             other => panic!("expected Server, got {other:?}"),
         }
         // Any other coded 409 is as before.
-        assert!(matches!(status_to_error(409, r#"{"error":"x","code":"OTHER"}"#), CoreError::Server { code, .. } if code == "Conflict"));
+        assert!(
+            matches!(status_to_error(409, r#"{"error":"x","code":"OTHER"}"#), CoreError::Server { code, .. } if code == "Conflict")
+        );
     }
 
     #[test]
@@ -1502,19 +1934,84 @@ mod tests {
 
     #[test]
     fn parse_http_date_known_imf_fixdate() {
-        // 2026-06-21T10:00:00Z. Epoch = 1_771_668_000 (deterministic, recomputed
-        // via chrono below to avoid a magic constant drifting).
-        let expected = chrono::NaiveDate::from_ymd_opt(2026, 6, 21)
+        // 2026-06-21T10:00:00Z is a Sunday; the weekday is checked against the date.
+        let expected = madar_time::wire::parse_rfc3339("2026-06-21T10:00:00Z")
             .unwrap()
-            .and_hms_opt(10, 0, 0)
-            .unwrap()
-            .and_utc()
-            .timestamp();
-        // chrono validates the %a weekday against the date — 2026-06-21 is a Sunday.
+            .unix_timestamp();
         assert_eq!(
             parse_http_date("Sun, 21 Jun 2026 10:00:00 GMT"),
             Some(expected)
         );
+    }
+
+    /// What chrono 0.4.45's `NaiveDateTime::parse_from_str(s.trim(),
+    /// "%a, %d %b %Y %H:%M:%S GMT")` gave (`.and_utc().timestamp()`), recorded
+    /// from chrono itself before it left the tree.
+    #[test]
+    fn parse_http_date_reads_exactly_what_chrono_read() {
+        const CHRONO: &[(&str, Option<i64>)] = &[
+            ("Sun, 21 Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("  Sun, 21 Jun 2026 10:00:00 GMT  ", Some(1782036000)),
+            ("sun, 21 jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("SUN, 21 JUN 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sunday, 21 June 2026 10:00:00 GMT", None),
+            ("Sun, 1 Jun 2026 10:00:00 GMT", None),
+            ("Mon, 01 Jun 2026 10:00:00 GMT", Some(1780308000)),
+            ("Mon, 1 Jun 2026 1:2:3 GMT", Some(1780275723)),
+            ("Sun,21 Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun,  21 Jun  2026 10:00:00  GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00 UTC", None),
+            ("Sun, 21 Jun 2026 10:00:00 gmt", None),
+            ("Sun, 21 Jun 2026 10:00:00 GMTx", None),
+            ("Mon, 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 26 10:00:00 GMT", Some(-61331868000)),
+            ("Sun, 21 Jun 2026 10:00:60 GMT", Some(1782036059)),
+            ("Sun, 21 Jun 2026 24:00:00 GMT", None),
+            ("Sun, 31 Jun 2026 10:00:00 GMT", None),
+            ("Sun , 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 02026 10:00:00 GMT", None),
+            ("Sun, 21 Jun +2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 021 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00 GMT", None),
+            ("Sun, 21 Jun 2026T10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10 :00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10: 00:00 GMT", Some(1782036000)),
+            ("Thu, 01 Jan 1970 00:00:00 GMT", Some(0)),
+            ("Fri, 31 Dec 1999 23:59:59 GMT", Some(946684799)),
+            ("Sun\t, 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun,\t21\tJun\t2026\t10:00:00\tGMT", Some(1782036000)),
+            ("Sund, 21 Jun 2026 10:00:00 GMT", None),
+            ("Su, 21 Jun 2026 10:00:00 GMT", None),
+            ("Sun, 21 Junee 2026 10:00:00 GMT", None),
+            ("", None),
+            ("Sun, 21 Jun -2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00 GMT\n", Some(1782036000)),
+            ("Sun, 21 June 2026 10:00:00 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00.5 GMT", None),
+            ("Sun, 21 Jun 2026 10:00:00 +0000", None),
+            ("Sun,\u{a0}21 Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00\u{a0}GMT", Some(1782036000)),
+            ("Sun, 21Jun 2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun2026 10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00 GMT GMT", None),
+            ("Sun, 21 Jun 2026  10:00:00 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:0 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00: 0 GMT", Some(1782036000)),
+            ("Sun, 21 Jun 2026 10:00:00 GM", None),
+            ("Sat, 01 Jan 0000 00:00:00 GMT", Some(-62167219200)),
+            ("Sat, 1 Jan 2000 00:00:00 GMT", Some(946684800)),
+            ("Fri, 31 Dec 9999 23:59:59 GMT", Some(253402300799)),
+            ("Sat, 01 Jan +10000 00:00:00 GMT", Some(253402300800)),
+            ("Tue, 29 Feb 2028 12:00:00 GMT", Some(1835438400)),
+            ("Sun, 21 Jun 2026 10:60:00 GMT", None),
+            ("Sun, 21 Jun 2026 1:00:00 GMT", Some(1782003600)),
+            ("Sun, 21 Jun 2026 10:00:00 \tGMT", Some(1782036000)),
+            ("Sun,21Jun2026 10:00:00GMT", Some(1782036000)),
+        ];
+        for (input, want) in CHRONO {
+            assert_eq!(parse_http_date(input), *want, "{input:?}");
+        }
     }
 
     #[test]

@@ -24,6 +24,13 @@
 //! therefore never outlive its cart: emptying the cart hands it back (the
 //! order returns to the strip), firing the cart retires it ([`retire_local`]),
 //! checking it out completes it.
+//!
+//! A parked order carries the whole order, not only its lines: the payload
+//! (`cart::cart_payload`) also holds who it is for (customer, guest, covers)
+//! and the cook's notes. Parking and resuming are each ONE store commit
+//! (`Store::kv_atomic`): a cut anywhere leaves the order parked or in the
+//! cart, never both and never neither. A resume brings the lines to today's
+//! menu and tells the teller what moved (`cart::reprice_lines`).
 
 use serde::{Deserialize, Serialize};
 
@@ -330,7 +337,7 @@ fn save_transfers(store: &Store, v: &[TransferWire]) -> CoreResult<()> {
     store.kv_put(K_TRANSFERS, &serde_json::to_string(v)?)
 }
 
-fn table_label(store: &Store, table_id: Option<&str>) -> Option<String> {
+pub(crate) fn table_label(store: &Store, table_id: Option<&str>) -> Option<String> {
     let id = table_id?;
     load_tables(store)
         .ok()?
@@ -613,7 +620,8 @@ pub(crate) fn repair_mirror(
 ) -> CoreResult<MirrorRepair> {
     let mut list = load_held(store)?;
     let mut out = MirrorRepair::default();
-    let foreign = |d: &Option<String>| matches!(d.as_deref(), Some(d) if !d.is_empty() && d != my_device);
+    let foreign =
+        |d: &Option<String>| matches!(d.as_deref(), Some(d) if !d.is_empty() && d != my_device);
     list.retain(|h| {
         if !h.is_live() {
             return true;
@@ -629,7 +637,10 @@ pub(crate) fn repair_mirror(
     for h in list.iter_mut() {
         // Resumed by this device (or by nobody recorded, which no device could
         // ever resume again) but in no cart: hand it back.
-        let mine_or_nobodys = h.claimed_by_device.as_deref().is_none_or(|d| d.is_empty() || d == my_device);
+        let mine_or_nobodys = h
+            .claimed_by_device
+            .as_deref()
+            .is_none_or(|d| d.is_empty() || d == my_device);
         if h.status == "resumed" && mine_or_nobodys && !in_hand.iter().any(|d| d == &h.id) {
             h.status = "held".into();
             h.claimed_by_device = None;
@@ -1387,7 +1398,10 @@ pub(crate) fn transfers_from_feed(
     protect: &[String],
     next_seq: Option<i64>,
 ) -> CoreResult<()> {
-    let mut next: Vec<TransferWire> = load_transfers(store)?.into_iter().filter(|t| protect.contains(&t.id)).collect();
+    let mut next: Vec<TransferWire> = load_transfers(store)?
+        .into_iter()
+        .filter(|t| protect.contains(&t.id))
+        .collect();
     for t in rows {
         if protect.contains(&t.id) || t.status != "waiting" {
             continue;
@@ -1396,7 +1410,10 @@ pub(crate) fn transfers_from_feed(
     }
     next.sort_by(|a, b| a.created_at.cmp(&b.created_at));
     save_transfers(store, &next)?;
-    store.kv_put(K_TRANSFERS_CURSOR, &format!("{FEED_CURSOR_PREFIX}{}", next_seq.unwrap_or(0)))
+    store.kv_put(
+        K_TRANSFERS_CURSOR,
+        &format!("{FEED_CURSOR_PREFIX}{}", next_seq.unwrap_or(0)),
+    )
 }
 
 /// A transfers cursor that is the changefeed's seq, not a `since` wall clock.
@@ -1910,7 +1927,11 @@ mod tests {
     }
 
     fn ids_and_status(s: &Store) -> Vec<(String, String)> {
-        load_held(s).unwrap().into_iter().map(|h| (h.id, h.status)).collect()
+        load_held(s)
+            .unwrap()
+            .into_iter()
+            .map(|h| (h.id, h.status))
+            .collect()
     }
 
     #[test]
@@ -1929,9 +1950,18 @@ mod tests {
 
         let r = repair_mirror(&s, "me", &["theirs-in-hand".to_string()], "t9").unwrap();
 
-        assert_eq!(r, MirrorRepair { dropped: 3, released: 0 });
+        assert_eq!(
+            r,
+            MirrorRepair {
+                dropped: 3,
+                released: 0
+            }
+        );
         let ids: Vec<String> = ids_and_status(&s).into_iter().map(|(i, _)| i).collect();
-        assert_eq!(ids, ["own", "pre-sync", "blank-device", "theirs-in-hand", "gone"]);
+        assert_eq!(
+            ids,
+            ["own", "pre-sync", "blank-device", "theirs-in-hand", "gone"]
+        );
     }
 
     #[test]
@@ -1943,7 +1973,13 @@ mod tests {
 
         let r = repair_mirror(&s, "me", &["in-hand".to_string()], "t9").unwrap();
 
-        assert_eq!(r, MirrorRepair { dropped: 0, released: 2 });
+        assert_eq!(
+            r,
+            MirrorRepair {
+                dropped: 0,
+                released: 2
+            }
+        );
         assert_eq!(
             ids_and_status(&s),
             [
@@ -1971,24 +2007,50 @@ mod tests {
         assert_eq!(r, MirrorRepair::default());
         assert_eq!(s.kv_get(K_HELD_MIRROR).unwrap(), before);
         // An empty mirror is fine too.
-        assert_eq!(repair_mirror(&store(), "me", &[], "t9").unwrap(), MirrorRepair::default());
+        assert_eq!(
+            repair_mirror(&store(), "me", &[], "t9").unwrap(),
+            MirrorRepair::default()
+        );
     }
 
     #[test]
     fn retiring_a_fired_draft_completes_it_and_leaves_its_table_alone() {
         let s = store();
         seed_floor(&s);
-        park_local(&s, "h1", "b", "Booth", payload(1), Some("t1".into()), "me", "t0").unwrap();
+        park_local(
+            &s,
+            "h1",
+            "b",
+            "Booth",
+            payload(1),
+            Some("t1".into()),
+            "me",
+            "t0",
+        )
+        .unwrap();
         claim_local(&s, "h1", "me", "t1").unwrap();
-        let table_before = load_tables(&s).unwrap().into_iter().find(|t| t.id == "t1").unwrap().status;
+        let table_before = load_tables(&s)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.id == "t1")
+            .unwrap()
+            .status;
 
         retire_local(&s, "h1", "t2").unwrap();
 
         let h = get(&s, "h1").unwrap().unwrap();
         assert_eq!(h.status, "completed");
         assert_eq!((h.table_id, h.claimed_by_device), (None, None));
-        let table_after = load_tables(&s).unwrap().into_iter().find(|t| t.id == "t1").unwrap().status;
-        assert_eq!(table_after, table_before, "the fired ticket holds the table, not a bus or a free");
+        let table_after = load_tables(&s)
+            .unwrap()
+            .into_iter()
+            .find(|t| t.id == "t1")
+            .unwrap()
+            .status;
+        assert_eq!(
+            table_after, table_before,
+            "the fired ticket holds the table, not a bus or a free"
+        );
         // Idempotent, and a no-op for an order this till never had.
         retire_local(&s, "h1", "t3").unwrap();
         assert_eq!(get(&s, "h1").unwrap().unwrap().revision, h.revision);

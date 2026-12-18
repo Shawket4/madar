@@ -18,6 +18,14 @@ pub struct SavePlanRequest {
     /// The `version` the plan was loaded at. A save over a newer version is refused (`PLAN_CHANGED`), so two people editing one branch never silently overwrite each other.
     #[serde(rename = "expected_version")]
     pub expected_version: i32,
+    /// When kitchen chits print here. Absent keeps the branch's rule; an explicit `null` returns it to the business rule; a value overrides it. Top level on purpose: a plan re-saved by an older dashboard never carries it, so it never clears the override.
+    #[serde(
+        rename = "kitchen_chit_print",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_chit_print: Option<Option<models::KitchenChitPrint>>,
     #[serde(rename = "plan")]
     pub plan: Box<models::BranchPlan>,
 }
@@ -31,6 +39,7 @@ impl SavePlanRequest {
         SavePlanRequest {
             branch_id,
             expected_version,
+            kitchen_chit_print: None,
             plan: Box::new(plan),
         }
     }

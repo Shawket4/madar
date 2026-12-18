@@ -161,19 +161,13 @@ fn grant(core: &MadarCore, deals: bool) {
 
 /// Put the till's clock at `date time` on the branch's wall clock, in `tz`.
 fn clock_at(core: &MadarCore, tz: &str, date: &str, time: &str) {
-    use chrono::TimeZone;
     core.store.kv_put(checkout::KEY_BRANCH_TZ, tz).unwrap();
-    let zone: chrono_tz::Tz = tz.parse().unwrap();
-    let naive =
-        chrono::NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%Y-%m-%d %H:%M").unwrap();
+    let zone: madar_time::Tz = tz.parse().unwrap();
+    let naive = madar_time::wire::parse_naive_ymd_hm(&format!("{date} {time}")).unwrap();
     // Half a minute in, so the seconds lost to rounding stay inside the minute.
-    let target = zone
-        .from_local_datetime(&naive)
-        .single()
-        .unwrap()
-        .with_timezone(&chrono::Utc)
-        + chrono::Duration::seconds(30);
-    let skew = (target - chrono::Utc::now()).num_seconds();
+    let target = madar_time::try_wall_instant(zone, naive, madar_time::Repeated::Earliest).unwrap()
+        + madar_time::Duration::seconds(30);
+    let skew = (target - madar_time::OffsetDateTime::now_utc()).whole_seconds();
     core.clock_skew_secs
         .store(skew, std::sync::atomic::Ordering::Relaxed);
     let now = core.branch_local_now();
@@ -245,6 +239,8 @@ fn part_totals(l: &cart::CartLineView) -> Vec<i64> {
 
 fn pay(amount: i64) -> checkout::CheckoutInput {
     checkout::CheckoutInput {
+        sold_by: None,
+        serve_split: None,
         payment_method_id: CASH.into(),
         amount_tendered_minor: amount,
         tip_minor: 0,
@@ -623,8 +619,12 @@ async fn the_quotes_saving_is_for_the_whole_line_like_its_total() {
     seed(&core);
     // Two lunches: the sheet shows the line total for 2, so "You save" must be
     // the saving on 2 as well (T1 B7: it read 35.00 under a 540.00 line).
-    let one = core.combo_quote(None, LUNCH.into(), lunch_picks("Large", true), 1).unwrap();
-    let two = core.combo_quote(None, LUNCH.into(), lunch_picks("Large", true), 2).unwrap();
+    let one = core
+        .combo_quote(None, LUNCH.into(), lunch_picks("Large", true), 1)
+        .unwrap();
+    let two = core
+        .combo_quote(None, LUNCH.into(), lunch_picks("Large", true), 2)
+        .unwrap();
     assert_eq!(two.line_total_minor, 2 * one.line_total_minor);
     assert_eq!(two.saving_minor, 2 * one.saving_minor, "{two:?}");
     assert_eq!(one.saving_minor, 6000);
@@ -1299,7 +1299,10 @@ async fn the_meal_offer_follows_the_sheets_config_and_names_its_saving() {
         .meal_offer_for(LATTE.into(), Some("Large".into()), oat, vec![])
         .expect("a Large oat latte has a meal");
     assert_eq!((large.delta_minor, large.saving_minor), (10000, 6000));
-    assert_eq!((large.combo_id.as_str(), large.slot_id.as_str()), (LUNCH, S_DRINK));
+    assert_eq!(
+        (large.combo_id.as_str(), large.slot_id.as_str()),
+        (LUNCH, S_DRINK)
+    );
 
     // Small: a smaller size is no credit in the combo (15000), but alone it
     // is only 4500 → +10500; list 12000 + 4000 + 4500 = 20500 → saves 5500.
@@ -1883,7 +1886,10 @@ fn assert_the_wire(req: &Value) {
 }
 
 #[tokio::test]
-#[allow(clippy::type_complexity, reason = "a test's expected rows, spelled out")]
+#[allow(
+    clippy::type_complexity,
+    reason = "a test's expected rows, spelled out"
+)]
 async fn the_queued_order_carries_the_combo_and_the_deal_as_charged() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     let (receipt, req) = ring_the_sale(&core).await;
@@ -1990,7 +1996,9 @@ fn escpos_ctx(_core: &MadarCore) -> receipt::EscPosCtx {
         store_name: l("MADAR CAFE"),
         currency: String::new(),
         width: 48,
-        labels: receipt::ReceiptLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+        labels: receipt::ReceiptLabels {
+            pickup: "Pickup".into(),
+            dine_in: "Dine in".into(),
             order: l("Order"),
             reference: l("Ref:"),
             voided: l("VOIDED"),
@@ -2023,8 +2031,10 @@ fn escpos_ctx(_core: &MadarCore) -> receipt::EscPosCtx {
             thank_you: l("Thank you!"),
             powered_by: Some(l("Powered by")),
             get_madar: true,
+            track_caption: "Track your order".into(),
+            track_url: None,
             locale: l("en"),
-            tz: chrono_tz::UTC,
+            tz: crate::time_compat::testing::zone("UTC"),
         },
     }
 }
@@ -2216,10 +2226,24 @@ async fn the_drained_order_is_the_queued_one_and_the_reprint_rebuilds_the_combo(
     assert_eq!(l.parts[2].size_label.as_deref(), Some("Large"));
     // The server's "one_size" on a single-size part is no size: never on the
     // reprint's view, nor on its paper.
-    assert_eq!((l.parts[0].size_label.as_deref(), l.parts[1].size_label.as_deref()), (None, None));
-    let paper: Vec<String> = receipt::layout(&again, &escpos_ctx(&core)).into_iter().map(|l| l.text).collect();
+    assert_eq!(
+        (
+            l.parts[0].size_label.as_deref(),
+            l.parts[1].size_label.as_deref()
+        ),
+        (None, None)
+    );
+    let paper: Vec<String> = receipt::layout(&again, &escpos_ctx(&core))
+        .into_iter()
+        .map(|l| l.text)
+        .collect();
     assert!(!paper.iter().any(|t| t.contains("one_size")), "{paper:#?}");
-    assert!(paper.iter().any(|t| t.starts_with("  2x Burger") && !t.contains('(')), "{paper:#?}");
+    assert!(
+        paper
+            .iter()
+            .any(|t| t.starts_with("  2x Burger") && !t.contains('(')),
+        "{paper:#?}"
+    );
     assert_eq!(
         l.parts[2].addons,
         vec![checkout::ReceiptModifierView {
@@ -2289,7 +2313,9 @@ async fn the_kitchen_gets_one_dish_per_part_tagged_with_its_combo() {
 
     let chits = core.kitchen_chits_for_line(l.clone(), Some("4".into()), None);
     assert_eq!(chits.len(), 3);
-    let labels = receipt::KitchenChitLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+    let labels = receipt::KitchenChitLabels {
+        pickup: "Pickup".into(),
+        dine_in: "Dine in".into(),
         heading: "KITCHEN".into(),
         table: "Table".into(),
         note: "Note:".into(),
@@ -2315,7 +2341,15 @@ async fn the_kitchen_gets_one_dish_per_part_tagged_with_its_combo() {
         .unwrap();
     let lines = core.cart_lines(None).unwrap();
     let round = uuid::Uuid::new_v4().to_string();
-    let t = kds::build_fire_projection(&round, &lines, None, 1, "now".into()).unwrap();
+    let t = kds::build_fire_projection(
+        &round,
+        &lines,
+        None,
+        1,
+        "now".into(),
+        &kds::ProjectionRouting::default(),
+    )
+    .unwrap();
     let got: Vec<(&str, i32, Option<String>)> = t
         .items
         .iter()
@@ -2393,12 +2427,22 @@ async fn a_fired_round_projects_the_same_combo_live_and_from_its_envelope() {
     .into_iter()
     .map(|(k, v)| (k.to_string(), v.to_string()))
     .collect();
-    let from_env = kds::projection_from_envelope(&env, &names, "now").expect("a projection");
+    let from_env =
+        kds::projection_from_envelope(&env, &names, "now", &kds::ProjectionRouting::default())
+            .expect("a projection");
     let round = req["round_idempotency_key"]
         .as_str()
         .or(req["idempotency_key"].as_str())
         .unwrap();
-    let live = kds::build_fire_projection(round, &lines, None, 1, "now".into()).unwrap();
+    let live = kds::build_fire_projection(
+        round,
+        &lines,
+        None,
+        1,
+        "now".into(),
+        &kds::ProjectionRouting::default(),
+    )
+    .unwrap();
     let shape =
         |t: &kds::KdsTicketView| -> Vec<(String, String, i32, Option<crate::kds::KdsComboTag>)> {
             t.items
@@ -2454,6 +2498,8 @@ async fn no_reward_and_no_staff_drink_inside_a_combo_or_a_deal() {
     // Charged: refused before anything is queued.
     let ask = |i: u32| {
         vec![checkout::CheckoutRedemption {
+            track: None,
+            gift: false,
             item_index: i,
             ticket_line_id: None,
             units: 1,
@@ -2602,7 +2648,8 @@ fn one_size_is_never_a_size_a_person_reads() {
     assert_eq!(cart::real_size(Some(" One_Size ".into())), None);
     assert_eq!(cart::real_size(Some(String::new())), None);
     assert_eq!(cart::real_size(Some("Large".into())), Some("Large".into()));
-    let chit = receipt::KitchenChit { service_mode: None,
+    let chit = receipt::KitchenChit {
+        service_mode: None,
         item: "Burger".into(),
         qty: 1,
         size_label: Some("one_size".into()),
@@ -2614,15 +2661,23 @@ fn one_size_is_never_a_size_a_person_reads() {
         teller: None,
         combo: Some("In Lunch deal".into()),
     };
-    let labels = receipt::KitchenChitLabels { pickup: "Pickup".into(), dine_in: "Dine in".into(),
+    let labels = receipt::KitchenChitLabels {
+        pickup: "Pickup".into(),
+        dine_in: "Dine in".into(),
         heading: "KITCHEN".into(),
         table: "Table".into(),
         note: "Note:".into(),
         recipe: "Recipe:".into(),
         steps: "Steps:".into(),
     };
-    let printed: Vec<String> = receipt::kitchen_chit_layout(&chit, &labels, 32).into_iter().map(|l| l.text).collect();
-    assert!(!printed.iter().any(|t| t.contains("one_size")), "{printed:#?}");
+    let printed: Vec<String> = receipt::kitchen_chit_layout(&chit, &labels, 32)
+        .into_iter()
+        .map(|l| l.text)
+        .collect();
+    assert!(
+        !printed.iter().any(|t| t.contains("one_size")),
+        "{printed:#?}"
+    );
 }
 
 // ── the item sheet's "Last: …" chip ─────────────────────────────────────────
@@ -2647,8 +2702,15 @@ fn fed_sale(key: &str, device: &str, status: &str, at: &str, size: &str, addons:
 fn feed(core: &MadarCore, key: &str, row: &Value) {
     core.store
         .with_tx(|tx| {
-            crate::ledger::write_row(tx, crate::ledger::T_ORDER, key, row, crate::ledger::Origin::Fetch, None)
-                .map(|_| ())
+            crate::ledger::write_row(
+                tx,
+                crate::ledger::T_ORDER,
+                key,
+                row,
+                crate::ledger::Origin::Fetch,
+                None,
+            )
+            .map(|_| ())
         })
         .unwrap();
 }
@@ -2661,12 +2723,26 @@ fn feed(core: &MadarCore, key: &str, row: &Value) {
 async fn the_last_config_is_this_devices_latest_sale_of_the_item_in_the_cart_lines_words() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed(&core);
-    assert!(core.last_item_config(LATTE.into()).is_none(), "nothing sold yet");
+    assert!(
+        core.last_item_config(LATTE.into()).is_none(),
+        "nothing sold yet"
+    );
 
     // Rung here and still queued (offline): a Large oat latte.
-    let oat = AddonSelection { addon_item_id: OAT.into(), qty: 1 };
+    let oat = AddonSelection {
+        addon_item_id: OAT.into(),
+        qty: 1,
+    };
     let lines = core
-        .cart_add_configured(None, LATTE.into(), Some("Large".into()), vec![oat.clone()], vec![], 1, None)
+        .cart_add_configured(
+            None,
+            LATTE.into(),
+            Some("Large".into()),
+            vec![oat.clone()],
+            vec![],
+            1,
+            None,
+        )
         .unwrap();
     let words = {
         let l = line_of(&lines, LATTE);
@@ -2676,32 +2752,79 @@ async fn the_last_config_is_this_devices_latest_sale_of_the_item_in_the_cart_lin
     };
     core.open_till(0, None).await.unwrap();
     core.checkout(None, pay(100_000)).await.unwrap();
-    let last = core.last_item_config(LATTE.into()).expect("the queued sale counts");
+    let last = core
+        .last_item_config(LATTE.into())
+        .expect("the queued sale counts");
     assert_eq!(last.size_label.as_deref(), Some("Large"));
     assert_eq!(last.addons, vec![oat]);
     assert_eq!(last.words, words, "the cart line's words");
     assert_eq!(last.words, "Large · Oat milk");
     assert_eq!(last.text, "Last: Large · Oat milk");
-    assert!(core.last_item_config(BURGER.into()).is_none(), "never sold here");
+    assert!(
+        core.last_item_config(BURGER.into()).is_none(),
+        "never sold here"
+    );
 
     // A later synced sale from THIS device wins: a Small, nothing added.
     let me = core.device_code();
-    feed(&core, "srv-1", &fed_sale("srv-1", &me, "completed", "2099-01-01T09:00:00Z", "Small", &[]));
+    feed(
+        &core,
+        "srv-1",
+        &fed_sale(
+            "srv-1",
+            &me,
+            "completed",
+            "2099-01-01T09:00:00Z",
+            "Small",
+            &[],
+        ),
+    );
     let last = core.last_item_config(LATTE.into()).unwrap();
-    assert_eq!((last.size_label.as_deref(), last.addons.len()), (Some("Small"), 0));
+    assert_eq!(
+        (last.size_label.as_deref(), last.addons.len()),
+        (Some("Small"), 0)
+    );
     assert_eq!(last.words, "Small");
 
     // Another device's newer sale and this device's newer VOIDED sale do not.
-    feed(&core, "srv-2", &fed_sale("srv-2", "ZZ9", "completed", "2099-01-02T09:00:00Z", "Regular", &[]));
-    feed(&core, "srv-3", &fed_sale("srv-3", &me, "voided", "2099-01-03T09:00:00Z", "Regular", &[OAT]));
+    feed(
+        &core,
+        "srv-2",
+        &fed_sale(
+            "srv-2",
+            "ZZ9",
+            "completed",
+            "2099-01-02T09:00:00Z",
+            "Regular",
+            &[],
+        ),
+    );
+    feed(
+        &core,
+        "srv-3",
+        &fed_sale(
+            "srv-3",
+            &me,
+            "voided",
+            "2099-01-03T09:00:00Z",
+            "Regular",
+            &[OAT],
+        ),
+    );
     assert_eq!(core.last_item_config(LATTE.into()).unwrap().words, "Small");
 
     // Arabic: the chip reads in the till's language.
     core.set_locale("ar".into());
     let ar = core.last_item_config(LATTE.into()).unwrap();
     assert_eq!(ar.text, "آخر مرة: Small");
-    assert_eq!(i18n::tr("ar", "order.added_add_another"), "أُضيف — أضف واحدًا آخر");
-    assert_eq!(i18n::tr("en", "order.added_add_another"), "Added — add another");
+    assert_eq!(
+        i18n::tr("ar", "order.added_add_another"),
+        "أُضيف — أضف واحدًا آخر"
+    );
+    assert_eq!(
+        i18n::tr("en", "order.added_add_another"),
+        "Added — add another"
+    );
 }
 
 // ── Arabic slot names, greyed choices, one tap (owner, 2026-09-27) ─────────
@@ -2752,7 +2875,10 @@ async fn slot_names_follow_the_tills_language_with_an_english_fallback() {
         .combo_quote(None, LUNCH.into(), vec![pick(S_SIDE, FRIES, None, &[])], 1)
         .unwrap();
     assert!(
-        q.refusal_text.as_deref().unwrap_or_default().contains("الطبق الرئيسي"),
+        q.refusal_text
+            .as_deref()
+            .unwrap_or_default()
+            .contains("الطبق الرئيسي"),
         "{:?}",
         q.refusal_text
     );
@@ -2819,19 +2945,35 @@ async fn unavailable_choices_are_shown_greyed_and_never_picked() {
         assert_eq!(drink.default_item_id, None, "{locale}");
         assert_eq!(drink.default_size_label, None, "{locale}");
         // The other slots are untouched.
-        assert!(d.slots[0].choices.iter().all(|c| c.available && c.unavailable_label.is_none()));
+        assert!(d.slots[0]
+            .choices
+            .iter()
+            .all(|c| c.available && c.unavailable_label.is_none()));
     }
     // Never filled in: the draft leaves the Drink slot for the teller.
     let draft = core.combo_new_draft(LUNCH.into()).unwrap();
     assert_eq!(
-        draft.picks.iter().map(|p| p.slot_id.as_str()).collect::<Vec<_>>(),
+        draft
+            .picks
+            .iter()
+            .map(|p| p.slot_id.as_str())
+            .collect::<Vec<_>>(),
         vec![S_MAIN, S_SIDE]
     );
     assert!(core.combo_one_tap_draft(LUNCH.into()).is_none());
     // Never picked: the cart refuses either one.
-    for p in [pick(S_DRINK, TEA, None, &[]), pick(S_DRINK, LATTE, Some("Regular"), &[])] {
-        let picks = vec![pick(S_MAIN, BURGER, None, &[]), pick(S_SIDE, FRIES, None, &[]), p];
-        assert!(core.cart_add_combo(None, LUNCH.into(), picks, 1, None).is_err());
+    for p in [
+        pick(S_DRINK, TEA, None, &[]),
+        pick(S_DRINK, LATTE, Some("Regular"), &[]),
+    ] {
+        let picks = vec![
+            pick(S_MAIN, BURGER, None, &[]),
+            pick(S_SIDE, FRIES, None, &[]),
+            p,
+        ];
+        assert!(core
+            .cart_add_combo(None, LUNCH.into(), picks, 1, None)
+            .is_err());
     }
     assert!(core.cart_lines(None).unwrap().is_empty());
 }
@@ -2881,7 +3023,9 @@ async fn a_combo_with_nothing_to_choose_adds_in_one_tap() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed(&core);
     seed_box(&core, |_| {});
-    let draft = core.combo_one_tap_draft(BOX.into()).expect("nothing to choose");
+    let draft = core
+        .combo_one_tap_draft(BOX.into())
+        .expect("nothing to choose");
     assert_eq!(draft.qty, 1);
     assert_eq!(
         draft
@@ -2914,7 +3058,10 @@ async fn a_combo_with_nothing_to_choose_adds_in_one_tap() {
 /// count to choose, a part with a required pick of its own (a sandwich's
 /// bread), a choice greyed out, or the combo off right now.
 #[tokio::test]
-#[allow(clippy::type_complexity, reason = "a test's expected rows, spelled out")]
+#[allow(
+    clippy::type_complexity,
+    reason = "a test's expected rows, spelled out"
+)]
 async fn a_combo_with_anything_to_choose_opens_the_sheet() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed(&core);
@@ -2955,14 +3102,183 @@ async fn a_combo_with_anything_to_choose_opens_the_sheet() {
     for (why, tweak) in cases {
         seed_box(&core, tweak);
         assert!(core.combo_one_tap_draft(BOX.into()).is_none(), "{why}");
-        assert!(core.combo_detail(BOX.into()).is_some(), "{why}: the sheet still opens");
+        assert!(
+            core.combo_detail(BOX.into()).is_some(),
+            "{why}: the sheet still opens"
+        );
     }
     // The control: untouched, it is one tap.
     seed_box(&core, |_| {});
     assert!(core.combo_one_tap_draft(BOX.into()).is_some());
     // A part whose item has a required pick with no default (the Club's bread).
     seed_club(&core);
-    seed_box(&core, |r| r["combo"]["slots"][0]["choices"] = json!([{ "menu_item_id": CLUB }]));
-    assert!(core.combo_one_tap_draft(BOX.into()).is_none(), "a required pick");
-    assert!(core.cart_lines(None).unwrap().is_empty(), "nothing was added");
+    seed_box(&core, |r| {
+        r["combo"]["slots"][0]["choices"] = json!([{ "menu_item_id": CLUB }])
+    });
+    assert!(
+        core.combo_one_tap_draft(BOX.into()).is_none(),
+        "a required pick"
+    );
+    assert!(
+        core.cart_lines(None).unwrap().is_empty(),
+        "nothing was added"
+    );
+}
+
+/// Put the branch's settings row on the device: routing mode, one station with
+/// a printer that the mains route to, and the effective chit rule.
+fn seed_chit_branch(core: &MadarCore, mode: &str, rule: Option<&str>) {
+    seed_chit_branch_with(core, mode, rule, true);
+}
+
+fn seed_chit_branch_with(core: &MadarCore, mode: &str, rule: Option<&str>, routes_known: bool) {
+    let station = "00000000-0000-0000-0000-0000000005a1";
+    let mut row = json!({
+        "id": testkit::BRANCH, "kitchen_routing_effective": mode,
+        "kitchen_stations": [{
+            "branch_id": testkit::BRANCH, "created_at": "2026-06-19T10:00:00Z", "id": station,
+            "is_active": true, "is_default": false, "name": "Grill", "name_translations": null,
+            "org_id": testkit::ORG, "printer_brand": "star", "printer_ip": "10.0.0.5",
+            "printer_port": 9100, "sort_order": 0, "updated_at": "2026-06-19T10:00:00Z" }],
+        "kitchen_routes": { "categories": [{ "category_id": CAT_MAINS, "station_id": station }], "items": [] },
+    });
+    if !routes_known {
+        row.as_object_mut().unwrap().remove("kitchen_routes");
+    }
+    if let Some(rule) = rule {
+        row["kitchen_chit_print"] = json!(rule);
+    }
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO sync_rows(type,id,branch_id,seq,data) VALUES('branch_settings',?1,?1,1,?2)",
+                rusqlite::params![testkit::BRANCH, row.to_string()],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+}
+
+/// Kitchen chits after the receipt: off unless the rule (or the till) says so,
+/// only the lines a station takes, routed like the per-line chit, and built from
+/// the line views so a cleared cart does not matter.
+#[tokio::test]
+async fn auto_kitchen_chits_follow_the_rule_and_route_like_the_line_chit() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed(&core);
+    core.cart_add(None, BURGER.into(), "Burger".into(), 12000)
+        .unwrap();
+    core.cart_add(None, COOKIE.into(), "Cookie".into(), 4000)
+        .unwrap();
+    let lines = core.cart_lines(None).unwrap();
+    assert_eq!(lines.len(), 2);
+    let ask = |core: &MadarCore| {
+        core.auto_kitchen_chits(
+            lines.clone(),
+            None,
+            None,
+            false,
+            None,
+            None,
+            32,
+            receipt::PrinterBrand::Epson,
+            None,
+        )
+        .unwrap()
+    };
+
+    // The rule is off: tap only, today's behaviour. No key on the row: the same.
+    seed_chit_branch(&core, "till", Some("on_tap"));
+    assert!(ask(&core).is_empty());
+    seed_chit_branch(&core, "till", None);
+    assert!(ask(&core).is_empty());
+
+    // On: one chit, for the burger (its category routes to the Grill); the
+    // cookie has no station, so no chit.
+    seed_chit_branch(&core, "till", Some("auto_after_receipt"));
+    let chits = ask(&core);
+    assert_eq!(chits.len(), 1, "only the kitchen-bound line");
+    assert_eq!(chits[0].target.station_name.as_deref(), Some("Grill"));
+    assert_eq!(chits[0].target.host.as_deref(), Some("10.0.0.5"));
+    assert!(!chits[0].bytes.is_empty());
+    // The same target the per-line chit gives for that line.
+    let burger_key = lines
+        .iter()
+        .find(|l| l.item_id == BURGER)
+        .unwrap()
+        .key
+        .clone();
+    let one = core
+        .cart_line_chit(
+            None,
+            burger_key,
+            None,
+            None,
+            false,
+            32,
+            receipt::PrinterBrand::Epson,
+            None,
+        )
+        .unwrap();
+    assert_eq!(chits[0].target, one.target);
+    assert_eq!(chits[0].preview.len(), one.preview.len());
+
+    // `both` prints too; `kds` and `off` never do (screens, or no kitchen).
+    seed_chit_branch(&core, "both", Some("auto_after_receipt"));
+    assert_eq!(ask(&core).len(), 1);
+    for mode in ["kds", "off"] {
+        seed_chit_branch(&core, mode, Some("auto_after_receipt"));
+        assert!(ask(&core).is_empty(), "{mode}");
+    }
+
+    // The till's override: always beats on_tap, never beats auto; default follow.
+    assert_eq!(core.kitchen_chit_override(), "follow");
+    seed_chit_branch(&core, "till", Some("on_tap"));
+    core.set_kitchen_chit_override("always".into()).unwrap();
+    assert_eq!(core.kitchen_chit_override(), "always");
+    assert_eq!(ask(&core).len(), 1);
+    seed_chit_branch(&core, "till", Some("auto_after_receipt"));
+    core.set_kitchen_chit_override("never".into()).unwrap();
+    assert!(ask(&core).is_empty());
+    assert!(core.set_kitchen_chit_override("sometimes".into()).is_err());
+    assert_eq!(
+        core.kitchen_chit_override(),
+        "never",
+        "a refused value changes nothing"
+    );
+    core.set_kitchen_chit_override("follow".into()).unwrap();
+    assert_eq!(ask(&core).len(), 1);
+
+    // A backend that never sent `kitchen_routes`: routes unknown, so every line
+    // is bound and goes where the Kitchen button sends it (no default station:
+    // the till printer), instead of nothing at all.
+    seed_chit_branch_with(&core, "till", Some("auto_after_receipt"), false);
+    let unknown = ask(&core);
+    assert_eq!(unknown.len(), 2);
+    assert!(unknown.iter().all(|c| c.target.is_till()));
+
+    // No station at all: every line, on the till printer.
+    core.store
+        .with_conn(|c| {
+            c.execute("DELETE FROM sync_rows WHERE type='branch_settings'", [])?;
+            Ok(())
+        })
+        .unwrap();
+    core.store
+        .with_conn(|c| {
+            c.execute(
+                "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES('branch_settings',?1,?1,1,?2)",
+                rusqlite::params![
+                    testkit::BRANCH,
+                    json!({ "id": testkit::BRANCH, "kitchen_routing_effective": "till",
+                            "kitchen_stations": [], "kitchen_chit_print": "auto_after_receipt" })
+                    .to_string()
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let all = ask(&core);
+    assert_eq!(all.len(), 2);
+    assert!(all.iter().all(|c| c.target.is_till()));
 }

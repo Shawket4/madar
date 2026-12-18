@@ -167,10 +167,8 @@ void main() {
     });
 
     testWidgets('INV-PUR-040 / INV-PUR-029 / INV-PUR-031 / INV-PUR-066 Place '
-        'order sends only the valid lines, the supplier, the reference '
-        'trimmed; a DRAFT is created, "New purchase order", closed, listed', (
-      tester,
-    ) async {
+        'order sends the lines, the supplier, the reference trimmed; a DRAFT '
+        'is created, "New purchase order", closed, listed', (tester) async {
       final s = purchasingServer();
       final h = await openNewPo(tester, server: s.server, db: s.db);
       await choose(h, 'po-supplier', 'Delta Dairy');
@@ -178,9 +176,13 @@ void main() {
       await pickIngredient(h, 0, 'Full Cream Milk');
       await choose(h, 'po-line-unit-0', 'L');
       await h.enterText(byKey('po-line-qty-0'), '12');
-      // A second line left half done: not sent.
+      // A second line left half done holds the order (FDASH-W2-3, the
+      // web's WEB-18): it is never silently left off.
       await h.tap(byKey('po-add-line'));
       await pickIngredient(h, 1, 'Skimmed Milk');
+      expect(_placeOrder(tester).onPressed, isNull);
+      expect(inPo(find.text('Enter the quantity ordered')), findsOneWidget);
+      await h.tap(byKey('po-line-remove-1'));
       expect(_placeOrder(tester).onPressed, isNotNull);
       await h.tap(byKey('po-submit'));
 
@@ -188,6 +190,8 @@ void main() {
       expect(post.path, '/purchasing/branches/${SeedIds.zamalek}/orders');
       expect(post.status, 201);
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'supplier_id': PurIds.supplier('delta-dairy'),
         'expected_at': null,
         'reference': 'PO-2001',
@@ -211,6 +215,56 @@ void main() {
       expect(inOrders(find.text('PO-2001')), findsOneWidget);
       expect(
         inOrders(find.widgetWithText(DashStatusPill, 'Open')),
+        findsOneWidget,
+      );
+    });
+
+    // FDASH-W2-3 (the web's WEB-18): a line with an ingredient and a
+    // quantity but no total (no catalog cost, no last price to estimate
+    // from) was dropped from the order while "Place order" stayed on: the
+    // supplier was never asked for it.
+    testWidgets('FDASH-W2-3 a line without its total holds the order and '
+        'says so; with the total typed, every line goes out', (tester) async {
+      final s = purchasingServer();
+      s.db[InvTables.ingredients].update(PurIds.ingredient('sugar'), {
+        'cost_per_unit': null,
+      });
+      final h = await openNewPo(tester, server: s.server, db: s.db);
+      await pickIngredient(h, 0, 'Full Cream Milk');
+      await h.enterText(byKey('po-line-qty-0'), '12');
+      await h.tap(byKey('po-add-line'));
+      await pickIngredient(h, 1, 'Sugar');
+      await h.enterText(byKey('po-line-qty-1'), '500');
+      expect(inputText(tester, 'po-line-total-1'), '');
+      expect(_placeOrder(tester).onPressed, isNull);
+      expect(inPo(find.text("Enter this line's total")), findsOneWidget);
+      expect(h.server.callsTo(PurT.orders, method: 'POST'), isEmpty);
+      await h.enterText(byKey('po-line-total-1'), '12.50');
+      expect(inPo(find.text("Enter this line's total")), findsNothing);
+      await h.tap(byKey('po-submit'));
+      final lines = (lastBody(h, PurT.orders, 'POST')['lines']! as List)
+          .cast<Map<Object?, Object?>>();
+      expect(
+        [for (final l in lines) l['org_ingredient_id']],
+        [PurIds.ingredient('full-cream'), PurIds.ingredient('sugar')],
+      );
+      expect(lines.last['line_cost'], 1250);
+      await h.expectToast('New purchase order');
+    });
+
+    testWidgets('FDASH-W2-3 a line with no ingredient but a quantity says '
+        'what it lacks; an untouched blank line does not hold the order', (
+      tester,
+    ) async {
+      final h = await openNewPo(tester);
+      await pickIngredient(h, 0, 'Sugar');
+      await h.enterText(byKey('po-line-qty-0'), '500');
+      await h.tap(byKey('po-add-line'));
+      expect(_placeOrder(tester).onPressed, isNotNull);
+      await h.enterText(byKey('po-line-qty-1'), '3');
+      expect(_placeOrder(tester).onPressed, isNull);
+      expect(
+        inPo(find.text("Pick this line's ingredient, or remove the line")),
         findsOneWidget,
       );
     });
@@ -689,7 +743,11 @@ void main() {
       expect(unit.enabled, isFalse);
       expect(inputText(tester, 'po-line-total-0'), '');
       expect(inPo(find.text('Pick an ingredient')), findsWidgets);
-      await h.enterText(byKey('po-line-total-0'), '10');
+      // Every prefilled line needs its total now (FDASH-W2-3): none is
+      // silently left off the order.
+      for (var i = 0; byKey('po-line-total-$i').evaluate().isNotEmpty; i++) {
+        await h.enterText(byKey('po-line-total-$i'), '10');
+      }
       await h.tap(byKey('po-submit'));
       final line =
           (lastBody(h, PurT.orders, 'POST')['lines']! as List).first
@@ -815,6 +873,8 @@ void main() {
       final post = h.server.callsTo(PurT.receive).single;
       expect(post.path, '/purchasing/orders/$_po1042/receive');
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'lines': [
           {
             'line_id': beans,
@@ -1096,12 +1156,35 @@ void main() {
       r['received_by_name'] = null;
       ((r['lines']! as List).first as Map)['line_cost'] = null;
       ((r['lines']! as List).first as Map)['unit_cost_exact'] = null;
+      // No cost at all: the whole figure too (the exact one is preferred, the
+      // whole one shown when only it is known).
+      ((r['lines']! as List).first as Map)['unit_cost'] = null;
       final h = await openReceive(tester, _po1041, server: s.server, db: s.db);
       await receiveTab(h, 'Delivery history');
       final card = byKey('receipt-${InvIds.receipt('r-1041-a')}');
       Finder inCard(Finder f) => find.descendant(of: card, matching: f);
       expect(inCard(find.text(r['received_by']! as String)), findsOneWidget);
       expect(inCard(textHas('—')), findsNWidgets(2));
+    });
+
+    // Catalog review round 2, N5: a receipt line kept only as whole piastres
+    // (before exact costs) shows that figure, not "—".
+    testWidgets('a receipt line with only the whole cost shows it', (
+      tester,
+    ) async {
+      final s = purchasingServer();
+      final r = s.db[InvTables.receipts].find(InvIds.receipt('r-1041-a'))!;
+      final line = (r['lines']! as List).first as Map;
+      line['unit_cost_exact'] = null;
+      line['unit_cost'] = 600;
+      final h = await openReceive(tester, _po1041, server: s.server, db: s.db);
+      await receiveTab(h, 'Delivery history');
+      final f = h.container.read(formatProvider);
+      final card = byKey('receipt-${InvIds.receipt('r-1041-a')}');
+      expect(
+        find.descendant(of: card, matching: textHas(formatUnitCost(f, 600))),
+        findsOneWidget,
+      );
     });
 
     testWidgets('INV-PUR-048 loading: two skeleton cards; empty: "No '
@@ -1226,6 +1309,8 @@ void main() {
       final post = h.server.callsTo(PurT.suppliers, method: 'POST').single;
       expect(post.path, '/purchasing/orgs/${SeedIds.sabahOrg}/suppliers');
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'name': 'Nile Paper Co',
         'contact_name': 'Samir Lotfy',
         'email': 'not-an-email',
@@ -1322,13 +1407,15 @@ void main() {
 
     testWidgets('INV-PUR-056 a refused save: the server\'s words, the '
         'dialog kept', (tester) async {
-      final s = purchasingServer(persona: Persona.manager);
-      final h = await openSupplier(
-        tester,
-        server: s.server,
-        db: s.db,
-        persona: Persona.manager,
+      // A manager is no longer offered New supplier (FDASH-W2-8): the
+      // refusal comes from a server that took the right away meanwhile.
+      final s = purchasingServer();
+      s.server.fail(
+        'POST',
+        PurT.suppliers,
+        MockResponse.denied('purchasing.suppliers.create'),
       );
+      final h = await openSupplier(tester, server: s.server, db: s.db);
       await h.enterText(byKey('supplier-name'), 'Ras Sudr Fish');
       await h.tap(byKey('supplier-save'));
       expect(

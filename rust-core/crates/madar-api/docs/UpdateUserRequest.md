@@ -5,9 +5,10 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **email** | Option<**String**> |  | [optional]
+**end_till_sessions** | Option<**bool**> | With `password`: also end the person's till sessions (PIN sign-ins and kitchen screens), so every till asks them to sign in again. The person changing the password chooses. Ignored without `password`. | [optional]
 **is_active** | Option<**bool**> |  | [optional]
 **name** | Option<**String**> |  | [optional]
-**password** | Option<**String**> | Plain-text new password. Server-side bcrypt-hashed. | [optional]
+**password** | Option<**String**> | Plain-text new password, at least 8 characters (`PASSWORD_TOO_SHORT`). Server-side bcrypt-hashed. A new password ends the person's dashboard sessions; when they changed their own, the session they did it from is kept. Their till (PIN) sessions are kept unless `end_till_sessions`. | [optional]
 **phone** | Option<**String**> |  | [optional]
 **pin** | Option<**String**> | A NEW PIN is exactly 6 digits; an existing shorter one keeps working until it is changed. | [optional]
 **role** | Option<[**models::UserRole**](UserRole.md)> | Only org-admins and above can change roles. Promoting to `super_admin` requires the caller to be a super-admin. | [optional]

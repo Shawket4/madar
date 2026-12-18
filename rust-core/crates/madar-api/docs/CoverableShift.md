@@ -5,11 +5,11 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
-**business_date** | **chrono::NaiveDate** |  | 
+**business_date** | **String** |  | 
 **employee_id** | **uuid::Uuid** |  | 
 **employee_name** | **String** |  | 
-**scheduled_end_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
-**scheduled_start_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**scheduled_end_at** | **String** |  | 
+**scheduled_start_at** | **String** |  | 
 **shift_name** | **String** |  | 
 **work_shift_id** | **uuid::Uuid** |  | 
 

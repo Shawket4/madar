@@ -34,7 +34,17 @@ Device _device(
   String kind = 'pos',
   String? platform,
   String? version,
+  String? keyedBy,
+  DateTime? keySeen,
+  String? keyResetBy,
 }) => Device(
+  credentialSeenAt: keySeen,
+  credentialSeenResetByName: keyResetBy,
+  credentialSeenResetAt: keyResetBy == null
+      ? null
+      : DateTime.utc(2026, 12, 12, 7),
+  credentialKeyedByName: keyedBy,
+  credentialKeyedAt: keyedBy == null ? null : DateTime.utc(2026, 12, 12, 9),
   id: mockUuid('device:test:$branch:$code'),
   orgId: SeedIds.sabahOrg,
   branchId: MockSeed.branchIdOf(branch),
@@ -46,6 +56,12 @@ Device _device(
   appVersion: version,
   firstSeenAt: DateTime.utc(2026, 9, 1, 8),
   lastSeenAt: DateTime.utc(2026, 10, 8, 6, 30),
+);
+
+final _devicesTable = find.byType(DevicesTable);
+final _devicesPager = find.descendant(
+  of: _devicesTable,
+  matching: find.byType(DashPagination),
 );
 
 void main() {
@@ -123,20 +139,23 @@ void main() {
       expect(h.server.callsTo(DevicesRoutes.devices), isEmpty);
     });
 
-    testWidgets('ADM-DEV-004 the branch\'s devices, 20 a page, no search, no '
-        'Columns menu', (tester) async {
-      final h = await pumpDevices(tester, query: _zamalek);
-      final calls = h.server.callsTo(DevicesRoutes.devices);
-      expect(calls, hasLength(1));
-      expect(calls.single.query['branch_id'], [SeedIds.zamalek]);
-      expect(deviceRows(), findsNWidgets(5));
-      for (final code in ['K1', 'T1', 'T2', 'W1', 'W2']) {
-        expect(find.text(code), findsOneWidget);
-      }
-      expect(find.byType(DashSearchInput), findsNothing);
-      expect(find.text('Columns'), findsNothing);
-      expect(find.text('Page 1 of 1'), findsNothing);
-    });
+    testWidgets(
+      'ADM-DEV-004 the branch\'s devices, no pager for a few, no search, no '
+      'Columns menu',
+      (tester) async {
+        final h = await pumpDevices(tester, query: _zamalek);
+        final calls = h.server.callsTo(DevicesRoutes.devices);
+        expect(calls, hasLength(1));
+        expect(calls.single.query['branch_id'], [SeedIds.zamalek]);
+        expect(deviceRows(), findsNWidgets(5));
+        for (final code in ['K1', 'T1', 'T2', 'W1', 'W2']) {
+          expect(find.text(code), findsOneWidget);
+        }
+        expect(find.byType(DashSearchInput), findsNothing);
+        expect(find.text('Columns'), findsNothing);
+        expect(_devicesPager, findsNothing);
+      },
+    );
 
     for (final lang in ['en', 'ar']) {
       testWidgets('ADM-DEV-004/009/015/017 at tablet width ($lang) every '
@@ -189,24 +208,32 @@ void main() {
       });
     }
 
-    testWidgets('ADM-DEV-004 more than 20 devices page', (tester) async {
+    testWidgets('ADM-DEV-004 more than a page of devices pages', (
+      tester,
+    ) async {
       final b = DevicesBackend();
       b.devices.insertAll([
         for (var i = 1; i <= 21; i++) _device('P$i', label: 'Pad $i').toJson(),
       ]);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDevices(
         tester,
         query: atBranch(SeedIds.heliopolis),
         backend: b,
       );
-      expect(deviceRows(), findsNWidgets(20));
-      expect(find.text('Page 1 of 2'), findsOneWidget);
-      await h.tap(
-        find.byWidgetPredicate(
+      expect(deviceRows(), findsNWidgets(10));
+      expect(dashPagerPage(tester, of: _devicesTable), 'Page 1 of 3');
+      final next = find.descendant(
+        of: _devicesTable,
+        matching: find.byWidgetPredicate(
           (w) => w is DashIconButton && w.semanticLabel == 'Next',
         ),
       );
-      expect(find.text('Page 2 of 2'), findsOneWidget);
+      await h.tap(next);
+      expect(dashPagerPage(tester, of: _devicesTable), 'Page 2 of 3');
+      expect(deviceRows(), findsNWidgets(10));
+      await h.tap(next);
+      expect(dashPagerPage(tester, of: _devicesTable), 'Page 3 of 3');
       expect(deviceRows(), findsNWidgets(3));
     });
 
@@ -227,6 +254,88 @@ void main() {
       ]) {
         expect(find.byKey(ValueKey('code-conflict-$id')), findsOneWidget);
       }
+    });
+
+    // Till trust, review round 1 (S1): who keyed a till by signing in on it.
+    testWidgets('a till keyed on the tablet names who did it', (tester) async {
+      final b = DevicesBackend();
+      b.devices.insertAll([
+        _device('K1', label: 'Front', keyedBy: 'Mona').toJson(),
+        _device('K2', label: 'Back').toJson(),
+      ]);
+      await pumpDevices(
+        tester,
+        query: atBranch(SeedIds.heliopolis),
+        backend: b,
+      );
+      final keyed = mockUuid('device:test:heliopolis:K1');
+      final plain = mockUuid('device:test:heliopolis:K2');
+      expect(find.byKey(ValueKey('device-keyed-$keyed')), findsOneWidget);
+      expect(find.textContaining('Keyed on the till by Mona'), findsOneWidget);
+      expect(find.byKey(ValueKey('device-keyed-$plain')), findsNothing);
+    });
+
+    // Till trust T1b (R4-S2): a till that has shown its own key must keep
+    // showing it; the owner resets that from its dialog.
+    testWidgets('the owner resets a till\'s key check; no one else sees it', (
+      tester,
+    ) async {
+      for (final (persona, sees) in [
+        (Persona.owner, true),
+        (Persona.manager, false),
+      ]) {
+        final b = DevicesBackend(persona: persona);
+        b.devices.insertAll([
+          _device(
+            'K1',
+            branch: 'zamalek',
+            label: 'Front',
+            keySeen: DateTime.utc(2026, 12, 11, 9),
+          ).toJson(),
+        ]);
+        final h = await pumpDevices(
+          tester,
+          persona: persona,
+          query: _zamalek,
+          backend: b,
+        );
+        await h.tap(top('Front'));
+        expect(
+          find.byKey(const ValueKey('device-key-check')),
+          sees ? findsOneWidget : findsNothing,
+          reason: '$persona',
+        );
+        if (!sees) continue;
+        await h.tap(find.byKey(const ValueKey('device-key-check-reset')));
+        final id = mockUuid('device:test:zamalek:K1');
+        final call = h.server.callsTo(DevicesRoutes.keyCheckReset).single;
+        expect(call.method, 'POST');
+        expect(call.path, '/devices/$id/credential-seen/reset');
+        expect(b.devices.find(id)!['credential_seen_at'], isNull);
+        expect(find.text('Edit device'), findsNothing);
+        await h.expectToast('Key check reset');
+      }
+    });
+
+    testWidgets('a reset key check names who last reset it', (tester) async {
+      final b = DevicesBackend();
+      b.devices.insertAll([
+        _device('R1', label: 'Front', keyResetBy: 'Shawky').toJson(),
+        _device('R2', label: 'Back').toJson(),
+      ]);
+      await pumpDevices(
+        tester,
+        query: atBranch(SeedIds.heliopolis),
+        backend: b,
+      );
+      final reset = mockUuid('device:test:heliopolis:R1');
+      final plain = mockUuid('device:test:heliopolis:R2');
+      expect(find.byKey(ValueKey('device-key-reset-$reset')), findsOneWidget);
+      expect(
+        find.textContaining('Key check last reset by Shawky'),
+        findsOneWidget,
+      );
+      expect(find.byKey(ValueKey('device-key-reset-$plain')), findsNothing);
     });
 
     testWidgets('ADM-DEV-006 Name, Type, App: "—" when missing, an unknown '

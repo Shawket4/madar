@@ -338,6 +338,7 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
             enabled: !config.receiptFooterLocked,
             onChanged: (on) => unawaited(notifier.setReceiptGetMadar(on: on)),
           ),
+        const _KitchenChitsChoice(),
         if (config.receiptFooterLocked)
           _PlanLockNote(
             key: const ValueKey('receipt-footer-locked'),
@@ -353,6 +354,41 @@ class _PrinterSheetState extends ConsumerState<_PrinterSheet> {
         ),
         if (status != null)
           Text(status.$1, style: MadarType.bodySm.copyWith(color: status.$2)),
+      ],
+    );
+  }
+}
+
+/// "Kitchen chits": follow the branch's rule, always print them after a sale,
+/// or never (the Kitchen button still works). Saved on this till.
+class _KitchenChitsChoice extends ConsumerWidget {
+  const _KitchenChitsChoice();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String key) => ref.bridge.tr(key: key);
+    final value = ref.watch(kitchenChitOverrideProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: Space.xs,
+      children: [
+        _Choice<String>(
+          label: t('printing.kitchen_chits'),
+          items: [
+            MadarSegmentItem('follow', t('printing.kitchen_chits_follow')),
+            MadarSegmentItem('always', t('printing.kitchen_chits_always')),
+            MadarSegmentItem('never', t('printing.kitchen_chits_never')),
+          ],
+          value: value,
+          onChanged: (v) =>
+              unawaited(ref.read(kitchenChitOverrideProvider.notifier).set(v)),
+        ),
+        Text(
+          t('printing.kitchen_chits_help'),
+          style: MadarType.bodySm.copyWith(
+            color: context.madarColors.textSecondary,
+          ),
+        ),
       ],
     );
   }
@@ -463,16 +499,9 @@ class _DeviceSheetState extends ConsumerState<_DeviceSheet> {
   late final TextEditingController _code;
   late final TextEditingController _hub;
 
-  /// Re-reads the (local, sync) LAN status while the sheet is open, so peers
-  /// found and a retry that succeeded show up without reopening it.
-  Timer? _lanTick;
-
   @override
   void initState() {
     super.initState();
-    _lanTick = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (mounted) setState(() {});
-    });
     final bridge = ref.read(bridgeProvider);
     _code = TextEditingController(text: bridge.deviceCode());
     _hub = TextEditingController(text: bridge.deviceConfig().lanHub ?? '');
@@ -480,7 +509,6 @@ class _DeviceSheetState extends ConsumerState<_DeviceSheet> {
 
   @override
   void dispose() {
-    _lanTick?.cancel();
     _code.dispose();
     _hub.dispose();
     super.dispose();
@@ -497,14 +525,17 @@ class _DeviceSheetState extends ConsumerState<_DeviceSheet> {
     final notifier = ref.read(settingsProvider.notifier);
     final config = ref.watch(settingsProvider.select((s) => s.config));
     final error = ref.watch(settingsProvider.select((s) => s.error));
-    final lan = bridge.lanStatus();
-    final lanActive = lan.running;
-    final lanError = lan.lastError;
+    // The connection state re-reads the LAN on its own beat, so peers found
+    // and a retry that succeeded show up without reopening the sheet.
+    final link = ref.watch(tillConnectionProvider.select((c) => c.lan));
+    final lan = link.status;
+    final lanActive = link.running;
+    final lanError = link.lastError;
     final discovery = [
-      if (lan.nativeDiscoveryActive) t('settings.lan_disc_bonjour'),
-      if (lan.mdnsActive) t('settings.lan_disc_mdns'),
-      if (lan.beaconActive) t('settings.lan_disc_beacon'),
-      if (lan.manualHubCount > 0) t('settings.lan_disc_manual'),
+      if (lan?.nativeDiscoveryActive ?? false) t('settings.lan_disc_bonjour'),
+      if (lan?.mdnsActive ?? false) t('settings.lan_disc_mdns'),
+      if (lan?.beaconActive ?? false) t('settings.lan_disc_beacon'),
+      if ((lan?.manualHubCount ?? 0) > 0) t('settings.lan_disc_manual'),
     ];
     return _SheetFrame(
       title: t('settings.device'),
@@ -539,15 +570,13 @@ class _DeviceSheetState extends ConsumerState<_DeviceSheet> {
         _Caption(t('settings.lan_caption')),
         MadarSummaryLine(
           label: t(lanActive ? 'settings.lan_active' : 'settings.lan_offline'),
-          value: lanActive
-              ? '${bridge.lanPeerCount()} ${t('settings.lan_peers')}'
-              : '—',
+          value: lanActive ? '${link.peers} ${t('settings.lan_peers')}' : '—',
           tone: lanActive ? MadarTone.success : null,
         ),
         if (lanActive) ...[
           MadarSummaryLine(
             label: t('settings.lan_port'),
-            value: '${lan.tcpPort ?? '—'}',
+            value: '${lan?.tcpPort ?? '—'}',
           ),
           MadarSummaryLine(
             label: t('settings.lan_discovery'),
@@ -589,17 +618,21 @@ class _DiagnosticsSheet extends ConsumerWidget {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
-    final pending = ref.watch(settingsProvider.select((s) => s.pending));
+    final pending = ref.watch(tillConnectionProvider.select((c) => c.pending));
     final floorAuthored = ref.watch(
       settingsProvider.select((s) => s.floorAuthored),
     );
     final diagnostics = ref.watch(
       settingsProvider.select((s) => s.diagnostics),
     );
-    final live =
-        ref.watch(realtimeConnectedProvider) && bridge.isRealtimeSubscribed();
-    final skew = bridge.clockSkewMinutes();
-    final lanActive = bridge.lanActive();
+    final live = ref.watch(
+      tillConnectionProvider.select((c) => c.realtime == RealtimeLink.live),
+    );
+    final skew = ref.watch(
+      tillConnectionProvider.select((c) => c.clockSkewMinutes),
+    );
+    final lan = ref.watch(tillConnectionProvider.select((c) => c.lan));
+    final lanActive = lan.running;
     // Null until this device has reached the server once — then the row is
     // simply absent rather than claiming a mode.
     final routing = ref.watch(kitchenRoutingModeProvider);
@@ -638,7 +671,7 @@ class _DiagnosticsSheet extends ConsumerWidget {
             MadarSummaryLine(
               label: t('settings.lan'),
               value: lanActive
-                  ? '${bridge.lanPeerCount()} ${t('settings.lan_peers')}'
+                  ? '${lan.peers} ${t('settings.lan_peers')}'
                   : t('settings.lan_offline'),
               tone: lanActive ? MadarTone.success : null,
             ),

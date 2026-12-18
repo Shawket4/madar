@@ -94,7 +94,9 @@ class CountRow {
     categoryName: it.categoryName,
     openingQty: it.openingQty,
     bookQty: it.bookQty,
-    unitCost: it.unitCost,
+    // The exact figure when the count kept it: a gram of flour is 0.4
+    // piastres, which the whole figure reads as 0 (catalog review N5).
+    unitCost: it.unitCostExact ?? it.unitCost,
     isNew: it.isNew,
   );
 

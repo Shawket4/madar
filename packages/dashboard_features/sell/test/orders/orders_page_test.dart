@@ -47,14 +47,14 @@ void main() {
     final h = await pumpOrders(tester);
     expect(inPage(find.text('Orders')), findsWidgets);
     expect(find.text(h.t('orders.subtitle')), findsOneWidget);
-    expect(inPage(find.text('Export Excel')), findsOneWidget);
+    expect(inPage(find.text('Export')), findsOneWidget);
     final call = h.server.callsTo(listRoute).single;
     final scope = h.container.read(currentScopeProvider);
     expect(call.query['branch_id'], [SeedIds.heliopolis]);
     expect(call.query['from'], [scope.from]);
     expect(call.query['to'], [scope.to]);
     expect(call.query['page'], ['1']);
-    expect(call.query['per_page'], ['20']);
+    expect(call.query['per_page'], ['25']);
     for (final k in [
       'status',
       'payment_method',
@@ -66,11 +66,12 @@ void main() {
     ]) {
       expect(call.query.containsKey(k), isFalse, reason: k);
     }
-    // The first twenty of today's Heliopolis orders, newest first.
+    // Today's Heliopolis orders, newest first: they fit one page of 25.
     final today = todaysOrders(h.db!, SeedIds.heliopolis);
+    expect(today.length, inInclusiveRange(11, 25));
     expect(inTable(find.text(_ref(today.first))), findsOneWidget);
-    expect(inTable(find.text(_ref(today[19]))), findsOneWidget);
-    expect(inTable(find.text(_ref(today[20]))), findsNothing);
+    expect(inTable(find.text(_ref(today.last))), findsOneWidget);
+    expect(dashPagerPage(tester), 'Page 1 of 1');
     await h.shot('orders/default');
   });
 
@@ -182,7 +183,7 @@ void main() {
       final h = await pumpOrders(tester, query: '?till=$till');
       expect(h.server.callsTo(listRoute).last.query['till_id'], [till]);
       // The export reads the same till (no chip or label says so).
-      await h.tap(find.byKey(const ValueKey('orders-export')));
+      await h.tapKey(const ValueKey('orders-export'));
       await h.tap(find.byKey(const ValueKey('export-run')));
       expect(h.server.callsTo(exportRoute).single.query['till_id'], [till]);
       await h.flushTimers();
@@ -203,19 +204,15 @@ void main() {
     'SELL-ORD-003/029/SELL-ALL-011 paging; a filter returns to page 1, '
     'the exclusions do not',
     (tester) async {
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpOrders(tester);
       final total = todaysOrders(h.db!, SeedIds.heliopolis).length;
-      final pages = (total / 20).ceil();
-      expect(
-        find.text(h.t('common.page', args: {'current': 1, 'total': pages})),
-        findsOneWidget,
-      );
+      final pages = (total / 10).ceil();
+      expect(pages, greaterThan(1), reason: 'the seed needs a second page');
+      expect(dashPagerPage(tester), 'Page 1 of $pages');
       await h.tapLabel(h.t('common.next'));
       expect(h.server.callsTo(listRoute).last.query['page'], ['2']);
-      expect(
-        find.text(h.t('common.page', args: {'current': 2, 'total': pages})),
-        findsOneWidget,
-      );
+      expect(dashPagerPage(tester), 'Page 2 of $pages');
       // Excluding an item keeps the page.
       await h.tap(find.byKey(const ValueKey('orders-exclude-trigger')));
       await h.enterText(
@@ -237,14 +234,8 @@ void main() {
       expect(h.server.callsTo(listRoute).last.query['page'], ['1']);
       // … and changing it back does not bring page 2 back.
       await _pickFilter(h, 'orders-status', 'All statuses');
-      expect(
-        find.text(h.t('common.page', args: {'current': 1, 'total': pages})),
-        findsOneWidget,
-      );
-      expect(
-        find.text(h.t('common.page', args: {'current': 2, 'total': pages})),
-        findsNothing,
-      );
+      expect(dashPagerPage(tester), 'Page 1 of $pages');
+      expect(dashPagerPage(tester), isNot('Page 2 of $pages'));
       final first = todaysOrders(h.db!, SeedIds.heliopolis).first;
       expect(inTable(find.text(_ref(first))), findsOneWidget);
     },
@@ -584,6 +575,44 @@ void main() {
     }
   });
 
+  testWidgets('teller pick: the Teller cell names who sold (the picked '
+      'person), else the signed-in person', (tester) async {
+    final s = ordersServer();
+    final date = MockClock.cairoDate(s.db.clock.now);
+    final sale = s.db['orders'].find(
+      OrderSeedIds.deliverySale('heliopolis', date, 8),
+    )!;
+    final signedIn = sale['teller_name']! as String;
+    sale
+      ..['sold_by'] = SeedIds.user('mona')
+      ..['sold_by_name'] = 'Mona Adel';
+    final other = s.db['orders'].find(
+      OrderSeedIds.deliverySale('heliopolis', date, 7),
+    )!;
+    await pumpOrders(tester, server: s.server, db: s.db);
+    Finder row(Map<String, Object?> o) => find
+        .ancestor(
+          of: inTable(find.text(_ref(o))),
+          matching: find.byType(DashPressable),
+        )
+        .first;
+    expect(
+      find.descendant(of: row(sale), matching: find.text('Mona Adel')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row(sale), matching: find.text(signedIn)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: row(other),
+        matching: find.text(other['teller_name']! as String),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('SELL-ORD-020/SELL-ALL-015 the customer name opens the customer, '
       'not the row', (tester) async {
     final h = await pumpOrders(tester);
@@ -866,8 +895,8 @@ void main() {
     await h.settle();
     await _pickFilter(h, 'orders-payment', 'Card');
     final button = find.byKey(const ValueKey('orders-export'));
-    expect(tester.widget<DashExportButton>(button).enabled, isTrue);
-    await h.tap(inPage(find.text('Export Excel')));
+    expect(tester.widget<DashButton>(button).onPressed, isNotNull);
+    await h.tap(button);
     expect(find.text('Export Orders'), findsOneWidget);
     // Custom forces nothing: the snapshot and the call carry the page's.
     await h.tap(find.byKey(const ValueKey('preset-custom')));
@@ -921,7 +950,7 @@ void main() {
     expect(DateTime.parse(scope.from), today.subtract(const Duration(days: 6)));
   });
 
-  testWidgets('SELL-ALL-001 the Sell group, its five leaves, by capability', (
+  testWidgets('SELL-ALL-001 the Sell group, its six leaves, by capability', (
     tester,
   ) async {
     final h = await pumpOrders(tester);
@@ -930,10 +959,18 @@ void main() {
       matching: find.text(text),
     );
     expect(side('Sell'), findsOneWidget);
-    // The group folds what does not fit under "1 more".
-    if (side('Customers').evaluate().isEmpty) await h.tap(side('1 more'));
+    // The group folds what does not fit under "N more" (two, since the order
+    // flow's "In progress" joined it).
+    if (side('Customers').evaluate().isEmpty) await h.tap(side('2 more'));
     final ys = [
-      for (final w in ['Orders', 'Floor', 'Bookings', 'Tills', 'Customers'])
+      for (final w in [
+        'Orders',
+        'Floor',
+        'Bookings',
+        'Tills',
+        'In progress',
+        'Customers',
+      ])
         tester.getTopLeft(side(w)).dy,
     ];
     expect(ys, [...ys]..sort());

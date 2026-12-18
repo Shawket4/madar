@@ -6,25 +6,39 @@ part of '../models.dart';
 class SwapTablesRequest {
   const SwapTablesRequest({
     required this.branchId,
+    this.id,
     required this.tableA,
     required this.tableB,
+    this.explicitNulls = const {},
   });
 
   factory SwapTablesRequest.fromJson(Map<String, Object?> json) =>
       SwapTablesRequest(
         branchId: decString(json['branch_id'], 'SwapTablesRequest.branch_id'),
+        id: decStringN(json['id'], 'SwapTablesRequest.id'),
         tableA: decString(json['table_a'], 'SwapTablesRequest.table_a'),
         tableB: decString(json['table_b'], 'SwapTablesRequest.table_b'),
       );
 
   final String branchId;
 
+  /// The till's own id for this swap (its outbox op id). A swap already
+  /// applied under this id answers again without moving anything, so a
+  /// resend after a lost answer cannot swap the parties back. Additive:
+  /// absent, every call swaps, as before.
+  final String? id;
+
   final String tableA;
 
   final String tableB;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
+    if (id != null || explicitNulls.contains('id')) 'id': id,
     'table_a': tableA,
     'table_b': tableB,
   };

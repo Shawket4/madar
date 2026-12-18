@@ -22,6 +22,7 @@ class DeliveryOrderInput {
     this.memberToken,
     required this.paymentMethodHint,
     this.placeName,
+    this.quotedFee,
     this.saveAddress,
     this.unitNumber,
     this.explicitNulls = const {},
@@ -84,6 +85,7 @@ class DeliveryOrderInput {
       'DeliveryOrderInput.payment_method_hint',
     ),
     placeName: decStringN(json['place_name'], 'DeliveryOrderInput.place_name'),
+    quotedFee: decIntN(json['quoted_fee'], 'DeliveryOrderInput.quoted_fee'),
     saveAddress: decBoolN(
       json['save_address'],
       'DeliveryOrderInput.save_address',
@@ -143,6 +145,12 @@ class DeliveryOrderInput {
 
   final String? placeName;
 
+  /// The delivery fee the page showed, in piastres. The server prices the
+  /// fee again; it never charges MORE than this: a higher fee answers 409
+  /// `DELIVERY_FEE_CHANGED` with the new `fee`, nothing stored, and a lower
+  /// one is simply charged. Omitted: no check (an older page, a partner).
+  final int? quotedFee;
+
   /// Keep the address on the customer's profile. Defaults to yes for an
   /// ordinary order and to NO for a one-time order for someone else.
   final bool? saveAddress;
@@ -181,6 +189,8 @@ class DeliveryOrderInput {
     'payment_method_hint': paymentMethodHint,
     if (placeName != null || explicitNulls.contains('place_name'))
       'place_name': placeName,
+    if (quotedFee != null || explicitNulls.contains('quoted_fee'))
+      'quoted_fee': quotedFee,
     if (saveAddress != null || explicitNulls.contains('save_address'))
       'save_address': saveAddress,
     if (unitNumber != null || explicitNulls.contains('unit_number'))

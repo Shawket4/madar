@@ -1,3 +1,4 @@
+import 'package:design_system/src/input.dart';
 import 'package:design_system/src/tokens/motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -23,7 +24,7 @@ import 'package:flutter/widgets.dart';
 ///
 ///   * [MadarLayout.tablet] — the dark rail on the start edge, the top bar
 ///     with branch + till + outbox pill, split screens (catalog | cart),
-///     sheets capped at 600 wide and centred, cards in two columns.
+///     sheets as centred pop-ups (sheet.dart), cards in two columns.
 ///   * [MadarLayout.phone]  — bottom tab bar, the status strip on top, one
 ///     column, full-height sheets, a cart behind a bottom bar's ▲.
 ///
@@ -37,15 +38,47 @@ enum MadarLayout {
   /// Shortest window side at or above which the device is a tablet.
   static const double tabletMinShortSide = 600;
 
+  /// On a computer, the width at or above which a window is a tablet...
+  static const double desktopMinWidth = 900;
+
+  /// ...when it is also at least this tall.
+  static const double desktopMinHeight = 440;
+
   /// The layout for the window this [context] is in.
   static MadarLayout of(BuildContext context) =>
       fromSize(MediaQuery.sizeOf(context));
 
-  /// The layout for a window of [size] (tests, previews).
-  static MadarLayout fromSize(Size size) =>
-      size.shortestSide >= tabletMinShortSide
-      ? MadarLayout.tablet
-      : MadarLayout.phone;
+  /// The layout for a window of [size] (tests, previews), on [platform]
+  /// (the running one when left out).
+  ///
+  /// A phone or a tablet is told apart by its shortest side (see above). A
+  /// computer's window is not: it is wide and short. A 1366 × 768 laptop at
+  /// 125% scaling gives a maximised window of about 1093 × 560, and 125% is
+  /// Windows' own default on such a screen; by the shortest side that is a
+  /// phone, and the till drew its bottom tab bar and hid the cart behind a
+  /// bar across a landscape screen. On macOS, Windows and Linux a window
+  /// wide enough for the rail, the cart column and the menu
+  /// ([desktopMinWidth]) is a tablet unless it is shorter than
+  /// [desktopMinHeight].
+  static MadarLayout fromSize(Size size, {TargetPlatform? platform}) {
+    if (_desktop(platform ?? defaultTargetPlatform)) {
+      return size.width >= desktopMinWidth && size.height >= desktopMinHeight
+          ? MadarLayout.tablet
+          : MadarLayout.phone;
+    }
+    return size.shortestSide >= tabletMinShortSide
+        ? MadarLayout.tablet
+        : MadarLayout.phone;
+  }
+
+  static bool _desktop(TargetPlatform platform) => switch (platform) {
+    TargetPlatform.macOS ||
+    TargetPlatform.windows ||
+    TargetPlatform.linux => true,
+    TargetPlatform.android ||
+    TargetPlatform.iOS ||
+    TargetPlatform.fuchsia => false,
+  };
 
   bool get isPhone => this == MadarLayout.phone;
   bool get isTablet => this == MadarLayout.tablet;
@@ -117,6 +150,24 @@ abstract final class Responsive {
   /// A sell grid column narrower than this (its usable width) takes the
   /// compact tile band ([MadarRoom] snug widths, a phone).
   static const double sellGridCompact = 480;
+
+  /// The narrowest the Sell screen's menu panel may be beside the cart
+  /// column. What opens in the panel (an item's choices, a combo, Charge,
+  /// Done) is a sheet drawn at the panel's width, and a sheet is drawn for
+  /// nothing narrower than the narrowest phone: 320. It is also what keeps
+  /// two columns of tiles on the menu (two compact tiles and the gutters are
+  /// 284).
+  static const double sellPanelMinWidth = 320;
+
+  /// Whether a Sell page [pageWidth] wide (the window less the rail) has room
+  /// for a [cartColumn] AND a menu panel beside it. Where it has not, the
+  /// screen sells the way a phone does: the menu across the page, the cart
+  /// behind a bar at its foot, sheets as sheets.
+  ///
+  /// A window can be a tablet by [MadarLayout] and still too narrow for
+  /// this: 600 wide leaves the panel 211 beside the rail and a 300 cart.
+  static bool sellSplitFits(double pageWidth, {required double cartColumn}) =>
+      pageWidth - cartColumn - 1 >= sellPanelMinWidth;
 
   /// The Bill, centred on a tablet.
   static const double billMaxWidth = 640;
@@ -190,7 +241,9 @@ enum MadarSizeClass {
     Size size, {
     TargetPlatform platform = TargetPlatform.iOS,
   }) {
-    if (MadarLayout.fromSize(size).isPhone) return MadarSizeClass.phone;
+    if (MadarLayout.fromSize(size, platform: platform).isPhone) {
+      return MadarSizeClass.phone;
+    }
     switch (platform) {
       case TargetPlatform.macOS:
       case TargetPlatform.windows:
@@ -391,7 +444,12 @@ extension MadarRoomX on BuildContext {
 /// modal (the Charge drawer on a tablet) shrinks to the space that is left
 /// instead of sitting half under the keys. A sheet already does this itself
 /// (`showMadarSheet`); a page's `Scaffold` does it too. This is for the
-/// dialog surfaces that lay their own card.
+/// dialog surfaces that lay their own card, and for a page of a panel.
+///
+/// Above the Done bar too, while it is drawn (a number pad has no return key,
+/// so the app draws a 44-point bar over it: [MadarKeyboardDone.heightOver]).
+/// Without that the bar sat on the last 44 points of the page: on Charge, on
+/// the bar that takes the money.
 class MadarKeyboardInset extends StatelessWidget {
   const MadarKeyboardInset({required this.child, super.key});
 
@@ -400,10 +458,19 @@ class MadarKeyboardInset extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = MediaQuery.viewInsetsOf(context).bottom;
-    return AnimatedPadding(
-      duration: MotionSpec.standardDuration,
-      curve: MotionSpec.standardCurve,
-      padding: EdgeInsets.only(bottom: inset),
+    // The bar is over the keyboard whoever paid the keyboard's own inset: in
+    // a page's `Scaffold` that is the Scaffold, and [inset] here is 0.
+    final keyboard = MadarKeyboardDone.keyboardIn(context);
+    return ValueListenableBuilder<FocusNode?>(
+      valueListenable: MadarKeyboardDone.node,
+      builder: (context, _, child) => AnimatedPadding(
+        duration: MotionSpec.standardDuration,
+        curve: MotionSpec.standardCurve,
+        padding: EdgeInsets.only(
+          bottom: inset + MadarKeyboardDone.heightOver(keyboard),
+        ),
+        child: child,
+      ),
       child: MediaQuery.removeViewInsets(
         context: context,
         removeBottom: true,

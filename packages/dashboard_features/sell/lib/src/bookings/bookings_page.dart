@@ -293,7 +293,7 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
       ).bookings.listBookings(branchId: branchId, date: date);
       if (!mounted) return;
       final toast = DashToast.loading(context, t('excel.generating'));
-      final outcome = await exporter.exportToExcel(
+      final outcome = await exporter.exportFile(
         ExcelConfig(
           filename: 'Madar-Bookings-$date',
           logoUrl: exportLogoUrl(brand),
@@ -387,25 +387,31 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
       ),
     ];
 
+    final authz = ref.watch(authzProvider);
+    final canEditRules =
+        authz.can(Cap.bookingsEdit) && authz.can(Cap.deliverySettingsEdit);
     return DashPageScaffold(
       title: t('bookings.title'),
       subtitle: t('bookings.description'),
       actions: [
         DashExportButton(
           key: const ValueKey('bookings-export'),
-          onExport: () => _export(branchId),
+          onExport: (_) => _export(branchId),
           loading: _exporting,
           enabled: all.isNotEmpty,
         ),
-        DashButton(
-          key: const ValueKey('bookings-settings'),
-          label: t('bookings.settings'),
-          icon: 'settings-2',
-          variant: DashButtonVariant.outline,
-          onPressed: () =>
-              showBookingSettingsDialog(context, branchId: branchId),
-          onIntent: () => ref.warm(bookingSettingsProvider(branchId)),
-        ),
+        // The booking rules are guarded like the branch's delivery settings
+        // (sweep CUST-B8): `bookings.edit` AND `delivery.settings.edit`.
+        if (canEditRules)
+          DashButton(
+            key: const ValueKey('bookings-settings'),
+            label: t('bookings.settings'),
+            icon: 'settings-2',
+            variant: DashButtonVariant.outline,
+            onPressed: () =>
+                showBookingSettingsDialog(context, branchId: branchId),
+            onIntent: () => ref.warm(bookingSettingsProvider(branchId)),
+          ),
         DashButton(
           key: const ValueKey('bookings-new'),
           label: t('bookings.new'),
@@ -673,7 +679,6 @@ class _BookingsList extends ConsumerWidget {
             if (isActiveBooking(b.status)) onEditIntent(b);
           },
           rowSemanticLabel: (b) => b.guestName,
-          pageSize: 50,
           hideViewOptions: true,
           empty: all.isEmpty
               ? DashEmptyState(

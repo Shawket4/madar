@@ -9,7 +9,11 @@ import 'package:dashboard_core/dashboard_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _webRoot = '/Users/shawket/Desktop/Madar/MadarDashboard';
+/// The web repo: MADAR_DASHBOARD_DIR, else the owner's checkout. The tools
+/// get it as `--web` so they read the same one.
+final _webRoot =
+    Platform.environment['MADAR_DASHBOARD_DIR'] ??
+    '/Users/shawket/Desktop/Madar/MadarDashboard';
 final _worktree = Directory.current.parent.parent.path;
 
 Authz _holding(
@@ -78,6 +82,8 @@ void main() {
       final r = Process.runSync('python3', [
         '$_worktree/tool/gen_dashboard_caps.py',
         '--check',
+        '--web',
+        _webRoot,
       ]);
       expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
     });
@@ -165,6 +171,8 @@ void main() {
       final r = Process.runSync('node', [
         '$_worktree/tool/gen_dashboard_nav.mjs',
         '--json',
+        '--web',
+        _webRoot,
       ]);
       if (r.exitCode != 0) {
         fail('gen_dashboard_nav.mjs --json failed: ${r.stderr}');
@@ -246,26 +254,31 @@ void main() {
       expect(moduleRoutes, wr);
     });
 
-    test(
-      'ADM-APP-091..115: the 25 legacy redirects, each with the query it keeps',
-      () {
-        if (web == null) return markTestSkipped('web repo not on this machine');
-        final wr = (web!['redirects']! as List).cast<Map<String, Object?>>();
-        expect(legacyRedirects, hasLength(25));
-        expect(legacyRedirects.map((r) => r.from), wr.map((r) => r['from']));
-        expect(legacyRedirects.map((r) => r.to), wr.map((r) => r['to']));
-        expect(
-          legacyRedirects.map((r) => r.query.name),
-          wr.map((r) => r['query']),
-        );
-      },
-    );
+    test('ADM-APP-091..115: the 27 legacy redirects, each with the query it '
+        'keeps and the values it sets', () {
+      if (web == null) return markTestSkipped('web repo not on this machine');
+      final wr = (web!['redirects']! as List).cast<Map<String, Object?>>();
+      // The web's 28 less Settings › Loyalty's (FLUTTER_KEEPS: it lands on
+      // Rewards, which this app has no page for yet).
+      expect(legacyRedirects, hasLength(27));
+      expect(legacyRedirects.map((r) => r.from), wr.map((r) => r['from']));
+      expect(legacyRedirects.map((r) => r.to), wr.map((r) => r['to']));
+      expect(
+        legacyRedirects.map((r) => r.query.name),
+        wr.map((r) => r['query']),
+      );
+      expect(legacyRedirects.map((r) => r.set), [
+        for (final r in wr) (r['set']! as Map).cast<String, String>(),
+      ]);
+    });
 
     test('the generated file is current (gen_dashboard_nav.mjs --check)', () {
       if (web == null) return markTestSkipped('web repo not on this machine');
       final r = Process.runSync('node', [
         '$_worktree/tool/gen_dashboard_nav.mjs',
         '--check',
+        '--web',
+        _webRoot,
       ]);
       expect(r.exitCode, 0, reason: '${r.stdout}${r.stderr}');
     });
@@ -531,6 +544,19 @@ void main() {
           legacyRedirects.firstWhere((r) => r.from == '/shifts').replace,
           isTrue,
         );
+        // Links page and QR codes are one page: the QR ones land on its codes.
+        expect(
+          resolveLegacyRedirect(Uri.parse('/settings/links?x=1')),
+          Uri.parse('/settings/links-qr'),
+        );
+        expect(
+          resolveLegacyRedirect(Uri.parse('/settings/qr?branchId=b1')),
+          Uri.parse('/settings/links-qr?section=codes'),
+        );
+        expect(
+          resolveLegacyRedirect(Uri.parse('/qr')),
+          Uri.parse('/settings/links-qr?section=codes'),
+        );
         expect(resolveLegacyRedirect(Uri.parse('/orders')), isNull);
         // A redirect never lands on another redirect.
         for (final r in legacyRedirects) {
@@ -538,5 +564,19 @@ void main() {
         }
       },
     );
+  });
+
+  test('CUST-B8: the booking rules pane needs EVERY one of its allCaps', () {
+    final leaf = settingsNav
+        .expand((g) => g.items)
+        .singleWhere((i) => i.to == '/settings/bookings');
+    expect(leaf.allCaps, ['bookings.edit', 'delivery.settings.edit']);
+    bool shows(Set<String> held) => visibleSettings(
+      _holding(held.toList()),
+      const ['pos'],
+    ).expand((g) => g.items).any((i) => i.to == '/settings/bookings');
+    expect(shows({'bookings.edit'}), isFalse, reason: 'a teller or waiter');
+    expect(shows({'delivery.settings.edit'}), isFalse);
+    expect(shows({'bookings.edit', 'delivery.settings.edit'}), isTrue);
   });
 }

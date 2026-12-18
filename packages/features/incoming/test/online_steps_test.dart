@@ -48,6 +48,8 @@ DeliveryOrderView _order(
   subtotalMinor: 5500,
   discountMinor: 0,
   deliveryFeeMinor: 0,
+  taxMinor: 0,
+  taxInclusive: false,
   totalMinor: 5500,
   itemCount: 1,
   lines: const [],
@@ -114,6 +116,9 @@ class _Fake implements MadarBridge {
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => _session.role);
     if (can != null) return can;
+    // A branch that does not ask who's serving: Charge as it always was.
+    final pick = fakeTellerPickInvocation(invocation);
+    if (pick != null) return pick;
     final name = invocation.memberName;
     final a = invocation.namedArguments;
     if (name == #tr || name == #trChecked) {
@@ -222,11 +227,13 @@ class _Fake implements MadarBridge {
   }
 }
 
-/// Realtime "connected", so the fallback poll never starts a timer.
-class _Connected extends ConnectedNotifier {
-  @override
-  bool build() => true;
-}
+/// Online with the live stream connected, so the gated fallback poll never
+/// starts a periodic timer inside the test binding.
+const _live = TillConnection(
+  signedIn: true,
+  server: ServerReach.online,
+  realtime: RealtimeLink.live,
+);
 
 Future<void> _pumpQueue(WidgetTester tester, _Fake bridge) async {
   tester.view.devicePixelRatio = 1.0;
@@ -239,7 +246,7 @@ Future<void> _pumpQueue(WidgetTester tester, _Fake bridge) async {
     ProviderScope(
       overrides: [
         bridgeProvider.overrideWithValue(bridge),
-        realtimeConnectedProvider.overrideWith(_Connected.new),
+        tillConnectionOverride(_live),
       ],
       child: MaterialApp(
         theme: MadarTheme.light(),

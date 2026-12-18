@@ -1,0 +1,1843 @@
+//! Kitchen and LAN on the device (sweep 2026-12, track T6): LAN copies that
+//! outlive their ticket (CORE-W2-1, CORE-W2-6), the cloud relay key
+//! (CORE-W2-5), routed LAN projections (APPS-W2-5), counter sales on the
+//! kitchen (APPS-U1), the kitchen board's Ready lane (APPS-W2-1), a deleted
+//! station (APPS-U3), the mirror re-arm (CORE-U7) and routed round chits
+//! (TILL-U2).
+
+use std::sync::{Arc, Mutex};
+
+use madar_time::ext::*;
+
+use crate::testkit::{self, Stub, StubResponse};
+use crate::{kds, lan, lan_sync, store, MadarCore};
+
+const H: i64 = 3_600_000;
+
+fn uid(label: &str) -> String {
+    uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, label.as_bytes()).to_string()
+}
+
+fn seed_rows(core: &MadarCore, rows: &[(&str, serde_json::Value)]) {
+    core.store
+        .with_conn(|c| {
+            for (ty, v) in rows {
+                c.execute(
+                    "INSERT OR REPLACE INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,1,?4)",
+                    rusqlite::params![ty, v["id"].as_str().unwrap(), testkit::BRANCH, v.to_string()],
+                )?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    core.store
+        .kv_put(
+            &format!("{}{}", crate::sync_pull::K_LAST_FULL, testkit::BRANCH),
+            "2026-09-14T08:00:00Z",
+        )
+        .unwrap();
+}
+
+fn seed_methods(core: &MadarCore) {
+    core.store
+        .kv_put(
+            crate::menu::K_PAYMENT_METHODS,
+            r##"[{"id":"00000000-0000-0000-0000-0000000000e1","name":"Cash","is_cash":true,"is_active":true,"created_at":"2026-01-01T00:00:00Z"}]"##,
+        )
+        .unwrap();
+}
+
+fn station(id: &str, name: &str, default: bool, printer: Option<&str>) -> serde_json::Value {
+    serde_json::json!({ "id": id, "org_id": testkit::ORG, "branch_id": testkit::BRANCH, "name": name,
+        "is_default": default, "is_active": true, "sort_order": 0, "printer_ip": printer, "name_translations": {},
+        "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z" })
+}
+
+/// Grill (not default, a printer at 10.0.0.50) takes the burger by its own
+/// route; Bar is the default station, no printer.
+fn seed_kitchen(core: &MadarCore, mode: &str) {
+    seed_rows(
+        core,
+        &[(
+            "branch_settings",
+            serde_json::json!({ "id": testkit::BRANCH, "kitchen_routing_effective": mode,
+                "kitchen_stations": [station(&uid("grill"), "Grill", false, Some("10.0.0.50")), station(&uid("bar"), "Bar", true, None)],
+                "kitchen_routes": { "items": [{ "menu_item_id": uid("burger"), "station_id": uid("grill") }], "categories": [] } }),
+        )],
+    );
+}
+
+/// A kitchen screen registered at the branch (a synced `device` row of kind `kds`).
+fn seed_kitchen_screen(core: &MadarCore) {
+    seed_rows(
+        core,
+        &[(
+            "device",
+            serde_json::json!({ "id": uid("kds-1"), "code": "K1", "label": "Grill screen", "kind": "kds", "plan_inactive": false }),
+        )],
+    );
+}
+
+fn now_ms() -> i64 {
+    madar_time::OffsetDateTime::now_utc().unix_millis()
+}
+
+fn rfc(ms: i64) -> String {
+    madar_time::wire::from_unix_millis(ms).unwrap().rfc3339()
+}
+
+fn line(id: &str, bumped: bool) -> kds::KdsLineView {
+    kds::KdsLineView {
+        id: id.into(),
+        name: "Latte".into(),
+        qty: 1,
+        size_label: None,
+        modifiers: vec![],
+        notes: None,
+        station_id: None,
+        station_name: None,
+        bumped,
+        combo: None,
+    }
+}
+
+fn lan_ticket(id: &str, created_at_ms: i64, items: Vec<kds::KdsLineView>) -> kds::KdsTicketView {
+    kds::KdsTicketView {
+        id: id.into(),
+        kitchen_ref: None,
+        table_label: None,
+        round_number: 1,
+        source_type: "open_ticket".into(),
+        status: "firing".into(),
+        created_at: rfc(created_at_ms),
+        items,
+    }
+}
+
+/// Every event the board's listener heard.
+#[derive(Default)]
+struct Heard(Mutex<Vec<String>>);
+impl crate::realtime::EventListener for Heard {
+    fn on_event(&self, event: crate::realtime::RealtimeEvent) {
+        self.0.lock().unwrap().push(event.event_type);
+    }
+    fn on_connection_changed(&self, _: bool) {}
+}
+
+fn bridge(core: &Arc<MadarCore>, heard: Arc<Heard>) -> crate::LanBridge {
+    crate::LanBridge {
+        listener: Arc::new(Mutex::new(Some(
+            heard as Arc<dyn crate::realtime::EventListener>,
+        ))),
+        store: core.store.clone(),
+        branch_id: testkit::BRANCH.into(),
+        core: Arc::downgrade(core),
+    }
+}
+
+fn offer(entries: Vec<lan_sync::LogEntry>) -> serde_json::Value {
+    serde_json::to_value(lan_sync::SyncBody::Offer { entries }).unwrap()
+}
+
+fn fired_entry(key: &str, t: &kds::KdsTicketView, sent_at_ms: i64) -> lan_sync::LogEntry {
+    lan_sync::LogEntry {
+        key: key.into(),
+        topic: "kitchen".into(),
+        event_type: "kitchen.fired".into(),
+        data: serde_json::to_string(t).unwrap(),
+        replay_op: None,
+        origin: "pos-1".into(),
+        sent_at_ms,
+    }
+}
+
+/// The LAN log entries this device holds of one event type.
+fn logged(core: &MadarCore, event_type: &str) -> Vec<lan_sync::LogEntry> {
+    core.store
+        .with_conn(|c| {
+            let mut st = c.prepare(
+                "SELECT key, topic, event_type, data, replay_op, origin, sent_at_ms FROM lan_log WHERE event_type=?1 ORDER BY rowid",
+            )?;
+            let rows = st.query_map([event_type], |r| {
+                Ok(lan_sync::LogEntry {
+                    key: r.get(0)?,
+                    topic: r.get(1)?,
+                    event_type: r.get(2)?,
+                    data: r.get(3)?,
+                    replay_op: r.get(4)?,
+                    origin: r.get(5)?,
+                    sent_at_ms: r.get(6)?,
+                })
+            })?;
+            Ok(rows.filter_map(Result::ok).collect())
+        })
+        .unwrap()
+}
+
+async fn board_ids(core: &MadarCore) -> Vec<String> {
+    core.kds_list(None)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect()
+}
+
+// ── CORE-W2-1: a LAN copy whose ticket has left the feed ────────────────────
+
+/// A tablet switched on in the morning caught up 36 h of fires; every one
+/// whose ticket closed more than 12 h ago had left the feed, so nothing ever
+/// replaced it: a permanent "firing" ghost, and a chime for each. A fire older
+/// than the feed's window is neither shown nor announced.
+#[tokio::test]
+async fn a_lan_fire_older_than_the_feed_window_never_shows_or_rings() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let heard = Arc::new(Heard::default());
+    let b = bridge(&core, heard.clone());
+    let now = now_ms();
+    let old = lan_ticket(
+        &uid("kt-yesterday"),
+        now - 20 * H,
+        vec![line(&uid("l-y"), false)],
+    );
+    let fresh = lan_ticket(&uid("kt-now"), now - 60_000, vec![line(&uid("l-n"), false)]);
+    lan::LanInbound::lan_sync(
+        &b,
+        &offer(vec![
+            fired_entry("m-old", &old, now - 20 * H),
+            fired_entry("m-new", &fresh, now - 60_000),
+        ]),
+    );
+    assert_eq!(
+        board_ids(&core).await,
+        vec![uid("kt-now")],
+        "yesterday's fire is not on the board"
+    );
+    assert_eq!(
+        heard
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| *e == "kitchen.fired")
+            .count(),
+        1,
+        "and only today's is announced"
+    );
+    // A copy already stored ages out the same way.
+    crate::lan_kds_write(
+        &core.store,
+        &[lan_ticket(
+            &uid("kt-13h"),
+            now - 13 * H,
+            vec![line(&uid("l-13"), false)],
+        )],
+        now_ms(),
+    );
+    assert!(board_ids(&core).await.is_empty());
+    assert!(
+        crate::lan_kds_read(&core.store).is_empty(),
+        "and is dropped from storage"
+    );
+}
+
+/// A ticket the server retired leaves the feed at once (a delete the device
+/// records as a tombstone): its LAN copy goes with it.
+#[tokio::test]
+async fn a_lan_copy_of_a_ticket_that_left_the_feed_gives_way() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let id = uid("kt-retired");
+    crate::lan_kds_write(
+        &core.store,
+        &[lan_ticket(
+            &id,
+            now_ms() - 60_000,
+            vec![line(&uid("l-r"), false)],
+        )],
+        now_ms(),
+    );
+    assert_eq!(board_ids(&core).await, vec![id.clone()]);
+    core.store
+        .with_conn(|c| lan_sync::record_tombstone(c, testkit::BRANCH, "kitchen_ticket", &id, 42))
+        .unwrap();
+    assert!(board_ids(&core).await.is_empty());
+}
+
+/// From madar #21: a LAN copy with every line done leaves the POS board, as a
+/// server ticket does when its last bump closes it; it stays for the kitchen
+/// screen's Ready lane and Recall (APPS-W2-1).
+#[tokio::test]
+async fn a_done_lan_copy_leaves_the_pos_board_and_stays_for_recall() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let id = uid("kt-done");
+    let l = uid("l-done");
+    crate::lan_kds_write(
+        &core.store,
+        &[lan_ticket(&id, now_ms() - 60_000, vec![line(&l, false)])],
+        now_ms(),
+    );
+    crate::lan_kds_apply_bump(&core.store, &l, true, now_ms());
+    assert!(
+        board_ids(&core).await.is_empty(),
+        "done is off the POS board"
+    );
+    let board = core.kds_board(None).await.unwrap();
+    assert_eq!(board.len(), 1, "still on the kitchen screen's read");
+    assert!(board[0].finished_at.is_some(), "with when it was finished");
+    assert!(board[0].ticket.items.iter().all(|i| i.bumped));
+}
+
+/// From madar #21: the same ticket heard again keeps what the cook finished.
+#[test]
+fn a_resent_lan_ticket_keeps_its_finished_lines() {
+    let s = Arc::new(store::Store::open("").unwrap());
+    let now = now_ms();
+    crate::lan_kds_merge_ticket(
+        &s,
+        lan_ticket("kt", now, vec![line("a", true), line("b", false)]),
+        now,
+    );
+    crate::lan_kds_merge_ticket(
+        &s,
+        lan_ticket(
+            "kt",
+            now,
+            vec![line("a", false), line("b", false), line("c", false)],
+        ),
+        now,
+    );
+    let v = crate::lan_kds_read(&s);
+    assert_eq!(
+        v[0].items.iter().map(|l| l.bumped).collect::<Vec<_>>(),
+        vec![true, false, false]
+    );
+}
+
+// ── CORE-W2-6: a fire the server refused ────────────────────────────────────
+
+/// A round fired while the bill was being settled elsewhere is refused on
+/// drain; its LAN copy stayed on every kitchen board for ever. The till that
+/// fired it withdraws it (`kitchen.retracted`), and a board drops it whichever
+/// of the two it hears first.
+#[tokio::test]
+async fn a_refused_fire_is_withdrawn_from_every_kitchen_board() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            StubResponse::json(
+                422,
+                serde_json::json!({ "error": "Cannot add a round to a settled ticket" }),
+            )
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let fired = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    for _ in 0..100 {
+        let dead = waiter
+            .store
+            .list_active()
+            .unwrap()
+            .iter()
+            .any(|o| o.id == fired.ticket_id && o.status == "dead");
+        if dead {
+            break;
+        }
+        let _ = waiter.drain_outbox().await;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let fire = logged(&waiter, "kitchen.fired");
+    assert_eq!(fire.len(), 1);
+    let kt: kds::KdsTicketView = serde_json::from_str(&fire[0].data).unwrap();
+    let withdrawn = logged(&waiter, "kitchen.retracted");
+    assert_eq!(withdrawn.len(), 1, "the refusal is said on the LAN");
+    assert_eq!(withdrawn[0].key, format!("kretract:{}", kt.id));
+
+    // A kitchen screen that heard the fire, then the withdrawal…
+    let kitchen = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b = bridge(&kitchen, Arc::new(Heard::default()));
+    lan::LanInbound::lan_sync(&b, &offer(fire.clone()));
+    assert_eq!(board_ids(&kitchen).await, vec![kt.id.clone()]);
+    lan::LanInbound::lan_sync(&b, &offer(withdrawn.clone()));
+    assert!(board_ids(&kitchen).await.is_empty(), "drops it");
+    // …and one that hears them the other way round never shows it.
+    let late = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let b2 = bridge(&late, Arc::new(Heard::default()));
+    lan::LanInbound::lan_sync(&b2, &offer(withdrawn));
+    lan::LanInbound::lan_sync(&b2, &offer(fire));
+    assert!(board_ids(&late).await.is_empty());
+}
+
+/// Throwing away a dead fire withdraws it too (the refusal may have come
+/// before this build, or the op died while the relay was down).
+#[tokio::test]
+async fn discarding_a_dead_fire_withdraws_it() {
+    let waiter = testkit::offline_core("http://127.0.0.1:1", "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let fired = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let seq = waiter
+        .store
+        .list_active()
+        .unwrap()
+        .iter()
+        .find(|o| o.id == fired.ticket_id)
+        .unwrap()
+        .seq;
+    waiter.store.mark_dead(seq, "refused").unwrap();
+    assert!(waiter
+        .discard_outbox_item(fired.ticket_id.clone(), None)
+        .unwrap());
+    assert_eq!(logged(&waiter, "kitchen.retracted").len(), 1);
+}
+
+// ── CORE-W2-5: the cloud relay key ──────────────────────────────────────────
+
+fn cloud_msg(id: &str, event_type: &str, data: &str) -> lan::LanMessage {
+    lan::LanMessage {
+        msg_id: id.into(),
+        branch_id: testkit::BRANCH.into(),
+        topic: "bookings".into(),
+        event_type: event_type.into(),
+        data: data.into(),
+        hop: 0,
+        sender_id: "till-1".into(),
+        sent_at_ms: now_ms(),
+        replay_op: None,
+    }
+}
+
+/// The relay keyed a cloud event by the SSE id, which restarts at 1 with the
+/// backend: after a deploy a new delivery order under an id a booking used
+/// yesterday was dropped by every LAN-only tablet as "already seen". The key
+/// is the event's content now, whoever relays it.
+#[tokio::test]
+async fn a_cloud_event_under_a_reused_sse_id_still_reaches_a_lan_only_tablet() {
+    let tablet = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let heard = Arc::new(Heard::default());
+    let b = bridge(&tablet, heard.clone());
+    let old_key = format!("cloud:{}:7", testkit::BRANCH);
+    lan::LanInbound::on_lan_message(
+        &b,
+        &cloud_msg(&old_key, "booking.created", r#"{"id":"booking-a"}"#),
+    );
+    lan::LanInbound::on_lan_message(
+        &b,
+        &cloud_msg(&old_key, "delivery.created", r#"{"id":"order-b"}"#),
+    );
+    assert_eq!(
+        *heard.0.lock().unwrap(),
+        vec!["booking.created", "delivery.created"]
+    );
+
+    // The till relaying side: two events under one reused id are two log rows,
+    // and the same event relayed by two tills is one.
+    let till = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let relay = crate::LanCloudRelay {
+        lan: Arc::new(Mutex::new(None)),
+        branch_id: testkit::BRANCH.into(),
+        store: till.store.clone(),
+        device_id: "till-1".into(),
+        skew: till.clock_skew_secs.clone(),
+    };
+    let ev = |t: &str, d: &str| crate::realtime::RealtimeEvent {
+        event_type: t.into(),
+        data: d.into(),
+    };
+    crate::realtime::CloudRelay::relay(
+        &relay,
+        "7",
+        &ev("booking.created", r#"{"id":"booking-a"}"#),
+    );
+    crate::realtime::CloudRelay::relay(&relay, "7", &ev("delivery.created", r#"{"id":"order-b"}"#));
+    let keys: Vec<String> = logged(&till, "booking.created")
+        .into_iter()
+        .chain(logged(&till, "delivery.created"))
+        .map(|e| e.key)
+        .collect();
+    assert_eq!(keys.len(), 2, "{keys:?}");
+    // A new till's relay of the booking reaches the tablet under its content key:
+    // the tablet has it already (from the old till's relay) and stays quiet.
+    let booking = logged(&till, "booking.created").remove(0);
+    lan::LanInbound::on_lan_message(
+        &b,
+        &cloud_msg(&booking.key, "booking.created", r#"{"id":"booking-a"}"#),
+    );
+    assert_eq!(
+        heard.0.lock().unwrap().len(),
+        2,
+        "one event, one effect, whoever relayed it"
+    );
+}
+
+// ── CORE-U7: the mirror backup re-arms ──────────────────────────────────────
+
+/// A peer's later tap was not recorded when the earlier backup row for that
+/// line had been sent (`acked`) or was being sent (`inflight`): if the peer
+/// then died, the backup held the wrong direction.
+#[test]
+fn a_later_tap_rearms_a_mirror_backup_already_sent() {
+    let s = store::Store::open("").unwrap();
+    let op = |dir: &str| store::NewOutboxOp {
+        id: "lanmirror:kline:L1".into(),
+        op_type: "lan_mirror".into(),
+        idempotency_key: "kline:L1".into(),
+        payload: format!(r#"{{"op":"{dir}_kitchen_item","item_id":"L1"}}"#),
+        event_at: "2026-12-12T10:00:00Z".into(),
+        ..Default::default()
+    };
+    let row = |s: &store::Store| -> (String, String) {
+        s.with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT status, payload FROM outbox WHERE id='lanmirror:kline:L1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?)
+        })
+        .unwrap()
+    };
+    s.upsert_mirror(&op("bump")).unwrap();
+    for sent in ["inflight", "acked"] {
+        s.with_conn(|c| {
+            Ok(c.execute(
+                "UPDATE outbox SET status=?1 WHERE id='lanmirror:kline:L1'",
+                [sent],
+            )?)
+        })
+        .unwrap();
+        let dir = if sent == "inflight" { "unbump" } else { "bump" };
+        s.upsert_mirror(&op(dir)).unwrap();
+        let (status, payload) = row(&s);
+        assert_eq!(status, "pending", "after {sent}");
+        assert!(
+            payload.contains(&format!("\"{dir}_kitchen_item\"")),
+            "after {sent}: {payload}"
+        );
+    }
+}
+
+// ── CORE-W2-1: own queue past the window ─────────────────────────────────────
+
+/// A still-queued op older than the window is not put in the LAN log: every
+/// peer would refuse it, and it would be pruned and logged again each digest.
+#[tokio::test]
+async fn an_own_queued_op_past_the_window_is_not_offered() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    for (id, age) in [("old", 40 * H), ("new", 60_000)] {
+        core.store
+            .enqueue(&store::NewOutboxOp {
+                id: id.into(),
+                op_type: "bump_kitchen".into(),
+                idempotency_key: format!("{id}:bump"),
+                payload: serde_json::json!({ "item_id": uid(id) }).to_string(),
+                event_at: rfc(now_ms() - age),
+                user_id: Some(testkit::TELLER.into()),
+                ..Default::default()
+            })
+            .unwrap();
+    }
+    core.lan_log_own_queue();
+    let keys: Vec<String> = logged(&core, "kitchen.item_bumped")
+        .into_iter()
+        .map(|e| e.key)
+        .collect();
+    assert_eq!(keys, vec![format!("{}{}", lan_sync::LINE_KEY, uid("new"))]);
+}
+
+// ── APPS-W2-5: routed LAN projections ───────────────────────────────────────
+
+/// Every LAN fire carried no station and no table: a non-default kitchen
+/// screen saw none of them and the default one got every line. Routed as the
+/// server routes it now, with the table's name.
+#[tokio::test]
+async fn a_fired_round_reaches_the_lan_routed_and_with_its_table() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_kitchen(&core, "kds");
+    let table = uid("t4");
+    crate::held::save_floor(
+        &core.store,
+        "[]",
+        &serde_json::json!([{ "id": table, "label": "T4" }]).to_string(),
+    )
+    .unwrap();
+    core.cart_add(Some(table.clone()), uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.cart_add(Some(table.clone()), uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    core.fire_ticket(Some(table), None, None, None, None, None)
+        .await
+        .unwrap();
+    let fire = logged(&core, "kitchen.fired");
+    assert_eq!(fire.len(), 1);
+    let t: kds::KdsTicketView = serde_json::from_str(&fire[0].data).unwrap();
+    assert_eq!(t.table_label.as_deref(), Some("T4"));
+    let by_name: Vec<(String, Option<String>, Option<String>)> = t
+        .items
+        .iter()
+        .map(|l| (l.name.clone(), l.station_id.clone(), l.station_name.clone()))
+        .collect();
+    assert_eq!(
+        by_name,
+        vec![
+            ("Burger".into(), Some(uid("grill")), Some("Grill".into())),
+            ("Cola".into(), Some(uid("bar")), Some("Bar".into())),
+        ]
+    );
+}
+
+// ── APPS-U1: a counter sale on the kitchen ──────────────────────────────────
+
+/// A counter sale never reached a kitchen screen: the server skipped replayed
+/// sales and the LAN carried waiter fires only. At a branch with kitchen
+/// screens the till now puts the sale on the LAN at once, under the ids the
+/// server derives from the sale's key; at a `till` branch nothing changes.
+#[tokio::test]
+async fn a_counter_sale_reaches_the_kitchen_screens_over_the_lan() {
+    // Review S3: only where a kitchen screen is registered (a `kds` device),
+    // not merely `kds` mode from printer stations.
+    for (mode, screen, expect) in [
+        ("kds", true, true),
+        ("both", true, true),
+        ("kds", false, false),
+        ("till", true, false),
+        ("off", true, false),
+    ] {
+        let mode_label = format!("{mode}/screen={screen}");
+        let mode = mode_label.as_str();
+        let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+        seed_methods(&core);
+        seed_kitchen(&core, mode.split('/').next().unwrap());
+        if screen {
+            seed_kitchen_screen(&core);
+        }
+        core.open_till(0, None).await.unwrap();
+        core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        let receipt = core
+            .checkout(
+                None,
+                crate::checkout::CheckoutInput {
+                    sold_by: None,
+                    serve_split: None,
+                    payment_method_id: "00000000-0000-0000-0000-0000000000e1".into(),
+                    amount_tendered_minor: 1_000,
+                    tip_minor: 0,
+                    tip_payment_method_id: None,
+                    customer_name: None,
+                    notes: None,
+                    splits: vec![],
+                    loyalty_customer_id: None,
+                    dine_in: false,
+                    customer_id: None,
+                    loyalty_redemptions: vec![],
+                },
+            )
+            .await
+            .unwrap();
+        let fire = logged(&core, "kitchen.fired");
+        if !expect {
+            assert!(fire.is_empty(), "{mode}: nothing on the LAN");
+            continue;
+        }
+        assert_eq!(fire.len(), 1, "{mode}");
+        let t: kds::KdsTicketView = serde_json::from_str(&fire[0].data).unwrap();
+        assert_eq!(
+            Some(t.id.clone()),
+            kds::derive_kitchen_ticket_id(&receipt.local_order_id),
+            "{mode}: the server's id"
+        );
+        assert_eq!(t.source_type, "order");
+        assert_eq!(
+            t.kitchen_ref,
+            receipt.order_ref.clone().filter(|r| !r.is_empty()),
+            "{mode}: the sale's ref, as the server's"
+        );
+        assert_eq!(
+            t.items[0].station_id.as_deref(),
+            Some(uid("bar").as_str()),
+            "{mode}: routed"
+        );
+        assert!(
+            fire[0].replay_op.is_none(),
+            "the sale itself rides the LAN as its own op"
+        );
+    }
+}
+
+// ── APPS-W2-1: the kitchen screen's read ────────────────────────────────────
+
+fn synced_ticket(
+    label: &str,
+    closed_ago_min: Option<i64>,
+    reason: Option<&str>,
+) -> serde_json::Value {
+    let now = madar_time::OffsetDateTime::now_utc();
+    let mut t = madar_api::models::KitchenTicketView {
+        id: uuid::Uuid::parse_str(&uid(label)).unwrap(),
+        status: if closed_ago_min.is_some() {
+            "ready".into()
+        } else {
+            "firing".into()
+        },
+        created_at: (now - madar_time::Duration::minutes(40)).rfc3339_z(),
+        items: vec![madar_api::models::KitchenTicketItemView {
+            id: uuid::Uuid::parse_str(&uid(&format!("{label}-line"))).unwrap(),
+            qty: 1,
+            bumped: closed_ago_min.is_some(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    if let Some(m) = closed_ago_min {
+        t.closed_at = Some(Some((now - madar_time::Duration::minutes(m)).rfc3339_z()));
+        t.close_reason = Some(reason.map(str::to_string));
+    }
+    serde_json::to_value(&t).unwrap()
+}
+
+/// The Expo's Ready lane and Recall need a ticket the kitchen finished; the
+/// only read dropped every closed ticket, and the server closes a ticket in
+/// the same statement that makes it ready. The kitchen screen's read keeps
+/// what the kitchen finished in the last half hour.
+#[tokio::test]
+async fn the_kitchen_read_keeps_what_the_kitchen_finished_for_half_an_hour() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_rows(
+        &core,
+        &[
+            ("kitchen_ticket", synced_ticket("open", None, None)),
+            (
+                "kitchen_ticket",
+                synced_ticket("bumped-1", Some(1), Some("bumped")),
+            ),
+            (
+                "kitchen_ticket",
+                synced_ticket("bumped-31", Some(31), Some("bumped")),
+            ),
+            (
+                "kitchen_ticket",
+                synced_ticket("settled-1", Some(1), Some("settled")),
+            ),
+        ],
+    );
+    assert_eq!(
+        board_ids(&core).await,
+        vec![uid("open")],
+        "the POS board is unchanged"
+    );
+    let board = core.kds_board(None).await.unwrap();
+    let got: Vec<(String, bool)> = board
+        .iter()
+        .map(|b| (b.ticket.id.clone(), b.finished_at.is_some()))
+        .collect();
+    assert_eq!(got.len(), 2, "{got:?}");
+    assert!(got.contains(&(uid("open"), false)));
+    assert!(got.contains(&(uid("bumped-1"), true)));
+}
+
+// ── PR #21: an acked bump holds until the pull reaches it ───────────────────
+
+/// Between a bump's ack and the pull that brings the closed ticket, the synced
+/// row still showed the line open: a finished ticket flashed back. The ack's
+/// `X-Madar-Sync-Seq` is kept, and the tap stays until the cursor reaches it.
+#[tokio::test]
+async fn an_acked_bump_stays_until_the_feed_reaches_it() {
+    let stub = Stub::start(|req| {
+        req.path
+            .starts_with("/sync/replay")
+            .then(|| StubResponse::text(204, "").with_header("x-madar-sync-seq", "100"))
+    })
+    .await;
+    let core = testkit::online_core(&stub.base, "").await;
+    seed_rows(
+        &core,
+        &[("kitchen_ticket", synced_ticket("open", None, None))],
+    );
+    let l = uid("open-line");
+    let cursor_key = format!("{}{}", crate::sync_pull::K_NEXT, testkit::BRANCH);
+    core.store.kv_put(&cursor_key, "50").unwrap();
+    core.kds_bump(l.clone()).await.unwrap();
+    for _ in 0..100 {
+        let _ = core.drain_outbox().await;
+        if core.store.pending().unwrap().is_empty() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let open = |v: Vec<kds::KdsTicketView>| {
+        v.iter()
+            .flat_map(|t| t.items.iter())
+            .filter(|i| i.id == l && !i.bumped)
+            .count()
+    };
+    assert_eq!(
+        open(core.kds_list(None).await.unwrap()),
+        0,
+        "acked, the feed not there yet: still done"
+    );
+    core.store.kv_put(&cursor_key, "100").unwrap();
+    assert_eq!(
+        open(core.kds_list(None).await.unwrap()),
+        1,
+        "the feed reached it: the synced row decides"
+    );
+}
+
+// ── APPS-U3: a line whose station was deleted ───────────────────────────────
+
+/// A line routed to a station deleted since showed on no board. A board bound
+/// to the default station takes it.
+#[tokio::test]
+async fn a_line_on_a_deleted_station_shows_on_the_default_station() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_kitchen(&core, "kds");
+    let mut t = synced_ticket("orphan", None, None);
+    t["items"][0]["station_id"] = serde_json::Value::String(uid("deleted-station"));
+    seed_rows(&core, &[("kitchen_ticket", t)]);
+    let at_bar: Vec<String> = core
+        .kds_list(Some(uid("bar")))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
+    assert_eq!(at_bar, vec![uid("orphan")]);
+    assert!(core.kds_list(Some(uid("grill"))).await.unwrap().is_empty());
+}
+
+// ── TILL-U2: a fired round's chits go to the station printers ───────────────
+
+/// The automatic chit of a fired round went to the till's own printer for
+/// every dish (and nowhere when the till had none), while the per-line button
+/// routed. Each dish goes to its station's printer now, else the till's.
+#[tokio::test]
+async fn a_fired_rounds_chits_go_to_each_dishs_station_printer() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_kitchen(&core, "kds");
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    let lines = core.cart_lines(None).unwrap();
+    let targets: Vec<Option<String>> = lines
+        .into_iter()
+        .flat_map(|l| {
+            core.kitchen_round_chits(
+                l,
+                Some("T4".into()),
+                None,
+                42,
+                crate::receipt::PrinterBrand::Epson,
+            )
+        })
+        .map(|c| c.target.host)
+        .collect();
+    assert_eq!(
+        targets,
+        vec![Some("10.0.0.50".to_string()), None],
+        "burger to the grill printer, cola to the till"
+    );
+}
+
+// ── Review round 1 (2026-12-12) ─────────────────────────────────────────────
+
+/// The `kretract:` keys this device logged.
+fn withdrawn(core: &MadarCore) -> Vec<String> {
+    logged(core, "kitchen.retracted")
+        .into_iter()
+        .map(|e| e.key)
+        .collect()
+}
+
+/// Drain until the op is no longer pending (dead or acked), with the retry
+/// budget all but spent so one more failure is the last.
+async fn drain_to_the_end(core: &Arc<MadarCore>, id: &str, spend_budget: bool) {
+    if spend_budget {
+        core.store
+            .with_conn(|c| {
+                Ok(c.execute(
+                    "UPDATE outbox SET attempts = ?1, next_attempt_at = 0 WHERE id = ?2",
+                    rusqlite::params![crate::K_MAX_RETRIES - 1, id],
+                )?)
+            })
+            .unwrap();
+    }
+    for _ in 0..100 {
+        let _ = core.drain_outbox().await;
+        let st = core
+            .store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.id == id)
+            .map(|o| o.status);
+        if st.as_deref() != Some("pending") && st.as_deref() != Some("inflight") {
+            return;
+        }
+        core.store
+            .with_conn(|c| {
+                Ok(c.execute("UPDATE outbox SET next_attempt_at = 0 WHERE id = ?1", [id])?)
+            })
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// B1: a backend that answers 5xx for a few minutes made every queued fire
+/// and counter sale exhaust its retries and withdraw itself from the kitchen
+/// boards while the kitchen still had to make it. A transient failure says
+/// nothing about whether the ticket will exist: nothing is withdrawn.
+#[tokio::test]
+async fn a_five_minute_5xx_spell_takes_nothing_off_the_boards() {
+    let stub = Stub::start(|req| {
+        req.path
+            .starts_with("/sync/replay")
+            .then(|| StubResponse::text(503, "busy"))
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    seed_methods(&waiter);
+    seed_kitchen(&waiter, "kds");
+    seed_kitchen_screen(&waiter);
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let fired = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &fired.ticket_id, true).await;
+    let st = waiter
+        .store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .find(|o| o.id == fired.ticket_id)
+        .map(|o| o.status);
+    assert_eq!(st.as_deref(), Some("dead"), "the retries ran out");
+    assert!(
+        withdrawn(&waiter).is_empty(),
+        "but the fire stays on the boards"
+    );
+}
+
+/// B1: a counter sale is withdrawn only when the server definitively refused
+/// it (a coded 4xx), never because the server was unreachable or erroring.
+#[tokio::test]
+async fn a_counter_sale_is_withdrawn_only_when_refused_outright() {
+    for (status, expect) in [(422u16, 1usize), (503, 0)] {
+        let stub = Stub::start(move |req| {
+            req.path.starts_with("/sync/replay").then(|| {
+                if req.body.contains("create_order") {
+                    StubResponse::json(
+                        status,
+                        serde_json::json!({ "error": "refused", "code": "VALIDATION" }),
+                    )
+                } else {
+                    StubResponse::json(
+                        200,
+                        serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+                    )
+                }
+            })
+        })
+        .await;
+        let till = testkit::online_core(&stub.base, "").await;
+        seed_methods(&till);
+        seed_kitchen(&till, "kds");
+        seed_kitchen_screen(&till);
+        till.open_till(0, None).await.unwrap();
+        till.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        let receipt = till.checkout(None, cash_sale()).await.unwrap();
+        assert_eq!(logged(&till, "kitchen.fired").len(), 1);
+        drain_to_the_end(&till, &receipt.local_order_id, status >= 500).await;
+        assert_eq!(withdrawn(&till).len(), expect, "status {status}");
+    }
+}
+
+fn cash_sale() -> crate::checkout::CheckoutInput {
+    crate::checkout::CheckoutInput {
+        sold_by: None,
+        serve_split: None,
+        payment_method_id: "00000000-0000-0000-0000-0000000000e1".into(),
+        amount_tendered_minor: 1_000,
+        tip_minor: 0,
+        tip_payment_method_id: None,
+        customer_name: None,
+        notes: None,
+        splits: vec![],
+        loyalty_customer_id: None,
+        dine_in: false,
+        customer_id: None,
+        loyalty_redemptions: vec![],
+    }
+}
+
+/// S2 (coordinator): a counter sale replayed more than 30 min late is
+/// recorded closed on the server, but its LAN copy stays on the board until a
+/// cook bumps it (or it is 12 h old): never pull a ticket the kitchen may
+/// still be making.
+#[tokio::test]
+async fn a_late_counter_sale_closed_on_the_server_stays_until_the_cook_bumps_it() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let id = uid("kt-late-sale");
+    let l = uid("kt-late-sale-line");
+    let mut copy = lan_ticket(&id, now_ms() - 40 * 60_000, vec![line(&l, false)]);
+    copy.source_type = "order".into();
+    crate::lan_kds_write(&core.store, &[copy], now_ms());
+    let mut row = synced_ticket("kt-late-sale", Some(0), Some("settled"));
+    row["id"] = serde_json::Value::String(id.clone());
+    row["source_type"] = "order".into();
+    row["items"][0]["id"] = serde_json::Value::String(l.clone());
+    row["items"][0]["bumped"] = false.into();
+    seed_rows(&core, &[("kitchen_ticket", row)]);
+    assert_eq!(
+        board_ids(&core).await,
+        vec![id.clone()],
+        "still on the board, unbumped"
+    );
+    crate::lan_kds_apply_bump(&core.store, &l, true, now_ms());
+    assert!(
+        board_ids(&core).await.is_empty(),
+        "the cook bumped it: done"
+    );
+}
+
+/// N10: a till published a LAN copy under its cached mode and routes; the
+/// server, under newer ones, made no kitchen ticket. Once the feed has passed
+/// the op's ack and holds no ticket for it, the copy is withdrawn.
+#[tokio::test]
+async fn a_lan_copy_the_server_made_no_ticket_for_is_withdrawn_once_the_feed_passes_it() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            StubResponse::json(
+                201,
+                serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+            )
+            .with_header("x-madar-sync-seq", "100")
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    seed_kitchen(&waiter, "kds");
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let fired = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &fired.ticket_id, false).await;
+    let cursor_key = format!("{}{}", crate::sync_pull::K_NEXT, testkit::BRANCH);
+    waiter.store.kv_put(&cursor_key, "99").unwrap();
+    waiter.settle_kitchen_watches();
+    assert!(
+        withdrawn(&waiter).is_empty(),
+        "the feed has not reached the ack yet"
+    );
+    waiter.store.kv_put(&cursor_key, "100").unwrap();
+    waiter.settle_kitchen_watches();
+    assert_eq!(
+        withdrawn(&waiter).len(),
+        1,
+        "past the ack and no ticket: withdrawn"
+    );
+}
+
+/// S13 / N3: the relay stamps and the done time use the server-corrected
+/// clock, as every age rule here does, never the raw device clock.
+#[tokio::test]
+async fn relay_stamps_and_done_times_use_the_corrected_clock() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    core.clock_skew_secs
+        .store(3 * 3600, std::sync::atomic::Ordering::Relaxed);
+    let relay = crate::LanCloudRelay {
+        lan: Arc::new(Mutex::new(None)),
+        branch_id: testkit::BRANCH.into(),
+        store: core.store.clone(),
+        device_id: "till-1".into(),
+        skew: core.clock_skew_secs.clone(),
+    };
+    let ev = crate::realtime::RealtimeEvent {
+        event_type: "booking.created".into(),
+        data: r#"{"id":"b"}"#.into(),
+    };
+    crate::realtime::CloudRelay::relay(&relay, "7", &ev);
+    let stamp = logged(&core, "booking.created")[0].sent_at_ms;
+    assert!(
+        (stamp - core.corrected_now_ms()).abs() < 60_000,
+        "stamped on the corrected clock"
+    );
+    // A LAN copy going done now is finished now, by the corrected clock.
+    let id = uid("kt-skew");
+    let l = uid("kt-skew-line");
+    crate::lan_kds_write(
+        &core.store,
+        &[lan_ticket(
+            &id,
+            core.corrected_now_ms() - 60_000,
+            vec![line(&l, false)],
+        )],
+        core.corrected_now_ms(),
+    );
+    crate::lan_kds_apply_bump(&core.store, &l, true, core.corrected_now_ms());
+    let board = core.kds_board(None).await.unwrap();
+    assert_eq!(board.len(), 1, "on the Ready lane, not already 3 h old");
+}
+
+// ── Review round 2 ──────────────────────────────────────────────────────────
+
+/// The round op this device queued last.
+fn round_op(core: &MadarCore) -> store::OutboxItem {
+    core.store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .rfind(|o| o.op_type == "ticket_add_round")
+        .expect("a queued round")
+}
+
+/// Blocker 1: a 404 on a round means the server lacks the bill YET (a peer's
+/// bill not synced, or keyed as only the peer knew it), never "this ticket
+/// will never exist". The round stays on every kitchen board.
+#[tokio::test]
+async fn a_round_the_server_answers_404_keeps_its_lan_copy() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            if req.body.contains("add_ticket_round") {
+                StubResponse::json(404, serde_json::json!({ "error": "Open ticket not found" }))
+            } else {
+                StubResponse::json(
+                    201,
+                    serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+                )
+            }
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &bill.ticket_id, false).await;
+    waiter
+        .cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    waiter
+        .add_ticket_round(None, bill.ticket_id.clone())
+        .await
+        .unwrap();
+    let round = round_op(&waiter);
+    drain_to_the_end(&waiter, &round.id, false).await;
+    assert_eq!(
+        waiter
+            .store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.id == round.id)
+            .map(|o| o.status)
+            .as_deref(),
+        Some("dead"),
+        "kept in the stuck list"
+    );
+    assert!(withdrawn(&waiter).is_empty(), "and on the boards");
+}
+
+/// Blocker 1 (the race): the round and a peer's backup of it pass the key
+/// check together and the loser hits the key. The server says the round IS
+/// there; the till acks it and withdraws nothing.
+#[tokio::test]
+async fn a_round_the_server_already_holds_is_acked() {
+    let stub = Stub::start(|req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            if req.body.contains("add_ticket_round") {
+                StubResponse::json(
+                    409,
+                    serde_json::json!({ "error": "Database error: duplicate key", "code": "REPLAY_ALREADY_APPLIED" }),
+                )
+            } else {
+                StubResponse::json(201, serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }))
+            }
+        })
+    })
+    .await;
+    let waiter = testkit::online_core(&stub.base, "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    drain_to_the_end(&waiter, &bill.ticket_id, false).await;
+    waiter
+        .cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    waiter
+        .add_ticket_round(None, bill.ticket_id.clone())
+        .await
+        .unwrap();
+    let round = round_op(&waiter);
+    drain_to_the_end(&waiter, &round.id, false).await;
+    assert!(
+        !waiter
+            .store
+            .list_active()
+            .unwrap()
+            .iter()
+            .any(|o| o.id == round.id),
+        "acked"
+    );
+    assert!(withdrawn(&waiter).is_empty());
+}
+
+/// Blocker 1 (the root bug): till B fires round 2 onto a bill till A opened
+/// while the internet was down. B knows the bill only from A's LAN copy, so
+/// the round names A's key, and it went out before the bill had landed: a
+/// 404 for ever, and the sale lost. The round now waits for B's backup of
+/// A's bill, and goes out under A's key (which the server resolves).
+#[tokio::test]
+async fn a_round_on_a_peers_lan_only_bill_waits_for_that_bill() {
+    let a = testkit::offline_core("http://127.0.0.1:1", "").await;
+    a.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = a
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let fire_env = logged(&a, "kitchen.fired")[0]
+        .replay_op
+        .clone()
+        .expect("the fire's envelope");
+
+    // The first copy of the bill meets a busy server; everything else lands.
+    let seen: Arc<Mutex<Vec<(String, u16)>>> = Arc::new(Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let stub = Stub::start(move |req| {
+        req.path.starts_with("/sync/replay").then(|| {
+            let mut log = log.lock().unwrap();
+            let first_fire = req.body.contains("fire_open_ticket")
+                && !log.iter().any(|(b, _)| b.contains("fire_open_ticket"));
+            let status = if first_fire { 503 } else { 201 };
+            log.push((req.body.clone(), status));
+            if status == 503 {
+                StubResponse::text(503, "busy")
+            } else {
+                StubResponse::json(
+                    201,
+                    serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+                )
+            }
+        })
+    })
+    .await;
+    let b = testkit::online_core(&stub.base, "").await;
+    crate::mirror_replay_op(&b.store, &fire_env);
+    b.cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    b.add_ticket_round(None, bill.ticket_id.clone())
+        .await
+        .unwrap();
+    for _ in 0..100 {
+        let _ = b.drain_outbox().await;
+        if b.store.list_active().unwrap().is_empty() {
+            break;
+        }
+        b.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET next_attempt_at = 0", [])?))
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let log = seen.lock().unwrap().clone();
+    let landed = log
+        .iter()
+        .position(|(b, st)| b.contains("fire_open_ticket") && *st == 201)
+        .expect("the bill landed");
+    let round = log
+        .iter()
+        .position(|(b, _)| b.contains("add_ticket_round"))
+        .expect("the round was sent");
+    assert!(
+        landed < round,
+        "the round went only after the bill: {log:?}"
+    );
+    assert!(
+        log[round].0.contains(&bill.ticket_id),
+        "under the bill's key: {}",
+        log[round].0
+    );
+}
+
+/// S4 (nit): a fire or round that reaches the server late is aged from when
+/// it was fired, so the queued op says when that was (additive).
+#[tokio::test]
+async fn a_queued_fire_and_round_say_when_they_were_fired() {
+    let waiter = testkit::offline_core("http://127.0.0.1:1", "").await;
+    waiter
+        .cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = waiter
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    waiter
+        .cart_add(None, uid("fries"), "Fries".into(), 2_000)
+        .unwrap();
+    waiter.add_ticket_round(None, bill.ticket_id).await.unwrap();
+    let ops = waiter.store.list_active().unwrap();
+    assert_eq!(ops.len(), 2);
+    for item in ops {
+        let Ok((env, _)) = waiter.replay_envelope(&item) else {
+            panic!("{}: no envelope", item.op_type)
+        };
+        assert_eq!(
+            env["occurred_at"].as_str(),
+            Some(item.event_at.as_str()),
+            "{}",
+            item.op_type
+        );
+    }
+}
+
+// ── Review round 3 ──────────────────────────────────────────────────────────
+
+/// A stub server for till B: the till's own ops land; a peer's fire is
+/// answered `fire`, a settle `settle`; while `down`, everything is a 503.
+fn till_server(
+    down: Arc<std::sync::atomic::AtomicBool>,
+    fire: u16,
+    settle: u16,
+    seen: Arc<Mutex<Vec<(String, u16)>>>,
+) -> impl Fn(&testkit::SeenRequest) -> Option<StubResponse> + Send + Sync + 'static {
+    move |r| {
+        if !r.path.starts_with("/sync/replay") {
+            return None;
+        }
+        let body = r.json();
+        let op = body["op"].as_str().unwrap_or("").to_string();
+        let status = match op.as_str() {
+            _ if down.load(std::sync::atomic::Ordering::SeqCst) => 503,
+            "fire_open_ticket" => fire,
+            "settle_open_ticket" => settle,
+            _ => 201,
+        };
+        seen.lock().unwrap().push((op.clone(), status));
+        Some(match (op.as_str(), status) {
+            (_, 503) => StubResponse::text(503, "busy"),
+            (_, 404) => StubResponse::json(
+                404,
+                serde_json::json!({ "error": "Not found: Open ticket not found" }),
+            ),
+            (_, 409) => StubResponse::json(
+                409,
+                serde_json::json!({ "error": "Conflict: the table is taken" }),
+            ),
+            ("open_till", _) => StubResponse::json(
+                201,
+                serde_json::json!({
+                    "id": body["request"]["id"], "branch_id": testkit::BRANCH, "teller_id": testkit::TELLER,
+                    "teller_name": "Sara", "status": "open", "opening_cash": body["request"]["opening_cash"],
+                    "opened_at": body["request"]["opened_at"], "opening_cash_was_edited": false,
+                    "verification": "unverified", "opened_while_another_open": false, "disagreement_count": 0
+                }),
+            ),
+            ("create_order", _) => {
+                let req = &body["request"];
+                StubResponse::json(
+                    201,
+                    serde_json::json!({
+                        "id": uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, req["idempotency_key"].as_str().unwrap().as_bytes()),
+                        "branch_id": req["branch_id"], "till_id": req["till_id"], "shift_id": req["till_id"],
+                        "teller_id": testkit::TELLER, "teller_name": "Sara", "order_number": 7, "order_ref": req["order_ref"],
+                        "status": "completed", "order_type": "takeaway", "payment_method": req["payment_method"],
+                        "payment_legs": [], "subtotal": req["subtotal"], "tax_amount": req["tax_amount"],
+                        "total_amount": req["total_amount"], "discount_amount": 0, "discount_value": 0, "delivery_fee": 0,
+                        "created_at": req["created_at"], "items": []
+                    }),
+                )
+            }
+            _ => StubResponse::json(
+                status,
+                serde_json::json!({ "id": uuid::Uuid::new_v4().to_string() }),
+            ),
+        })
+    }
+}
+
+/// Drain every op as far as it will go (backoffs skipped).
+async fn drain_all(core: &Arc<MadarCore>) {
+    for _ in 0..200 {
+        let _ = core.drain_outbox().await;
+        let live = core
+            .store
+            .list_active()
+            .unwrap()
+            .iter()
+            .any(|o| o.status == "pending" || o.status == "inflight");
+        if !live {
+            return;
+        }
+        core.store
+            .with_conn(|c| Ok(c.execute("UPDATE outbox SET next_attempt_at = 0", [])?))
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+/// Till A opens table 5 while the internet is down; till B hears it (its
+/// backup of A's fire) and takes the payment for it, then rings on.
+async fn till_b_settles_a_peers_bill(
+    stub: &Stub,
+    down: &Arc<std::sync::atomic::AtomicBool>,
+) -> (Arc<MadarCore>, String, String) {
+    let a = testkit::offline_core("http://127.0.0.1:1", "").await;
+    a.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    let bill = a
+        .fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let fire_env = logged(&a, "kitchen.fired")[0].replay_op.clone().unwrap();
+    let b = testkit::online_core(&stub.base, "").await;
+    seed_methods(&b);
+    let till = b.open_till(0, None).await.unwrap().till.unwrap();
+    drain_all(&b).await;
+    down.store(true, std::sync::atomic::Ordering::SeqCst);
+    crate::mirror_replay_op(&b.store, &fire_env);
+    b.settle_ticket(
+        bill.ticket_id.clone(),
+        till.id.clone(),
+        "00000000-0000-0000-0000-0000000000e1".into(),
+        Some(5_000),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        vec![],
+        vec![],
+        false,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("settled on B");
+    (b, bill.ticket_id, till.id)
+}
+
+fn status_of(core: &MadarCore, op_type: &str) -> Vec<String> {
+    core.store
+        .list_active()
+        .unwrap()
+        .into_iter()
+        .filter(|o| o.op_type == op_type)
+        .map(|o| o.status)
+        .collect()
+}
+
+/// Round 3 blocker: the server refuses A's fire (a table race), so B's
+/// backup of it goes dead. A dead backup holds nothing: B's settle gets the
+/// server's own answer (here a 404: the bill is not there), and every later
+/// op of B's till (a sale, a refund, cash, the close) drains.
+#[tokio::test]
+async fn a_dead_backup_of_a_peers_refused_fire_holds_nothing() {
+    let down = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let stub = Stub::start(till_server(down.clone(), 409, 404, seen.clone())).await;
+    let (b, _bill, _till) = till_b_settles_a_peers_bill(&stub, &down).await;
+    b.cart_add(None, uid("cola"), "Cola".into(), 1_000).unwrap();
+    let sale = b.checkout(None, cash_sale()).await.unwrap();
+    b.refund_order(
+        sale.local_order_id.clone(),
+        500,
+        "Cash".into(),
+        "customer_request".into(),
+        None,
+    )
+    .await
+    .unwrap();
+    b.record_cash_movement(-300, "change run".into(), Some("pay_out".into()), None)
+        .await
+        .unwrap();
+    b.close_till(0, None, vec![]).await.unwrap();
+    // The internet returns.
+    down.store(false, std::sync::atomic::Ordering::SeqCst);
+    drain_all(&b).await;
+    assert_eq!(
+        status_of(&b, "lan_mirror"),
+        vec!["dead"],
+        "the refused fire's backup"
+    );
+    assert_eq!(
+        status_of(&b, "settle_open_ticket"),
+        vec!["dead"],
+        "the settle had its answer"
+    );
+    for op in [
+        "create_order",
+        "refund_order",
+        "cash_movement",
+        "close_till",
+    ] {
+        assert!(
+            status_of(&b, op).is_empty(),
+            "{op} drained: {:?}",
+            b.store.list_active().unwrap()
+        );
+    }
+    assert!(seen
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|(op, st)| op == "settle_open_ticket" && *st == 404));
+}
+
+/// Round 3 blocker: A's fire landed, but B's backup ran out of retries first.
+/// The dead backup holds nothing; B's settle lands under A's key (the server
+/// resolves it).
+#[tokio::test]
+async fn a_settle_behind_a_backup_that_ran_out_of_retries_lands() {
+    let down = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let stub = Stub::start(till_server(down.clone(), 503, 201, seen.clone())).await;
+    let (b, bill, _till) = till_b_settles_a_peers_bill(&stub, &down).await;
+    down.store(false, std::sync::atomic::Ordering::SeqCst);
+    let backup = format!("lanmirror:fire_open_ticket:{bill}");
+    drain_to_the_end(&b, &backup, true).await;
+    assert_eq!(status_of(&b, "lan_mirror"), vec!["dead"], "retries used up");
+    drain_all(&b).await;
+    assert!(
+        status_of(&b, "settle_open_ticket").is_empty(),
+        "the settle landed"
+    );
+    let sent = stub.requests("/sync/replay");
+    let settle = sent
+        .iter()
+        .map(|r| r.json())
+        .find(|e| e["op"] == "settle_open_ticket")
+        .unwrap();
+    assert_eq!(settle["ticket_id"], bill.as_str(), "under A's key");
+}
+
+/// Round 3 (the small gap): the settle waited on whichever of its
+/// dependencies was queued last, so with B's till open still queued the
+/// backup was not waited for, and the settle could reach the server before
+/// the bill. A bill op now waits at drain time for the bill's live backup,
+/// whatever else it waits on, and also when the backup arrived after it.
+#[tokio::test]
+async fn a_bill_op_waits_for_the_bills_live_backup_at_drain_time() {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    let enqueue =
+        |id: &str, op: &str, till: Option<&str>, payload: serde_json::Value, dep: Option<i64>| {
+            core.store
+                .enqueue(&store::NewOutboxOp {
+                    id: id.into(),
+                    op_type: op.into(),
+                    idempotency_key: id.into(),
+                    payload: payload.to_string(),
+                    event_at: core.corrected_now().rfc3339(),
+                    depends_on_seq: dep,
+                    till_id: till.map(str::to_string),
+                    ..Default::default()
+                })
+                .unwrap()
+        };
+    let backup = enqueue(
+        "lanmirror:fire_open_ticket:K",
+        "lan_mirror",
+        None,
+        serde_json::json!({ "op": "fire_open_ticket", "request": { "idempotency_key": "K" } }),
+        None,
+    );
+    let open = enqueue(
+        "till-b",
+        "open_till",
+        Some("till-b"),
+        serde_json::json!({}),
+        None,
+    );
+    let settle_seq = enqueue(
+        "K:settle",
+        "settle_open_ticket",
+        Some("till-b"),
+        serde_json::json!({ "ticket_id": "K", "request": {} }),
+        Some(open),
+    );
+    let item = |seq: i64| {
+        core.store
+            .list_active()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.seq == seq)
+            .unwrap()
+    };
+    core.store.mark_acked(open, None).unwrap();
+    assert!(
+        core.store.must_wait(&item(settle_seq)).unwrap(),
+        "the backup is still on its way"
+    );
+    core.store.mark_dead(backup, "409").unwrap();
+    assert!(
+        !core.store.must_wait(&item(settle_seq)).unwrap(),
+        "a dead backup holds nothing"
+    );
+    // A round queued BEFORE its bill's backup arrived waits once it is here.
+    let round = enqueue(
+        "r2",
+        "ticket_add_round",
+        None,
+        serde_json::json!({ "ticket_id": "K2", "round_id": "r2", "request": { "items": [] } }),
+        None,
+    );
+    assert!(!core.store.must_wait(&item(round)).unwrap());
+    enqueue(
+        "lanmirror:fire_open_ticket:K2",
+        "lan_mirror",
+        None,
+        serde_json::json!({ "op": "fire_open_ticket", "request": { "idempotency_key": "K2" } }),
+        None,
+    );
+    assert!(
+        core.store.must_wait(&item(round)).unwrap(),
+        "behind the backup that came later"
+    );
+}
+
+// ── "Send to kitchen" before payment (madar #21 by CompleteGlory, Release C.1) ──
+
+fn checkout_input() -> crate::checkout::CheckoutInput {
+    crate::checkout::CheckoutInput {
+        sold_by: None,
+        serve_split: None,
+        payment_method_id: "00000000-0000-0000-0000-0000000000e1".into(),
+        amount_tendered_minor: 100_000,
+        tip_minor: 0,
+        tip_payment_method_id: None,
+        customer_name: None,
+        notes: None,
+        splits: vec![],
+        loyalty_customer_id: None,
+        dine_in: false,
+        customer_id: None,
+        loyalty_redemptions: vec![],
+    }
+}
+
+/// The queued `send_cart_to_kitchen` requests, oldest first.
+fn cart_sends(core: &MadarCore) -> Vec<serde_json::Value> {
+    core.store
+        .pending()
+        .unwrap()
+        .into_iter()
+        .filter(|i| i.op_type == "send_cart_to_kitchen")
+        .map(|i| serde_json::from_str(&i.payload).unwrap())
+        .collect()
+}
+
+async fn kitchen_branch_core(mode: &str, screen: bool) -> MadarCore {
+    let core = testkit::offline_core("http://127.0.0.1:1", "").await;
+    seed_methods(&core);
+    seed_kitchen(&core, mode);
+    if screen {
+        seed_kitchen_screen(&core);
+    }
+    core.open_till(0, None).await.unwrap();
+    core
+}
+
+/// A counter cart sent to the kitchen before it is charged is ONE kitchen
+/// ticket from the send to the sale: on the LAN at once and queued for the
+/// server under the cart's key, with every dish numbered as the server
+/// numbers a sale's lines; the sale is rung under that same key, so its
+/// ticket is the one already on the board, and the next cart is a new order.
+#[tokio::test]
+async fn a_sent_cart_is_one_kitchen_ticket_through_its_sale() {
+    let core = kitchen_branch_core("kds", true).await;
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert!(core.kitchen_send_cart(None).await.unwrap(), "sent");
+
+    let sends = cart_sends(&core);
+    assert_eq!(sends.len(), 1);
+    let req: madar_sync::kitchen::SendCartRequest =
+        serde_json::from_value(sends[0].clone()).expect("madar-shared's request");
+    let key = req.cart_key.to_string();
+    assert_eq!(req.branch_id.to_string(), testkit::BRANCH);
+    assert_eq!(
+        req.lines
+            .iter()
+            .map(|l| (l.menu_item_id.map(|m| m.to_string()), l.name.as_str(), l.qty))
+            .collect::<Vec<_>>(),
+        vec![
+            (Some(uid("burger")), "Burger", 1),
+            (Some(uid("cola")), "Cola", 1)
+        ],
+        "every dish, in cart order"
+    );
+    assert!(req.sent_at.is_some(), "aged from when it was sent");
+
+    let fired = logged(&core, "kitchen.fired");
+    assert_eq!(fired.len(), 1);
+    let t: kds::KdsTicketView = serde_json::from_str(&fired[0].data).unwrap();
+    let kt = kds::derive_kitchen_ticket_id(&key).unwrap();
+    assert_eq!(t.id, kt, "the id the server derives from the cart's key");
+    assert_eq!(
+        t.items.iter().map(|l| l.id.clone()).collect::<Vec<_>>(),
+        vec![
+            kds::derive_kitchen_item_id(&kt, 0),
+            kds::derive_kitchen_item_id(&kt, 1)
+        ]
+    );
+    assert!(fired[0].replay_op.is_none(), "the op stays this till's to send");
+
+    // Sent again: the same key, so the server updates the same ticket.
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let sends = cart_sends(&core);
+    assert_eq!(sends.len(), 2);
+    assert_eq!(sends[1]["cart_key"].as_str(), Some(key.as_str()));
+
+    let receipt = core.checkout(None, checkout_input()).await.unwrap();
+    assert_eq!(
+        receipt.local_order_id, key,
+        "the sale is rung under the cart's key: the server takes its ticket over"
+    );
+    let fired = logged(&core, "kitchen.fired");
+    assert!(
+        fired.iter().all(|e| serde_json::from_str::<kds::KdsTicketView>(&e.data)
+            .unwrap()
+            .id
+            == kt),
+        "the sale's LAN copy is the same ticket, never a second one"
+    );
+
+    // The next cart is a new order for the kitchen.
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let sends = cart_sends(&core);
+    assert_ne!(sends.last().unwrap()["cart_key"].as_str(), Some(key.as_str()));
+}
+
+/// Only where a kitchen screen takes it (the server's rule for a counter
+/// sale, review S3): nothing goes from a `till` branch, from `kds` stations
+/// kept for printers only, or for a table's cart.
+#[tokio::test]
+async fn a_cart_goes_to_the_kitchen_only_where_a_screen_takes_it() {
+    for (mode, screen, expect) in [
+        ("both", true, true),
+        ("kds", false, false),
+        ("till", true, false),
+        ("off", true, false),
+    ] {
+        let core = kitchen_branch_core(mode, screen).await;
+        core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+            .unwrap();
+        assert_eq!(
+            core.kitchen_send_cart(None).await.unwrap(),
+            expect,
+            "{mode}/screen={screen}"
+        );
+        assert_eq!(cart_sends(&core).len(), usize::from(expect));
+        assert_eq!(logged(&core, "kitchen.fired").len(), usize::from(expect));
+    }
+    let core = kitchen_branch_core("kds", true).await;
+    assert!(
+        !core.kitchen_send_cart(None).await.unwrap(),
+        "an empty cart sends nothing"
+    );
+    assert!(
+        !core.kitchen_send_cart(Some(uid("t1"))).await.unwrap(),
+        "a table's cart reaches the kitchen by its fire"
+    );
+}
+
+/// Release B prints a counter sale's kitchen chits after the receipt. A line
+/// the kitchen already had from "Send to kitchen" (the screen, or the
+/// whole-cart chit) is not printed again; a line added or changed since is.
+#[tokio::test]
+async fn the_chits_after_the_receipt_leave_out_what_was_sent() {
+    let core = kitchen_branch_core("both", true).await;
+    core.cart_add(None, uid("burger"), "Burger".into(), 5_000)
+        .unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert_eq!(core.cart_lines_unsent_to_kitchen(None).unwrap().len(), 2);
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    assert!(
+        core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty(),
+        "all of it went"
+    );
+    // One more cola and a tea after the send.
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    core.cart_add(None, uid("tea"), "Tea".into(), 800).unwrap();
+    let left: Vec<(String, i64)> = core
+        .cart_lines_unsent_to_kitchen(None)
+        .unwrap()
+        .into_iter()
+        .map(|l| (l.name, l.qty))
+        .collect();
+    assert_eq!(left, vec![("Cola".into(), 2), ("Tea".into(), 1)]);
+
+    // The paper half alone (no screen at a `till` branch) counts as sent too.
+    let core = kitchen_branch_core("till", false).await;
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    core.cart_mark_kitchen_sent(None).unwrap();
+    assert!(core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
+    // Charged: the next cart has nothing sent.
+    core.checkout(None, checkout_input()).await.unwrap();
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert_eq!(core.cart_lines_unsent_to_kitchen(None).unwrap().len(), 1);
+}
+
+/// A sent cart parked and resumed keeps its kitchen key and what it sent:
+/// its sale still takes over the ticket on the board, and the chits after the
+/// receipt still leave out what the kitchen had.
+#[tokio::test]
+async fn a_parked_sent_cart_keeps_its_kitchen_ticket() {
+    let core = kitchen_branch_core("kds", true).await;
+    core.cart_add(None, uid("cola"), "Cola".into(), 1_000)
+        .unwrap();
+    assert!(core.kitchen_send_cart(None).await.unwrap());
+    let key = cart_sends(&core)[0]["cart_key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    core.hold_cart(None, "Sara".into(), None, None).unwrap();
+    assert!(
+        core.cart_lines(None).unwrap().is_empty(),
+        "parked: the cart is empty"
+    );
+    let id = core
+        .list_drafts()
+        .unwrap()
+        .into_iter()
+        .find(|d| d.name == "Sara")
+        .unwrap()
+        .id;
+    core.restore_draft(None, id).unwrap();
+    assert!(core.cart_lines_unsent_to_kitchen(None).unwrap().is_empty());
+    let receipt = core.checkout(None, checkout_input()).await.unwrap();
+    assert_eq!(receipt.local_order_id, key);
+}

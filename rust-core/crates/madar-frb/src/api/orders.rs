@@ -188,6 +188,9 @@ pub struct _ReceiptView {
     pub customer_name: Option<String>,
     /// Teller who rang the sale; printed in the footer when present.
     pub teller_name: Option<String>,
+    /// Who was picked as serving at checkout; printed as "Served by" in place
+    /// of the teller. `None` on a branch that does not ask.
+    pub served_by_name: Option<String>,
     /// Delivery block — populated only for delivery orders.
     pub is_delivery: bool,
     pub delivery_channel: Option<String>,
@@ -276,6 +279,165 @@ pub struct _CheckoutInput {
     pub dine_in: bool,
     /// A manual customer attached to the sale.
     pub customer_id: Option<String>,
+    /// Who was picked as serving ("Who's serving?"), on a branch that asks.
+    /// Attribution only; required there, optional elsewhere.
+    pub sold_by: Option<String>,
+    /// The sale split across the people who served it ("Split by item"):
+    /// the teller's answer as the Charge sheet holds it. `None`: the sale is
+    /// `sold_by`'s. The core refuses a split that is not whole.
+    pub serve_split: Option<ServeDraft>,
+}
+
+pub use madar_core::serve_split::{
+    ServeDraft, ServeDraftLine, ServeLine, ServeLineView, ServePersonView, ServeSplitView,
+    ServeTip, ServeTipView, ServeUnits, ServeUnitsView,
+};
+
+/// One line of the sale being charged, as "Split by item" lists it.
+#[frb(mirror(ServeLine))]
+pub struct _ServeLine {
+    /// What names the line on its own path: a cart line's key, a bill line's
+    /// id, an online order's line position.
+    pub key: String,
+    pub name: String,
+    pub size_label: Option<String>,
+    /// Its units (a combo: how many combos).
+    pub qty: i64,
+    /// What the line adds to the subtotal.
+    pub value_minor: i64,
+}
+
+/// Units of a line given to one person.
+#[frb(mirror(ServeUnits))]
+pub struct _ServeUnits {
+    pub user_id: String,
+    pub units: i64,
+}
+
+/// One line of the teller's answer.
+#[frb(mirror(ServeDraftLine))]
+pub struct _ServeDraftLine {
+    pub key: String,
+    /// Who has its units so far. A person at 0 units is an open counter.
+    pub served_by: Vec<ServeUnits>,
+}
+
+/// One person's part of the tip.
+#[frb(mirror(ServeTip))]
+pub struct _ServeTip {
+    pub user_id: String,
+    pub amount_minor: i64,
+}
+
+/// The teller's answer so far: who has which units, and the tip by person
+/// once the teller changed it. The sheet holds it and hands it back on every
+/// call; the core keeps none of it.
+#[frb(mirror(ServeDraft))]
+pub struct _ServeDraft {
+    pub lines: Vec<ServeDraftLine>,
+    /// Empty: the tip follows the items (the pre-fill).
+    pub tips: Vec<ServeTip>,
+}
+
+/// A person's units on a line, named.
+#[frb(mirror(ServeUnitsView))]
+pub struct _ServeUnitsView {
+    pub user_id: String,
+    pub name: String,
+    pub units: i64,
+}
+
+/// One line of the split view.
+#[frb(mirror(ServeLineView))]
+pub struct _ServeLineView {
+    pub key: String,
+    pub name: String,
+    pub size_label: Option<String>,
+    pub qty: i64,
+    pub value_minor: i64,
+    /// Who has its units, in the order the teller gave them.
+    pub served_by: Vec<ServeUnitsView>,
+    /// Units still without a person.
+    pub unassigned: i64,
+}
+
+/// One person of the split and what they have.
+#[frb(mirror(ServePersonView))]
+pub struct _ServePersonView {
+    pub user_id: String,
+    pub name: String,
+    pub units: i64,
+    /// What their units are worth.
+    pub value_minor: i64,
+}
+
+/// One person's part of the tip, named.
+#[frb(mirror(ServeTipView))]
+pub struct _ServeTipView {
+    pub user_id: String,
+    pub name: String,
+    pub amount_minor: i64,
+}
+
+/// What the Charge sheet's "Split by item" view shows.
+#[frb(mirror(ServeSplitView))]
+pub struct _ServeSplitView {
+    pub lines: Vec<ServeLineView>,
+    /// The people who have units, largest first.
+    pub people: Vec<ServePersonView>,
+    /// Units still without a person, over the whole sale.
+    pub unassigned_units: i64,
+    /// Every unit of every line has a person.
+    pub whole: bool,
+    /// More than one person has units.
+    pub split: bool,
+    /// The person with the largest share (what the sale's `sold_by` is).
+    pub lead: Option<String>,
+    pub tip_minor: i64,
+    /// The tip row: present when the sale is split AND has a tip.
+    pub tips: Vec<ServeTipView>,
+    /// The tip less what the row gives out: 0 when it adds up.
+    pub tips_left_minor: i64,
+    /// The tender may open: whole, and a shown tip row adds up.
+    pub ready: bool,
+}
+
+pub use madar_core::teller_pick::{PickMode, PickPerson, TellerPick};
+
+/// How the "Who's serving?" section lays its people out.
+#[frb(mirror(PickMode))]
+pub enum _PickMode {
+    /// Clocked-in people first; the rest behind "+N more".
+    Focused,
+    /// Everyone at once.
+    All,
+}
+
+/// One person who can ring sales here.
+#[frb(mirror(PickPerson))]
+pub struct _PickPerson {
+    pub user_id: String,
+    pub name: String,
+    /// Their Dawam clock-in at this branch (RFC 3339) while clocked in.
+    pub on_shift_since: Option<String>,
+}
+
+/// What the Charge sheet (and the handover sheet) shows.
+#[frb(mirror(TellerPick))]
+pub struct _TellerPick {
+    /// A counter sale or a bill is asked at Charge: no tender until someone
+    /// is picked.
+    pub required: bool,
+    /// An online order charged here is asked at Charge.
+    pub required_online: bool,
+    /// Counter sales and dine-in rounds are named when they are handed over
+    /// (the order flow's handover sheet), not at Charge.
+    pub at_handover: bool,
+    pub mode: PickMode,
+    /// Focused: the people on shift; All: everyone.
+    pub primary: Vec<PickPerson>,
+    /// Focused: everyone else who can ring sales; All: empty.
+    pub more: Vec<PickPerson>,
 }
 
 pub use madar_core::checkout::CheckoutRedemption;
@@ -292,6 +454,10 @@ pub struct _CheckoutRedemption {
     pub ticket_line_id: Option<String>,
     /// How many of that line's units the reward covers.
     pub units: i32,
+    /// The stamp track (2-4) that pays; `None` = track 1.
+    pub track: Option<u32>,
+    /// The member's birthday gift rather than a reward (one unit, no balance).
+    pub gift: bool,
 }
 
 // ── order view mirrors (madar-core/src/orders.rs) ───────────────────────────
@@ -315,6 +481,9 @@ pub struct _OrderSummaryView {
     pub queued: bool,
     /// Teller who rang the order; `None` for queued orders.
     pub teller_name: Option<String>,
+    /// Who was picked as serving at checkout, queued or synced; `None` where
+    /// nobody was picked.
+    pub sold_by_name: Option<String>,
     /// Order origin: `dine_in` / `delivery` / … — drives the type filter.
     pub order_type: String,
     /// Optional customer name shown as a muted chip in the history row.
@@ -443,7 +612,119 @@ impl MadarBridge {
         table_id: Option<String>,
         input: CheckoutInput,
     ) -> Result<ReceiptView, MadarError> {
-        self.inner.checkout(table_id, input).await.map_err(MadarError::from)
+        self.inner
+            .checkout(table_id, input)
+            .await
+            .map_err(MadarError::from)
+    }
+
+    /// "Who's serving?" for the Charge sheet: whether this branch asks
+    /// (`pick_teller_at_checkout`) and whom to offer — people clocked in
+    /// first (Focused) when Dawam's data is good enough, else everyone (All).
+    /// Read from the device's own rows; never the network.
+    #[frb(sync)]
+    pub fn teller_pick(&self) -> TellerPick {
+        self.inner.teller_pick()
+    }
+
+    /// "Split by item": the lines a counter sale's split runs over, the
+    /// cart's (`table_id`: a table's own cart). Local rows only.
+    #[frb(sync)]
+    pub fn serve_lines_cart(&self, table_id: Option<String>) -> Result<Vec<ServeLine>, MadarError> {
+        self.inner
+            .serve_lines_cart(table_id)
+            .map_err(MadarError::from)
+    }
+
+    /// "Split by item": a table bill's live lines. Local rows only.
+    #[frb(sync)]
+    pub fn serve_lines_ticket(&self, ticket_id: String) -> Vec<ServeLine> {
+        self.inner.serve_lines_ticket(ticket_id)
+    }
+
+    /// "Split by item": an online order's lines. Local rows only.
+    #[frb(sync)]
+    pub fn serve_lines_delivery(&self, id: String) -> Vec<ServeLine> {
+        self.inner.serve_lines_delivery(id)
+    }
+
+    /// What the split view shows for the teller's answer so far: who has
+    /// what, what is still without a person, the tip row, and whether the
+    /// tender may open (`ready`). The rule is the core's; the sheet only
+    /// draws this.
+    #[frb(sync)]
+    pub fn serve_split_view(
+        &self,
+        lines: Vec<ServeLine>,
+        draft: ServeDraft,
+        tip_minor: i64,
+    ) -> ServeSplitView {
+        self.inner.serve_split_view(lines, draft, tip_minor)
+    }
+
+    /// Tap a line with `user_id` active: the whole line is theirs (tapping a
+    /// line that already is takes it back).
+    #[frb(sync)]
+    pub fn serve_split_paint(
+        &self,
+        lines: Vec<ServeLine>,
+        draft: ServeDraft,
+        key: String,
+        user_id: String,
+    ) -> ServeDraft {
+        madar_core::serve_split::paint(&lines, &draft, &key, &user_id)
+    }
+
+    /// "Rest to <person>": every unit still without a person is theirs.
+    #[frb(sync)]
+    pub fn serve_split_rest(
+        &self,
+        lines: Vec<ServeLine>,
+        draft: ServeDraft,
+        user_id: String,
+    ) -> ServeDraft {
+        madar_core::serve_split::rest_to(&lines, &draft, &user_id)
+    }
+
+    /// A Divide counter: `user_id` has `units` of the line, held between 0
+    /// and what the others leave. At 0 the person stays as an open counter
+    /// (how another person is added to a divided line).
+    #[frb(sync)]
+    pub fn serve_split_set_units(
+        &self,
+        lines: Vec<ServeLine>,
+        draft: ServeDraft,
+        key: String,
+        user_id: String,
+        units: i64,
+    ) -> ServeDraft {
+        madar_core::serve_split::set_units(&lines, &draft, &key, &user_id, units)
+    }
+
+    /// Take a person off a divided line.
+    #[frb(sync)]
+    pub fn serve_split_remove_person(
+        &self,
+        lines: Vec<ServeLine>,
+        draft: ServeDraft,
+        key: String,
+        user_id: String,
+    ) -> ServeDraft {
+        madar_core::serve_split::remove_person(&lines, &draft, &key, &user_id)
+    }
+
+    /// The tip row: `user_id` gets `amount_minor` (the others keep what they
+    /// were shown).
+    #[frb(sync)]
+    pub fn serve_split_set_tip(
+        &self,
+        lines: Vec<ServeLine>,
+        draft: ServeDraft,
+        tip_minor: i64,
+        user_id: String,
+        amount_minor: i64,
+    ) -> ServeDraft {
+        madar_core::serve_split::set_tip(&lines, &draft, tip_minor, &user_id, amount_minor)
     }
 
     /// The current shift's orders — still-queued sales (offline-safe) plus
@@ -546,10 +827,7 @@ impl MadarBridge {
 
     /// Every refund issued during a shift — the Z-report's line, and why the
     /// counted drawer is lighter than the sales say.
-    pub async fn list_till_refunds(
-        &self,
-        till_id: String,
-    ) -> Result<TillRefundsView, MadarError> {
+    pub async fn list_till_refunds(&self, till_id: String) -> Result<TillRefundsView, MadarError> {
         self.inner
             .list_till_refunds(till_id)
             .await

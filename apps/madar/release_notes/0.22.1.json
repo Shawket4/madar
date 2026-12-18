@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "On Windows the till fits the screen and opens full size, and a laptop gets the tablet layout with nothing out of reach. The mouse wheel scrolls lists that run sideways, \"All\" shows every order waiting to be handed over, and search sits beside them so the menu has more room.",
+    "ar": "على ويندوز الكاشير بيفتح بحجم الشاشة كلها، واللابتوب بياخد شكل التابلت ومفيش حاجة بتستخبى برّه الشاشة. عجلة الماوس بتحرّك القوايم اللي بالعرض، وزرار \"الكل\" بيعرض كل الطلبات اللي مستنية تتسلّم، والبحث بقى جنبها عشان المنيو ياخد مساحة أكبر."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

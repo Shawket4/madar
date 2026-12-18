@@ -92,26 +92,56 @@ void main() {
         'menu.grid.priceInvalid',
       );
       expect(
-        pasteRowError({
-          'name': 'A',
-          'base_price': '45 EGP',
-          'category': 'x',
-        }, cats),
+        pasteRowError({'name': 'A', 'base_price': '45', 'category': 'x'}, cats),
         'menu.grid.categoryUnknown',
       );
       expect(
         pasteRowError({
           'name': 'A',
-          'base_price': '45 EGP',
+          'base_price': '45',
           'category': ' hot coffee ',
         }, cats),
         isNull,
       );
       expect(pasteCategoryId({'category': 'HOT COFFEE'}, cats), 'hot');
       expect(pastePricePiastres({'base_price': '12.345'}), 1235);
-      expect(pastePricePiastres({'base_price': '45 EGP'}), 4500);
     },
   );
+
+  // FDASH-W2-5 (the web's WEB-20): a price is read as the number fields read
+  // it: grouping commas ("1,250.00", as Excel copies what it displays) and
+  // Arabic digits; `parseFloat` stopped at the comma (EGP 1.00).
+  test('pasted prices: grouped and Arabic digits; what is not a price is '
+      'refused', () {
+    expect(pastePricePiastres({'base_price': '1,250.00'}), 125000);
+    expect(pastePricePiastres({'base_price': '١٢٥'}), 12500);
+    expect(pastePricePiastres({'base_price': '١٬٢٥٠٫٥٠'}), 125050);
+    expect(pastePricePiastres({'base_price': ' 12.5 '}), 1250);
+    expect(pastePricePiastres({'base_price': '0'}), 0);
+    // Review N1: a decimal comma is a decimal point.
+    expect(pastePricePiastres({'base_price': '12,5'}), 1250);
+    expect(pastePricePiastres({'base_price': '0,50'}), 50);
+    final cats = [_cat('hot', 'Hot Coffee')];
+    for (final bad in ['', 'abc', '-1', '12abc', '1.2.3', '45 EGP']) {
+      expect(
+        pasteRowError({
+          'name': 'A',
+          'base_price': bad,
+          'category': 'Hot Coffee',
+        }, cats),
+        'menu.grid.priceInvalid',
+        reason: bad,
+      );
+    }
+    expect(
+      pasteRowError({
+        'name': 'A',
+        'base_price': '1,250.00',
+        'category': 'Hot Coffee',
+      }, cats),
+      isNull,
+    );
+  });
 
   test('runBulk: four at a time, a failure never stops the rest', () async {
     var inFlight = 0, most = 0;

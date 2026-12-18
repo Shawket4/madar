@@ -527,35 +527,37 @@ void main() {
         'in the client', (tester) async {
       final s = dealsServer();
       addPromoDeals(s.db, 7);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDeals(tester, server: s.server, db: s.db);
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
       expect(inTable(find.text('Promo deal 05')), findsOneWidget);
       expect(inTable(find.text('Promo deal 06')), findsNothing);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
-      expect(inPage(find.text('Page 2 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       expect(inTable(find.text('Promo deal 06')), findsOneWidget);
       expect(inTable(find.text('Any 2 pastries for 150')), findsNothing);
       expect(lists(h).length, 1, reason: 'paging asks nothing');
       await h.tap(inPage(find.bySemanticsLabel('Previous')));
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
     });
 
     testWidgets('OFFR-DEA-019 ten deals or fewer: no footer', (tester) async {
       await pumpDeals(tester);
-      expect(inPage(find.textContaining('Page 1 of')), findsNothing);
+      expect(inPage(find.byType(DashPagination)), findsNothing);
     });
 
     testWidgets('OFFR-ALL-015 a change of the rows puts the table back on '
         'page 1', (tester) async {
       final s = dealsServer();
       addPromoDeals(s.db, 7);
+      DashHarness.pageSizeForTest = 10;
       final h = await pumpDeals(tester, server: s.server, db: s.db);
       await h.tap(inPage(find.bySemanticsLabel('Next')));
-      expect(inPage(find.text('Page 2 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 2 of 2');
       await h.tap(inRow('Promo deal 07', find.bySemanticsLabel('Delete')));
       await h.tap(find.descendant(of: confirm, matching: find.text('Delete')));
       await h.expectToast('Deal deleted');
-      expect(inPage(find.text('Page 1 of 2')), findsOneWidget);
+      expect(dashPagerPage(tester), 'Page 1 of 2');
     });
 
     testWidgets('OFFR-DEA-020 Columns: Rule, Counts, When, Status can be '
@@ -786,13 +788,18 @@ void main() {
       (
         'the pager',
         () => inPage(find.bySemanticsLabel('Next')),
-        inPage(find.text('Page 2 of 2')),
+        inPage(
+          find.byWidgetPredicate(
+            (w) => w is DashPagination && w.view.page == 2,
+          ),
+        ),
       ),
     ]) {
       testWidgets('intent: pointing at $kind and pressing it asks nothing '
           'more', (tester) async {
         final s = dealsServer();
         addPromoDeals(s.db, 7);
+        DashHarness.pageSizeForTest = 10;
         final h = await pumpDeals(tester, server: s.server, db: s.db);
         final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
         await mouse.addPointer(location: Offset.zero);

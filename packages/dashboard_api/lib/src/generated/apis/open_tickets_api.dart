@@ -194,8 +194,11 @@ class OpenTicketsApi {
   /// with the bill as it now stands, so the page can show what the table has
   /// ordered so far — including the rounds somebody else at the table sent.
   ///
+  /// The answer is the table's public bill, the same one `GET
+  /// /public/tables/{id}` shows.
+  ///
   /// `POST /public/table-orders` (public_table_order)
-  Future<OpenTicketView> publicTableOrder({
+  Future<PublicTableBill> publicTableOrder({
     required TableOrderRequest body,
   }) async {
     final response = await _transport.send(
@@ -208,7 +211,7 @@ class OpenTicketsApi {
     return decodeResponse(
       response,
       'public_table_order',
-      (json) => decObject(json, 'public_table_order', OpenTicketView.fromJson),
+      (json) => decObject(json, 'public_table_order', PublicTableBill.fromJson),
     );
   }
 

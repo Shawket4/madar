@@ -17,11 +17,35 @@ pub struct CardView {
     /// The live balance, in `mode`'s currency.
     #[serde(rename = "balance")]
     pub balance: i32,
+    /// The member's birthday gift while it is open, or claimed and still in its window. Absent otherwise.
+    #[serde(
+        rename = "birthday_gift",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub birthday_gift: Option<Option<Box<models::BirthdayGiftView>>>,
     /// Whose card this is, and how it should look.
     #[serde(rename = "brand")]
     pub brand: Box<models::CardBrand>,
     #[serde(rename = "can_redeem")]
     pub can_redeem: bool,
+    /// The shop's card design (see [`JoinInfo::card`]); absent = classic.
+    #[serde(
+        rename = "card",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub card: Option<Option<Box<models::PublicCard>>>,
+    /// The card size: how many stamps (or points) fill one card, the cheapest reward on offer (`model::card_size`), the same figure the till and the passes count towards. Equal to `next_reward_cost`, under its own name.
+    #[serde(
+        rename = "card_size",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub card_size: Option<Option<i32>>,
     /// They have asked this shop to stop sending them things.
     #[serde(rename = "marketing_opt_out")]
     pub marketing_opt_out: bool,
@@ -53,6 +77,33 @@ pub struct CardView {
     /// Rewards the balance has already earned — a card does not stop at full.
     #[serde(rename = "rewards_ready")]
     pub rewards_ready: i32,
+    /// What one stamp stands for: `order`, `item` or `stamp` (a counter shop); absent for points. The join info's rule (`earn::StampUnit`).
+    #[serde(
+        rename = "stamp_unit",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub stamp_unit: Option<Option<String>>,
+    /// Tap to identify: whether THIS browser is the one the shop's tap stands recognise as this member. Absent while the shop has taps switched off everywhere; `false` is the page's cue to offer \"Use this phone at the tap stand\" (`POST …/card/{token}/tap-link`).
+    #[serde(
+        rename = "tap_linked",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tap_linked: Option<Option<bool>>,
+    /// The shop's IANA zone: the card page reads times and dates in it, never the phone's or a fixed one (sweep 2026-12-12, WEB-U3). Additive.
+    #[serde(rename = "timezone")]
+    pub timezone: String,
+    /// Every stamp track of this member's card, when there is more than one.
+    #[serde(
+        rename = "tracks",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tracks: Option<Option<Vec<models::MemberTrack>>>,
 }
 
 impl CardView {
@@ -71,11 +122,15 @@ impl CardView {
         progress_to_next: i32,
         rewards: Vec<models::PublicReward>,
         rewards_ready: i32,
+        timezone: String,
     ) -> CardView {
         CardView {
             balance,
+            birthday_gift: None,
             brand: Box::new(brand),
             can_redeem,
+            card: None,
+            card_size: None,
             marketing_opt_out,
             member_token,
             mode,
@@ -87,6 +142,10 @@ impl CardView {
             progress_to_next,
             rewards,
             rewards_ready,
+            stamp_unit: None,
+            tap_linked: None,
+            timezone,
+            tracks: None,
         }
     }
 }

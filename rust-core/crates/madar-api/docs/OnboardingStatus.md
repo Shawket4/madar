@@ -6,7 +6,7 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **can_complete** | **bool** |  | 
 **completed** | **bool** | Always true: old builds never open their wizard. | 
-**completed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**completed_at** | Option<**String**> |  | [optional]
 **org_id** | **uuid::Uuid** |  | 
 **recipe_coverage** | **f64** |  | 
 **steps** | [**Vec<models::OnboardingStep>**](OnboardingStep.md) |  | 

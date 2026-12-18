@@ -16,10 +16,8 @@ Finder _inTax(Finder f) =>
 
 Finder get _export => _inTax(find.byType(DashExportButton));
 
-Future<void> _menu(DashHarness h, String item) async {
-  await h.tap(_export);
-  await h.tap(find.text(item).last);
-}
+Future<void> _menu(DashHarness h, String format) =>
+    h.exportVia(format, _export);
 
 String _stamp(DashHarness h) =>
     isoString(h.container.read(clockProvider)()).substring(0, 10);
@@ -28,8 +26,9 @@ DashStatCard _kpi(WidgetTester tester, String key) =>
     tester.widget<DashStatCard>(_inTax(find.byKey(ValueKey(key))));
 
 /// The Tax figures, summed by hand from the seed's Sabah orders created in
-/// the default period: taxable = Σ (subtotal − discount) and revenue = Σ
-/// total over the sold orders; tax = Σ tax over every order not voided.
+/// the default period: taxable = Σ (total − tax − delivery fee, less an untaxed
+/// service charge: the base WITHOUT the VAT, WEB-U17) over every order not
+/// voided; revenue = Σ total over the sold orders; tax = Σ tax likewise.
 ({int taxable, int tax, int service, int revenue}) _expected(MockDb db) {
   final from = DateTime.parse(defaultFrom);
   final to = DateTime.parse(defaultTo);
@@ -41,10 +40,14 @@ DashStatCard _kpi(WidgetTester tester, String key) =>
     final status = o['status'];
     if (status == 'voided') continue;
     tax += (o['tax_amount'] as num? ?? 0).toInt();
-    if (status == 'refunded') continue;
     taxable +=
-        (o['subtotal'] as num).toInt() -
-        (o['discount_amount'] as num? ?? 0).toInt();
+        (o['total_amount'] as num).toInt() -
+        (o['tax_amount'] as num? ?? 0).toInt() -
+        (o['delivery_fee'] as num? ?? 0).toInt() -
+        (o['service_charge_taxable_applied'] == false
+            ? (o['service_charge_amount'] as num? ?? 0).toInt()
+            : 0);
+    if (status == 'refunded') continue;
     service += (o['service_charge_amount'] as num? ?? 0).toInt();
     revenue += (o['total_amount'] as num).toInt();
   }
@@ -183,7 +186,7 @@ void main() {
     expect(
       [for (final c in cards) c.label],
       [
-        'Taxable Sales',
+        'Taxable sales (excl. VAT)',
         'Tax Collected',
         'Refunded Tax',
         'Net Tax Due',
@@ -236,7 +239,7 @@ void main() {
     final h = await pumpLegal(tester, server: s.server, db: s.db);
     final want = _expected(s.db);
     final asked = legalCalls(h).length;
-    await _menu(h, 'Export Excel');
+    await _menu(h, 'Excel');
     final spec = h.exports.built.single;
     final sheet = spec.sheets.single;
     expect(sheet.name, 'Tax');
@@ -247,7 +250,7 @@ void main() {
     expect(
       [for (final r in sheet.rows) r[0]],
       [
-        'Taxable Sales',
+        'Taxable sales (excl. VAT)',
         'Tax Collected',
         'Refunded Tax',
         'Net Tax Due',
@@ -269,13 +272,15 @@ void main() {
   ) async {
     final s = legalServer();
     final h = await pumpLegal(tester, server: s.server, db: s.db);
-    await _menu(h, 'Export CSV');
+    await _menu(h, 'CSV');
     final file = h.files.saved.single;
     expect(file.filename, 'Tax-${_stamp(h)}.csv');
-    final lines = file.asString.split('\r\n');
+    // Every record ends in CRLF, the last too; money with two decimals.
+    final lines = file.asString.split('\r\n')..removeLast();
     expect(lines.first, 'Figure,Amount');
     expect(lines, hasLength(7));
     expect(lines[2], startsWith('Tax Collected,'));
+    expect(lines[3], 'Refunded Tax,0.00');
     expect(h.exports.built, isEmpty);
     await h.expectToast('Exported 6 rows');
   });
@@ -283,7 +288,7 @@ void main() {
   testWidgets('REP-LEG-012 (divergence) the Arabic export is Arabic: its '
       'file, sheet and column names', (tester) async {
     final h = await pumpLegal(tester, locale: 'ar');
-    await _menu(h, h.t('common.exportExcel'));
+    await _menu(h, h.t('common.exportFormat.excel'));
     final sheet = h.exports.built.single.sheets.single;
     expect(sheet.name, 'الضريبة');
     expect(
@@ -302,7 +307,7 @@ void main() {
       const Duration(seconds: 2),
     );
     await h.tap(_export);
-    await tester.tap(find.text('Export Excel').last);
+    await tester.tap(find.byKey(const ValueKey('export-download')));
     await tester.pump();
     await tester.pump();
     final button = tester.widget<DashButton>(
@@ -322,7 +327,7 @@ void main() {
   ) async {
     final h = await pumpLegal(tester);
     h.exports.failNext = StateError('disk full');
-    await _menu(h, 'Export Excel');
+    await _menu(h, 'Excel');
     expect(h.files.saved, isEmpty);
     await h.expectToast('Export failed');
   });

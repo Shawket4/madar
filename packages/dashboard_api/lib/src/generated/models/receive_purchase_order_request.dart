@@ -4,10 +4,18 @@ part of '../models.dart';
 
 @immutable
 class ReceivePurchaseOrderRequest {
-  const ReceivePurchaseOrderRequest({required this.lines});
+  const ReceivePurchaseOrderRequest({
+    this.clientRef,
+    required this.lines,
+    this.explicitNulls = const {},
+  });
 
   factory ReceivePurchaseOrderRequest.fromJson(Map<String, Object?> json) =>
       ReceivePurchaseOrderRequest(
+        clientRef: decStringN(
+          json['client_ref'],
+          'ReceivePurchaseOrderRequest.client_ref',
+        ),
         lines: decList<ReceiveLineInput>(
           json['lines'],
           'ReceivePurchaseOrderRequest.lines',
@@ -19,9 +27,19 @@ class ReceivePurchaseOrderRequest {
         ),
       );
 
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
+
   final List<ReceiveLineInput> lines;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     'lines': lines.map((e) => e.toJson()).toList(),
   };
 

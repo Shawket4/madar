@@ -64,6 +64,8 @@ class OrderState {
     required this.isWaiter,
     required this.currency,
     this.categories = const [],
+    this.combinedCategories = const [],
+    this.categoryRow = const [],
     this.menuItems = const [],
     this.isLoadingCatalog = true,
     this.isSyncingData = false,
@@ -73,11 +75,6 @@ class OrderState {
     this.floorLayout,
     this.transferQueue = const [],
     this.pendingTableClear,
-    this.isOnline = true,
-    this.pendingCount = 0,
-    this.syncFailed = 0,
-    this.syncAuthPaused = false,
-    this.clockSkewMinutes = 0,
     this.isBusy = false,
     this.tillSalesMinor = 0,
     this.tillOrderCount = 0,
@@ -99,8 +96,8 @@ class OrderState {
   // teller opened one (owner report 2026-09-25).
 
   /// The signed-in person, as the server names them. The waiter's Bills tab
-  /// groups MINE by matching this against `TicketView.waiterName` — a string
-  /// match, because the view carries a name and no `opened_by` id.
+  /// groups MINE by `TicketView.waiterId` when a bill carries one, else by this
+  /// name's key (`isMyBill`).
   final String displayName;
 
   /// The shop puts every sale on a table (the org/branch rule, merged). Sell
@@ -119,6 +116,15 @@ class OrderState {
 
   // ── catalog ──────────────────────────────────────────────────────────────
   final List<CategoryView> categories;
+
+  /// The combined categories this till shows (a selling shortcut: one entry
+  /// that opens the items of several categories), as the core laid them out.
+  /// Empty when the shop has none, or the server predates them.
+  final List<CombinedCategoryView> combinedCategories;
+
+  /// The category row in the core's order: the combined categories first,
+  /// then every real category that is on.
+  final List<CategoryRowEntryView> categoryRow;
   final List<MenuItemView> menuItems;
   final bool isLoadingCatalog;
   final bool isSyncingData;
@@ -149,11 +155,6 @@ class OrderState {
       (floorLayout!.sections.isNotEmpty || floorLayout!.tables.isNotEmpty);
 
   // ── chrome ───────────────────────────────────────────────────────────────
-  final bool isOnline;
-  final int pendingCount;
-  final int syncFailed;
-  final bool syncAuthPaused;
-  final int clockSkewMinutes;
   final bool isBusy;
 
   // ── till stats (top-bar pill) ───────────────────────────────────────────
@@ -166,6 +167,10 @@ class OrderState {
   String categoryName(String? id) =>
       categories.where((c) => c.id == id).firstOrNull?.name ?? '';
 
+  /// The combined category with this id, when [id] names one the till shows.
+  CombinedCategoryView? combinedById(String? id) =>
+      combinedCategories.where((c) => c.id == id).firstOrNull;
+
   MenuItemView? menuItemById(String itemId) =>
       menuItems.where((i) => i.id == itemId).firstOrNull;
 
@@ -173,6 +178,8 @@ class OrderState {
     bool? isWaiter,
     String? currency,
     List<CategoryView>? categories,
+    List<CombinedCategoryView>? combinedCategories,
+    List<CategoryRowEntryView>? categoryRow,
     List<MenuItemView>? menuItems,
     bool? isLoadingCatalog,
     bool? isSyncingData,
@@ -182,11 +189,6 @@ class OrderState {
     Object? floorLayout = _unset,
     List<TransferQueueView>? transferQueue,
     Object? pendingTableClear = _unset,
-    bool? isOnline,
-    int? pendingCount,
-    int? syncFailed,
-    bool? syncAuthPaused,
-    int? clockSkewMinutes,
     bool? isBusy,
     int? tillSalesMinor,
     int? tillOrderCount,
@@ -197,6 +199,8 @@ class OrderState {
     isWaiter: isWaiter ?? this.isWaiter,
     currency: currency ?? this.currency,
     categories: categories ?? this.categories,
+    combinedCategories: combinedCategories ?? this.combinedCategories,
+    categoryRow: categoryRow ?? this.categoryRow,
     menuItems: menuItems ?? this.menuItems,
     isLoadingCatalog: isLoadingCatalog ?? this.isLoadingCatalog,
     isSyncingData: isSyncingData ?? this.isSyncingData,
@@ -210,11 +214,6 @@ class OrderState {
     pendingTableClear: identical(pendingTableClear, _unset)
         ? this.pendingTableClear
         : pendingTableClear as PendingTableClear?,
-    isOnline: isOnline ?? this.isOnline,
-    pendingCount: pendingCount ?? this.pendingCount,
-    syncFailed: syncFailed ?? this.syncFailed,
-    syncAuthPaused: syncAuthPaused ?? this.syncAuthPaused,
-    clockSkewMinutes: clockSkewMinutes ?? this.clockSkewMinutes,
     isBusy: isBusy ?? this.isBusy,
     tillSalesMinor: tillSalesMinor ?? this.tillSalesMinor,
     tillOrderCount: tillOrderCount ?? this.tillOrderCount,
@@ -238,6 +237,13 @@ class OrderNotifier extends Notifier<OrderState> {
 
   @override
   OrderState build() {
+    // Back online: a force-close the dashboard made while this till was
+    // offline is found now (a teller only; a waiter holds no till).
+    ref.listen(tillConnectionProvider.select((c) => c.reconnects), (_, _) {
+      if (!state.isWaiter) {
+        unawaited(ref.read(shellProvider.notifier).reconcileTill());
+      }
+    });
     final session = _bridge.currentSession();
     return OrderState(
       isWaiter: !takesMoney((c) => _bridge.can(cap: c)),
@@ -312,7 +318,6 @@ class OrderNotifier extends Notifier<OrderState> {
       displayName: session?.displayName ?? '',
       requireTableForOrders: session?.requireTableForOrders ?? false,
       isLoadingCatalog: true,
-      clockSkewMinutes: _bridge.clockSkewMinutes(),
     );
     // Independent bridge reads run CONCURRENTLY (FRB executes them on the
     // Rust pool) — cold-open latency is the slowest call, not the sum. If
@@ -341,7 +346,7 @@ class OrderNotifier extends Notifier<OrderState> {
     }
     await _fetchCatalogIfEmpty();
     await Future.wait([loadDrafts(), loadFloor()]);
-    await refreshConnectivity();
+    await ref.read(tillConnectionProvider.notifier).checkNow();
     // Pull the floor after connectivity is known: a layout the dashboard
     // changed while this till was closed lands without a manual data sync.
     unawaited(syncFloor());
@@ -423,8 +428,14 @@ class OrderNotifier extends Notifier<OrderState> {
     try {
       final categories = await _bridge.listCategories();
       final menuItems = await _bridge.listMenuItems();
+      // The row and what a combined category opens are the core's answers
+      // (madar-shared's rule over the local rows); the screen draws them.
+      final combined = await _bridge.listCombinedCategories();
+      final row = await _bridge.categoryRow();
       state = state.copyWith(
         categories: categories,
+        combinedCategories: combined,
+        categoryRow: row,
         menuItems: _synthCatalog > 1 ? _synthesize(menuItems) : menuItems,
         isLoadingCatalog: false,
       );
@@ -478,6 +489,15 @@ class OrderNotifier extends Notifier<OrderState> {
         dark: dark,
       );
 
+  /// The built-in catalogue's art for a category kind, as SVG text, or null
+  /// for a kind this build does not hold. Compiled into the core (so it is
+  /// there offline) and constant for the build: memoized, so a grid build
+  /// does not cross the bridge once per box.
+  final _artCache = <String, String?>{};
+
+  String? categoryArt(String key) =>
+      _artCache.putIfAbsent(key, () => _bridge.categoryArt(key: key));
+
   // ── item customization ─────────────────────────────────────────────────────
   /// The item's addons with charged prices resolved by the core.
   Future<List<ItemAddonView>> loadItemAddons(String itemId) async =>
@@ -498,13 +518,33 @@ class OrderNotifier extends Notifier<OrderState> {
     try {
       return await _bridge.listItemModifierGroups(itemId: itemId);
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       showToast(
         _tr('order.options_unavailable'),
         tone: ChipTone.warning,
         icon: 'exclamationmark.triangle',
       );
       return null;
+    }
+  }
+
+  /// The item's DOSES for a line of [sizeLabel] (a coffee dose in grams): what
+  /// the sheet's wheels show under the sizes. The core answers every stop a
+  /// wheel can rest on and where it starts for that size; an item with no
+  /// dose answers none. A core that cannot answer has no wheel: the line is
+  /// then made at the size's own amount, as the core makes any line that
+  /// says nothing about its dose.
+  Future<List<ItemDoseView>> loadItemDoses(
+    String itemId, {
+    String? sizeLabel,
+  }) async {
+    try {
+      return await _bridge.listItemDoses(itemId: itemId, sizeLabel: sizeLabel);
+    } on MadarError catch (e) {
+      ref.read(tillConnectionProvider.notifier).reportError(e);
+      return const [];
+    } on Object {
+      return const [];
     }
   }
 
@@ -517,12 +557,14 @@ class OrderNotifier extends Notifier<OrderState> {
     required List<AddonSelection> addons,
     required List<String> optionalIds,
     required int qty,
+    List<DoseSelection> doses = const [],
     String? sizeLabel,
   }) => _quiet(
     () => _bridge.previewConfiguredLine(
       itemId: itemId,
       sizeLabel: sizeLabel,
       addons: addons,
+      doses: doses,
       optionalFieldIds: optionalIds,
       qty: qty,
     ),
@@ -551,6 +593,7 @@ class OrderNotifier extends Notifier<OrderState> {
     required String itemId,
     required List<AddonSelection> addons,
     required List<String> optionalIds,
+    List<DoseSelection> doses = const [],
     String? sizeLabel,
   }) async =>
       await _quiet(
@@ -558,6 +601,7 @@ class OrderNotifier extends Notifier<OrderState> {
           itemId: itemId,
           sizeLabel: sizeLabel,
           addons: addons,
+          doses: doses,
           optionalFieldIds: optionalIds,
         ),
       ) ??
@@ -687,15 +731,25 @@ class OrderNotifier extends Notifier<OrderState> {
       await loadDrafts();
       return null;
     }
-    if (view.tableTaken) {
-      showToast(_tr('tables.taken'), tone: ChipTone.warning, icon: 'table');
-    }
     await Future.wait([
       cartOf(fromTableId).load(),
       if (view.tableId != fromTableId) cartOf(view.tableId).load(),
       loadDrafts(),
       loadFloor(),
     ]);
+    // Said after the carts reloaded (a reload toasts its own news, and the
+    // app shows one toast: this one must be the one left standing). The
+    // core's words: what moved on the menu since the order was parked — it
+    // now rings at today's prices — and a table taken on the way.
+    final said = [...view.notices, if (view.tableTaken) _tr('tables.taken')];
+    if (said.isNotEmpty) {
+      showToast(
+        said.join(' · '),
+        tone: ChipTone.warning,
+        icon: view.notices.isEmpty ? 'table' : 'exclamationmark.circle',
+        seconds: view.notices.isEmpty ? 4 : 10,
+      );
+    }
     _refreshShell();
     return (tableId: view.tableId);
   }
@@ -1298,37 +1352,77 @@ class OrderNotifier extends Notifier<OrderState> {
   /// deciding can have that without committing the rest of the cart.
   /// The whole round's kitchen copy, printed automatically when it fires.
   ///
-  /// One chit per dish in a single transmission: a pass tears them apart and
-  /// hangs one per station, and each already names its table, ticket and time,
-  /// so a chit is self-identifying wherever it ends up.
+  /// One chit per dish, each to the printer its dish goes to: its station's
+  /// printer, else this till's (sweep TILL-U2; owner, 2026-12-12). The core
+  /// routes them as the per-line button does; a pass that hangs one per
+  /// station gets each where it belongs, and each already names its table,
+  /// ticket and time, so a chit is self-identifying wherever it ends up.
   ///
   /// SILENT about a missing printer. This runs on every fire, and a shop with
   /// no kitchen printer would otherwise be nagged on every round — the manual
   /// per-line button is where that warning belongs, because there somebody
-  /// asked for a chit and deserves to hear it did not happen.
+  /// asked for a chit and deserves to hear it did not happen. A printer that
+  /// is there and fails is said, once.
   Future<void> printRound(
     List<CartLineView> lines, {
     String? tableLabel,
     String? ticketRef,
   }) async {
     if (lines.isEmpty) return;
-    final tx = ref.read(printerServiceProvider).activeTransport();
-    if (tx == null) return;
+    final printer = ref.read(printerServiceProvider);
+    final brand = printerBrandOf(_bridge.deviceConfig().printerBrand);
+    var lost = false;
     for (final line in lines) {
-      final chits = await _chitBytes(line, tableLabel, ticketRef);
-      if (chits == null) return;
+      final List<CartLineChit> chits;
       try {
-        for (final bytes in chits) {
-          await tx.send(bytes);
-        }
-      } on Exception {
-        showToast(
-          _tr('printing.failed'),
-          tone: ChipTone.danger,
-          icon: 'xmark.circle',
+        chits = _bridge.kitchenRoundChits(
+          line: line,
+          tableLabel: tableLabel,
+          ticketRef: ticketRef,
+          width: kReceiptChars,
+          tillBrand: brand,
         );
-        return;
+      } on Object {
+        continue;
       }
+      for (final chit in chits) {
+        final result = await printCartLineChit(_bridge, printer, chit);
+        if (result != PrintState.failed) continue;
+        // A station printer that is off never stops the round (review S12):
+        // its dish goes to this till's printer, in the till's own brand.
+        if (chit.target.host != null &&
+            await _printOnTill(printer, chit.chit, brand)) {
+          continue;
+        }
+        lost = true;
+      }
+    }
+    if (lost) {
+      showToast(
+        _tr('printing.failed'),
+        tone: ChipTone.danger,
+        icon: 'xmark.circle',
+      );
+    }
+  }
+
+  /// A station's chit on this till's printer instead: `false` when the till
+  /// has no printer or it failed too.
+  Future<bool> _printOnTill(
+    PrinterService printer,
+    KitchenSlip slip,
+    PrinterBrand brand,
+  ) async {
+    try {
+      final tx = printer.activeTransport();
+      if (tx == null) return false;
+      final bytes = _bridge.renderKitchenSlip(slip: slip, brand: brand);
+      await tx.send(bytes).timeout(kPrintTimeout);
+      return true;
+      // Every failure: a platform channel can throw an `Error`.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (_) {
+      return false;
     }
   }
 
@@ -1409,55 +1503,30 @@ class OrderNotifier extends Notifier<OrderState> {
     );
   }
 
-  /// Whether [line] has anything a recipe card would print: a recipe or
-  /// steps on its item, or on any of a combo's items.
-  bool lineHasRecipe(CartLineView line) {
-    final ids = line.kind == 'combo'
-        ? line.parts.map((p) => p.itemId).toSet()
-        : {line.itemId};
-    return state.menuItems.any(
-      (i) =>
-          ids.contains(i.id) &&
-          (i.recipes.isNotEmpty || i.recipeSteps.isNotEmpty),
-    );
-  }
+  /// Whether [line] has anything a recipe card would print: its own computed
+  /// recipe, its picked options included, or steps on its item; a combo when
+  /// any of its dishes does. The core's rule (`cart_line_has_recipe`): a Pepsi
+  /// whose only ingredient is its "Diet" choice has one.
+  bool lineHasRecipe(CartLineView line) =>
+      _bridge.cartLineHasRecipe(line: line);
 
-  /// One cart line rendered for the kitchen: one chit per dish — a combo's
-  /// items each on their own, tagged with the combo (C12). The core builds
-  /// the chits; `null` when it could not lay them out — the caller decides
-  /// how loudly to say so.
-  Future<List<Uint8List>?> _chitBytes(
-    CartLineView line,
-    String? tableLabel,
-    String? ticketRef,
-  ) async {
-    try {
-      final chits = _bridge.kitchenChitsForLine(
-        line: line,
-        tableLabel: tableLabel,
-        ticketRef: ticketRef,
-      );
-      final brand = printerBrandOf(_bridge.deviceConfig().printerBrand);
-      return [
-        for (final chit in chits)
-          await _bridge.renderKitchenChit(
-            chit: chit,
-            width: kReceiptChars,
-            brand: brand,
-          ),
-      ];
-    } on Exception {
-      return null;
-    }
-  }
-
-  Future<void> voidTicket(String ticketId, String? reason) async {
+  /// Void a whole bill. [approval] is the manager's, when the person does
+  /// not hold `tickets.void` themselves (`gateTicketVoid`).
+  Future<void> voidTicket(
+    String ticketId,
+    String? reason, {
+    ApprovalView? approval,
+  }) async {
     try {
       final table = state.openTickets
           .where((t) => t.id == ticketId)
           .firstOrNull
           ?.tableId;
-      await _bridge.voidTicket(ticketId: ticketId, reason: reason);
+      await _bridge.voidTicket(
+        ticketId: ticketId,
+        reason: reason,
+        approval: approval,
+      );
       if (table != null) await _freeTableLocally(table);
       await loadOpenTickets();
       await loadFloor();
@@ -1475,13 +1544,15 @@ class OrderNotifier extends Notifier<OrderState> {
   Future<void> voidTicketLine(
     String ticketId,
     String itemId,
-    String? reason,
-  ) async {
+    String? reason, {
+    ApprovalView? approval,
+  }) async {
     try {
       await _bridge.voidTicketLine(
         ticketId: ticketId,
         itemId: itemId,
         reason: reason,
+        approval: approval,
       );
       // The core overlays the queued void on its own, so this re-read shows
       // the line struck and the bill re-priced whether or not it reached the
@@ -1496,67 +1567,6 @@ class OrderNotifier extends Notifier<OrderState> {
     }
   }
 
-  // ── connectivity heartbeat ─────────────────────────────────────────────────
-  /// Ping + refresh the sync chrome. On an offline→online transition the
-  /// teller's till is reconciled (mirrors the natives' refreshConnectivity).
-  Future<void> refreshConnectivity() async {
-    final wasOnline = state.isOnline;
-    final wasAuthPaused = state.syncAuthPaused;
-    final online = await _quiet(_bridge.refreshConnectivity) ?? false;
-    final status = await _quiet(() async => _bridge.syncStatus());
-    final authPaused = status?.authPaused ?? state.syncAuthPaused;
-    state = state.copyWith(
-      isOnline: online,
-      pendingCount: status?.pendingOutbox ?? state.pendingCount,
-      syncFailed: status?.deadOutbox ?? state.syncFailed,
-      syncAuthPaused: authPaused,
-      clockSkewMinutes: _bridge.clockSkewMinutes(),
-    );
-    // The PARK edge, not the connectivity edge — see syncFromStatus.
-    if (authPaused && !wasAuthPaused) {
-      ref.read(reauthRequestProvider.notifier).request();
-    }
-    if (!wasOnline && online && !state.isWaiter) {
-      await ref.read(shellProvider.notifier).reconcileTill();
-    }
-  }
-
-  /// Reflect the core's CURRENT sync/online state into the chrome WITHOUT
-  /// pinging — the app-level connectivity service already refreshed the
-  /// core (OS network change / resume / periodic probe) and pulsed us. We
-  /// only re-read the cheap in-memory status and reconcile the till on an
-  /// offline→online edge. Cheaper and more responsive than a screen-local
-  /// heartbeat, and it stays live even off the order screen.
-  Future<void> syncFromStatus() async {
-    final status = await _quiet(() async => _bridge.syncStatus());
-    if (status == null) return;
-    final wasOnline = state.isOnline;
-    final wasAuthPaused = state.syncAuthPaused;
-    state = state.copyWith(
-      isOnline: status.online,
-      pendingCount: status.pendingOutbox,
-      syncFailed: status.deadOutbox,
-      syncAuthPaused: status.authPaused,
-      clockSkewMinutes: _bridge.clockSkewMinutes(),
-    );
-    // Raise the prompt when the outbox BECOMES parked, not when connectivity
-    // returns. Those coincide only for a token that died while the till was
-    // offline; one refused mid-till, with the till online the whole time,
-    // never crossed a connectivity edge — so the sheet never opened and the
-    // teller was left with an inline banner and a queue that had quietly
-    // stopped draining.
-    //
-    // The restore case still works through the same rule: the core reports
-    // `authPaused` as false while offline by design, so coming back online
-    // flips it false → true and the edge fires there too.
-    if (status.authPaused && !wasAuthPaused) {
-      ref.read(reauthRequestProvider.notifier).request();
-    }
-    if (!wasOnline && status.online && !state.isWaiter) {
-      await ref.read(shellProvider.notifier).reconcileTill();
-    }
-  }
-
   /// Run a bridge call whose failure the natives swallow (cache reads,
   /// best-effort refreshes) — returns null instead of surfacing the error. A
   /// transport-class failure nudges the connectivity service (one debounced
@@ -1565,7 +1575,7 @@ class OrderNotifier extends Notifier<OrderState> {
     try {
       return await op();
     } on MadarError catch (e) {
-      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+      ref.read(tillConnectionProvider.notifier).reportError(e);
       return null;
     }
   }

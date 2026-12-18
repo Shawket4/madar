@@ -36,5 +36,55 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DiagnosticsLaunch") {
+      DiagnosticsLaunch.register(with: registrar)
+    }
+  }
+}
+
+/// Diagnostics from the home screen (hold the icon, then Diagnostics), for a
+/// till that will not get past its start. A cold start's ask is kept for Dart
+/// to `take` at launch; a running app is told to `open`, both on
+/// `madar/diagnostics_launch`. Scene events reach it as they reach plugins.
+final class DiagnosticsLaunch: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegate {
+  static let shortcutType = "com.madar.diagnostics"
+
+  private var asked = false
+  private var channel: FlutterMethodChannel?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let instance = DiagnosticsLaunch()
+    let channel = FlutterMethodChannel(
+      name: "madar/diagnostics_launch", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "take" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(instance.asked)
+      instance.asked = false
+    }
+    instance.channel = channel
+    registrar.addSceneDelegate(instance)
+  }
+
+  @objc(scene:willConnectToSession:options:)
+  func scene(
+    _ scene: UIScene, willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions?
+  ) -> Bool {
+    if connectionOptions?.shortcutItem?.type == Self.shortcutType { asked = true }
+    return false  // Not handled: the other plugins still see the connection.
+  }
+
+  @objc(windowScene:performActionForShortcutItem:completionHandler:)
+  func windowScene(
+    _ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+    completionHandler: @escaping (Bool) -> Void
+  ) -> Bool {
+    guard shortcutItem.type == Self.shortcutType else { return false }
+    channel?.invokeMethod("open", arguments: nil)
+    completionHandler(true)
+    return true
   }
 }

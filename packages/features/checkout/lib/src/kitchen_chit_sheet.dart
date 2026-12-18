@@ -161,6 +161,9 @@ class CartChitPreviewNotifier extends Notifier<CartChitPreviewState> {
     // chit was every row in the cart at build time, so clearing the
     // cart-level note plus every current line's note is exactly that.
     if (result == PrintState.printed) {
+      // What it carried is sent: the automatic chits after the receipt leave
+      // it out, so no line reaches the kitchen twice.
+      await bridge.cartMarkKitchenSent(tableId: tableId);
       await bridge.cartClearAllKitchenNotes(tableId: tableId);
     }
     _set(const CartChitPreviewState());

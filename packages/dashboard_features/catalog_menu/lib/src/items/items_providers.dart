@@ -10,11 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 
-/// Cards per page (`ITEMS_PER_PAGE`, also the grid's client page size).
-const int itemsPerPage = 24;
-
-/// `listMenuCatalog`'s params (`per_page` is always [itemsPerPage]; [page]
-/// is 1-based).
+/// `listMenuCatalog`'s params (`per_page` is the device's
+/// `pageSizeProvider`; [page] is 1-based).
 typedef CatalogQuery = ({
   String orgId,
   String? categoryId,
@@ -37,7 +34,7 @@ final menuCatalogProvider = FutureProvider.autoDispose
             search: q.search,
             hasRecipe: q.hasRecipe,
             page: q.page,
-            perPage: itemsPerPage,
+            perPage: ref.watch(pageSizeProvider),
           );
     });
 

@@ -9,14 +9,14 @@ Name | Type | Description | Notes
 **by_category** | [**Vec<models::CategorySales>**](CategorySales.md) |  | 
 **by_service_mode** | Option<[**Vec<models::ServiceModeSales>**](ServiceModeSales.md)> | The sales split by how the customer takes the order: always both rows, `takeaway` (Pickup) then `dine_in`, zero when there were none. Same sold set and the same net-of-refunds revenue as `total_revenue`, so the two rows add up to it (less delivery orders, which are `takeaway` here as they are on the order). On every plan. | [optional]
 **cash_tips** | Option<**i64**> | The cash slice of `total_tips` (snapshotted `tip_is_cash`). | [optional]
-**from** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**from** | Option<**String**> |  | [optional]
 **gross_sales** | Option<**i64**> | Sales in range as rung up, before any refund. Was what `total_revenue` meant until 2026-09. | [optional]
 **refunded_amount** | Option<**i64**> | Money refunded against the sales in range (partial refunds; a fully refunded order is out of every figure here by status). | [optional]
 **revenue_by_method** | Option<**serde_json::Value**> | Money collected FOR GOODS, bucketed by the method actually tendered (`order_payments`) — money IN. Tips are not in here — see `total_tips` — and refunds are not netted out: they are money OUT with a tender of their own, on `GET /shifts/{id}/refunds` and the refunds dataset. | 
 **service_charge_waived_amount** | Option<**i64**> |  | [optional]
 **service_charge_waived_count** | Option<**i64**> | Table bills in range whose service charge was waived, and what those charges came to. Additive. | [optional]
 **subtotal** | **i64** |  | 
-**to** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**to** | Option<**String**> |  | [optional]
 **top_items** | [**Vec<models::ItemSales>**](ItemSales.md) |  | 
 **total_delivery_fees** | Option<**i64**> | Delivery fees on the sales in range — inside `total_revenue`, outside the tax base, not food revenue. | [optional]
 **total_discount** | **i64** |  | 

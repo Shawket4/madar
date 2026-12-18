@@ -27,6 +27,12 @@ class _Bridge implements MadarBridge {
     if (name == #tillFiguresVisible) return true;
     if (name == #tillDawamOn) return dawamOn;
     if (name == #formatMoney) return '${args[#minor]}';
+    if (name == #payoutTypes) {
+      return const [
+        PayoutTypeView(key: 'expense', label: 'Expense'),
+        PayoutTypeView(key: 'stock_purchase', label: 'Stock purchase'),
+      ];
+    }
     if (name == #branchPeople) {
       return Future<List<BranchPersonView>>.value([
         for (var i = 1; i <= 14; i++)
@@ -69,6 +75,9 @@ void main() {
       // The picker's own list: the newest Scrollable, on top of the panel.
       scrollable: find.byType(Scrollable).last,
     );
+    // Built is not yet in view: the list builds a little past its edge.
+    await tester.ensureVisible(find.text('Person 14'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Person 14'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

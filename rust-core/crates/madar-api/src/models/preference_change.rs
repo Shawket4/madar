@@ -24,7 +24,7 @@ pub struct PreferenceChange {
     )]
     pub changed_by_name: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "note",
         default,
@@ -45,11 +45,7 @@ pub struct PreferenceChange {
 }
 
 impl PreferenceChange {
-    pub fn new(
-        cant_work_days: Vec<i32>,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
-        source: String,
-    ) -> PreferenceChange {
+    pub fn new(cant_work_days: Vec<i32>, created_at: String, source: String) -> PreferenceChange {
         PreferenceChange {
             cant_work_days,
             changed_by_name: None,

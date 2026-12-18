@@ -1032,6 +1032,22 @@ void main() {
       expect(studioText(h.t('menu.studio.recipe.setCost')), findsNothing);
     });
 
+    testWidgets('FDASH-W2-2 "Set cost" keeps the fraction of a piastre', (
+      tester,
+    ) async {
+      final h = await pumpStudio(tester, key: 'pistachio_latte');
+      await h.tap(studioText(h.t('menu.studio.recipe.setCost')));
+      final box = find
+          .bySemanticsLabel(
+            h.t('menu.studio.recipe.costPerUnit', args: {'unit': 'g'}),
+          )
+          .last;
+      await h.enterText(box, '0.004');
+      await h.tap(find.text(h.t('common.save')).last);
+      await h.expectToast(h.t('menu.studio.recipe.costSet'));
+      expect(lastCall(h, 'PATCH', catalogItemT).body, {'cost_per_unit': 0.4});
+    });
+
     testWidgets('MENU-STUDIO-061 a refused cost toasts the server', (
       tester,
     ) async {

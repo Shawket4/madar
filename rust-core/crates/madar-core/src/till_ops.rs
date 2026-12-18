@@ -2,12 +2,23 @@
 //! LAN verification and an unverified fallback, cash, close with per-method
 //! reconciliation, force-close, reports, lists, and the device identity.
 
+use crate::time_compat::OwnOffset;
 use madar_api::apis::{devices_api, tills_api};
 use madar_api::models;
+use madar_time::ext::*;
 
 use crate::error::CoreError;
 use crate::till::{self, TillRecord, TillView};
 use crate::{cash_i32, checkout, device, net, store, till_views, MadarCore};
+
+/// A force-close refused while this device still holds the till's unsent work
+/// (worded by `till.force_close_wait_sync`).
+pub(crate) const TILL_STILL_SENDING: &str =
+    "This till still has sales waiting to send. Try again once they have gone.";
+/// A force-close refused because a record of the till is stuck (refused by
+/// the server, or held behind one): `Forbidden { resource: TILL_STUCK,
+/// action: <the words naming it> }`, so the host can offer Sync (review S5).
+pub(crate) const TILL_STUCK: &str = "TILL_STUCK";
 
 struct SessionParts {
     branch_id: String,
@@ -19,9 +30,11 @@ struct SessionParts {
 
 impl MadarCore {
     fn session_parts(&self) -> Result<SessionParts, CoreError> {
-        let s = self.current_session().ok_or_else(|| CoreError::Unauthenticated {
-            detail: "not signed in".into(),
-        })?;
+        let s = self
+            .current_session()
+            .ok_or_else(|| CoreError::Unauthenticated {
+                detail: "not signed in".into(),
+            })?;
         let branch_id = s.branch_id.clone().ok_or_else(|| CoreError::Validation {
             field: "branch_id".into(),
             detail: "session has no branch".into(),
@@ -59,12 +72,14 @@ impl MadarCore {
     fn lan_person_sighting(&self, person: &str) -> (Option<till::LanTillSighting>, bool) {
         match self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             Some(relay) => (
-                relay.person_open_till(person).map(|(p, t)| till::LanTillSighting {
-                    till_id: t.till_id,
-                    device_id: p.device_id,
-                    device_code: p.device_code,
-                    opened_at: t.opened_at,
-                }),
+                relay
+                    .person_open_till(person)
+                    .map(|(p, t)| till::LanTillSighting {
+                        till_id: t.till_id,
+                        device_id: p.device_id,
+                        device_code: p.device_code,
+                        opened_at: t.opened_at,
+                    }),
                 relay.has_live_teller_peer(),
             ),
             None => (None, false),
@@ -94,7 +109,7 @@ impl MadarCore {
                 &self.store,
                 user_id,
                 &self.lan_device_id(),
-                chrono::Utc::now(),
+                madar_time::OffsetDateTime::now_utc(),
             ),
         }
     }
@@ -177,7 +192,11 @@ impl MadarCore {
         // Open somewhere else, as far as the last pull and this device's own
         // rows know. No network: the synced rows are already here.
         let elsewhere = session.branch_id.as_deref().and_then(|b| {
-            till::elsewhere_from_rows(&till::branch_records(&self.store, b), &session.user_id, &self.lan_device_id())
+            till::elsewhere_from_rows(
+                &till::branch_records(&self.store, b),
+                &session.user_id,
+                &self.lan_device_id(),
+            )
         });
         if let Some(e) = elsewhere {
             return till::TillLockView {
@@ -188,6 +207,24 @@ impl MadarCore {
                 can_open: false,
                 holds_drawer: true,
                 elsewhere: Some(e),
+            };
+        }
+        // This person's till here was force-closed (from the dashboard, or by
+        // someone on another till): say so, instead of the start-of-day words
+        // over a drawer that was open a moment ago.
+        let force_closed = till::current_record(&self.store)
+            .ok()
+            .flatten()
+            .is_some_and(|r| r.teller_id == session.user_id && r.status == "force_closed");
+        if force_closed {
+            return till::TillLockView {
+                locked: true,
+                reason: "force_closed".into(),
+                title: t("till.lock_force_closed_title"),
+                body: t("till.lock_force_closed_body"),
+                can_open: true,
+                holds_drawer: true,
+                elsewhere: None,
             };
         }
         till::TillLockView {
@@ -229,8 +266,83 @@ impl MadarCore {
             .filter(|t| t.is_open && t.teller_id == session.user_id)
     }
 
+    /// No sale while the server can be reached and has refused this till's
+    /// session (the state the sign-in prompt is raised on). Such a till hears
+    /// nothing: its own till may already be force-closed, and a sale rung on
+    /// the stale open one is filed on a closed till (owner, 2026-12-05).
+    /// Signing in again brings the close before the next sale.
+    ///
+    /// Offline it sells as ever: there is nobody to ask. So does a till
+    /// unlocked offline that holds no token yet (it was never refused).
+    pub(crate) fn refuse_sale_while_signed_out(&self) -> Result<(), CoreError> {
+        let online = self.current_session().map(|s| s.online).unwrap_or(false);
+        let refused =
+            self.auth_paused.load(std::sync::atomic::Ordering::Relaxed) && self.api.has_bearer();
+        if online && refused {
+            // The detail the app words as "Your session ended — sign in again."
+            return Err(CoreError::Unauthenticated {
+                detail: "token expired".into(),
+            });
+        }
+        Ok(())
+    }
+
     pub fn suggested_opening_cash_minor(&self) -> Result<i64, CoreError> {
         till::suggested_opening_cash(&self.store)
+    }
+
+    /// The drawer's last declared close (including 0), or `None` when the
+    /// suggested opening is only the standard float. An opening that differs
+    /// from THIS — and only this — needs a reason, exactly as the server
+    /// judges it. An error when this device does not know it yet: the till
+    /// then asks for a reason whatever the count.
+    pub fn opening_cash_carryover_minor(&self) -> Result<Option<i64>, CoreError> {
+        till::opening_carryover(&self.store)
+    }
+
+    /// Record a press of the till's own "Open drawer" button (sweep
+    /// 2026-12-11): who opened the cash drawer with no sale behind it, when,
+    /// on which till and device. Queued like any till op; the owner reads it on
+    /// the till's report. Call it before kicking the drawer.
+    ///
+    /// With no till open here (closed from the dashboard while the screen was
+    /// up, or the person's till is open on another tablet) it is filed under
+    /// this device's most recent till: the drawer is this device's, and its
+    /// last till's report is where the owner looks (review round 1, S4). An
+    /// error only when this device never had a till; the host still opens the
+    /// drawer and says so.
+    pub fn record_drawer_open(&self) -> Result<(), CoreError> {
+        let dev = self.lan_device_id();
+        let till_id = match self.open_till_or_err() {
+            Ok(t) => t.id,
+            Err(e) => {
+                let branch = self.session_branch_id()?;
+                till::last_till_here(&till::branch_records(&self.store, &branch), &dev).ok_or(e)?
+            }
+        };
+        let id = uuid::Uuid::new_v4().to_string();
+        let at = self.corrected_now();
+        let cmd = serde_json::json!({
+            "till_id": till_id,
+            "device_id": dev,
+            "request": { "id": id, "opened_at": at.rfc3339(), "device_id": dev },
+        });
+        let (user_id, clock_offset_ms) = self.outbox_meta();
+        self.store.enqueue(&store::NewOutboxOp {
+            id: id.clone(),
+            op_type: "drawer_opened".into(),
+            idempotency_key: id.clone(),
+            payload: cmd.to_string(),
+            event_at: at.rfc3339(),
+            depends_on_seq: self.store.live_seq_of(&till_id)?,
+            user_id,
+            clock_offset_ms,
+            till_id: Some(till_id.clone()),
+            device_id: Some(dev),
+            ..Default::default()
+        })?;
+        self.send_in_background(vec![id]);
+        Ok(())
     }
 
     /// Is the signed-in person's till open on ANOTHER device? The synced till
@@ -245,10 +357,12 @@ impl MadarCore {
             return Ok(Some(e));
         }
         let (sighting, peers) = self.lan_person_sighting(&sp.user_id);
-        Ok(match till::decide_open(None, &dev, sighting.as_ref(), peers) {
-            till::OpenDecision::Blocked(e) => Some(e),
-            _ => None,
-        })
+        Ok(
+            match till::decide_open(None, &dev, sighting.as_ref(), peers) {
+                till::OpenDecision::Blocked(e) => Some(e),
+                _ => None,
+            },
+        )
     }
 
     /// Open the signed-in person's till (contract §4.5). Blocked → no enqueue.
@@ -285,7 +399,8 @@ impl MadarCore {
         } else {
             self.lan_person_sighting(&sp.user_id)
         };
-        let verification = match till::decide_open(server.as_ref(), &dev, sighting.as_ref(), peers) {
+        let verification = match till::decide_open(server.as_ref(), &dev, sighting.as_ref(), peers)
+        {
             till::OpenDecision::Blocked(e) => {
                 return Ok(till::OpenTillOutcome {
                     till: None,
@@ -313,7 +428,7 @@ impl MadarCore {
         };
 
         let till_id = uuid::Uuid::new_v4();
-        let opened_at = self.corrected_now().fixed_offset();
+        let opened_at = self.corrected_now();
         let opening_cash = cash_i32(opening_cash_minor, "opening_cash")?;
         let reason = opening_reason.filter(|r| !r.trim().is_empty());
         let code = checkout::device_code_or_default(&self.store);
@@ -326,7 +441,7 @@ impl MadarCore {
             opening_cash: opening_cash as i64,
             opening_cash_was_edited: reason.is_some(),
             opening_cash_edit_reason: reason.clone(),
-            opened_at: opened_at.to_rfc3339(),
+            opened_at: opened_at.rfc3339_own(),
             device_id: Some(dev.clone()),
             device_code: Some(code.clone()),
             verification: Some(verification.to_string()),
@@ -342,7 +457,7 @@ impl MadarCore {
                 opening_cash,
                 opening_cash_edited: Some(Some(reason.is_some())),
                 edit_reason: reason.map(Some),
-                opened_at: Some(Some(opened_at)),
+                opened_at: Some(Some(crate::time_compat::serde_text(opened_at))),
                 device_id: uuid::Uuid::parse_str(&dev).ok().map(Some),
                 verification: Some(Some(till::verification_wire(verification))),
             },
@@ -353,7 +468,7 @@ impl MadarCore {
             op_type: "open_till".into(),
             idempotency_key: till_id.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: opened_at.to_rfc3339(),
+            event_at: opened_at.rfc3339_own(),
             user_id,
             clock_offset_ms,
             till_id: Some(till_id.to_string()),
@@ -371,7 +486,11 @@ impl MadarCore {
                 tx.execute(
                     "INSERT INTO kv(k, v, updated_at) VALUES(?1, ?2, ?3)
                      ON CONFLICT(k) DO UPDATE SET v=excluded.v, updated_at=excluded.updated_at",
-                    rusqlite::params![till::device_till_key(&local.teller_id), local.id, chrono::Utc::now().to_rfc3339()],
+                    rusqlite::params![
+                        till::device_till_key(&local.teller_id),
+                        local.id,
+                        madar_time::OffsetDateTime::now_utc().rfc3339()
+                    ],
                 )?;
             }
             touched.extend(crate::changes::tables_for_op("open_till"));
@@ -410,13 +529,19 @@ impl MadarCore {
             return Ok(local);
         }
         let rows = till::branch_records(&self.store, &sp.branch_id);
+        // The DRAWER's carryover, not the person's: this device's own last
+        // close where it has one, else the branch's. Read from the rows
+        // whatever is queued (review round 1, N3): a row holds this device's
+        // own pending close too (the local copy), so a backlog never leaves
+        // the figure stale, and a stale figure meant no reason was asked.
+        let dev = self.lan_device_id();
+        let declared = till::last_close_declared_rows(&rows, Some(dev.as_str()));
+        till::cache_opening_carryover(&self.store, declared)?;
         if self.store.pending_count().map(|n| n == 0).unwrap_or(false) {
-            // The DRAWER's carryover, not the person's: this device's own last
-            // close where it has one, else the branch's. Cached unconditionally
-            // — a genuine zero (the drawer emptied into the safe) has to clear
-            // the last figure, and the old `if s > 0` guard left it standing.
-            let dev = self.lan_device_id();
-            let s = till::last_close_declared_rows(&rows, Some(dev.as_str()))
+            // Cached unconditionally — a genuine zero (the drawer emptied into
+            // the safe) has to clear the last figure, and the old `if s > 0`
+            // guard left it standing.
+            let s = declared
                 .or_else(|| crate::sync_pull::standard_float(&self.store, &sp.branch_id))
                 .unwrap_or(0);
             till::cache_suggested_opening_cash(&self.store, s)?;
@@ -435,11 +560,20 @@ impl MadarCore {
         };
         let open_pending = pending(&["open_till", "open_shift"]);
         let close_pending = pending(&["close_till", "close_shift"]);
-        let decision =
-            till::reconcile_rows(&rows, &sp.user_id, &self.lan_device_id(), local.as_ref(), open_pending, close_pending);
+        let decision = till::reconcile_rows(
+            &rows,
+            &sp.user_id,
+            &self.lan_device_id(),
+            local.as_ref(),
+            open_pending,
+            close_pending,
+        );
         match decision {
             till::TillReconcile::Adopt(t) => {
-                let moved = local.as_ref().map(|l| l.id != t.id || !l.is_open).unwrap_or(true);
+                let moved = local
+                    .as_ref()
+                    .map(|l| l.id != t.id || !l.is_open)
+                    .unwrap_or(true);
                 if moved {
                     till::save(&self.store, &t)?;
                     self.lan_sync_open_tills();
@@ -462,20 +596,26 @@ impl MadarCore {
         let sp = self.session_parts()?;
         // Computed from the synced rows, like the close preview's: no network.
         let bills: Vec<till::LocalBill> = self
-                .bill_source()
-                .into_iter()
-                .filter(|t| t.status == "open")
-                .map(|t| till::LocalBill {
-                    opened_at: t.opened_at.to_rfc3339(),
-                    amount_minor: t.subtotal as i64,
-                })
-                .collect();
+            .bill_source()
+            .into_iter()
+            .filter(|t| t.status == "open")
+            .map(|t| till::LocalBill {
+                opened_at: t.opened_at.rfc3339_own(),
+                amount_minor: t.subtotal as i64,
+            })
+            .collect();
         let seated = self
             .floor_layout()
             .map(|l| l.tables.iter().filter(|t| t.status == "seated").count() as i64)
             .unwrap_or(0);
         let hours = crate::sync_pull::old_bill_hours(&self.store, &sp.branch_id);
-        Ok(till::local_open_bills_notice(&bills, seated, hours, None, chrono::Utc::now()))
+        Ok(till::local_open_bills_notice(
+            &bills,
+            seated,
+            hours,
+            None,
+            madar_time::OffsetDateTime::now_utc(),
+        ))
     }
 
     fn open_till_or_err(&self) -> Result<TillView, CoreError> {
@@ -494,7 +634,15 @@ impl MadarCore {
         kind: Option<String>,
         corrects: Option<String>,
     ) -> Result<till::CashMovementView, CoreError> {
-        self.record_cash_movement_tagged(amount_minor, note, kind, corrects, None).await
+        self.record_cash_movement_tagged(
+            amount_minor,
+            note,
+            kind,
+            corrects,
+            None,
+            till::PayOutLabel::default(),
+        )
+        .await
     }
 
     /// [`Self::record_cash_movement`], optionally tagging a pay-out as an
@@ -507,6 +655,7 @@ impl MadarCore {
         kind: Option<String>,
         corrects: Option<String>,
         expense_advance_to: Option<String>,
+        label: till::PayOutLabel,
     ) -> Result<till::CashMovementView, CoreError> {
         let t = self.open_till_or_err()?;
         let note = note.trim().to_string();
@@ -523,13 +672,13 @@ impl MadarCore {
             });
         }
         let client_ref = uuid::Uuid::new_v4();
-        let created_at = self.corrected_now().fixed_offset();
+        let created_at = self.corrected_now();
         let mut request = madar_api::models::CashMovementRequest::new(
             cash_i32(amount_minor, "amount")?,
             note.clone(),
         );
         request.client_ref = Some(Some(client_ref));
-        request.created_at = Some(Some(created_at));
+        request.created_at = Some(Some(crate::time_compat::serde_text(created_at)));
         request.kind = kind.as_deref().map(crate::map_cash_kind).map(Some);
         if let Some(who) = expense_advance_to.as_deref() {
             let parsed = uuid::Uuid::parse_str(who).map_err(|_| CoreError::Validation {
@@ -538,6 +687,21 @@ impl MadarCore {
             })?;
             request.expense_advance_to = Some(Some(parsed));
         }
+        // What a pay-out was for (a label, `crate::pay_out`): only a pay-out
+        // carries one, and an item only a stock purchase.
+        let is_pay_out = kind.as_deref().map_or(amount_minor < 0, |k| k == "pay_out");
+        let payout_type = label
+            .payout_type
+            .as_deref()
+            .filter(|_| is_pay_out)
+            .and_then(crate::map_payout_type);
+        let payout_item = label
+            .item
+            .clone()
+            .filter(|_| payout_type == Some(madar_api::models::PayoutType::StockPurchase))
+            .and_then(|(id, name)| uuid::Uuid::parse_str(&id).ok().map(|u| (u, name)));
+        request.payout_type = payout_type.map(Some);
+        request.payout_item_id = payout_item.as_ref().map(|(u, _)| Some(*u));
         if let Some(id) = corrects.as_deref().filter(|s| !s.trim().is_empty()) {
             let parsed = uuid::Uuid::parse_str(id).map_err(|_| CoreError::Validation {
                 field: "corrects".into(),
@@ -552,13 +716,22 @@ impl MadarCore {
             request,
         };
         let (user_id, clock_offset_ms) = self.outbox_meta();
-        let teller_name = self.current_session().map(|s| s.display_name).unwrap_or_default();
+        let teller_name = self
+            .current_session()
+            .map(|s| s.display_name)
+            .unwrap_or_default();
         let wire_kind = cmd
             .request
             .kind
             .flatten()
             .map(|k| k.to_string())
-            .unwrap_or_else(|| if amount_minor < 0 { "pay_out".into() } else { "pay_in".into() });
+            .unwrap_or_else(|| {
+                if amount_minor < 0 {
+                    "pay_out".into()
+                } else {
+                    "pay_in".into()
+                }
+            });
         let row = serde_json::json!({
             "id": client_ref.to_string(),
             "client_ref": client_ref.to_string(),
@@ -568,15 +741,19 @@ impl MadarCore {
             "corrects_id": cmd.request.corrects_id.flatten().map(|u| u.to_string()),
             "note": note,
             "moved_by_name": teller_name,
-            "created_at": created_at.to_rfc3339(),
+            "created_at": created_at.rfc3339_own(),
             "device_id": dev,
+            "payout_type": payout_type.map(|t| t.to_string()),
+            "payout_item_id": payout_item.as_ref().map(|(u, _)| u.to_string()),
+            "payout_item_name": payout_item.as_ref().and_then(|(_, n)| n.clone()),
         });
+        let (view_type, view_item) = till::payout_label_of(&row);
         let op = store::NewOutboxOp {
             id: client_ref.to_string(),
             op_type: "cash_movement".into(),
             idempotency_key: client_ref.to_string(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: created_at.to_rfc3339(),
+            event_at: created_at.rfc3339_own(),
             depends_on_seq: self.store.live_seq_of(&t.id)?,
             user_id,
             clock_offset_ms,
@@ -596,8 +773,13 @@ impl MadarCore {
             kind: till_views::movement_kind(kind.as_deref(), amount_minor),
             amount_minor,
             note,
-            moved_by_name: self.current_session().map(|s| s.display_name).unwrap_or_default(),
-            created_at: created_at.to_rfc3339(),
+            moved_by_name: self
+                .current_session()
+                .map(|s| s.display_name)
+                .unwrap_or_default(),
+            created_at: created_at.rfc3339_own(),
+            payout_type: view_type,
+            payout_item_name: view_item,
         })
     }
 
@@ -609,7 +791,8 @@ impl MadarCore {
         cash_note: Option<String>,
         reconciliation: Vec<till::ReconciliationInput>,
     ) -> Result<till::CloseTillOutcomeView, CoreError> {
-        self.close_till_confirmed(closing_cash_minor, cash_note, reconciliation, true).await
+        self.close_till_confirmed(closing_cash_minor, cash_note, reconciliation, true)
+            .await
     }
 
     /// [`Self::close_till`] after the held-orders warning (`close_preflight`,
@@ -636,7 +819,10 @@ impl MadarCore {
         let blind_note = crate::i18n::tr(&self.current_locale(), "spot.blind_count_note");
         let reconciliation = till::resolve_blind_counts(
             reconciliation,
-            preview.as_ref().map(|p| p.methods.as_slice()).unwrap_or(&[]),
+            preview
+                .as_ref()
+                .map(|p| p.methods.as_slice())
+                .unwrap_or(&[]),
             &blind_note,
         );
         let inputs = till::reconciliation_wire(&reconciliation)?;
@@ -644,11 +830,13 @@ impl MadarCore {
         // seconds as the server offset is re-estimated, so a till closed moments
         // after it opened could read earlier than its own open — which the server
         // refuses (400), dead-lettering the close. Found by the integration run.
-        let closed_at = chrono::DateTime::parse_from_rfc3339(&t.opened_at)
-            .ok()
-            .map(|opened| opened.with_timezone(&chrono::Utc).max(self.corrected_now()))
-            .unwrap_or_else(|| self.corrected_now())
-            .fixed_offset();
+        let closed_at = madar_time::wire::parse_rfc3339(&t.opened_at)
+            .map(|opened| {
+                opened
+                    .to_offset(madar_time::UtcOffset::UTC)
+                    .max(self.corrected_now())
+            })
+            .unwrap_or_else(|| self.corrected_now());
         let dev = self.lan_device_id();
         let cash_note = cash_note.filter(|n| !n.trim().is_empty());
         let (held_left, held_left_total) = self.leave_queue_for_next_till();
@@ -657,7 +845,7 @@ impl MadarCore {
             held_orders_left_open_total: Some(i32::try_from(held_left_total).ok()),
             closing_cash_declared: cash_i32(closing_cash_minor, "closing_cash")?,
             cash_note: cash_note.clone().map(Some),
-            closed_at: Some(Some(closed_at)),
+            closed_at: Some(Some(crate::time_compat::serde_text(closed_at))),
             device_id: uuid::Uuid::parse_str(&dev).ok().map(Some),
             reconciliation: Some(Some(inputs.clone())),
         };
@@ -665,6 +853,7 @@ impl MadarCore {
         // What this drawer was just closed at IS the next opening's carryover,
         // whoever opens it next.
         till::cache_suggested_opening_cash(&self.store, closing_cash_minor)?;
+        till::cache_opening_carryover(&self.store, Some(closing_cash_minor))?;
         let cmd = till::CloseTillCommand {
             till_id: t.id.clone(),
             device_id: Some(dev.clone()),
@@ -677,7 +866,7 @@ impl MadarCore {
             op_type: "close_till".into(),
             idempotency_key: close_id.clone(),
             payload: serde_json::to_string(&cmd)?,
-            event_at: closed_at.to_rfc3339(),
+            event_at: closed_at.rfc3339(),
             depends_on_seq: self.store.live_seq_of(&t.id)?,
             user_id,
             clock_offset_ms,
@@ -686,7 +875,7 @@ impl MadarCore {
             entity_type: Some(crate::ledger::T_TILL.into()),
             entity_id: Some(t.id.clone()),
         };
-        let at = closed_at.to_rfc3339();
+        let at = closed_at.rfc3339();
         self.store.with_tx_touch(|tx, touched| {
             crate::ledger::local::commit_close_till(tx, &op, &at, closing_cash_minor)?;
             touched.extend(crate::changes::tables_for_op("close_till"));
@@ -695,7 +884,10 @@ impl MadarCore {
         self.send_soon(Vec::new()).await;
         self.lan_sync_open_tills();
         let queued = self.store.live_seq_of(&close_id)?.is_some();
-        let methods = preview.as_ref().map(|p| p.methods.clone()).unwrap_or_default();
+        let methods = preview
+            .as_ref()
+            .map(|p| p.methods.clone())
+            .unwrap_or_default();
         let label = self.method_label_fn();
         let reconciliation = match self
             .store
@@ -703,7 +895,12 @@ impl MadarCore {
             .and_then(|raw| serde_json::from_str::<models::CloseTillResponse>(&raw).ok())
         {
             Some(r) if !queued => till::reconciliation_lines_from_api(&r.reconciliation, &label),
-            _ => till::local_reconciliation_lines(&methods, &inputs, closing_cash_minor, cash_note.as_deref()),
+            _ => till::local_reconciliation_lines(
+                &methods,
+                &inputs,
+                closing_cash_minor,
+                cash_note.as_deref(),
+            ),
         };
         Ok(till::CloseTillOutcomeView {
             queued,
@@ -712,7 +909,8 @@ impl MadarCore {
         })
     }
 
-    /// A manager closes someone's till from this device (online only).
+    /// A manager closes someone's till from this device (online only): one
+    /// open elsewhere, or one left open here by someone no longer signed in.
     pub async fn force_close_till(&self, till_id: String, reason: String) -> Result<(), CoreError> {
         let sp = self.session_parts()?;
         if !sp.online {
@@ -725,6 +923,34 @@ impl MadarCore {
             return Err(CoreError::Validation {
                 field: "reason".into(),
                 detail: "say why the till was closed for someone else".into(),
+            });
+        }
+        // The server works out the close from the sales it holds. A till open
+        // on THIS device (a person signed out because a manager removed their
+        // account, P1) may still hold sales, cash and voids waiting to send:
+        // send them first, and refuse while any still waits, so the close
+        // figures count every one of them.
+        let _ = self.drain_outbox().await;
+        // Something nothing will move by itself (review S5): a record of this
+        // till the server refused, or one held behind a refused record. The
+        // manager is told exactly which, and to retry or discard it in Sync
+        // (discarding asks for a manager there); then the close goes ahead
+        // with figures that count everything.
+        if let Some(words) = self.stuck_on_till(&till_id)? {
+            return Err(CoreError::Forbidden {
+                resource: TILL_STUCK.into(),
+                action: words,
+            });
+        }
+        if self
+            .store
+            .list_active_for_till(&till_id)?
+            .iter()
+            .any(|op| op.status != "dead")
+        {
+            return Err(CoreError::Validation {
+                field: "till".into(),
+                detail: TILL_STILL_SENDING.into(),
             });
         }
         tills_api::force_close_till(
@@ -748,14 +974,86 @@ impl MadarCore {
         Ok(())
     }
 
+    /// The words for the first record of `till_id` that nothing will send by
+    /// itself: one the server refused (dead), or one held behind a refused
+    /// record (its own dependency, or the till's refused open) — named by that
+    /// refused root, its time and the server's reason. `None` when there is
+    /// none (review S5).
+    pub(crate) fn stuck_on_till(&self, till_id: &str) -> Result<Option<String>, CoreError> {
+        let mine = self.store.list_active_for_till(till_id)?;
+        let all = self.store.list_active()?;
+        let by_seq: std::collections::HashMap<i64, &store::OutboxItem> =
+            all.iter().map(|o| (o.seq, o)).collect();
+        // The refused record an op waits behind: the till's refused open, or
+        // the first refused record down its chain of dependencies, across
+        // tills (review re-check N4: one level was not enough).
+        let dead_root_of = |op: &store::OutboxItem| -> Option<store::OutboxItem> {
+            if let Some(open) = all.iter().find(|d| {
+                d.status == "dead"
+                    && d.till_id == op.till_id
+                    && d.seq < op.seq
+                    && matches!(d.op_type.as_str(), "open_till" | "open_shift")
+            }) {
+                return Some(open.clone());
+            }
+            let mut cur = op;
+            for _ in 0..64 {
+                let next = by_seq.get(&cur.depends_on_seq?)?;
+                if next.status == "dead" {
+                    return Some((*next).clone());
+                }
+                cur = next;
+            }
+            None
+        };
+        let root = match mine.iter().find(|op| op.status == "dead") {
+            Some(dead) => Some(dead.clone()),
+            None => mine
+                .iter()
+                .filter(|op| op.status != "dead")
+                .find_map(dead_root_of),
+        };
+        let Some(root) = root else {
+            return Ok(None);
+        };
+        let locale = self.current_locale();
+        let label_key = format!("sync.op_{}", root.op_type);
+        let label = match crate::i18n::tr(&locale, &label_key) {
+            l if l == label_key => root.op_type.replace('_', " "),
+            l => l,
+        };
+        let when = crate::timefmt::format_stamp(
+            &self.store,
+            &root.event_at,
+            &locale,
+            self.corrected_now(),
+        );
+        let reason = root.last_error.clone().unwrap_or_default();
+        let reason = reason.trim();
+        // No reason on record: words without an empty "()" (review re-check).
+        let key = if reason.is_empty() {
+            "till.force_close_stuck_no_reason"
+        } else {
+            "till.force_close_stuck"
+        };
+        Ok(Some(
+            crate::i18n::tr(&locale, key)
+                .replace("{op}", &label)
+                .replace("{time}", &when)
+                .replace("{reason}", reason),
+        ))
+    }
+
     /// Tills open at the branch: the synced rows ∪ LAN adverts ∪ this device.
     pub async fn branch_open_tills(&self) -> Result<Vec<till::BranchOpenTillView>, CoreError> {
         let sp = self.session_parts()?;
         let dev = self.lan_device_id();
         let mut out: Vec<till::BranchOpenTillView> = Vec::new();
         // The synced till rows: every till open at the branch as of the last pull.
-        let mut rows: Vec<TillRecord> =
-            till::branch_records(&self.store, &sp.branch_id).into_iter().filter(|t| t.status == "open").collect();
+        let mut rows: Vec<TillRecord> = till::branch_records(&self.store, &sp.branch_id)
+            .into_iter()
+            .filter(|t| t.status == "open")
+            .collect();
         rows.retain(|t| t.branch_id.is_empty() || t.branch_id == sp.branch_id);
         for t in rows {
             out.push(till::BranchOpenTillView {
@@ -769,7 +1067,12 @@ impl MadarCore {
                 source: "server".into(),
             });
         }
-        let mut add = |till_id: String, teller_id: String, name: String, code: Option<String>, at: String, here: bool| {
+        let mut add = |till_id: String,
+                       teller_id: String,
+                       name: String,
+                       code: Option<String>,
+                       at: String,
+                       here: bool| {
             match out.iter_mut().find(|o| o.till_id == till_id) {
                 Some(o) => {
                     if o.source == "server" {
@@ -790,11 +1093,25 @@ impl MadarCore {
         };
         if let Some(relay) = self.lan.lock().unwrap_or_else(|e| e.into_inner()).clone() {
             for (p, t) in relay.branch_open_tills() {
-                add(t.till_id, t.person_id, t.person_name, p.device_code, t.opened_at, false);
+                add(
+                    t.till_id,
+                    t.person_id,
+                    t.person_name,
+                    p.device_code,
+                    t.opened_at,
+                    false,
+                );
             }
         }
         for t in till::open_on_device(&self.store) {
-            add(t.id, t.teller_id, t.teller_name, t.device_code, t.opened_at, true);
+            add(
+                t.id,
+                t.teller_id,
+                t.teller_name,
+                t.device_code,
+                t.opened_at,
+                true,
+            );
         }
         out.sort_by(|a, b| b.opened_at.cmp(&a.opened_at));
         Ok(out)
@@ -802,14 +1119,28 @@ impl MadarCore {
 
     /// Methods offered at Charge: branch ∩ this user ∩ this device (from the
     /// synced `payment_availability` rows; no rows = no restriction).
-    pub fn available_payment_methods(&self) -> Result<Vec<crate::menu::PaymentMethodView>, CoreError> {
+    pub fn available_payment_methods(
+        &self,
+    ) -> Result<Vec<crate::menu::PaymentMethodView>, CoreError> {
         let all = self.list_payment_methods()?;
         let ids: Vec<String> = all.iter().map(|m| m.id.clone()).collect();
-        let branch = self.current_session().and_then(|s| s.branch_id).unwrap_or_default();
-        let user = self.current_session().map(|s| s.user_id).unwrap_or_default();
+        let branch = self
+            .current_session()
+            .and_then(|s| s.branch_id)
+            .unwrap_or_default();
+        let user = self
+            .current_session()
+            .map(|s| s.user_id)
+            .unwrap_or_default();
         let dev = self.lan_device_id();
-        let list = |scope: &str, owner: &str| crate::sync_pull::availability_list(&self.store, &branch, scope, owner);
-        let (b, u, d) = (list("branch", &branch), list("user", &user), list("device", &dev));
+        let list = |scope: &str, owner: &str| {
+            crate::sync_pull::availability_list(&self.store, &branch, scope, owner)
+        };
+        let (b, u, d) = (
+            list("branch", &branch),
+            list("user", &user),
+            list("device", &dev),
+        );
         let keep = till::effective_method_ids(&ids, b.as_deref(), u.as_deref(), d.as_deref());
         Ok(all.into_iter().filter(|m| keep.contains(&m.id)).collect())
     }
@@ -822,10 +1153,16 @@ impl MadarCore {
         &self,
         ids: impl IntoIterator<Item = &'a str>,
     ) -> Result<(), CoreError> {
-        let active: std::collections::HashSet<String> =
-            self.list_payment_methods()?.into_iter().map(|m| m.id).collect();
-        let offered: std::collections::HashSet<String> =
-            self.available_payment_methods()?.into_iter().map(|m| m.id).collect();
+        let active: std::collections::HashSet<String> = self
+            .list_payment_methods()?
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        let offered: std::collections::HashSet<String> = self
+            .available_payment_methods()?
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
         match ids
             .into_iter()
             .filter(|id| !id.is_empty())
@@ -856,13 +1193,18 @@ impl MadarCore {
                 .filter(|sp| sp.online)
                 .and_then(|sp| uuid::Uuid::parse_str(&sp.branch_id).ok()),
         );
-        if self.scheduler.manual.load(std::sync::atomic::Ordering::SeqCst) {
+        if self
+            .scheduler
+            .manual
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             return;
         }
         if let (Ok(handle), (Some(id), Some(branch_id)), Some(me)) =
             (tokio::runtime::Handle::try_current(), ids, self.self_arc())
         {
-            let mut request = models::RegisterDeviceRequest::new(branch_id, clean, id, models::DeviceKind::Pos);
+            let mut request =
+                models::RegisterDeviceRequest::new(branch_id, clean, id, models::DeviceKind::Pos);
             request.platform = Some(Some(std::env::consts::OS.to_string()));
             request.app_version = Some(Some(net::app_version(self.config.app_version.as_deref())));
             handle.spawn(async move {
@@ -884,13 +1226,19 @@ impl MadarCore {
             st.till_open = crate::sync_pull::TillOpenSyncView {
                 state: "running".into(),
                 till_id: Some(till_id),
-                started_at: Some(chrono::Utc::now().to_rfc3339()),
+                started_at: Some(madar_time::OffsetDateTime::now_utc().rfc3339()),
                 ..Default::default()
             };
         }
-        if self.scheduler.manual.load(std::sync::atomic::Ordering::SeqCst) {
+        if self
+            .scheduler
+            .manual
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
             // Manual scheduling: the harness decides when the drain and pull run.
-            self.scheduler.nudges_wanted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.scheduler
+                .nudges_wanted
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             return;
         }
         if let Some(me) = self.self_arc() {
@@ -911,7 +1259,7 @@ impl MadarCore {
         let _ = self.drain_outbox().await;
         let res = self.pull_incremental().await;
         let mut st = self.sync_state.lock().unwrap_or_else(|e| e.into_inner());
-        st.till_open.finished_at = Some(chrono::Utc::now().to_rfc3339());
+        st.till_open.finished_at = Some(madar_time::OffsetDateTime::now_utc().rfc3339());
         match res {
             Ok(n) => {
                 st.till_open.state = "done".into();
@@ -958,5 +1306,131 @@ impl MadarCore {
             cmd.request.verification = Some(Some(till::verification_wire(&cmd.verification)));
         }
         Ok(cmd)
+    }
+}
+
+#[cfg(test)]
+mod signed_out_tests {
+    use std::sync::atomic::Ordering::Relaxed;
+
+    use serde_json::json;
+
+    use crate::checkout::CheckoutInput;
+    use crate::error::CoreError;
+    use crate::testkit::{self, Stub, StubResponse};
+    use crate::MadarCore;
+
+    const CASH: &str = "00000000-0000-0000-0000-0000000000e1";
+
+    async fn open_till(core: &MadarCore) {
+        core.store
+            .kv_put(
+                crate::menu::K_PAYMENT_METHODS,
+                &format!(r#"[{{"id":"{CASH}","name":"Cash","is_cash":true,"is_active":true,"created_at":"2026-01-01T00:00:00Z"}}]"#),
+            )
+            .unwrap();
+        core.open_till(0, None).await.unwrap();
+    }
+
+    async fn ring(core: &MadarCore) -> Result<(), CoreError> {
+        core.cart_add(
+            None,
+            uuid::Uuid::new_v4().to_string(),
+            "Latte".into(),
+            5_000,
+        )
+        .unwrap();
+        core.checkout(
+            None,
+            CheckoutInput {
+                payment_method_id: CASH.into(),
+                amount_tendered_minor: 10_000,
+                tip_minor: 0,
+                tip_payment_method_id: None,
+                customer_name: None,
+                notes: None,
+                splits: vec![],
+                loyalty_customer_id: None,
+                dine_in: false,
+                customer_id: None,
+                loyalty_redemptions: vec![],
+                sold_by: None,
+                serve_split: None,
+            },
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Owner, 2026-12-05: a till back after a day, its session expired, rang a
+    /// sale on a till that had been force-closed meanwhile. A till the server
+    /// can be reached from and has refused signs in before it sells; offline
+    /// (nobody to ask) it sells as ever.
+    #[tokio::test]
+    async fn a_till_the_server_refused_signs_in_before_it_sells_and_still_sells_offline() {
+        let core = testkit::online_core("http://127.0.0.1:1", "").await;
+        open_till(&core).await;
+        core.auth_paused.store(true, Relaxed);
+
+        // Offline: the refusal cannot be mended from here, so the sale goes on.
+        core.set_online(false);
+        ring(&core).await.expect("offline, a till sells");
+
+        // The server is reachable and refuses this till: no sale, in the words
+        // the app shows as "Your session ended — sign in again."
+        core.set_online(true);
+        match ring(&core).await {
+            Err(CoreError::Unauthenticated { detail }) => assert_eq!(detail, "token expired"),
+            other => panic!("expected the sign-in refusal, got {other:?}"),
+        }
+        assert!(
+            core.sync_status().auth_paused,
+            "the state the sign-in prompt is raised on"
+        );
+
+        // Signed in again: it sells.
+        core.auth_paused.store(false, Relaxed);
+        ring(&core).await.expect("signed in again, it sells");
+
+        // A till unlocked offline that holds no token was never refused.
+        core.auth_paused.store(true, Relaxed);
+        core.api.set_bearer(None);
+        core.set_online(true);
+        ring(&core).await.expect("no token yet: not a refusal");
+    }
+
+    /// The till hears of its dead session from the first refused pull, not
+    /// from the first sale that fails to send: the prompt is up before a sale.
+    #[tokio::test]
+    async fn a_refused_pull_raises_the_sign_in_prompt() {
+        let stub = Stub::start(|req| {
+            req.path.starts_with("/sync/pull").then(|| {
+                StubResponse::json(
+                    401,
+                    json!({ "error": "Session revoked", "code": "SESSION_REVOKED" }),
+                )
+            })
+        })
+        .await;
+        let core = testkit::online_core(&stub.base, "").await;
+        core.set_online(true);
+        assert!(!core.sync_status().auth_paused);
+        assert!(matches!(
+            core.pull(false).await,
+            Err(CoreError::Unauthenticated { .. })
+        ));
+        assert!(
+            core.sync_status().auth_paused,
+            "the refused pull parks the till for sign-in"
+        );
+
+        // A pull that only failed to connect decides nothing.
+        let away = testkit::online_core("http://127.0.0.1:1", "").await;
+        away.set_online(true);
+        let _ = away.pull(false).await;
+        assert!(
+            !away.auth_paused.load(Relaxed),
+            "no signal is not a signed-out till"
+        );
     }
 }

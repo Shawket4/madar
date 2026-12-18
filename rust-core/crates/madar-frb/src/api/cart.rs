@@ -6,12 +6,71 @@ use flutter_rust_bridge::frb;
 use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
-pub use madar_core::deals::{AppliedDealView, DealSuggestion};
+pub use madar_core::cart::CartDoseView;
 pub use madar_core::cart::{
-    AddonSelection, CartAddonView, CartLineView, CartOptionalView, CartPartView, CartStaffDrinkView, CartStaffSummary, CartTotals, CartMeta, DraftSwitchView, DraftView, GroupViolationView, HeldParkInput,
-    ItemAddonView, LinePreviewView, LinePriceRowView, LineSummaryPartView, ModifierGroupKind, ModifierGroupView, ModifierOptionView,
+    AddonSelection, CartAddonView, CartLineView, CartMeta, CartOptionalView, CartPartView,
+    CartStaffDrinkView, CartStaffSummary, CartTotals, DraftSwitchView, DraftView,
+    GroupViolationView, HeldParkInput, ItemAddonView, LinePreviewView, LinePriceRowView,
+    LineSummaryPartView, ModifierGroupKind, ModifierGroupView, ModifierOptionView,
 };
+pub use madar_core::deals::{AppliedDealView, DealSuggestion};
+pub use madar_core::dose::{DoseNamedStopView, DoseSelection, DoseStopView, ItemDoseView};
 pub use madar_core::recipe::ComputedRecipeLineView;
+
+/// A dose someone dialled on the item sheet's wheel: the option the dose
+/// group sells and the stop the wheel rests on. Zero is an answer (made
+/// without). A dose nobody touched is NOT sent: the line is then made at the
+/// size's own amount (an optional dose: not at all).
+#[frb(mirror(DoseSelection))]
+pub struct _DoseSelection {
+    pub option_id: String,
+    pub ticks: i64,
+}
+
+/// One stop of a dose wheel: what to send back, and the amount ready to show.
+#[frb(mirror(DoseStopView))]
+pub struct _DoseStopView {
+    pub ticks: i64,
+    pub label: String,
+}
+
+/// A named stop of a dose wheel ("Mazboot", `1 tsp`): a chip that jumps the
+/// wheel to `ticks`.
+#[frb(mirror(DoseNamedStopView))]
+pub struct _DoseNamedStopView {
+    pub ticks: i64,
+    pub label: String,
+    pub amount_label: String,
+}
+
+/// A dose of an item, as the item sheet's wheel shows it: its name, the
+/// option it sells, the unit word, every stop the wheel can rest on, where it
+/// starts for the size asked about, and what one whole unit costs. An
+/// `optional` dose starts untouched and is sent only once dialled; its
+/// `named_stops` are chips that jump the wheel.
+#[frb(mirror(ItemDoseView))]
+pub struct _ItemDoseView {
+    pub group_id: String,
+    pub name: String,
+    pub option_id: String,
+    pub unit: Option<String>,
+    pub stops: Vec<DoseStopView>,
+    pub start_ticks: i64,
+    pub unit_price_minor: i64,
+    pub optional: bool,
+    pub named_stops: Vec<DoseNamedStopView>,
+}
+
+/// The amount a dose add-on was sold in (ticks = the wheel's stop).
+/// `dialled` false = the size's own amount, which follows a change of size.
+/// `optional`: on the line only because someone asked (a zero is printed).
+#[frb(mirror(CartDoseView))]
+pub struct _CartDoseView {
+    pub ticks: i64,
+    pub decimals: u8,
+    pub dialled: bool,
+    pub optional: bool,
+}
 
 /// A host-supplied addon choice (id + how many). The CORE resolves its price.
 #[frb(mirror(AddonSelection))]
@@ -80,6 +139,9 @@ pub struct _CartAddonView {
     pub name: String,
     pub qty: i64,
     pub price_modifier_minor: i64,
+    /// Set when the add-on is a DOSE: `name` already says the amount
+    /// ("Coffee 17.5 g"), `qty` is 1 and the price is the whole dose's.
+    pub dose: Option<CartDoseView>,
 }
 
 #[frb(mirror(CartOptionalView))]
@@ -117,6 +179,9 @@ pub struct _CartLineView {
     /// `line_total_minor` stays the normal price.
     pub deal_cut_minor: i64,
     pub deal_name: Option<String>,
+    /// The line's OWN dine-in (true) / takeaway (false); `None` goes the
+    /// cart's way.
+    pub dine_in: Option<bool>,
 }
 
 /// One item of a combo line, drawn indented under the combo.
@@ -244,6 +309,11 @@ pub struct _CartMeta {
     pub started_at: Option<String>,
     pub covers: Option<i32>,
     pub customer_id: Option<String>,
+    /// The name the order took from that customer when they were put on it.
+    pub customer_name: Option<String>,
+    /// Which order this cart holds (bumped when it is spent or a held order is
+    /// put in it); an Undo checks it. Read only.
+    pub order_epoch: Option<i64>,
 }
 
 #[frb(mirror(DraftSwitchView))]
@@ -254,6 +324,10 @@ pub struct _DraftSwitchView {
     pub name: String,
     pub created_at: String,
     pub table_taken: bool,
+    /// What to tell the teller about the resumed order, in the till's
+    /// language: prices that moved since it was parked, lines the menu can no
+    /// longer make as parked. Empty when nothing changed.
+    pub notices: Vec<String>,
 }
 
 #[frb(mirror(DraftView))]
@@ -323,12 +397,34 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
         notes: Option<String>,
     ) -> Result<Vec<CartLineView>, MadarError> {
         self.inner
-            .cart_add_configured(table_id, item_id, size_label, addons, optional_field_ids, qty, notes)
+            .cart_add_configured_dosed(
+                table_id,
+                item_id,
+                size_label,
+                addons,
+                doses,
+                optional_field_ids,
+                qty,
+                notes,
+            )
+            .map_err(MadarError::from)
+    }
+
+    /// The item's DOSES for a line of `size_label`: what the item sheet's
+    /// wheels show under the sizes. Empty for an item with no dose group.
+    pub fn list_item_doses(
+        &self,
+        item_id: String,
+        size_label: Option<String>,
+    ) -> Result<Vec<ItemDoseView>, MadarError> {
+        self.inner
+            .list_item_doses(item_id, size_label)
             .map_err(MadarError::from)
     }
 
@@ -342,17 +438,19 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
         notes: Option<String>,
     ) -> Result<Vec<CartLineView>, MadarError> {
         self.inner
-            .cart_replace_configured(
+            .cart_replace_configured_dosed(
                 table_id,
                 line_key,
                 item_id,
                 size_label,
                 addons,
+                doses,
                 optional_field_ids,
                 qty,
                 notes,
@@ -368,16 +466,28 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
         qty: i64,
     ) -> Result<LinePreviewView, MadarError> {
         self.inner
-            .preview_configured_line(item_id, size_label, addons, optional_field_ids, qty)
+            .preview_configured_line_dosed(
+                item_id,
+                size_label,
+                addons,
+                doses,
+                optional_field_ids,
+                qty,
+            )
             .map_err(MadarError::from)
     }
 
     /// The bill's subtotal so far plus this round's.
-    pub fn cart_bill_so_far_minor(&self, table_id: Option<String>, ticket_subtotal_minor: i64) -> Result<i64, MadarError> {
+    pub fn cart_bill_so_far_minor(
+        &self,
+        table_id: Option<String>,
+        ticket_subtotal_minor: i64,
+    ) -> Result<i64, MadarError> {
         self.inner
             .cart_bill_so_far_minor(table_id, ticket_subtotal_minor)
             .map_err(MadarError::from)
@@ -421,6 +531,31 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// Whether the item has a recipe to show: lines on its sizes, steps, or
+    /// an option offered on it that carries ingredient lines (a Pepsi whose
+    /// only ingredients are its "Pepsi Type" choice). An unknown item, or a
+    /// catalog not loaded, has none.
+    #[frb(sync)]
+    pub fn item_has_recipe(&self, item_id: String) -> bool {
+        self.inner.item_has_recipe(item_id).unwrap_or(false)
+    }
+
+    /// Whether the sheet's recipe preview can show anything for the item:
+    /// ingredient lines on its sizes, or on an option offered on it. Drives
+    /// the sheet's recipe button (steps are not part of the preview).
+    #[frb(sync)]
+    pub fn item_has_recipe_lines(&self, item_id: String) -> bool {
+        self.inner.item_has_recipe_lines(item_id).unwrap_or(false)
+    }
+
+    /// Whether this cart line has anything a recipe card would print: its
+    /// own computed recipe, picked options included, or its item's steps; a
+    /// combo when any of its dishes does. Drives the cart's recipe button.
+    #[frb(sync)]
+    pub fn cart_line_has_recipe(&self, line: CartLineView) -> bool {
+        self.inner.cart_line_has_recipe(line).unwrap_or(false)
+    }
+
     /// Live recipe preview for the current selection (size + addons + optionals).
     /// Pure projection over the mirrored catalog, so the customization sheet can
     /// recompute on every toggle, online or offline.
@@ -429,29 +564,46 @@ impl MadarBridge {
         item_id: String,
         size_label: Option<String>,
         addons: Vec<AddonSelection>,
+        doses: Vec<DoseSelection>,
         optional_field_ids: Vec<String>,
     ) -> Result<Vec<ComputedRecipeLineView>, MadarError> {
         self.inner
-            .compute_recipe(item_id, size_label, addons, optional_field_ids)
+            .compute_recipe_dosed(item_id, size_label, addons, doses, optional_field_ids)
             .map_err(MadarError::from)
     }
 
     /// Set a line's absolute quantity (by its key); `qty <= 0` removes the line.
-    pub fn cart_set_qty(&self, table_id: Option<String>, item_id: String, qty: i64) -> Result<Vec<CartLineView>, MadarError> {
+    pub fn cart_set_qty(
+        &self,
+        table_id: Option<String>,
+        item_id: String,
+        qty: i64,
+    ) -> Result<Vec<CartLineView>, MadarError> {
         self.inner
             .cart_set_qty(table_id, item_id, qty)
             .map_err(MadarError::from)
     }
 
     /// Remove a line entirely (stashed for undo — see `cart_restore_removed`).
-    pub fn cart_remove(&self, table_id: Option<String>, item_id: String) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.cart_remove(table_id, item_id).map_err(MadarError::from)
+    pub fn cart_remove(
+        &self,
+        table_id: Option<String>,
+        item_id: String,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_remove(table_id, item_id)
+            .map_err(MadarError::from)
     }
 
     /// Undo the last `cart_remove` — re-inserts the swiped-away line. No-op if
     /// nothing was removed (or it was already restored / the cart was cleared).
-    pub fn cart_restore_removed(&self, table_id: Option<String>) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.cart_restore_removed(table_id).map_err(MadarError::from)
+    pub fn cart_restore_removed(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_restore_removed(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Empty the ACTIVE context's cart (other tables / takeaway untouched).
@@ -466,8 +618,27 @@ impl MadarBridge {
     }
 
     /// Replace one context's cart meta (reset when that cart is spent).
-    pub fn cart_set_meta(&self, table_id: Option<String>, meta: CartMeta) -> Result<(), MadarError> {
-        self.inner.cart_set_meta(table_id, meta).map_err(MadarError::from)
+    pub fn cart_set_meta(
+        &self,
+        table_id: Option<String>,
+        meta: CartMeta,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .cart_set_meta(table_id, meta)
+            .map_err(MadarError::from)
+    }
+
+    /// Put a customer on one context's cart (or, with no `customer_id`, take
+    /// them off, leaving nothing of them behind) and answer with the meta.
+    pub fn cart_set_customer(
+        &self,
+        table_id: Option<String>,
+        customer_id: Option<String>,
+        customer_name: Option<String>,
+    ) -> Result<CartMeta, MadarError> {
+        self.inner
+            .cart_set_customer(table_id, customer_id, customer_name)
+            .map_err(MadarError::from)
     }
 
     /// Table ids whose cart currently holds unsent lines.
@@ -524,7 +695,9 @@ impl MadarBridge {
         table_id: Option<String>,
         id: String,
     ) -> Result<Vec<CartLineView>, MadarError> {
-        self.inner.restore_draft(table_id, id).map_err(MadarError::from)
+        self.inner
+            .restore_draft(table_id, id)
+            .map_err(MadarError::from)
     }
 
     /// Resume a parked order in one call: park `from_table_id`'s cart (if
@@ -591,7 +764,11 @@ impl MadarBridge {
     }
 
     /// Apply a discount (by id) to the cart — reflected in `cart_totals`.
-    pub fn cart_set_discount(&self, table_id: Option<String>, discount_id: String) -> Result<(), MadarError> {
+    pub fn cart_set_discount(
+        &self,
+        table_id: Option<String>,
+        discount_id: String,
+    ) -> Result<(), MadarError> {
         self.inner
             .cart_set_discount(table_id, discount_id)
             .map_err(MadarError::from)
@@ -599,12 +776,20 @@ impl MadarBridge {
 
     /// Remove the cart discount.
     pub fn cart_clear_discount(&self, table_id: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_clear_discount(table_id).map_err(MadarError::from)
+        self.inner
+            .cart_clear_discount(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Set or clear (None / blank) the note for the whole order in hand.
-    pub fn cart_set_note(&self, table_id: Option<String>, note: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_set_note(table_id, note).map_err(MadarError::from)
+    pub fn cart_set_note(
+        &self,
+        table_id: Option<String>,
+        note: Option<String>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .cart_set_note(table_id, note)
+            .map_err(MadarError::from)
     }
 
     /// The cart's order note, or `None`.
@@ -625,6 +810,29 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// Say ONE cart line's own dine-in (true) / takeaway (false); `None` lets
+    /// it go the cart's way again. Returns the cart (the line's key changes).
+    pub fn cart_set_line_dine_in(
+        &self,
+        table_id: Option<String>,
+        line_key: String,
+        dine_in: Option<bool>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_set_line_dine_in(table_id, line_key, dine_in)
+            .map_err(MadarError::from)
+    }
+
+    /// The cart's own dine-in switch was flipped: every line goes its way.
+    pub fn cart_clear_line_modes(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_clear_line_modes(table_id)
+            .map_err(MadarError::from)
+    }
+
     /// Clear one line's kitchen note — call once that line's chit has
     /// actually printed.
     pub fn cart_clear_line_kitchen_note(
@@ -639,19 +847,32 @@ impl MadarBridge {
 
     /// Set or clear (None / blank) the CART-level kitchen note (the
     /// whole-cart kitchen print's own note). Local only.
-    pub fn cart_set_kitchen_note(&self, table_id: Option<String>, note: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_set_kitchen_note(table_id, note).map_err(MadarError::from)
+    pub fn cart_set_kitchen_note(
+        &self,
+        table_id: Option<String>,
+        note: Option<String>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .cart_set_kitchen_note(table_id, note)
+            .map_err(MadarError::from)
     }
 
     /// The cart's kitchen-only note, or `None`.
-    pub fn cart_kitchen_note(&self, table_id: Option<String>) -> Result<Option<String>, MadarError> {
-        self.inner.cart_kitchen_note(table_id).map_err(MadarError::from)
+    pub fn cart_kitchen_note(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Option<String>, MadarError> {
+        self.inner
+            .cart_kitchen_note(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Clear the cart-level kitchen note — call once the whole-cart chit has
     /// actually printed.
     pub fn cart_clear_kitchen_note(&self, table_id: Option<String>) -> Result<(), MadarError> {
-        self.inner.cart_clear_kitchen_note(table_id).map_err(MadarError::from)
+        self.inner
+            .cart_clear_kitchen_note(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Clear EVERY kitchen note in this cart (cart-level + every line's own)
@@ -663,9 +884,30 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// The whole-cart kitchen chit printed: what it carried is sent, so the
+    /// automatic chits after the receipt leave it out (no chit twice).
+    pub fn cart_mark_kitchen_sent(&self, table_id: Option<String>) -> Result<(), MadarError> {
+        self.inner
+            .cart_mark_kitchen_sent(table_id)
+            .map_err(MadarError::from)
+    }
+
+    /// The cart's lines the kitchen has not had yet (all of them when it was
+    /// never sent): what the automatic chits after the receipt print.
+    pub fn cart_lines_unsent_to_kitchen(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<CartLineView>, MadarError> {
+        self.inner
+            .cart_lines_unsent_to_kitchen(table_id)
+            .map_err(MadarError::from)
+    }
+
     /// The selected discount id (for the tender UI), or `None`.
     pub fn cart_discount_id(&self, table_id: Option<String>) -> Result<Option<String>, MadarError> {
-        self.inner.cart_discount_id(table_id).map_err(MadarError::from)
+        self.inner
+            .cart_discount_id(table_id)
+            .map_err(MadarError::from)
     }
 
     /// Priced cart summary at the session's org tax rate (0 when signed out),

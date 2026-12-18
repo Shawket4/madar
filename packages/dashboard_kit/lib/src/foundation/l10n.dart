@@ -2,6 +2,7 @@ import 'package:design_system/design_system.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart' hide TextDirection;
+import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 part 'l10n_tables.dart';
 
@@ -56,8 +57,29 @@ class DashKitStrings {
   String get loadMore => _('common.loadMore');
   String get previous => _('common.previous');
   String get next => _('common.next');
-  String page(int current, int total) =>
+  String page(Object current, Object total) =>
       _('common.page', {'current': current, 'total': total});
+
+  // The shared pager (`common.pager.*`).
+  String get pagerLabel => _('common.pager.label');
+  String get pagerRowsPerPage => _('common.pager.rowsPerPage');
+  String pagerRange(String range, String total) =>
+      _('common.pager.range', {'range': range, 'total': total});
+  String pagerPageOnly(String page) =>
+      _('common.pager.pageOnly', {'page': page});
+  String get pagerGoTo => _('common.pager.goTo');
+  String get pagerGoToInvalid => _('common.pager.goToInvalid');
+
+  // A large export is confirmed first (`export.large.*`).
+  String exportLargeTitle(String rows) =>
+      _('export.large.title', {'rows': rows});
+  String exportLargeBody(String rows) => _('export.large.body', {'rows': rows});
+  String get exportLargeNarrow => _('export.large.narrow');
+  String get exportLargeConfirm => _('export.large.confirm');
+  String get exportLargeCancel => _('export.large.cancel');
+
+  /// The × beside a running export (`export.progress.cancel`).
+  String get exportCancel => _('export.progress.cancel');
   String get clearAll => _('common.clearAll');
   String get clear => _('common.clear');
   String get back => _('common.back');
@@ -73,8 +95,22 @@ class DashKitStrings {
   String get select => _('common.select');
   String get filters => _('common.filters');
   String get export => _('common.export');
-  String get exportExcel => _('common.exportExcel');
-  String get exportCsv => _('common.exportCsv');
+
+  /// The Export button's own words (`common.exportMenu`): the format is
+  /// chosen in its panel. Also the page's file, when it offers several.
+  String get exportMenu => _('common.exportMenu');
+  String get exportFormatLabel => _('common.exportFormat.label');
+  String get exportFormatExcel => _('common.exportFormat.excel');
+  String get exportFormatPdf => _('common.exportFormat.pdf');
+  String get exportFormatCsv => _('common.exportFormat.csv');
+
+  /// The panel's file list and sheet choice.
+  String get exportFormatFile => _('common.exportFormat.file');
+  String get exportFormatSheet => _('common.exportFormat.sheet');
+
+  /// The panel's button: "Download Excel".
+  String exportFormatDownload(String format) =>
+      _('common.exportFormat.download', {'format': format});
   String get moreActions => _('common.moreActions');
   String get optional => _('common.optional');
   String get requiredField => _('common.requiredField');
@@ -168,17 +204,47 @@ class DashKitStrings {
   String get costMissingFix => _('menu.costMissingFix');
 }
 
+/// madar-time's `DEFAULT_ZONE_NAME`: the zone a business is in when nothing
+/// says otherwise (`organizations.timezone`'s column default).
+/// dashboard_core's `appTimezone` is this constant.
+const String dashDefaultTimezone = 'Africa/Cairo';
+
 /// How the kit writes figures, money and dates — the web's `lib/format.ts`
 /// shapes. dashboard_core may pass its own (the org currency, the branch
 /// timezone); [DashKitFormats.new] is the web's default for a language.
 @immutable
 class DashKitFormats {
-  const DashKitFormats({this.languageCode = 'en', this.currency = 'EGP'});
+  const DashKitFormats({
+    this.languageCode = 'en',
+    this.currency = 'EGP',
+    this.timezone = dashDefaultTimezone,
+    this.clock,
+  });
 
   final String languageCode;
 
   /// ISO code of the org currency.
   final String currency;
+
+  /// The scope's IANA zone: a calendar's "today" is ITS date, never the
+  /// device's.
+  final String timezone;
+
+  /// The app's clock (dashboard_core's `clockProvider`); null is the
+  /// system clock.
+  final DateTime Function()? clock;
+
+  /// Today on [timezone]'s wall clock (madar-time's `business_date_of`
+  /// through the core) as a calendar day, local midnight like `dashDay`. An
+  /// unknown zone reads as [dashDefaultTimezone].
+  DateTime today() {
+    final at = (clock ?? DateTime.now)().millisecondsSinceEpoch;
+    final ymd =
+        rules.businessDate(tzName: timezone, atMs: at) ??
+        rules.businessDate(tzName: dashDefaultTimezone, atMs: at)!;
+    final p = ymd.split('-').map(int.parse).toList();
+    return DateTime(p[0], p[1], p[2]);
+  }
 
   bool get arabic => languageCode == 'ar';
 

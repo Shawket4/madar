@@ -255,6 +255,17 @@ class DeliveryDetailsSheet extends ConsumerWidget {
                   locale: MadarFormat.localeOf(context),
                 ),
               ),
+            // The tax the total holds (CUST-D8), worded as a table bill's:
+            // on top of the rows above, or "included" inside the prices.
+            if (o.taxMinor > 0)
+              (
+                o.taxInclusive ? tr('charge.vat_included') : tr('order.tax'),
+                MadarFormat.money(
+                  o.taxMinor,
+                  currency: currency,
+                  locale: MadarFormat.localeOf(context),
+                ),
+              ),
           ],
           totalMinor: o.totalMinor,
           currency: currency,

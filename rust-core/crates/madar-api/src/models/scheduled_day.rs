@@ -23,7 +23,7 @@ pub struct ScheduledDay {
     )]
     pub branch_name: Option<Option<String>>,
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     /// The week is published at the person's branch. Unpublished weeks are drafts: they come back empty (SC-3).
     #[serde(rename = "published", skip_serializing_if = "Option::is_none")]
     pub published: Option<bool>,
@@ -34,7 +34,7 @@ pub struct ScheduledDay {
 
 impl ScheduledDay {
     /// One day of an employee's own upcoming roster.
-    pub fn new(date: chrono::NaiveDate, shifts: Vec<models::ResolvedShift>) -> ScheduledDay {
+    pub fn new(date: String, shifts: Vec<models::ResolvedShift>) -> ScheduledDay {
         ScheduledDay {
             branch_name: None,
             date,

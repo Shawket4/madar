@@ -17,6 +17,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 abstract final class MenuPaths {
   static const String menuItems = '/menu-items';
   static const String categories = '/categories';
+
+  /// `listCombinedCategories`: the POS's selling shortcuts. Its writes
+  /// invalidate this and nothing else.
+  static const String combinedCategories = '/combined-categories';
   static const String addonItems = '/addon-items';
   static const String addonCatalog = '/addon-items/catalog';
   static const String branchMenuOverrides = '/branch-menu-overrides';
@@ -40,10 +44,22 @@ abstract final class MenuPaths {
   static const String packagingRules = '/packaging-rules';
   static const String combos = '/combos';
 
+  /// `listBranchDoseStops`: a branch's named stops on each dose dial. A
+  /// group's rule and a drink's own stops change what it says.
+  static const String branchDoseStops = '/branch-dose-stops';
+
+  /// `listDosePresets`: the built-in starting points (the sugar levels).
+  static const String dosePresets = '/dose-presets';
+
+  /// The choice editor's reads (`/choices`, `/choice-templates`).
+  static const String choices = '/choices';
+  static const String choiceTemplates = '/choice-templates';
+
   static String menuItem(String id) => '/menu-items/$id';
   static String studio(String id) => '/menu-items/$id/studio';
   static String itemCost(String id) => '/menu-items/$id/cost';
   static String recipeLink(String id) => '/menu-items/$id/recipe-link';
+  static String itemDoses(String id) => '/menu-items/$id/doses';
   static String groupUsage(String gid) => '/modifier-groups/$gid/usage';
   static String baseUsage(String id) => '/recipe-bases/$id/usage';
   static String addonIngredients(String id) => '/recipes/addons/$id';

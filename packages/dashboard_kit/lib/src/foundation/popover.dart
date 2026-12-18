@@ -161,16 +161,19 @@ class _DashPopoverState extends State<DashPopover> {
     const margin = Space.sm;
     final rtl = Directionality.of(this.context) == TextDirection.rtl;
 
-    var width = widget.width ?? DashMetrics.popover;
-    if (widget.matchAnchorWidth) width = math.max(width, anchor.width);
-    width = math.min(width, screen.width - Space.lg * 2);
-
     // The overlay the card is drawn (and clipped) in: the window, or a
-    // shell page's area under its header.
+    // shell page's area under its header and beside the sidebar.
     final host = Overlay.maybeOf(context)?.context.findRenderObject();
     final area = host is RenderBox && host.hasSize
         ? host.localToGlobal(Offset.zero) & host.size
         : Offset.zero & screen;
+
+    var width = widget.width ?? DashMetrics.popover;
+    if (widget.matchAnchorWidth) width = math.max(width, anchor.width);
+    width = math.max(
+      0.0,
+      math.min(width, math.min(screen.width, area.width) - Space.lg * 2),
+    );
     final top = math.max(area.top, pad.top);
     // Above the keyboard: a phone's searchable list opens over it, not under.
     final bottom = math.min(
@@ -189,17 +192,18 @@ class _DashPopoverState extends State<DashPopover> {
       math.min(widget.maxHeight, math.max(above, below)),
     );
 
-    // Line up with the trigger's start (or end) edge, then keep it inside.
+    // Line up with the trigger's start (or end) edge, then keep it inside
+    // the area: a card lined up with the end of a trigger at the page's
+    // start would run under the sidebar.
     final startAligned = (widget.align == DashPopoverAlign.start) != rtl;
     var left = widget.align == DashPopoverAlign.center
         ? anchor.center.dx - width / 2
         : startAligned
         ? anchor.left
         : anchor.right - width;
-    left = left.clamp(
-      Space.lg,
-      math.max(Space.lg, screen.width - Space.lg - width),
-    );
+    final from = math.max(area.left, 0.0) + Space.lg;
+    final to = math.min(area.right, screen.width) - Space.lg - width;
+    left = left.clamp(from, math.max(from, to));
     final dx = left - anchor.left;
 
     // A trigger on another surface (the shell's dark header) still opens a
@@ -353,7 +357,9 @@ class DashMenuItem {
     this.checked,
     this.keepOpen = false,
     this.hint,
-  }) : divider = false;
+    this.description,
+  }) : divider = false,
+       heading = false;
 
   /// A hairline between groups.
   const DashMenuItem.divider()
@@ -367,7 +373,25 @@ class DashMenuItem {
       checked = null,
       keepOpen = false,
       hint = null,
-      divider = true;
+      description = null,
+      divider = true,
+      heading = false;
+
+  /// A group's name over its items (the web's `DropdownMenuLabel`): words,
+  /// not something to press.
+  const DashMenuItem.heading(this.label)
+    : onSelected = null,
+      onIntent = null,
+      to = null,
+      icon = null,
+      destructive = false,
+      enabled = false,
+      checked = null,
+      keepOpen = false,
+      hint = null,
+      description = null,
+      divider = false,
+      heading = true;
 
   final String label;
   final VoidCallback? onSelected;
@@ -393,7 +417,12 @@ class DashMenuItem {
 
   /// A quiet word on the end side.
   final String? hint;
+
+  /// A sentence under the label (why a disabled item cannot be chosen, say);
+  /// it wraps.
+  final String? description;
   final bool divider;
+  final bool heading;
 }
 
 /// A dropdown menu on a trigger — the web's `DropdownMenu`.
@@ -456,12 +485,32 @@ class _MenuListState extends State<_MenuList> {
                 padding: const EdgeInsets.symmetric(vertical: Space.xs),
                 child: Divider(height: 1, thickness: 1, color: colors.hairline),
               )
+            else if (widget.items[i].heading)
+              _heading(context, widget.items[i].label)
             else
               _row(context, i, widget.items[i]),
         ],
       ),
     );
   }
+
+  Widget _heading(BuildContext context, String label) => Semantics(
+    header: true,
+    child: Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+        horizontal: Space.sm,
+        vertical: Space.xs,
+      ),
+      child: MadarClippedText(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: DashType.bodyMedium.copyWith(
+          color: context.madarColors.textPrimary,
+        ),
+      ),
+    ),
+  );
 
   Widget _row(BuildContext context, int i, DashMenuItem item) {
     final colors = context.madarColors;
@@ -477,7 +526,9 @@ class _MenuListState extends State<_MenuList> {
       to: item.to,
       pressScale: false,
       checked: checked,
-      semanticLabel: item.label,
+      semanticLabel: item.description == null
+          ? item.label
+          : '${item.label}. ${item.description}',
       excludeChildSemantics: true,
       onTap: () {
         if (checked != null) setState(() => _checked[i] = !checked);
@@ -512,12 +563,35 @@ class _MenuListState extends State<_MenuList> {
                 color: item.destructive ? fg : colors.textSecondary,
               ),
             Expanded(
-              child: MadarClippedText(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: DashType.body.copyWith(color: fg),
-              ),
+              child: item.description == null
+                  ? MadarClippedText(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: DashType.body.copyWith(color: fg),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: Space.xs / 2,
+                        children: [
+                          MadarClippedText(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: DashType.body.copyWith(color: fg),
+                          ),
+                          Text(
+                            item.description!,
+                            style: DashType.small.copyWith(
+                              color: colors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
             ),
             if (item.hint != null)
               Text(

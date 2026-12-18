@@ -32,7 +32,7 @@ pub struct GetStaffPoolSettingsParams {
 pub struct GetStaffPoolTodayParams {
     pub branch_id: String,
     /// The business day to ask about. Defaults to the branch's today.
-    pub business_date: Option<chrono::NaiveDate>,
+    pub business_date: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_staff_drinks`]
@@ -40,8 +40,8 @@ pub struct GetStaffPoolTodayParams {
 pub struct ListStaffDrinksParams {
     pub branch_id: String,
     /// Business days, inclusive. Both default to the branch's today.
-    pub from: Option<chrono::NaiveDate>,
-    pub to: Option<chrono::NaiveDate>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// Only the drinks that went past the allowance.
     pub overspent_only: Option<bool>,
 }
@@ -63,8 +63,8 @@ pub struct RecordStaffDrinkParams {
 pub struct SummarizeStaffDrinksParams {
     pub branch_id: String,
     /// Business days, inclusive. Both default to the branch's today.
-    pub from: Option<chrono::NaiveDate>,
-    pub to: Option<chrono::NaiveDate>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     /// Only the drinks that went past the allowance.
     pub overspent_only: Option<bool>,
 }

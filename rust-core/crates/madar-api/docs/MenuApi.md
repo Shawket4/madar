@@ -5,12 +5,16 @@ All URIs are relative to *http://localhost:8080*
 Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**apply_rules**](MenuApi.md#apply_rules) | **POST** /packaging-rules/apply | 
+[**bulk_menu**](MenuApi.md#bulk_menu) | **POST** /menu/bulk | 
 [**catalog_sync**](MenuApi.md#catalog_sync) | **GET** /catalog/sync | 
+[**clear_category_image**](MenuApi.md#clear_category_image) | **DELETE** /categories/{id}/image | 
 [**combo_economics**](MenuApi.md#combo_economics) | **POST** /combos/economics | 
 [**create_addon_item**](MenuApi.md#create_addon_item) | **POST** /addon-items | 
 [**create_addon_slot**](MenuApi.md#create_addon_slot) | **POST** /menu-items/{id}/addon-slots | 
 [**create_base**](MenuApi.md#create_base) | **POST** /recipe-bases | 
 [**create_category**](MenuApi.md#create_category) | **POST** /categories | 
+[**create_choice**](MenuApi.md#create_choice) | **POST** /choices | 
+[**create_combined_category**](MenuApi.md#create_combined_category) | **POST** /combined-categories | 
 [**create_combo**](MenuApi.md#create_combo) | **POST** /combos | 
 [**create_deal**](MenuApi.md#create_deal) | **POST** /deals | 
 [**create_group**](MenuApi.md#create_group) | **POST** /modifier-groups | 
@@ -24,12 +28,17 @@ Method | HTTP request | Description
 [**delete_base**](MenuApi.md#delete_base) | **DELETE** /recipe-bases/{id} | 
 [**delete_branch_addon_override**](MenuApi.md#delete_branch_addon_override) | **DELETE** /branch-addon-overrides | 
 [**delete_branch_channels**](MenuApi.md#delete_branch_channels) | **DELETE** /settings/combos/branches/{branch_id} | 
+[**delete_branch_dose_stops**](MenuApi.md#delete_branch_dose_stops) | **DELETE** /branch-dose-stops/{bid}/{gid} | The branch goes back to the organisation's named stops for a dose group. Answers the branch's dose groups.
 [**delete_branch_menu_override**](MenuApi.md#delete_branch_menu_override) | **DELETE** /branch-menu-overrides | 
 [**delete_category**](MenuApi.md#delete_category) | **DELETE** /categories/{id} | 
+[**delete_choice**](MenuApi.md#delete_choice) | **DELETE** /choices/{id} | 
+[**delete_combined_category**](MenuApi.md#delete_combined_category) | **DELETE** /combined-categories/{id} | 
 [**delete_deal**](MenuApi.md#delete_deal) | **DELETE** /deals/{id} | 
 [**delete_deal_branch**](MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
 [**delete_group**](MenuApi.md#delete_group) | **DELETE** /modifier-groups/{gid} | 
 [**delete_menu_item**](MenuApi.md#delete_menu_item) | **DELETE** /menu-items/{id} | 
+[**delete_menu_item_dose_stops**](MenuApi.md#delete_menu_item_dose_stops) | **DELETE** /menu-items/{id}/doses/{gid}/stops | The drink goes back to the branch's or the organisation's named stops. Answers the item's doses.
+[**delete_modifier_group_amount**](MenuApi.md#delete_modifier_group_amount) | **DELETE** /modifier-groups/{gid}/amount | Make a dose group an ordinary choice group again. Its starting amounts per size and its named stops, at every level, go with it.
 [**delete_option**](MenuApi.md#delete_option) | **DELETE** /modifier-options/{oid} | 
 [**delete_optional_field**](MenuApi.md#delete_optional_field) | **DELETE** /menu-items/{id}/optionals/{field_id} | 
 [**delete_price_override**](MenuApi.md#delete_price_override) | **DELETE** /menu-price-overrides | 
@@ -39,24 +48,34 @@ Method | HTTP request | Description
 [**duplicate_item**](MenuApi.md#duplicate_item) | **POST** /menu-items/{id}/duplicate | 
 [**get_base**](MenuApi.md#get_base) | **GET** /recipe-bases/{id} | 
 [**get_base_usage**](MenuApi.md#get_base_usage) | **GET** /recipe-bases/{id}/usage | 
+[**get_category_image_art**](MenuApi.md#get_category_image_art) | **GET** /category-images/{file} | 
+[**get_choice**](MenuApi.md#get_choice) | **GET** /choices/{id} | 
 [**get_combo**](MenuApi.md#get_combo) | **GET** /combos/{id} | 
 [**get_group_usage**](MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 [**get_item_cost**](MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
 [**get_menu_item**](MenuApi.md#get_menu_item) | **GET** /menu-items/{id} | 
+[**get_menu_item_doses**](MenuApi.md#get_menu_item_doses) | **GET** /menu-items/{id}/doses | The item's doses: each dose group attached to it, with its option, its rule and where the dial starts for each size.
 [**get_menu_lint**](MenuApi.md#get_menu_lint) | **GET** /menu/lint | 
 [**get_recipe_link**](MenuApi.md#get_recipe_link) | **GET** /menu-items/{id}/recipe-link | 
 [**get_settings**](MenuApi.md#get_settings) | **GET** /settings/combos | Needs `org.settings.read` or `menu.combos.edit`.
 [**get_studio**](MenuApi.md#get_studio) | **GET** /menu-items/{id}/studio | 
+[**hide_combined_category**](MenuApi.md#hide_combined_category) | **PUT** /combined-categories/{id}/hidden-branches/{branch_id} | 
 [**list_addon_catalog**](MenuApi.md#list_addon_catalog) | **GET** /addon-items/catalog | 
 [**list_addon_items**](MenuApi.md#list_addon_items) | **GET** /addon-items | 
 [**list_addon_overrides**](MenuApi.md#list_addon_overrides) | **GET** /menu-items/{id}/overrides | 
 [**list_addon_slots**](MenuApi.md#list_addon_slots) | **GET** /menu-items/{id}/addon-slots | 
 [**list_bases**](MenuApi.md#list_bases) | **GET** /recipe-bases | 
 [**list_branch_addon_overrides**](MenuApi.md#list_branch_addon_overrides) | **GET** /branch-addon-overrides | 
+[**list_branch_dose_stops**](MenuApi.md#list_branch_dose_stops) | **GET** /branch-dose-stops | Every dose group of the organisation, with the named stops a branch's dials show and where they come from.
 [**list_branch_menu_overrides**](MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 [**list_categories**](MenuApi.md#list_categories) | **GET** /categories | 
+[**list_category_images**](MenuApi.md#list_category_images) | **GET** /category-images | 
+[**list_choice_templates**](MenuApi.md#list_choice_templates) | **GET** /choice-templates | 
+[**list_choices**](MenuApi.md#list_choices) | **GET** /choices | 
+[**list_combined_categories**](MenuApi.md#list_combined_categories) | **GET** /combined-categories | 
 [**list_combos**](MenuApi.md#list_combos) | **GET** /combos | 
 [**list_deals**](MenuApi.md#list_deals) | **GET** /deals | 
+[**list_dose_presets**](MenuApi.md#list_dose_presets) | **GET** /dose-presets | The built-in starting points a shop may fill a dose group from (the standard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One copy, madar-shared's; nothing is applied until the group is saved.
 [**list_groups**](MenuApi.md#list_groups) | **GET** /modifier-groups | 
 [**list_menu_catalog**](MenuApi.md#list_menu_catalog) | **GET** /costing/catalog | 
 [**list_menu_items**](MenuApi.md#list_menu_items) | **GET** /menu-items | 
@@ -66,13 +85,19 @@ Method | HTTP request | Description
 [**patch_group**](MenuApi.md#patch_group) | **PATCH** /modifier-groups/{gid} | 
 [**patch_option**](MenuApi.md#patch_option) | **PATCH** /modifier-options/{oid} | 
 [**patch_rule**](MenuApi.md#patch_rule) | **PATCH** /packaging-rules/{id} | 
+[**preview_choice**](MenuApi.md#preview_choice) | **POST** /choices/preview | 
 [**preview_menu_item**](MenuApi.md#preview_menu_item) | **POST** /menu-items/{id}/preview | 
 [**put_allowed_addons**](MenuApi.md#put_allowed_addons) | **PUT** /menu-items/{id}/allowed-addons | 
 [**put_base_lines**](MenuApi.md#put_base_lines) | **PUT** /recipe-bases/{id}/lines | 
 [**put_branch_channels**](MenuApi.md#put_branch_channels) | **PUT** /settings/combos/branches/{branch_id} | 
+[**put_branch_dose_stops**](MenuApi.md#put_branch_dose_stops) | **PUT** /branch-dose-stops/{bid}/{gid} | A branch's own named stops for a dose group: they replace the organisation's at this branch (a drink's own list still wins). Answers the branch's dose groups.
+[**put_choice**](MenuApi.md#put_choice) | **PUT** /choices/{id} | 
 [**put_deal_branch**](MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 [**put_item_options**](MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 [**put_meal**](MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
+[**put_menu_item_dose**](MenuApi.md#put_menu_item_dose) | **PUT** /menu-items/{id}/doses/{gid} | Where the dose starts for each size of this item, and how far each size may be dialled.
+[**put_menu_item_dose_stops**](MenuApi.md#put_menu_item_dose_stops) | **PUT** /menu-items/{id}/doses/{gid}/stops | A drink's own named stops for one of its dose groups: they replace the organisation's and any branch's for this drink. Answers the item's doses.
+[**put_modifier_group_amount**](MenuApi.md#put_modifier_group_amount) | **PUT** /modifier-groups/{gid}/amount | Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
 [**put_modifier_groups**](MenuApi.md#put_modifier_groups) | **PUT** /menu-items/{id}/modifier-groups | 
 [**put_option_recipe**](MenuApi.md#put_option_recipe) | **PUT** /modifier-options/{oid}/recipe | 
 [**put_price_override**](MenuApi.md#put_price_override) | **PUT** /menu-price-overrides | 
@@ -81,9 +106,13 @@ Method | HTTP request | Description
 [**put_size_recipe**](MenuApi.md#put_size_recipe) | **PUT** /menu-item-sizes/{size_id}/recipe | 
 [**put_sizes**](MenuApi.md#put_sizes) | **PUT** /menu-items/{id}/sizes | 
 [**reorder_categories**](MenuApi.md#reorder_categories) | **PUT** /categories/order | 
+[**reorder_combined_categories**](MenuApi.md#reorder_combined_categories) | **PUT** /combined-categories/order | 
+[**set_category_image**](MenuApi.md#set_category_image) | **PUT** /categories/{id}/image | 
+[**show_combined_category**](MenuApi.md#show_combined_category) | **DELETE** /combined-categories/{id}/hidden-branches/{branch_id} | 
 [**update_addon_item**](MenuApi.md#update_addon_item) | **PATCH** /addon-items/{id} | 
 [**update_addon_slot**](MenuApi.md#update_addon_slot) | **PATCH** /menu-items/{id}/addon-slots/{slot_id} | 
 [**update_category**](MenuApi.md#update_category) | **PATCH** /categories/{id} | 
+[**update_combined_category**](MenuApi.md#update_combined_category) | **PATCH** /combined-categories/{id} | 
 [**update_combo**](MenuApi.md#update_combo) | **PUT** /combos/{id} | 
 [**update_deal**](MenuApi.md#update_deal) | **PUT** /deals/{id} | 
 [**update_menu_item**](MenuApi.md#update_menu_item) | **PATCH** /menu-items/{id} | 
@@ -120,6 +149,35 @@ This endpoint does not need any parameter.
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## bulk_menu
+
+> models::BulkMenuResponse bulk_menu(bulk_menu_request, dry_run)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**bulk_menu_request** | [**BulkMenuRequest**](BulkMenuRequest.md) |  | [required] |
+**dry_run** | Option<**bool**> | Check and write, then roll back: nothing is kept. |  |
+
+### Return type
+
+[**models::BulkMenuResponse**](BulkMenuResponse.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## catalog_sync
 
 > models::CatalogSyncResponse catalog_sync(branch_id, channel, since)
@@ -137,6 +195,34 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::CatalogSyncResponse**](CatalogSyncResponse.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## clear_category_image
+
+> models::Category clear_category_image(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Category ID | [required] |
+
+### Return type
+
+[**models::Category**](Category.md)
 
 ### Authorization
 
@@ -180,7 +266,7 @@ Name | Type | Description  | Required | Notes
 
 ## create_addon_item
 
-> models::AddonItem create_addon_item(create_addon_item_request)
+> create_addon_item(create_addon_item_request)
 
 
 ### Parameters
@@ -192,7 +278,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::AddonItem**](AddonItem.md)
+ (empty response body)
 
 ### Authorization
 
@@ -208,7 +294,7 @@ Name | Type | Description  | Required | Notes
 
 ## create_addon_slot
 
-> models::AddonSlot create_addon_slot(id, create_addon_slot_request)
+> create_addon_slot(id, create_addon_slot_request)
 
 
 ### Parameters
@@ -221,7 +307,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::AddonSlot**](AddonSlot.md)
+ (empty response body)
 
 ### Authorization
 
@@ -278,6 +364,62 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::Category**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## create_choice
+
+> models::ChoiceDoc create_choice(create_choice_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**create_choice_request** | [**CreateChoiceRequest**](CreateChoiceRequest.md) |  | [required] |
+
+### Return type
+
+[**models::ChoiceDoc**](ChoiceDoc.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## create_combined_category
+
+> models::CombinedCategory create_combined_category(create_combined_category_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**create_combined_category_request** | [**CreateCombinedCategoryRequest**](CreateCombinedCategoryRequest.md) |  | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
 
 ### Authorization
 
@@ -434,7 +576,7 @@ Name | Type | Description  | Required | Notes
 
 ## create_optional_field
 
-> models::OptionalField create_optional_field(id, create_optional_field_request)
+> create_optional_field(id, create_optional_field_request)
 
 
 ### Parameters
@@ -447,7 +589,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::OptionalField**](OptionalField.md)
+ (empty response body)
 
 ### Authorization
 
@@ -660,6 +802,35 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## delete_branch_dose_stops
+
+> Vec<models::BranchDoseStops> delete_branch_dose_stops(bid, gid)
+The branch goes back to the organisation's named stops for a dose group. Answers the branch's dose groups.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**bid** | **uuid::Uuid** | Branch id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+
+### Return type
+
+[**Vec<models::BranchDoseStops>**](BranchDoseStops.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## delete_branch_menu_override
 
 > delete_branch_menu_override(branch_id, menu_item_id)
@@ -700,6 +871,62 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Category ID | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## delete_choice
+
+> delete_choice(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Choice (modifier group) id | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## delete_combined_category
+
+> delete_combined_category(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID | [required] |
 
 ### Return type
 
@@ -813,6 +1040,63 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **id** | **uuid::Uuid** | Menu item ID | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## delete_menu_item_dose_stops
+
+> Vec<models::ItemDose> delete_menu_item_dose_stops(id, gid)
+The drink goes back to the branch's or the organisation's named stops. Answers the item's doses.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## delete_modifier_group_amount
+
+> delete_modifier_group_amount(gid)
+Make a dose group an ordinary choice group again. Its starting amounts per size and its named stops, at every level, go with it.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**gid** | **uuid::Uuid** | Modifier group id | [required] |
 
 ### Return type
 
@@ -1084,6 +1368,62 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## get_category_image_art
+
+> String get_category_image_art(file)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**file** | **String** | `<key>.svg`, a kind of the catalogue | [required] |
+
+### Return type
+
+**String**
+
+### Authorization
+
+No authorization required
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: image/svg+xml, application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## get_choice
+
+> models::ChoiceDoc get_choice(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Choice (modifier group) id | [required] |
+
+### Return type
+
+[**models::ChoiceDoc**](ChoiceDoc.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## get_combo
 
 > models::Combo get_combo(id, branch_id)
@@ -1184,6 +1524,34 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::MenuItemFull**](MenuItemFull.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## get_menu_item_doses
+
+> Vec<models::ItemDose> get_menu_item_doses(id)
+The item's doses: each dose group attached to it, with its option, its rule and where the dial starts for each size.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
 
 ### Authorization
 
@@ -1307,6 +1675,35 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## hide_combined_category
+
+> models::CombinedCategory hide_combined_category(id, branch_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID (one of the organization's) | [required] |
+**branch_id** | **uuid::Uuid** | The branch whose tills stop showing it | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## list_addon_catalog
 
 > models::PaginatedAddonItems list_addon_catalog(org_id, addon_type, search, page, per_page, branch_id, overridden, sort)
@@ -1377,7 +1774,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_addon_overrides
 
-> Vec<models::AddonOverride> list_addon_overrides(id)
+> list_addon_overrides(id)
 
 
 ### Parameters
@@ -1389,7 +1786,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**Vec<models::AddonOverride>**](AddonOverride.md)
+ (empty response body)
 
 ### Authorization
 
@@ -1484,6 +1881,34 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## list_branch_dose_stops
+
+> Vec<models::BranchDoseStops> list_branch_dose_stops(branch_id)
+Every dose group of the organisation, with the named stops a branch's dials show and where they come from.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**branch_id** | **uuid::Uuid** |  | [required] |
+
+### Return type
+
+[**Vec<models::BranchDoseStops>**](BranchDoseStops.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## list_branch_menu_overrides
 
 > Vec<models::BranchMenuOverride> list_branch_menu_overrides(branch_id)
@@ -1527,6 +1952,116 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::Category>**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_category_images
+
+> models::CategoryImageCatalog list_category_images()
+
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+[**models::CategoryImageCatalog**](CategoryImageCatalog.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_choice_templates
+
+> Vec<models::TemplateOffer> list_choice_templates(item_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**item_id** | Option<**uuid::Uuid**> | The drink the editor was opened from (Studio), if any. |  |
+
+### Return type
+
+[**Vec<models::TemplateOffer>**](TemplateOffer.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_choices
+
+> Vec<models::ChoiceSummary> list_choices(org_id, item_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | Option<**uuid::Uuid**> | Required of a super admin; an org user's own org is read from the token. |  |
+**item_id** | Option<**uuid::Uuid**> | Also list this drink's private choices. |  |
+
+### Return type
+
+[**Vec<models::ChoiceSummary>**](ChoiceSummary.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_combined_categories
+
+> Vec<models::CombinedCategory> list_combined_categories(org_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | **uuid::Uuid** |  | [required] |
+
+### Return type
+
+[**Vec<models::CombinedCategory>**](CombinedCategory.md)
 
 ### Authorization
 
@@ -1587,6 +2122,31 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::DealRule>**](DealRule.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_dose_presets
+
+> Vec<models::DosePreset> list_dose_presets()
+The built-in starting points a shop may fill a dose group from (the standard Egyptian sugar levels: Sada, Ala el-riha, Mazboot, Ziyada). One copy, madar-shared's; nothing is applied until the group is saved.
+
+### Parameters
+
+This endpoint does not need any parameter.
+
+### Return type
+
+[**Vec<models::DosePreset>**](DosePreset.md)
 
 ### Authorization
 
@@ -1667,7 +2227,7 @@ Name | Type | Description  | Required | Notes
 
 ## list_menu_items
 
-> Vec<models::MenuItem> list_menu_items(org_id, category_id, full, branch_id)
+> Vec<models::MenuItem> list_menu_items(org_id, category_id, full, branch_id, shape)
 
 
 ### Parameters
@@ -1679,6 +2239,7 @@ Name | Type | Description  | Required | Notes
 **category_id** | Option<**uuid::Uuid**> |  |  |
 **full** | Option<**bool**> | When true, embed sizes + addon slots + optionals + recipes per item (the shape the POS/teller consumes). Always returns a plain, unpaginated array — the POS depends on this contract. |  |
 **branch_id** | Option<**uuid::Uuid**> | When set, prices are branch-effective (branch override replaces base_price) and items disabled at this branch are excluded — the per-branch menu the POS consumes. Omitted → the plain org catalog (legacy behaviour). |  |
+**shape** | Option<**String**> | OPT-IN, with `full=true` only: `compact` answers an OBJECT `{shape: \"compact-1\", items, group_options}` instead of the array — every attached choice group's options once in `group_options` (keyed by group id) rather than copied into each item's `pricing.groups`, and without the fields no client reads (`org_id`, `image`, `created_at`, `updated_at`). See `menu::compact`. Any other value, or none, is the default array, unchanged. |  |
 
 ### Return type
 
@@ -1865,6 +2426,35 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## preview_choice
+
+> models::ChoicePreview preview_choice(choice_doc, lang)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**choice_doc** | [**ChoiceDoc**](ChoiceDoc.md) |  | [required] |
+**lang** | Option<**String**> | `en` (default) or `ar`. |  |
+
+### Return type
+
+[**models::ChoicePreview**](ChoicePreview.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## preview_menu_item
 
 > models::PreviewResponse preview_menu_item(id, preview_request)
@@ -1896,7 +2486,7 @@ Name | Type | Description  | Required | Notes
 
 ## put_allowed_addons
 
-> Vec<String> put_allowed_addons(id, put_allowed_addons_request)
+> put_allowed_addons(id, put_allowed_addons_request)
 
 
 ### Parameters
@@ -1909,7 +2499,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-**Vec<String>**
+ (empty response body)
 
 ### Authorization
 
@@ -1968,6 +2558,65 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
  (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_branch_dose_stops
+
+> Vec<models::BranchDoseStops> put_branch_dose_stops(bid, gid, dose_stops_input)
+A branch's own named stops for a dose group: they replace the organisation's at this branch (a drink's own list still wins). Answers the branch's dose groups.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**bid** | **uuid::Uuid** | Branch id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+**dose_stops_input** | [**DoseStopsInput**](DoseStopsInput.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::BranchDoseStops>**](BranchDoseStops.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_choice
+
+> models::ChoiceDoc put_choice(id, choice_doc)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Choice (modifier group) id | [required] |
+**choice_doc** | [**ChoiceDoc**](ChoiceDoc.md) |  | [required] |
+
+### Return type
+
+[**models::ChoiceDoc**](ChoiceDoc.md)
 
 ### Authorization
 
@@ -2056,6 +2705,97 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
  (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_menu_item_dose
+
+> Vec<models::ItemDose> put_menu_item_dose(id, gid, item_dose_input)
+Where the dose starts for each size of this item, and how far each size may be dialled.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+**item_dose_input** | [**ItemDoseInput**](ItemDoseInput.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_menu_item_dose_stops
+
+> Vec<models::ItemDose> put_menu_item_dose_stops(id, gid, dose_stops_input)
+A drink's own named stops for one of its dose groups: they replace the organisation's and any branch's for this drink. Answers the item's doses.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Menu item id | [required] |
+**gid** | **uuid::Uuid** | Dose group id | [required] |
+**dose_stops_input** | [**DoseStopsInput**](DoseStopsInput.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::ItemDose>**](ItemDose.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_modifier_group_amount
+
+> models::GroupAmount put_modifier_group_amount(gid, group_amount)
+Make a choice group a dose: its option is sold in an amount the teller dials, inside this range.
+
+The group becomes additive (a dose deducts its option's recipe times the amount). 409 `DOSE_GROUP_SWAPS` for a swap group.
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**gid** | **uuid::Uuid** | Modifier group id | [required] |
+**group_amount** | [**GroupAmount**](GroupAmount.md) |  | [required] |
+
+### Return type
+
+[**models::GroupAmount**](GroupAmount.md)
 
 ### Authorization
 
@@ -2298,9 +3038,95 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## reorder_combined_categories
+
+> Vec<models::CombinedCategory> reorder_combined_categories(reorder_combined_categories_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**reorder_combined_categories_request** | [**ReorderCombinedCategoriesRequest**](ReorderCombinedCategoriesRequest.md) |  | [required] |
+
+### Return type
+
+[**Vec<models::CombinedCategory>**](CombinedCategory.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## set_category_image
+
+> models::Category set_category_image(id, set_category_image_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Category ID | [required] |
+**set_category_image_request** | [**SetCategoryImageRequest**](SetCategoryImageRequest.md) |  | [required] |
+
+### Return type
+
+[**models::Category**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## show_combined_category
+
+> models::CombinedCategory show_combined_category(id, branch_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID (one of the organization's) | [required] |
+**branch_id** | **uuid::Uuid** | The branch whose tills show it again | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## update_addon_item
 
-> models::AddonItem update_addon_item(id, update_addon_item_request)
+> update_addon_item(id, update_addon_item_request)
 
 
 ### Parameters
@@ -2313,7 +3139,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::AddonItem**](AddonItem.md)
+ (empty response body)
 
 ### Authorization
 
@@ -2329,7 +3155,7 @@ Name | Type | Description  | Required | Notes
 
 ## update_addon_slot
 
-> models::AddonSlot update_addon_slot(id, slot_id, update_addon_slot_request)
+> update_addon_slot(id, slot_id, update_addon_slot_request)
 
 
 ### Parameters
@@ -2343,7 +3169,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::AddonSlot**](AddonSlot.md)
+ (empty response body)
 
 ### Authorization
 
@@ -2373,6 +3199,35 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::Category**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## update_combined_category
+
+> models::CombinedCategory update_combined_category(id, update_combined_category_request)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Combined category ID | [required] |
+**update_combined_category_request** | [**UpdateCombinedCategoryRequest**](UpdateCombinedCategoryRequest.md) |  | [required] |
+
+### Return type
+
+[**models::CombinedCategory**](CombinedCategory.md)
 
 ### Authorization
 
@@ -2475,7 +3330,7 @@ Name | Type | Description  | Required | Notes
 
 ## update_optional_field
 
-> models::OptionalField update_optional_field(id, field_id, update_optional_field_request)
+> update_optional_field(id, field_id, update_optional_field_request)
 
 
 ### Parameters
@@ -2489,7 +3344,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::OptionalField**](OptionalField.md)
+ (empty response body)
 
 ### Authorization
 
@@ -2505,7 +3360,7 @@ Name | Type | Description  | Required | Notes
 
 ## upsert_addon_override
 
-> models::AddonOverride upsert_addon_override(id, upsert_addon_override_request)
+> upsert_addon_override(id, upsert_addon_override_request)
 
 
 ### Parameters
@@ -2518,7 +3373,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::AddonOverride**](AddonOverride.md)
+ (empty response body)
 
 ### Authorization
 
@@ -2534,7 +3389,7 @@ Name | Type | Description  | Required | Notes
 
 ## upsert_branch_addon_override
 
-> models::BranchAddonOverride upsert_branch_addon_override(branch_addon_override_input)
+> upsert_branch_addon_override(branch_addon_override_input)
 
 
 ### Parameters
@@ -2546,7 +3401,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::BranchAddonOverride**](BranchAddonOverride.md)
+ (empty response body)
 
 ### Authorization
 
@@ -2562,7 +3417,7 @@ Name | Type | Description  | Required | Notes
 
 ## upsert_branch_menu_override
 
-> models::BranchMenuOverride upsert_branch_menu_override(branch_menu_override_input)
+> upsert_branch_menu_override(branch_menu_override_input)
 
 
 ### Parameters
@@ -2574,7 +3429,7 @@ Name | Type | Description  | Required | Notes
 
 ### Return type
 
-[**models::BranchMenuOverride**](BranchMenuOverride.md)
+ (empty response body)
 
 ### Authorization
 

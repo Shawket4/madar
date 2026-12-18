@@ -22,7 +22,7 @@ pub struct ScheduleAssignment {
     )]
     pub branch_id: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Postgres `EXTRACT(DOW)` convention: 0 = Sunday … 6 = Saturday. `None` = every day of the week.
     #[serde(
         rename = "day_of_week",
@@ -32,14 +32,14 @@ pub struct ScheduleAssignment {
     )]
     pub day_of_week: Option<Option<i32>>,
     #[serde(rename = "effective_from")]
-    pub effective_from: chrono::NaiveDate,
+    pub effective_from: String,
     #[serde(
         rename = "effective_to",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub effective_to: Option<Option<chrono::NaiveDate>>,
+    pub effective_to: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "id")]
@@ -59,8 +59,8 @@ pub struct ScheduleAssignment {
 
 impl ScheduleAssignment {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
-        effective_from: chrono::NaiveDate,
+        created_at: String,
+        effective_from: String,
         employee_id: uuid::Uuid,
         id: uuid::Uuid,
         org_id: uuid::Uuid,

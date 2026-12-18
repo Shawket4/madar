@@ -1,12 +1,12 @@
 // Intent warming on Modifier groups: resting on a group's Edit, its
-// "Used on" link, "New group" or the editor's "Manage" warms the reads the
-// press makes, so the press asks the server nothing more. Also: a save
-// refreshes the page's list even when the editor closed while it ran.
+// "Used on" link, "New group" or the old editor's "Manage" warms the reads
+// the press makes, so the press asks the server nothing more.
+import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dashboard_core/testing.dart';
 
+import '../choices/support.dart' show previewSettles;
 import 'support.dart';
 
 /// The editor's reads: catalog, categories, the active groups list and the
@@ -47,9 +47,16 @@ void main() {
     expect(warm.items, before.items + 3, reason: 'its three items');
 
     await h.tap(edit);
-    expect(surface(h.t('menu.groups.editor.editTitle')), findsOneWidget);
-    expect(_editorReads(h), warm, reason: 'the editor opened from the cache');
+    expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+    await previewSettles(h);
+  });
 
+  testWidgets('MENU-GRP-011 the old editor\'s "Manage" warms the usage '
+      'dialog\'s item list; the press asks the server nothing more', (
+    tester,
+  ) async {
+    final h = await pumpOldEditor(tester, beansId);
+    final mouse = await _mouse(tester);
     // The editor's "Manage" warms the usage dialog's item list.
     final items = callsTo(h, 'GET', itemsT).length;
     final manage = find.text(h.t('menu.groups.manage'));
@@ -91,27 +98,7 @@ void main() {
     expect(warm.active, before.active + 1);
 
     await h.tap(button);
-    expect(surface(h.t('menu.groups.editor.newTitle')), findsOneWidget);
-    expect(_editorReads(h), warm, reason: 'the editor opened from the cache');
-  });
-
-  testWidgets('MENU-GRP-017 a save refetches the list even when the editor '
-      'closed while it ran (the web\'s onSaved)', (tester) async {
-    final s = groupsServer();
-    final h = await pumpGroups(tester, seeded: s);
-    int listed() => [
-      for (final c in callsTo(h, 'GET', listT))
-        if (c.query['include_inactive']?.single == 'true') c,
-    ].length;
-    await h.tap(labelIn(rowOf(beansId), h.t('common.edit')));
-    final gate = s.server.hold('PATCH', groupT);
-    await h.tap(find.text(h.t('common.save')));
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await h.settle();
-    expect(find.text(h.t('menu.groups.editor.editTitle')), findsNothing);
-    final before = listed();
-    gate.release();
-    await h.settle();
-    expect(listed(), greaterThan(before));
+    expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+    await previewSettles(h);
   });
 }

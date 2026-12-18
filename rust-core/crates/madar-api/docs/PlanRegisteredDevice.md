@@ -9,7 +9,7 @@ Name | Type | Description | Notes
 **id** | **uuid::Uuid** |  | 
 **kind** | **String** | `pos` | `kds` | `waiter` | 
 **label** | Option<**String**> |  | [optional]
-**last_seen_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**last_seen_at** | **String** |  | 
 **platform** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)

@@ -5,6 +5,7 @@
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **category_id** | Option<**uuid::Uuid**> | Omitted ⟹ the org's `general` category. | [optional]
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. | [optional]
 **cost_per_unit** | Option<**f64**> |  | [optional]
 **density_g_per_ml** | Option<**f64**> |  | [optional]
 **description** | Option<**String**> |  | [optional]

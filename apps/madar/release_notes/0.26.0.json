@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "Online and offline now show one clear state everywhere: the status pill, the banners, the kitchen screen and Settings always agree, show \"Checking\" for a moment after start-up or sleep, and update on their own. Sales still on their way to the server show \"Not confirmed yet\" instead of \"Offline\". Steadier money calculations under the hood.",
+    "ar": "حالة الاتصال بقت حالة واحدة واضحة في كل مكان: المؤشر والتنبيهات وشاشة المطبخ والإعدادات دايمًا متفقين، وبيظهر «جارٍ التحقق» لحظة بعد التشغيل أو بعد ما الجهاز ينام، وبيتحدثوا لوحدهم. المبيعات اللي لسه رايحة للسيرفر بتظهر «لم يُؤكَّد بعد» بدل «أوفلاين». وحسابات الفلوس بقت أثبت من جوه."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

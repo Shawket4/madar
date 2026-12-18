@@ -30,7 +30,7 @@ pub struct WasteRecorded {
     )]
     pub note: Option<Option<String>>,
     #[serde(rename = "occurred_at")]
-    pub occurred_at: chrono::DateTime<chrono::FixedOffset>,
+    pub occurred_at: String,
     #[serde(rename = "quantity")]
     pub quantity: f64,
     #[serde(rename = "reason")]
@@ -75,7 +75,7 @@ impl WasteRecorded {
         created: bool,
         id: uuid::Uuid,
         lines: Vec<models::WasteLine>,
-        occurred_at: chrono::DateTime<chrono::FixedOffset>,
+        occurred_at: String,
         quantity: f64,
         reason: String,
         source: String,

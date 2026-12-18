@@ -11,6 +11,7 @@
 //! mappers. The exported `MadarCore` methods (fire/add_round/list/get/void/settle)
 //! live in `lib.rs` alongside the other outbox entry points.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -51,6 +52,11 @@ pub(crate) struct SettleTicketCommand {
 pub(crate) struct VoidTicketCommand {
     pub ticket_id: String,
     pub request: models::VoidOpenTicketRequest,
+    /// A manager's approval when the person may not void bills themselves
+    /// (`tickets.void`, TILL-6): the envelope's `approval`. Absent on ops
+    /// queued by older builds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<serde_json::Value>,
 }
 
 /// Take ONE line off a bill — "they sent the calamari back". The same request
@@ -61,6 +67,9 @@ pub(crate) struct VoidTicketLineCommand {
     pub ticket_id: String,
     pub item_id: String,
     pub request: models::VoidOpenTicketRequest,
+    /// As [`VoidTicketCommand::approval`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<serde_json::Value>,
 }
 
 // ── FFI view DTOs ─────────────────────────────────────────────────────────────
@@ -101,6 +110,9 @@ pub struct TicketView {
     /// The WAITER who opened this ticket (`open_tickets.opened_by` → user name),
     /// so the teller can see who took the table. `null` if the name is unknown.
     pub waiter_name: Option<String>,
+    /// The waiter's user id (`open_tickets.opened_by`): how a waiter's own
+    /// bills are told apart from a namesake's (P1 review N3). Additive.
+    pub waiter_id: Option<String>,
     pub guest_count: Option<i32>,
     /// The lines as charged, before discount. The FIRST LINE of the bill, not
     /// the bill — see [`TicketBillView`].
@@ -288,7 +300,10 @@ pub(crate) fn to_view_with(
     let bill = match (&bill, removed) {
         // Nothing queued against this bill: the server's figures stand.
         (_, 0) | (None, _) => bill,
-        (Some(b), _) => Some(reprice(b, subtotal, v)),
+        // From the BILL's subtotal, not the ticket's: a QR table's bill is net
+        // of the deals the settle takes by itself (MONEY-2), and re-pricing
+        // from the raw running subtotal put the deal back on.
+        (Some(b), _) => Some(reprice(b, (b.subtotal_minor - removed).max(0), v)),
     };
     TicketView {
         id: v.id.to_string(),
@@ -299,11 +314,12 @@ pub(crate) fn to_view_with(
         customer_name: flat(&v.customer_name),
         customer_id: flat(&v.customer_id).map(|u| u.to_string()),
         waiter_name: flat(&v.opened_by_name).filter(|s| !s.is_empty()),
+        waiter_id: Some(v.opened_by.to_string()).filter(|s| s != &uuid::Uuid::nil().to_string()),
         guest_count: flat(&v.guest_count),
         subtotal_minor: subtotal,
         bill,
         order_id: flat(&v.order_id).map(|u| u.to_string()),
-        opened_at: v.opened_at.to_rfc3339(),
+        opened_at: v.opened_at.rfc3339_own(),
         queued_offline,
         lines,
     }
@@ -367,22 +383,27 @@ pub(crate) fn reprice_with(
     // settle refuses it), the discount rule resolved on it, then the engine.
     let channel = crate::tax::SaleChannel::DineIn;
     let out = madar_money::bill::price_open_bill(
-        subtotal,
+        crate::tax::Minor::new(subtotal),
         discount,
         &policy.for_sale(channel, waive_service),
     );
     let waived = if waive_service {
-        madar_money::bill::price_open_bill(subtotal, discount, &policy.for_sale(channel, false))
-            .service_charge
+        madar_money::bill::price_open_bill(
+            crate::tax::Minor::new(subtotal),
+            discount,
+            &policy.for_sale(channel, false),
+        )
+        .service_charge
+        .get()
     } else {
         0
     };
     TicketBillView {
-        subtotal_minor: out.subtotal,
-        discount_minor: out.discount,
-        service_charge_minor: out.service_charge,
-        tax_minor: out.tax,
-        total_minor: out.total,
+        subtotal_minor: out.subtotal.get(),
+        discount_minor: out.discount.get(),
+        service_charge_minor: out.service_charge.get(),
+        tax_minor: out.tax.get(),
+        total_minor: out.total.get(),
         tax_rate: b.tax_rate,
         service_charge_rate: b.service_charge_rate,
         tax_inclusive: b.tax_inclusive,
@@ -454,7 +475,7 @@ fn line_view(it: &models::OpenTicketItemView) -> TicketLineView {
     TicketLineView {
         id: it.id.to_string(),
         round_number: it.round_number,
-        round_fired_at: it.round_fired_at.to_rfc3339(),
+        round_fired_at: it.round_fired_at.rfc3339_own(),
         menu_item_id: it.menu_item_id.flatten().map(|m| m.to_string()),
         name: s("name").unwrap_or_else(|| "Item".to_string()),
         qty,
@@ -475,6 +496,7 @@ mod tests {
         // 2 × 1000, no discount, 10% service, 14% on top of both.
         super::bill_view_with(
             &madar_api::models::TicketBill {
+                deals_amount: None,
                 service_charge_taxable: taxable,
                 subtotal: 2000,
                 discount_amount: 0,
@@ -498,13 +520,28 @@ mod tests {
         let b = server_bill(Some(true));
         let got = super::reprice_with(&b, 2000, Some("percentage"), Some(0.10), false);
         assert_eq!(
-            (got.discount_minor, got.service_charge_minor, got.tax_minor, got.total_minor),
+            (
+                got.discount_minor,
+                got.service_charge_minor,
+                got.tax_minor,
+                got.total_minor
+            ),
             (200, 180, 277, 2257)
         );
         let fixed = super::reprice_with(&b, 2000, Some("fixed"), Some(500.0), false);
-        assert_eq!((fixed.discount_minor, fixed.service_charge_minor, fixed.total_minor), (500, 150, 1881));
+        assert_eq!(
+            (
+                fixed.discount_minor,
+                fixed.service_charge_minor,
+                fixed.total_minor
+            ),
+            (500, 150, 1881)
+        );
         let none = super::reprice_with(&b, 2000, None, None, false);
-        assert_eq!(none.total_minor, b.total_minor, "clearing it restores the bill");
+        assert_eq!(
+            none.total_minor, b.total_minor,
+            "clearing it restores the bill"
+        );
     }
 
     /// The waiver prices a table's bill with no service charge and says what it
@@ -515,13 +552,25 @@ mod tests {
         let b = server_bill(Some(true));
         let waived = super::reprice_with(&b, 2000, None, None, true);
         assert_eq!(
-            (waived.service_charge_minor, waived.tax_minor, waived.total_minor, waived.service_charge_waived_minor),
+            (
+                waived.service_charge_minor,
+                waived.tax_minor,
+                waived.total_minor,
+                waived.service_charge_waived_minor
+            ),
             (0, 280, 2280, 200)
         );
         // Frozen as untaxed, with a session that says taxed (`bill_view_with`'s
         // fallback is false above, so pass Some(false) explicitly here).
         let untaxed = super::reprice_with(&server_bill(Some(false)), 2000, None, None, false);
-        assert_eq!((untaxed.service_charge_minor, untaxed.tax_minor, untaxed.total_minor), (200, 280, 2480));
+        assert_eq!(
+            (
+                untaxed.service_charge_minor,
+                untaxed.tax_minor,
+                untaxed.total_minor
+            ),
+            (200, 280, 2480)
+        );
         // An older server's bill falls back to the session's flag.
         assert!(!server_bill(None).service_charge_taxable);
     }
@@ -595,7 +644,11 @@ mod tests {
             Some(tid),
             Some(rid),
         );
-        assert_eq!(r.customer_id, Some(Some(rid)), "the chosen customer rides the fire");
+        assert_eq!(
+            r.customer_id,
+            Some(Some(rid)),
+            "the chosen customer rides the fire"
+        );
         assert_eq!(r.branch_id, bid);
         assert_eq!(
             r.booking_id,
@@ -613,6 +666,8 @@ mod tests {
     #[test]
     fn line_view_reads_frozen_json() {
         let it = models::OpenTicketItemView {
+            item_name: None,
+            quantity: None,
             id: uuid::Uuid::new_v4(),
             line: Some(serde_json::json!({
                 "name": "Burger", "size_label": "Large", "qty": 3,
@@ -650,6 +705,7 @@ mod tests {
     #[test]
     fn the_bill_is_the_servers_price_not_the_subtotal() {
         let bill = models::TicketBill {
+            deals_amount: None,
             service_charge_taxable: None,
             subtotal: 17500,
             discount_amount: 0,
@@ -678,6 +734,7 @@ mod tests {
     #[test]
     fn an_inclusive_bill_collects_the_menu_price() {
         let bill = models::TicketBill {
+            deals_amount: None,
             service_charge_taxable: None,
             subtotal: 11400,
             discount_amount: 0,
@@ -707,6 +764,7 @@ mod tests {
             ticket_ref: Some(Some("T-1".into())),
             status: "open".into(),
             bill: Some(Box::new(models::TicketBill {
+                deals_amount: None,
                 service_charge_taxable: None,
                 subtotal,
                 discount_amount: 0,
@@ -732,26 +790,34 @@ mod tests {
             guest_count: Some(Some(2)),
             subtotal,
             order_id: None,
-            opened_at: chrono::Utc::now().fixed_offset(),
+            opened_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
             ready_at: None,
             settled_at: None,
             timezone: None,
             items: vec![
                 models::OpenTicketItemView {
+                    item_name: None,
+                    quantity: None,
                     id: uuid::Uuid::from_u128(0xA),
                     line: Some(serde_json::json!({ "name": "Calamari", "qty": 1 })),
                     line_total: a,
                     menu_item_id: None,
-                    round_fired_at: chrono::Utc::now().fixed_offset(),
+                    round_fired_at: madar_time::wire::rfc3339_z(
+                        madar_time::OffsetDateTime::now_utc(),
+                    ),
                     round_number: 1,
                     voided: false,
                 },
                 models::OpenTicketItemView {
+                    item_name: None,
+                    quantity: None,
                     id: uuid::Uuid::from_u128(0xB),
                     line: Some(serde_json::json!({ "name": "Burger", "qty": 1 })),
                     line_total: b,
                     menu_item_id: None,
-                    round_fired_at: chrono::Utc::now().fixed_offset(),
+                    round_fired_at: madar_time::wire::rfc3339_z(
+                        madar_time::OffsetDateTime::now_utc(),
+                    ),
                     round_number: 1,
                     voided: false,
                 },
@@ -803,6 +869,26 @@ mod tests {
         assert_eq!(bill.total_minor, 2500);
     }
 
+    /// MONEY-2: a QR table's bill is net of the deals the settle takes by
+    /// itself (`bill.subtotal` < the running subtotal). A line voided here is
+    /// taken off THAT figure; re-pricing from the raw subtotal put the deal
+    /// back on and the till collected more than the settle books.
+    #[test]
+    fn a_line_off_a_qr_bill_keeps_its_deal() {
+        let mut v = priced_ticket(5000, 3000, 0.0);
+        if let Some(b) = v.bill.as_mut() {
+            b.deals_amount = Some(1000);
+            b.subtotal = 7000;
+            b.total = 7000;
+        }
+        let bill = to_view_with(&v, false, &ids(&[0xB]), false).bill.unwrap();
+        assert_eq!(
+            bill.subtotal_minor, 4000,
+            "the 70.00 the server billed, less the 30.00 line"
+        );
+        assert_eq!(bill.total_minor, 4000);
+    }
+
     #[test]
     fn voiding_every_line_leaves_a_bill_of_nothing_not_a_negative_one() {
         let v = priced_ticket(5000, 3000, 0.14);
@@ -823,6 +909,7 @@ mod tests {
         v.items[0].voided = true;
         v.subtotal = 3000;
         v.bill = Some(Box::new(models::TicketBill {
+            deals_amount: None,
             service_charge_taxable: None,
             subtotal: 3000,
             discount_amount: 0,
@@ -869,7 +956,7 @@ mod tests {
             guest_count: Some(Some(2)),
             subtotal: 2000,
             order_id: None,
-            opened_at: chrono::Utc::now().fixed_offset(),
+            opened_at: madar_time::wire::rfc3339_z(madar_time::OffsetDateTime::now_utc()),
             ready_at: None,
             settled_at: None,
             timezone: None,

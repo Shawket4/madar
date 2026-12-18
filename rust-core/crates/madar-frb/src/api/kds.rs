@@ -79,8 +79,9 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
-    /// The counter cart's "Send to kitchen": puts it on the kitchen screen now
-    /// when the branch has one. `false` when nothing went.
+    /// The counter cart's "Send to kitchen": puts it on the kitchen screens
+    /// now, and on the server, when the branch has a screen. `false` when
+    /// nothing went.
     pub async fn kitchen_send_cart(&self, table_id: Option<String>) -> Result<bool, MadarError> {
         self.inner.kitchen_send_cart(table_id).await.map_err(MadarError::from)
     }

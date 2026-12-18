@@ -201,7 +201,10 @@ class LoyaltyField extends StatelessWidget {
               ? const TextInputType.numberWithOptions(decimal: true)
               : null,
           inputFormatters: number
-              ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-eE]'))]
+              ? [
+                  dashLatinDigits,
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.\-eE]')),
+                ]
               : null,
           textDirection: rtl
               ? TextDirection.rtl

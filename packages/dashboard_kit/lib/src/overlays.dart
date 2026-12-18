@@ -575,9 +575,12 @@ class DashConfirmDialog extends StatelessWidget {
               children: [?disc, words],
             ),
           if (wide)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            // A Wrap: two long labels (the large-export dialog's, in
+            // Arabic) take a second line instead of overflowing.
+            Wrap(
+              alignment: WrapAlignment.end,
               spacing: Space.sm,
+              runSpacing: Space.sm,
               children: [cancel, confirm],
             )
           else

@@ -10,6 +10,7 @@ class CreateEmployeeRequest {
     this.baseSalaryPiastres,
     this.branchId,
     this.branchIds,
+    this.clientRef,
     this.departmentId,
     this.employeeCode,
     this.gender,
@@ -34,6 +35,10 @@ class CreateEmployeeRequest {
       json['branch_ids'],
       'CreateEmployeeRequest.branch_ids',
       (e) => decString(e, 'CreateEmployeeRequest.branch_ids[]'),
+    ),
+    clientRef: decStringN(
+      json['client_ref'],
+      'CreateEmployeeRequest.client_ref',
     ),
     departmentId: decStringN(
       json['department_id'],
@@ -61,6 +66,10 @@ class CreateEmployeeRequest {
 
   /// Where they work (at least one). `branch_id` is the older one-branch form.
   final List<String>? branchIds;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   final String? departmentId;
 
@@ -98,6 +107,8 @@ class CreateEmployeeRequest {
       'branch_id': branchId,
     if (branchIds != null || explicitNulls.contains('branch_ids'))
       'branch_ids': branchIds,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (departmentId != null || explicitNulls.contains('department_id'))
       'department_id': departmentId,
     if (employeeCode != null || explicitNulls.contains('employee_code'))

@@ -12,7 +12,6 @@
 library;
 
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show
@@ -48,6 +47,8 @@ import 'items_data.dart';
 import 'items_export.dart';
 import 'items_providers.dart';
 import 'items_widgets.dart';
+import 'recipe_book.dart' show recipeBookMeta;
+import 'recipe_book_export.dart';
 
 class MenuItemsPage extends ConsumerStatefulWidget {
   const MenuItemsPage({this.recipe, super.key});
@@ -62,6 +63,10 @@ class MenuItemsPage extends ConsumerStatefulWidget {
 
 class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     with DashRememberedState {
+  /// One `client_ref` per pasted row across "Retry failed" (sweep T4): a
+  /// row whose answer never came is not created twice.
+  final _pasteKeys = AttemptKeys();
+
   MenuTab _tab = MenuTab.items;
   String? _category;
   RecipeFilter _recipe = RecipeFilter.all;
@@ -247,15 +252,25 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     final invalidate = ref.menuInvalidate;
     final r = await runBulk(rows, (row) async {
       final categoryId = pasteCategoryId(row, categories);
+      final price = pastePricePiastres(row);
       if (categoryId == null) throw StateError(row['category'] ?? '');
+      if (price == null) throw StateError(row['base_price'] ?? '');
       final desc = row['description'] ?? '';
+      final act = {
+        'org': orgId,
+        'name': row['name'] ?? '',
+        'price': price,
+        'category': categoryId,
+        'description': desc,
+      };
       await api.createMenuItem(
         body: CreateMenuItemRequest(
           orgId: orgId,
           name: row['name'] ?? '',
-          basePrice: pastePricePiastres(row),
+          basePrice: price,
           categoryId: categoryId,
           description: desc.isEmpty ? null : desc,
+          clientRef: _pasteKeys.keyFor(act),
           explicitNulls: const {'description'},
         ),
       );
@@ -285,6 +300,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     CatalogQuery query,
     List<Category> categories,
     List<AddonItem> addons,
+    DashExportPick pick,
   ) async {
     setState(() => _exporting = true);
     try {
@@ -294,6 +310,45 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
         query: query,
         categories: categories,
         addons: addons,
+        pick: pick,
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  /// The recipe files of the Export panel, and their words.
+  static const _recipeFiles = [
+    (RecipeExportKind.recipes, 'recipeBook.exportRecipes'),
+    (RecipeExportKind.cards, 'recipeBook.exportCards'),
+  ];
+
+  /// The recipe files (`handleRecipeExport`): the book follows the grid's
+  /// own filters (category, search, recipe) and is read whole in one
+  /// request, so there is no walk.
+  Future<void> _exportRecipes(
+    RecipeExportKind kind,
+    CatalogQuery query,
+    List<Category> categories,
+    DashExportPick pick,
+  ) async {
+    final category = categories.where((c) => c.id == _category).firstOrNull;
+    setState(() => _exporting = true);
+    try {
+      await exportRecipeBook(
+        context,
+        ref,
+        kind: kind,
+        query: query,
+        meta: recipeBookMeta(
+          _t,
+          category: category == null
+              ? null
+              : _name(category.name, category.nameTranslations),
+          search: _itemsSearch,
+          recipe: _recipe,
+        ),
+        pick: pick,
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -368,6 +423,8 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     final categoriesQ = ref.watch(menuCategoriesProvider(orgId));
     final addonsQ = ref.watch(addonItemsProvider(orgId));
     _dropStale(categoriesQ, addonsQ);
+    // The add-ons' and categories' grids are cut here at the device's size.
+    ref.watch(pageSizeProvider);
     final query = _query(orgId, canRecipes);
     final catalogQ = ref.watch(menuCatalogProvider(query));
     final catalog = catalogQ.value ?? (catalogQ.hasError ? null : _lastCatalog);
@@ -494,7 +551,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     key: 'name',
     label: _t('common.name'),
     getValue: raw,
-    display: (context, r) => Text(
+    display: (context, r) => MadarClippedText(
       shown(r),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
@@ -529,7 +586,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
         key: 'name',
         label: t('common.name'),
         getValue: (m) => m.name,
-        display: (context, m) => Text(
+        display: (context, m) => MadarClippedText(
           _name(m.name, m.nameTranslations),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -625,7 +682,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
       }),
       searchPlaceholder: t('common.search'),
       page: _itemsPage,
-      pageCount: pages,
+      total: catalog?.total,
       onPageChanged: (p) => setState(() => _itemsPage = p),
       // `prefetchNextItemsPage`, both ways: the same params, that page.
       onPageIntent: (p) {
@@ -715,7 +772,30 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
             ),
           DashExportButton(
             loading: _exporting,
-            onExport: () => unawaited(_export(query, categories, addons)),
+            rowCount: catalog?.total,
+            // The menu workbook's sheets, in `exportMenu`'s order.
+            sheets: [
+              DashExportSheet(t('nav.items')),
+              DashExportSheet(t('menu.categories')),
+              DashExportSheet(t('menu.addons')),
+            ],
+            onExport: (pick) =>
+                unawaited(_export(query, categories, addons, pick)),
+            // Recipes are recipes.read (the plan ceiling included): the
+            // files are offered only to those who may open a recipe.
+            fileLabel: canRecipes ? t('recipeBook.menuFile') : null,
+            more: [
+              if (canRecipes)
+                for (final (kind, key) in _recipeFiles)
+                  DashExportFile(
+                    key: kind.name,
+                    label: t(key),
+                    sheets: recipeBookSheetLabels(t),
+                    onExport: (pick) => unawaited(
+                      _exportRecipes(kind, query, categories, pick),
+                    ),
+                  ),
+            ],
           ),
         ],
       ),
@@ -739,18 +819,17 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
 
   /// [rows] searched and paged with the shared grid state: the page clamped
   /// to the last one (`safePage`).
-  ({List<T> rows, int page, int pageCount}) _clientPage<T>(
+  ({List<T> rows, int page, int total}) _clientPage<T>(
     List<T> all,
     String Function(T) text,
   ) {
     final hits = searchRows(all, _gridSearch, text);
-    final pageCount = math.max(1, (hits.length / itemsPerPage).ceil());
-    final page = math.min(_gridPage, pageCount - 1);
-    return (
-      rows: hits.skip(page * itemsPerPage).take(itemsPerPage).toList(),
-      page: page,
-      pageCount: pageCount,
+    final cut = DashPaging.slice(
+      hits,
+      pageIndex: _gridPage,
+      size: ref.read(pageSizeProvider),
     );
+    return (rows: cut.rows, page: cut.pageIndex, total: hits.length);
   }
 
   void _setGridSearch(String v) => setState(() {
@@ -858,7 +937,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
       onSearchChanged: _setGridSearch,
       searchPlaceholder: t('common.search'),
       page: p.page,
-      pageCount: p.pageCount,
+      total: p.total,
       onPageChanged: (n) => setState(() => _gridPage = n),
       loading: loading,
       onAdd: () => showAddonDialog(context, orgId: orgId),
@@ -934,8 +1013,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
         ),
       ],
       onCommit: _commitCategory,
-      image: (context, c) =>
-          MenuImageTile(url: menuImageUrl(c.image, c.imageUrl), icon: 'tag'),
+      image: (context, c) => CategoryImageTile(category: c),
       actions: (c) => [
         DashMenuItem(
           label: t('common.edit'),
@@ -960,7 +1038,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
       onSearchChanged: _setGridSearch,
       searchPlaceholder: t('common.search'),
       page: p.page,
-      pageCount: p.pageCount,
+      total: p.total,
       onPageChanged: (n) => setState(() => _gridPage = n),
       loading: loading,
       onAdd: () => showCategoryDialog(context, orgId: orgId),

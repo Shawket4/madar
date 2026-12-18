@@ -18,6 +18,8 @@ import 'dart:typed_data';
 import 'package:dashboard_api/dashboard_api.dart'
     show
         ApiFilePart,
+        GroupOut,
+        ItemDose,
         OrgIngredient,
         RecipeStepPreset,
         StudioAggregate,
@@ -258,9 +260,35 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
     if (s != null) setState(() => _seed(s, force: true));
   }
 
+  /// The attached groups that are doses (they hide Required / Min / Max, so
+  /// those are not validated).
+  Set<String> _doseGroupIds() {
+    final org = ref.read(orgIdProvider);
+    final groups = org == null
+        ? const <GroupOut>[]
+        : ref
+                  .read(
+                    modifierGroupsProvider((
+                      orgId: org,
+                      includeInactive: false,
+                    )),
+                  )
+                  .value ??
+              const <GroupOut>[];
+    return {
+      for (final d
+          in ref.read(itemDosesProvider(widget.itemId)).value ??
+              const <ItemDose>[])
+        d.groupId,
+      for (final g in groups)
+        if (g.amount != null) g.id,
+    };
+  }
+
   Future<void> _save() async {
     final s = ref.read(menuStudioProvider(widget.itemId)).value;
     if (s == null || _saving) return;
+    if (studioMinOverMax(_attached, _doseGroupIds())) return;
     final t = ref.read(tProvider);
     final item = _item;
     final blocks = _blocks;
@@ -363,18 +391,45 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           return;
         }
         final idByLabel = {for (final z in agg.sizes) z.label: z.id};
+        // The columns now on another row than before this save: new ones,
+        // and renamed ones (`putSizes` upserts by label, so a renamed size,
+        // or one renamed back, is a new row with no recipe and the row it
+        // held is gone or deactivated).
+        final moved = {
+          for (final b in blocks)
+            if (idByLabel[b.label.trim()] case final id? when id != b.id) b.key,
+        };
         update(() {
-          _pristine = _pristine.copyWith(sizes: sizesSig(blocks));
-          // New columns adopt their ids, so a retry treats them as saved.
+          _pristine = _pristine.copyWith(
+            sizes: sizesSig(blocks),
+            // A moved column's recipe is unsaved until its write lands: a
+            // failed write leaves the page with it to save (review S1).
+            recipes: sourceItemId != null
+                ? null
+                : {
+                    for (final e in _pristine.recipes.entries)
+                      if (!moved.contains(e.key)) e.key: e.value,
+                  },
+          );
+          // Every column adopts the id of its CURRENT label, so a retry
+          // writes to the row the server holds now.
           _blocks = [
             for (final b in _blocks)
-              b.id != null ? b : b.copyWith(id: idByLabel[b.label.trim()]),
+              switch (idByLabel[b.label.trim()]) {
+                final id? when id != b.id => b.copyWith(id: id),
+                _ => b,
+              },
           ];
         });
 
-        // 3 · Recipes: each new or changed size's own lines.
+        // 3 · Recipes: each changed column's own lines, and every column now
+        // on another row (FDASH-W2-1, the web's WEB-16; review S1: decided
+        // by the row, not by the label it was seeded with, so renaming back
+        // writes too).
         for (final b in blocks) {
-          if (b.id != null && !recipeDirty.contains(b.key)) continue;
+          if (!moved.contains(b.key) && !recipeDirty.contains(b.key)) {
+            continue;
+          }
           final sizeId = idByLabel[b.label.trim()];
           if (sizeId == null) continue;
           // A linked copy's recipe belongs to its source (the server 409s).
@@ -511,6 +566,12 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
         ((serverImage != null || studio.image != null) && !_imageRemoved);
 
     final dirtyCount = _dirtyCount;
+    // Watched so the Save state follows a dose read landing.
+    if (orgId != null) {
+      ref.watch(modifierGroupsProvider((orgId: orgId, includeInactive: false)));
+    }
+    ref.watch(itemDosesProvider(widget.itemId));
+    final minOverMax = studioMinOverMax(_attached, _doseGroupIds());
     final sections = <Widget>[
       StudioSection(
         key: _sections['item'],
@@ -581,6 +642,15 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
           itemId: widget.itemId,
           attached: _attached,
           onChanged: (v) => setState(() => _attached = v),
+          onGoToRecipe: () {
+            final ctx = _sections['sizes']?.currentContext;
+            if (ctx != null && ctx.mounted) {
+              Scrollable.ensureVisible(
+                ctx,
+                duration: DashMotion.of(ctx, DashMotion.base),
+              );
+            }
+          },
         ),
       ),
       StudioSection(
@@ -622,6 +692,7 @@ class _MenuStudioPageState extends ConsumerState<MenuStudioPage> {
               discardLabel: t('menu.studio.discard'),
               saveLabel: t('common.save'),
               saving: _saving,
+              canSave: !minOverMax,
               onDiscard: _discard,
               onSave: _save,
             ),

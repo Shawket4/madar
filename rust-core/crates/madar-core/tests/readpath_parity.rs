@@ -50,15 +50,28 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
             .await
             .unwrap()
             .into_iter()
-            .map(|o| (o.order_ref.clone().unwrap_or(o.id.clone()), (o.total_minor, o.status)))
+            .map(|o| {
+                (
+                    o.order_ref.clone().unwrap_or(o.id.clone()),
+                    (o.total_minor, o.status),
+                )
+            })
             .collect();
         let server: BTreeMap<String, (i64, String)> = fx
             .db
-            .query("SELECT order_ref, total_amount, status::text FROM orders WHERE till_id = $1", &[&till])
+            .query(
+                "SELECT order_ref, total_amount, status::text FROM orders WHERE till_id = $1",
+                &[&till],
+            )
             .await
             .unwrap()
             .iter()
-            .map(|r| (r.get::<_, String>(0), (r.get::<_, i32>(1) as i64, r.get::<_, String>(2))))
+            .map(|r| {
+                (
+                    r.get::<_, String>(0),
+                    (r.get::<_, i32>(1) as i64, r.get::<_, String>(2)),
+                )
+            })
             .collect();
         check(&mut d, &format!("orders of {t}"), device, server);
         // The refunds from its drawer.
@@ -68,9 +81,24 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
             .query_one("SELECT COUNT(*), COALESCE(SUM(amount), 0)::bigint FROM order_refunds WHERE till_id = $1", &[&till])
             .await
             .unwrap();
-        check(&mut d, &format!("refunds of {t}"), (refunds.refund_count, refunds.refunded_minor), (row.get::<_, i64>(0), row.get::<_, i64>(1)));
+        check(
+            &mut d,
+            &format!("refunds of {t}"),
+            (refunds.refund_count, refunds.refunded_minor),
+            (row.get::<_, i64>(0), row.get::<_, i64>(1)),
+        );
         // Its Z report, every figure, against the server's own report.
-        let device = figures(&core.till_report_for(t.clone()).await.unwrap());
+        // A past till this device never held answers "not here yet" on the
+        // first read and fetches itself in the background: wait for that.
+        let mut report = core.till_report_for(t.clone()).await;
+        for _ in 0..40 {
+            if report.is_ok() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            report = core.till_report_for(t.clone()).await;
+        }
+        let device = figures(&report.expect("the till's report reaches the device"));
         let server = figures(&server_report(fx, teller, t).await);
         check(&mut d, &format!("report of {t}"), device, server);
     }
@@ -86,19 +114,42 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
         check(
             &mut d,
             "cash movements",
-            (moves.len() as i64, moves.iter().map(|m| m.amount_minor).sum::<i64>()),
+            (
+                moves.len() as i64,
+                moves.iter().map(|m| m.amount_minor).sum::<i64>(),
+            ),
             (row.get::<_, i64>(0), row.get::<_, i64>(1)),
         );
         if cur.is_open {
             let preview = core.close_till_preview().await.unwrap();
-            let teller = tills.iter().find(|(t, _)| *t == cur.id).map(|(_, n)| n.clone()).expect("the current till is named");
+            let teller = tills
+                .iter()
+                .find(|(t, _)| *t == cur.id)
+                .map(|(_, n)| n.clone())
+                .expect("the current till is named");
             let server = server_report(fx, &teller, &cur.id).await;
-            check(&mut d, "close preview expected cash", preview.expected_cash_minor, server.expected_cash_minor);
-            check(&mut d, "till report", figures(&core.till_report().await.unwrap()), figures(&server));
+            check(
+                &mut d,
+                "close preview expected cash",
+                preview.expected_cash_minor,
+                server.expected_cash_minor,
+            );
+            check(
+                &mut d,
+                "till report",
+                figures(&core.till_report().await.unwrap()),
+                figures(&server),
+            );
         }
     }
     // The branch's tills of the last day, with their status.
-    let device: BTreeMap<String, String> = core.list_tills().await.unwrap().into_iter().map(|t| (t.id, t.status)).collect();
+    let device: BTreeMap<String, String> = core
+        .list_tills()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| (t.id, t.status))
+        .collect();
     for r in fx
         .db
         .query("SELECT id, status::text FROM tills WHERE branch_id = $1 AND opened_at > now() - interval '1 day'", &[&branch])
@@ -112,21 +163,45 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
     let bills = core.list_open_tickets().await.unwrap();
     let server: BTreeMap<String, i64> = fx
         .db
-        .query("SELECT id, subtotal FROM open_tickets WHERE branch_id = $1 AND status = 'open'", &[&branch])
+        .query(
+            "SELECT id, subtotal FROM open_tickets WHERE branch_id = $1 AND status = 'open'",
+            &[&branch],
+        )
         .await
         .unwrap()
         .iter()
-        .map(|r| (r.get::<_, uuid::Uuid>(0).to_string(), r.get::<_, i32>(1) as i64))
+        .map(|r| {
+            (
+                r.get::<_, uuid::Uuid>(0).to_string(),
+                r.get::<_, i32>(1) as i64,
+            )
+        })
         .collect();
-    check(&mut d, "open bills", bills.iter().map(|b| b.id.clone()).collect::<BTreeSet<_>>(), server.keys().cloned().collect());
+    check(
+        &mut d,
+        "open bills",
+        bills.iter().map(|b| b.id.clone()).collect::<BTreeSet<_>>(),
+        server.keys().cloned().collect(),
+    );
     for (id, subtotal) in &server {
         match core.get_ticket(id.clone()).await {
-            Ok(v) => check(&mut d, &format!("bill {id} subtotal"), v.subtotal_minor, *subtotal),
+            Ok(v) => check(
+                &mut d,
+                &format!("bill {id} subtotal"),
+                v.subtotal_minor,
+                *subtotal,
+            ),
             Err(e) => d.push(format!("bill {id}: {e}")),
         }
     }
     // The kitchen board.
-    let kds: BTreeSet<String> = core.kds_list(None).await.unwrap().into_iter().map(|t| t.id).collect();
+    let kds: BTreeSet<String> = core
+        .kds_list(None)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
     let server: BTreeSet<String> = fx
         .db
         .query(
@@ -140,8 +215,13 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
         .collect();
     check(&mut d, "kitchen board", kds, server);
     // The delivery queue as the screen asks for it.
-    let queue: BTreeSet<String> =
-        core.list_delivery_orders(Some(ACTIVE_DELIVERY.into())).await.unwrap().into_iter().map(|o| o.id).collect();
+    let queue: BTreeSet<String> = core
+        .list_delivery_orders(Some(ACTIVE_DELIVERY.into()))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|o| o.id)
+        .collect();
     let server: BTreeSet<String> = fx
         .db
         .query("SELECT id FROM delivery_orders WHERE branch_id = $1 AND status::text = ANY(string_to_array($2, ','))", &[&branch, &ACTIVE_DELIVERY])
@@ -152,7 +232,12 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
         .collect();
     check(&mut d, "delivery queue", queue, server);
     // Today's arrivals, in the branch's own day.
-    let arrivals: BTreeSet<String> = core.list_arrivals().unwrap().into_iter().map(|b| b.id).collect();
+    let arrivals: BTreeSet<String> = core
+        .list_arrivals()
+        .unwrap()
+        .into_iter()
+        .map(|b| b.id)
+        .collect();
     let server: BTreeSet<String> = fx
         .db
         .query(
@@ -176,7 +261,12 @@ async fn server_parity(fx: &Fixture, core: &MadarCore, tills: &[(String, String)
 /// Retry a parity pass while the device is still filling (a background fill
 /// or a confirming pull lands a moment after convergence): the LAST pass is
 /// the verdict, and every earlier difference is printed.
-async fn verdict(label: &str, fx: &Fixture, core: &MadarCore, tills: &[(String, String)]) -> Vec<String> {
+async fn verdict(
+    label: &str,
+    fx: &Fixture,
+    core: &MadarCore,
+    tills: &[(String, String)],
+) -> Vec<String> {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         let lines = server_parity(fx, core, tills).await;
@@ -203,27 +293,53 @@ async fn read_latencies(core: &MadarCore, till: &str) -> Vec<(&'static str, f64,
         }};
     }
     time!("list_till_orders", core.list_till_orders().await);
-    time!("list_orders_for_till", core.list_orders_for_till(till.to_string()).await);
+    time!(
+        "list_orders_for_till",
+        core.list_orders_for_till(till.to_string()).await
+    );
     time!("till_report", core.till_report().await);
-    time!("till_report_for", core.till_report_for(till.to_string()).await);
+    time!(
+        "till_report_for",
+        core.till_report_for(till.to_string()).await
+    );
     time!("list_cash_movements", core.list_cash_movements().await);
     time!("close_till_preview", core.close_till_preview().await);
     time!("list_tills", core.list_tills().await);
-    time!("list_till_refunds", core.list_till_refunds(till.to_string()).await);
+    time!(
+        "list_till_refunds",
+        core.list_till_refunds(till.to_string()).await
+    );
     time!("list_open_tickets", core.list_open_tickets().await);
     time!("kds_list", core.kds_list(None).await);
-    time!("list_delivery_orders", core.list_delivery_orders(Some(ACTIVE_DELIVERY.into())).await);
+    time!(
+        "list_delivery_orders",
+        core.list_delivery_orders(Some(ACTIVE_DELIVERY.into()))
+            .await
+    );
     time!("list_arrivals", core.list_arrivals());
     time!("floor_layout", core.floor_layout());
     time!("list_menu_items", core.list_menu_items());
     time!("open_bills_notice", core.open_bills_notice().await);
     time!("sync_status", Ok::<_, ()>(core.sync_status()));
-    if let Some(o) = core.list_orders_for_till(till.to_string()).await.ok().and_then(|l| l.into_iter().find(|o| !o.queued)) {
+    if let Some(o) = core
+        .list_orders_for_till(till.to_string())
+        .await
+        .ok()
+        .and_then(|l| l.into_iter().find(|o| !o.queued))
+    {
         time!("order_detail", core.order_detail(o.id.clone()).await);
-        time!("order_receipt_view", core.order_receipt_view(o.id.clone()).await);
+        time!(
+            "order_receipt_view",
+            core.order_receipt_view(o.id.clone()).await
+        );
         time!("list_order_refunds", core.list_order_refunds(o.id).await);
     }
-    if let Some(b) = core.list_open_tickets().await.ok().and_then(|l| l.into_iter().next()) {
+    if let Some(b) = core
+        .list_open_tickets()
+        .await
+        .ok()
+        .and_then(|l| l.into_iter().next())
+    {
         time!("get_ticket", core.get_ticket(b.id).await);
     }
     out
@@ -239,14 +355,20 @@ async fn online_only_latencies(core: &MadarCore) -> Vec<(&'static str, f64, bool
             out.push(($name, t0.elapsed().as_secs_f64() * 1e3, ok));
         }};
     }
-    time!("search_orders", core.search_orders(None, None, None, None, None, 1).await);
+    time!(
+        "search_orders",
+        core.search_orders(None, None, None, None, None, 1).await
+    );
     time!("refresh_till", core.refresh_till().await);
     time!("check_till_elsewhere", core.check_till_elsewhere().await);
     time!("loyalty_settings", core.loyalty_settings().await);
     time!("kitchen_routing_mode", core.kitchen_routing_mode().await);
     time!("kds_list_stations", core.kds_list_stations().await);
     time!("delivery_settings", core.delivery_settings().await);
-    time!("order_detail(unseen)", core.order_detail(uuid::Uuid::new_v4().to_string()).await);
+    time!(
+        "order_detail(unseen)",
+        core.order_detail(uuid::Uuid::new_v4().to_string()).await
+    );
     out
 }
 
@@ -285,11 +407,25 @@ async fn seed_delivery_and_booking(fx: &Fixture) {
 }
 
 async fn fire(core: &MadarCore, qty: usize) -> String {
-    let item = core.list_menu_items().unwrap().into_iter().find(|i| i.base_price_minor > 0).unwrap();
+    let item = core
+        .list_menu_items()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.base_price_minor > 0)
+        .unwrap();
     for _ in 0..qty {
-        core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).unwrap();
+        core.cart_add(
+            None,
+            item.id.clone(),
+            item.name.clone(),
+            item.base_price_minor,
+        )
+        .unwrap();
     }
-    core.fire_ticket(None, Some("parity".into()), None, Some(2), None, None).await.expect("fire").ticket_id
+    core.fire_ticket(None, Some("parity".into()), None, Some(2), None, None)
+        .await
+        .expect("fire")
+        .ticket_id
 }
 
 async fn converge(core: &MadarCore) {
@@ -316,7 +452,13 @@ async fn parity_one_device_online_offline_reconnect_close() {
     let db = temp_db("parity1");
     let core = core_at(&proxy.base, &db, &teller, &fx.branch).await;
     seed_delivery_and_booking(&fx).await;
-    let till = core.open_till(10_000, Some("parity".into())).await.unwrap().till.unwrap().id;
+    let till = core
+        .open_till(10_000, Some("parity".into()))
+        .await
+        .unwrap()
+        .till
+        .unwrap()
+        .id;
     let cash = method(&core, true).unwrap();
     let card = method(&core, false);
     // Online day.
@@ -324,43 +466,96 @@ async fn parity_one_device_online_offline_reconnect_close() {
     if let Some(card) = &card {
         sell(&core, 1, card, 0).await;
     }
-    core.record_cash_movement(2_000, "float".into(), Some("pay_in".into()), None).await.unwrap();
+    core.record_cash_movement(2_000, "float".into(), Some("pay_in".into()), None)
+        .await
+        .unwrap();
     fire(&core, 2).await;
     let t_void = fire(&core, 1).await;
     converge(&core).await;
-    core.void_ticket(t_void.clone(), Some("customer_changed_mind".into())).await.unwrap();
-    let synced: Vec<_> = core.list_till_orders().await.unwrap().into_iter().filter(|o| !o.queued).collect();
-    core.refund_order(synced[0].id.clone(), synced[0].total_minor / 2, "cash".into(), "damaged".into(), None).await.unwrap();
+    core.void_ticket(t_void.clone(), Some("customer_changed_mind".into()), None)
+        .await
+        .unwrap();
+    let synced: Vec<_> = core
+        .list_till_orders()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|o| !o.queued)
+        .collect();
+    core.refund_order(
+        synced[0].id.clone(),
+        synced[0].total_minor / 2,
+        "cash".into(),
+        "damaged".into(),
+        None,
+    )
+    .await
+    .unwrap();
     converge(&core).await;
     let named = vec![(till.clone(), teller.clone())];
     let mut bad = verdict("online", &fx, &core, &named).await;
     // The comparison is not vacuous: every board has something on it.
     let bills = core.list_open_tickets().await.unwrap().len();
     let kds = core.kds_list(None).await.unwrap().len();
-    let deliveries = core.list_delivery_orders(Some("received".into())).await.unwrap().len();
+    let deliveries = core
+        .list_delivery_orders(Some("received".into()))
+        .await
+        .unwrap()
+        .len();
     let arrivals = core.list_arrivals().unwrap().len();
-    let refunds = core.list_till_refunds(till.clone()).await.unwrap().refund_count;
+    let refunds = core
+        .list_till_refunds(till.clone())
+        .await
+        .unwrap()
+        .refund_count;
     eprintln!("PARITY coverage: bills {bills} kds {kds} deliveries {deliveries} arrivals {arrivals} refunds {refunds}");
-    let newest = core.list_open_tickets().await.unwrap().last().map(|t| t.id.clone()).unwrap();
+    let newest = core
+        .list_open_tickets()
+        .await
+        .unwrap()
+        .last()
+        .map(|t| t.id.clone())
+        .unwrap();
     let detail = core.get_ticket(newest).await;
     assert!(detail.is_ok(), "the bill detail read serves: {detail:?}");
-    assert!(bills >= 1 && kds >= 1 && deliveries >= 1 && arrivals >= 1 && refunds >= 1, "every board is covered");
+    assert!(
+        bills >= 1 && kds >= 1 && deliveries >= 1 && arrivals >= 1 && refunds >= 1,
+        "every board is covered"
+    );
 
     // Offline: sales, a void, a refund, a pay-out, a fire.
     offline(&core, &proxy).await;
     let v = sell(&core, 1, &cash, 1_000_000).await;
     sell(&core, 3, &cash, 1_000_000).await;
-    core.void_order(v, "customer_changed_mind".into(), None, false).await.unwrap();
-    core.refund_order(synced[1 % synced.len()].id.clone(), 100, "cash".into(), "damaged".into(), None).await.unwrap();
-    core.record_cash_movement(-700, "change run".into(), Some("pay_out".into()), None).await.unwrap();
+    core.void_order(v, "customer_changed_mind".into(), None, false)
+        .await
+        .unwrap();
+    core.refund_order(
+        synced[1 % synced.len()].id.clone(),
+        100,
+        "cash".into(),
+        "damaged".into(),
+        None,
+    )
+    .await
+    .unwrap();
+    core.record_cash_movement(-700, "change run".into(), Some("pay_out".into()), None)
+        .await
+        .unwrap();
     fire(&core, 1).await;
     // Offline every read answers at once from the rows, with the queue in it.
     let offline_orders = core.list_till_orders().await.unwrap();
-    assert!(offline_orders.iter().filter(|o| o.queued).count() >= 2, "the queued sales are listed offline");
+    assert!(
+        offline_orders.iter().filter(|o| o.queued).count() >= 2,
+        "the queued sales are listed offline"
+    );
     for (read, ms, ok) in read_latencies(&core, &till).await {
         eprintln!("PARITY offline read {read}: {ms:.1} ms ok={ok}");
         assert!(ok, "{read} serves offline");
-        assert!(ms < 1_000.0, "{read} waited on the network offline ({ms} ms)");
+        assert!(
+            ms < 1_000.0,
+            "{read} waited on the network offline ({ms} ms)"
+        );
     }
 
     // Reconnect and drain.
@@ -394,7 +589,9 @@ async fn parity_two_devices_and_a_backlog() {
     for _ in 0..150 {
         sell(&b, 1, &cash, 1_000_000).await;
     }
-    b.record_cash_movement(-500, "backlog pay-out".into(), Some("pay_out".into()), None).await.unwrap();
+    b.record_cash_movement(-500, "backlog pay-out".into(), Some("pay_out".into()), None)
+        .await
+        .unwrap();
     fire(&a, 1).await;
     pb.online();
     b.refresh_connectivity().await;
@@ -428,7 +625,10 @@ async fn parity_fresh_device_past_till_before_and_after_first_snapshot() {
         .await
         .unwrap()
         .map(|r| r.get(0));
-    let past: Vec<(String, String)> = past.into_iter().map(|u| (u.to_string(), teller.clone())).collect();
+    let past: Vec<(String, String)> = past
+        .into_iter()
+        .map(|u| (u.to_string(), teller.clone()))
+        .collect();
     let db = temp_db("fresh");
     let core = signed_in(&fx.base, &db, &teller, &fx.branch).await;
     core.refresh_connectivity().await;
@@ -436,10 +636,26 @@ async fn parity_fresh_device_past_till_before_and_after_first_snapshot() {
     // Before the first snapshot every board answers at once with what exists
     // (nothing yet), and the sync status says the branch is still coming.
     let t0 = Instant::now();
-    assert!(core.list_open_tickets().await.is_ok() && core.kds_list(None).await.is_ok() && core.list_arrivals().is_ok());
-    assert!(core.list_delivery_orders(Some(ACTIVE_DELIVERY.into())).await.is_ok() && core.list_tills().await.is_ok());
-    eprintln!("PARITY before first snapshot: boards in {:.1} ms, freshness {:?}", t0.elapsed().as_secs_f64() * 1e3, core.sync_status().freshness.state);
-    assert!(t0.elapsed() < Duration::from_secs(1), "no board waits for the snapshot");
+    assert!(
+        core.list_open_tickets().await.is_ok()
+            && core.kds_list(None).await.is_ok()
+            && core.list_arrivals().is_ok()
+    );
+    assert!(
+        core.list_delivery_orders(Some(ACTIVE_DELIVERY.into()))
+            .await
+            .is_ok()
+            && core.list_tills().await.is_ok()
+    );
+    eprintln!(
+        "PARITY before first snapshot: boards in {:.1} ms, freshness {:?}",
+        t0.elapsed().as_secs_f64() * 1e3,
+        core.sync_status().freshness.state
+    );
+    assert!(
+        t0.elapsed() < Duration::from_secs(1),
+        "no board waits for the snapshot"
+    );
     core.sync_full().await.unwrap();
     converge(&core).await;
     let bad = verdict("after first snapshot", &fx, &core, &past).await;
@@ -464,11 +680,21 @@ async fn cold_start_offline_every_screen_loads_at_once() {
         for _ in 0..5 {
             sell(&core, 2, &cash, 1_000_000).await;
         }
-        core.record_cash_movement(1_000, "float".into(), Some("pay_in".into()), None).await.unwrap();
+        core.record_cash_movement(1_000, "float".into(), Some("pay_in".into()), None)
+            .await
+            .unwrap();
         fire(&core, 2).await;
         converge(&core).await;
-        let sale = core.list_till_orders().await.unwrap().into_iter().find(|o| !o.queued).unwrap();
-        core.refund_order(sale.id.clone(), 100, "cash".into(), "damaged".into(), None).await.unwrap();
+        let sale = core
+            .list_till_orders()
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|o| !o.queued)
+            .unwrap();
+        core.refund_order(sale.id.clone(), 100, "cash".into(), "damaged".into(), None)
+            .await
+            .unwrap();
         // The detail screen was opened once while online.
         core.order_detail(sale.id).await.unwrap();
         converge(&core).await;
@@ -506,10 +732,28 @@ async fn cold_start_offline_every_screen_loads_at_once() {
         assert!(ok, "{read} serves offline");
         assert!(*ms < 1_000.0, "{read} waited {ms} ms offline");
     }
-    assert!(core.list_till_orders().await.unwrap().len() >= 5, "the sales are there");
-    assert!(!core.list_open_tickets().await.unwrap().is_empty() && !core.kds_list(None).await.unwrap().is_empty());
-    assert!(!core.list_delivery_orders(Some(ACTIVE_DELIVERY.into())).await.unwrap().is_empty());
-    assert!(!core.list_arrivals().unwrap().is_empty() && core.list_till_refunds(till.clone()).await.unwrap().refund_count >= 1);
+    assert!(
+        core.list_till_orders().await.unwrap().len() >= 5,
+        "the sales are there"
+    );
+    assert!(
+        !core.list_open_tickets().await.unwrap().is_empty()
+            && !core.kds_list(None).await.unwrap().is_empty()
+    );
+    assert!(!core
+        .list_delivery_orders(Some(ACTIVE_DELIVERY.into()))
+        .await
+        .unwrap()
+        .is_empty());
+    assert!(
+        !core.list_arrivals().unwrap().is_empty()
+            && core
+                .list_till_refunds(till.clone())
+                .await
+                .unwrap()
+                .refund_count
+                >= 1
+    );
     let offline_only = online_only_latencies(&core).await;
     table("offline", &offline_only);
     for (read, ms, _) in &offline_only {
@@ -536,7 +780,10 @@ async fn a_hanging_link_holds_no_screen_past_the_read_timeout() {
     table("online", &read_latencies(&core, &till).await);
     table("online", &online_only_latencies(&core).await);
     proxy.hanging();
-    assert!(core.sync_status().online, "the device still believes it is online");
+    assert!(
+        core.sync_status().online,
+        "the device still believes it is online"
+    );
     let local = read_latencies(&core, &till).await;
     table("hanging", &local);
     let remote = online_only_latencies(&core).await;

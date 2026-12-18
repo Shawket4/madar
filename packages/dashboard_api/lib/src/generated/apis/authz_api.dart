@@ -52,6 +52,7 @@ class AuthzApi {
   Future<List<ReplayFlag>> listFlags({
     bool? includeReviewed,
     String? approval,
+    String? xMadarApproval,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -61,6 +62,10 @@ class AuthzApi {
           if (includeReviewed != null)
             'include_reviewed': [queryValue(includeReviewed)],
           if (approval != null) 'approval': [queryValue(approval)],
+        },
+        headers: {
+          if (xMadarApproval != null)
+            'X-Madar-Approval': queryValue(xMadarApproval),
         },
       ),
     );

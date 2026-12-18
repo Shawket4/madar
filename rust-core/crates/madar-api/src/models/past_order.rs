@@ -22,7 +22,10 @@ pub struct PastOrder {
     #[serde(rename = "items")]
     pub items: Vec<String>,
     #[serde(rename = "placed_at")]
-    pub placed_at: chrono::DateTime<chrono::FixedOffset>,
+    pub placed_at: String,
+    /// The branch's IANA zone, where `placed_at` happened (WEB-U3). Additive.
+    #[serde(rename = "timezone")]
+    pub timezone: String,
     /// In piastres, like every other figure on the wire.
     #[serde(rename = "total")]
     pub total: i32,
@@ -34,7 +37,8 @@ impl PastOrder {
         branch_name: String,
         id: uuid::Uuid,
         items: Vec<String>,
-        placed_at: chrono::DateTime<chrono::FixedOffset>,
+        placed_at: String,
+        timezone: String,
         total: i32,
     ) -> PastOrder {
         PastOrder {
@@ -42,6 +46,7 @@ impl PastOrder {
             id,
             items,
             placed_at,
+            timezone,
             total,
         }
     }

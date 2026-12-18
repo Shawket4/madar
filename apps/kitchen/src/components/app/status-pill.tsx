@@ -33,10 +33,12 @@ export function toneColors(c: Palette, tone: StatusTone): { bg: string; fg: stri
   }
 }
 
-export function StatusPill({ tone = "neutral", icon, size = "md", children }: {
+export function StatusPill({ tone = "neutral", icon, size = "md", revealOn, children }: {
   tone?: StatusTone;
   icon?: LucideIcon;
   size?: "sm" | "md" | "lg";
+  /** How a cut label is revealed; see OverflowText (default long press). */
+  revealOn?: "press" | "longPress";
   children: ReactNode;
 }) {
   const c = useColors();
@@ -46,7 +48,7 @@ export function StatusPill({ tone = "neutral", icon, size = "md", children }: {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: s.h, paddingStart: 8, paddingEnd: 10, borderRadius: radius.full, backgroundColor: bg, alignSelf: "flex-start" }}>
       <Glyph size={s.i} color={fg} strokeWidth={2.25} />
-      <Txt size={s.t} weight="semibold" color={fg} numberOfLines={1}>{children}</Txt>
+      <Txt size={s.t} weight="semibold" color={fg} numberOfLines={1} revealOn={revealOn}>{children}</Txt>
     </View>
   );
 }

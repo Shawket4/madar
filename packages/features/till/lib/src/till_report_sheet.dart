@@ -72,6 +72,9 @@ class _TillReportSheetState extends ConsumerState<TillReportSheet> {
     final bridge = ref.bridge;
     String t(String key) => bridge.tr(key: key);
     final state = ref.watch(tillReportProvider(_request));
+    final offline = ref.watch(
+      tillConnectionProvider.select((c) => c.isOffline),
+    );
     final notifier = ref.read(tillReportProvider(_request).notifier);
     final report = state.report;
     final layout = context.madarLayout;
@@ -143,7 +146,10 @@ class _TillReportSheetState extends ConsumerState<TillReportSheet> {
               if (report != null && !report.fromServer)
                 Center(
                   child: MadarStatusPill(
-                    MadarStatus(t('chrome.offline'), tone: MadarTone.warning),
+                    MadarStatus(
+                      t(offline ? 'chrome.offline' : 'till.unconfirmed'),
+                      tone: MadarTone.warning,
+                    ),
                   ),
                 ),
               MadarHeaderAction(
@@ -452,6 +458,53 @@ class _Report extends ConsumerWidget {
             empty: MadarEmptyContent(title: t('till.report_no_sales')),
           ),
         ),
+        // "Who's serving?": the till's sales by the person picked at checkout
+        // (else whoever was signed in) — only on a till where someone was.
+        // The drawer is shared; this splits the attribution, not the cash.
+        if (r.byPerson.isNotEmpty)
+          section(
+            t('till.z_by_person'),
+            MadarDataTable<TillPersonLineView>(
+              scrollable: false,
+              columns: [
+                MadarColumn(
+                  id: 'person',
+                  label: t('receipt.served_by'),
+                  text: (l) => l.name,
+                  flex: 3,
+                  emphasis: true,
+                  phone: MadarPhoneRole.title,
+                ),
+                MadarColumn(
+                  id: 'count',
+                  label: t('till.orders_col'),
+                  text: (l) => '${l.orderCount}',
+                  width: 96,
+                  align: MadarColumnAlign.end,
+                  mono: true,
+                  muted: true,
+                  phone: MadarPhoneRole.meta,
+                ),
+                MadarColumn.money(
+                  id: 'tips',
+                  label: t('order.tip'),
+                  minor: (l) => l.tipsMinor,
+                  currency: currency,
+                  width: 130,
+                ),
+                MadarColumn.money(
+                  id: 'total',
+                  label: t('order.total'),
+                  minor: (l) => l.totalMinor,
+                  currency: currency,
+                  width: 160,
+                ),
+              ],
+              state: MadarTableState.data(r.byPerson),
+              rowKey: (l) => l.personId ?? l.name,
+              empty: MadarEmptyContent(title: t('till.report_no_sales')),
+            ),
+          ),
         // Tax and service charge on the sales, net of what refunds took back
         // (a partial refund takes back its share), and the waived charges.
         if (r.totalTaxMinor != 0 ||
@@ -555,7 +608,14 @@ class _Report extends ConsumerWidget {
                 MadarColumn(
                   id: 'note',
                   label: t('cash.note_col'),
-                  text: (m) => m.note.trim().isEmpty ? m.movedByName : m.note,
+                  // A typed pay-out leads with its type and item (the core's
+                  // rule, as the printed Z report).
+                  text: (m) => bridge.cashLineLabel(
+                    payoutType: m.payoutType,
+                    item: m.payoutItemName,
+                    note: m.note,
+                    movedByName: m.movedByName,
+                  ),
                   flex: 3,
                   phone: MadarPhoneRole.title,
                 ),

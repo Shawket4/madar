@@ -61,7 +61,9 @@ void main() {
       'the server)', (tester) async {
     final h = await pumpShell(tester, persona: Persona.manager);
     expect(text('All branches'), findsNothing);
-    expect(h.session.branchId, SeedIds.zamalek);
+    // Every branch they work at, asked for explicitly; never the one branch
+    // sign-in returned (FDASH-W2-9).
+    expect(h.session.branchId, allBranchesId);
   });
 
   testWidgets('ADM-APP-052 ADM-APP-060 ADM-APP-061: the period: presets, '

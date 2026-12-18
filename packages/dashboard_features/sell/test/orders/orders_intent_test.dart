@@ -48,6 +48,8 @@ Future<TestGesture> _rest(
 void main() {
   testWidgets('a row warms its sheet and the pager its page; pressing them '
       'asks the server nothing more', (tester) async {
+    // Ten a page: today's orders then make a second page to warm.
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpOrders(tester);
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await mouse.addPointer(location: Offset.zero);
@@ -79,6 +81,10 @@ void main() {
     final id = warmed.single.path.split('/').last;
     final catalogWarm = h.server.callsTo(catalogRoute).length;
 
+    // Parked first: at ten rows the tap's own scroll would slide another
+    // row under a resting pointer and warm that one too.
+    await mouse.moveTo(Offset.zero);
+    await h.settle();
     await h.tap(rowFinder);
     expect(h.location.queryParameters['order'], id);
     expect(
@@ -100,8 +106,7 @@ void main() {
     expect(_pages(h.server, '2'), 1, reason: 'page 2 is warmed');
     await h.tap(nextButton);
     expect(_pages(h.server, '2'), 1, reason: 'page 2 came from the cache');
-    final page2 = h.t('common.page', args: {'current': 2, 'total': '#'});
-    expect(find.textContaining(page2.split('#').first), findsOneWidget);
+    expect(dashPagerPage(tester), startsWith('Page 2 of '));
   });
 
   testWidgets('a filter option warms the page it picks; picking it asks '

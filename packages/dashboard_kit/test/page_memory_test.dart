@@ -36,13 +36,16 @@ List<DashColumn<_Row>> _cols() => [
 
 Widget _table(PageStorageBucket bucket, {List<_Row>? rows}) => PageStorage(
   bucket: bucket,
-  child: Scaffold(
-    body: SingleChildScrollView(
-      child: DashDataTable<_Row>(
-        columns: _cols(),
-        rows: rows ?? _rows,
-        rowKey: (o) => o.id,
-        searchPlaceholder: 'Search',
+  child: DashPageSizeHost(
+    initial: 10,
+    child: Scaffold(
+      body: SingleChildScrollView(
+        child: DashDataTable<_Row>(
+          columns: _cols(),
+          rows: rows ?? _rows,
+          rowKey: (o) => o.id,
+          searchPlaceholder: 'Search',
+        ),
       ),
     ),
   ),
@@ -82,13 +85,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Next'));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '11–20 of 23');
 
     // Away (the page is gone) and back.
     await pumpDashApp(tester, const SizedBox.shrink());
     await pumpDashApp(tester, _table(bucket));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '11–20 of 23');
     // Sorted by total, second page: the 11th smallest is on it.
     final asc = [..._rows]..sort((a, b) => a.total.compareTo(b.total));
     expect(find.text(asc[10].name), findsOneWidget);
@@ -105,7 +108,7 @@ void main() {
     await pumpDashApp(tester, _table(bucket, rows: const []));
     await pumpDashApp(tester, _table(bucket));
     await tester.pumpAndSettle();
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(dashPagerLabel(tester), '11–20 of 23');
   });
 
   testWidgets('a table gets its search back', (tester) async {

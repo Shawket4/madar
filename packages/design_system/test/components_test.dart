@@ -538,6 +538,36 @@ void main() {
       expect(MadarSizeClass.desktop.gutter, 24);
     });
 
+    test('the Sell split: the cart column needs a 320 panel beside it', () {
+      // The page is the window less the 88 rail.
+      bool fits(Size window) => Responsive.sellSplitFits(
+        window.width - Metrics.railWidth,
+        cartColumn: MadarRoom.fromSize(window).cartColumnWidth,
+      );
+      // Every tablet the till ships on, in both orientations.
+      for (final window in const [
+        Size(1194, 834),
+        Size(834, 1194),
+        Size(1080, 810),
+        Size(810, 1080),
+        Size(800, 1280),
+        Size(1133, 744),
+        Size(744, 1133),
+        Size(1024, 600),
+        Size(960, 600),
+      ]) {
+        expect(fits(window), isTrue, reason: '$window');
+      }
+      // A tablet by its shortest side, with no room for the pair: the panel
+      // would be 211, 311 and 319.
+      expect(fits(const Size(600, 1024)), isFalse);
+      expect(fits(const Size(700, 1400)), isFalse);
+      expect(fits(const Size(708, 1100)), isFalse);
+      expect(fits(const Size(709, 1100)), isTrue);
+      // Two compact tiles and their gutters fit the narrowest panel.
+      expect(Responsive.sellPanelMinWidth, greaterThanOrEqualTo(284));
+    });
+
     test(
       'room: the small iPad is snug in height landscape, in width portrait',
       () {

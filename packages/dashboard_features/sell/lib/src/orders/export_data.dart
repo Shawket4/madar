@@ -235,6 +235,19 @@ class DeductionTotal {
   int occurrences = 1;
 }
 
+/// The names of the sheets [buildExportSheets] makes for [grains], in its
+/// order (the web's `orderSheetNames`): the export sheet's Sheet choice for
+/// a PDF or CSV, known before the orders are read.
+List<String> orderSheetNames(Set<ExportGrain> grains, Translator t) => [
+  if (grains.contains(ExportGrain.order)) t('ordersExport.sheets.orders'),
+  if (grains.contains(ExportGrain.lineItem)) t('ordersExport.sheets.lineItems'),
+  if (grains.contains(ExportGrain.payment)) t('ordersExport.sheets.payments'),
+  if (grains.contains(ExportGrain.deduction)) ...[
+    t('ordersExport.sheets.deductionsRaw'),
+    t('ordersExport.sheets.deductionsAgg'),
+  ],
+];
+
 /// `buildSheets`: the chosen sheets, in the workbook's order, each with a
 /// totals row.
 List<ExcelSheet<Object?>> buildExportSheets({
@@ -274,7 +287,8 @@ List<ExcelSheet<Object?>> buildExportSheets({
         ),
         ExcelColumn(
           header: t('tills.teller'),
-          accessor: (o) => o.tellerName,
+          // Who sold: the person picked at checkout, else the signed-in one.
+          accessor: (o) => o.seller.teller,
           type: ExcelColumnType.text,
           width: 18,
         ),
@@ -314,6 +328,15 @@ List<ExcelSheet<Object?>> buildExportSheets({
         ExcelColumn(
           header: t('orders.discount'),
           accessor: (o) => o.discountAmount,
+          type: ExcelColumnType.money,
+          width: 15,
+          total: true,
+        ),
+        // Inside the total (subtotal - discount + service charge + tax +
+        // delivery fee); the tip is not (the web's ADMW-W2-9).
+        ExcelColumn(
+          header: t('orders.serviceCharge'),
+          accessor: (o) => o.serviceChargeAmount ?? 0,
           type: ExcelColumnType.money,
           width: 15,
           total: true,

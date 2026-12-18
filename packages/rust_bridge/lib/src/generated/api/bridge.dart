@@ -12,12 +12,14 @@ import 'catalog.dart';
 import 'customers.dart';
 import 'delivery.dart';
 import 'device.dart';
+import 'diag.dart';
 import 'drawer.dart';
 import 'error.dart';
 import 'floor.dart';
 import 'kds.dart';
 import 'loyalty.dart';
 import 'metrics.dart';
+import 'order_flow.dart';
 import 'orders.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'plan.dart';
@@ -26,10 +28,12 @@ import 'realtime.dart';
 import 'routes.dart';
 import 'staff_pool.dart';
 import 'sync.dart';
+import 'taps.dart';
 import 'tickets.dart';
 import 'till.dart';
 import 'till_review.dart';
 import 'types.dart';
+import 'updates.dart';
 import 'waste.dart';
 
 /// FFI contract version this wrapper was written against (madar-core's
@@ -46,6 +50,11 @@ String greet({required String name}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<MadarBridge>>
 abstract class MadarBridge implements RustOpaqueInterface {
+  /// Accept a tap: the customer to put on the sale. Online only; a refusal
+  /// (expired, or answered by another till) clears the tap too. Never adds
+  /// points.
+  Future<TapAccepted> acceptTap({required String tapId});
+
   /// Bind this device with a dashboard activation code (no manager login).
   Future<BranchView> activateDevice({required String code});
 
@@ -90,6 +99,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Someone holding the grant unlocks one action with their PIN.
   Future<ApprovalView> approveCashSpot({required String approverPin});
 
+  /// A manager approves throwing away a refused money record with their PIN.
+  Future<ApprovalView> approveDiscard({required String approverPin});
+
   /// A manager approves a discount on the cart with their PIN.
   Future<ApprovalView> approveDiscount({
     required String approverPin,
@@ -118,6 +130,14 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A manager unlocks this act with their PIN.
   Future<ApprovalView> approveStaffDrink({required String approverPin});
 
+  /// A manager approves voiding a bill (`item_id` none) or one of its
+  /// lines with their PIN; online the server binds it to that bill or line.
+  Future<ApprovalView> approveTicketVoid({
+    required String approverPin,
+    required String ticketId,
+    String? itemId,
+  });
+
   /// A manager approves this waste with their PIN.
   Future<ApprovalView> approveWaste({
     required String approverPin,
@@ -138,6 +158,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<BatchAuthorizeView> authorizeManagerActions({
     required String approverPin,
     required List<String> ids,
+  });
+
+  /// The kitchen chits a counter sale prints by itself after its receipt:
+  /// one routed chit per kitchen-bound line, built exactly like
+  /// `cart_line_chit`. Empty when the rule is off for this till or the
+  /// branch's routing takes no paper. Takes the line views (and the two
+  /// cart-level notes) the host read before Charge cleared the cart.
+  /// Local only; marks nothing sent.
+  Future<List<CartLineChit>> autoKitchenChits({
+    required List<CartLineView> lines,
+    String? tableLabel,
+    String? ticketRef,
+    required bool dineIn,
+    String? orderNote,
+    String? kitchenNote,
+    required int width,
+    required PrinterBrand tillBrand,
+    String? soldBy,
   });
 
   Future<List<PaymentMethodView>> availablePaymentMethods();
@@ -226,6 +264,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -271,6 +310,9 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String lineKey,
   });
 
+  /// The cart's own dine-in switch was flipped: every line goes its way.
+  Future<List<CartLineView>> cartClearLineModes({String? tableId});
+
   /// A combo line in the cart as a draft to edit on the sheet.
   Future<ComboDraft> cartComboDraft({String? tableId, required String lineKey});
 
@@ -295,6 +337,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required bool dineIn,
     required int width,
     required PrinterBrand tillBrand,
+    String? soldBy,
   });
 
   /// The cart's kitchen-only note, or `None`.
@@ -314,7 +357,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required bool dineIn,
     required int width,
     required PrinterBrand tillBrand,
+    String? soldBy,
   });
+
+  /// Whether this cart line has anything a recipe card would print: its
+  /// own computed recipe, picked options included, or its item's steps; a
+  /// combo when any of its dishes does. Drives the cart's recipe button.
+  bool cartLineHasRecipe({required CartLineView line});
 
   /// ONE cart line's RECIPE CARD: the line's kitchen chit (same routing and
   /// printer), with each dish's ingredients for one and its steps under
@@ -377,6 +426,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
     String? notes,
@@ -389,12 +439,28 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A cart's lines a reward could name.
   List<RewardLineInput> cartRewardLines({String? tableId});
 
+  /// Put a customer on one context's cart (or, with no `customer_id`, take
+  /// them off, leaving nothing of them behind) and answer with the meta.
+  Future<CartMeta> cartSetCustomer({
+    String? tableId,
+    String? customerId,
+    String? customerName,
+  });
+
   /// Apply a discount (by id) to the cart — reflected in `cart_totals`.
   Future<void> cartSetDiscount({String? tableId, required String discountId});
 
   /// Set or clear (None / blank) the CART-level kitchen note (the
   /// whole-cart kitchen print's own note). Local only.
   Future<void> cartSetKitchenNote({String? tableId, String? note});
+
+  /// Say ONE cart line's own dine-in (true) / takeaway (false); `None` lets
+  /// it go the cart's way again. Returns the cart (the line's key changes).
+  Future<List<CartLineView>> cartSetLineDineIn({
+    String? tableId,
+    required String lineKey,
+    bool? dineIn,
+  });
 
   /// Set or clear (None / blank) ONE cart line's KITCHEN-ONLY note (by its
   /// [`CartLineView.key`]). Local only — never checkout, never the receipt.
@@ -437,6 +503,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// `send_to_printer` right after a CASH sale's receipt so the till pops.
   Future<Uint8List> cashDrawerKick({required PrinterBrand brand});
 
+  /// How a movement line reads (Z report, movement list): a typed pay-out
+  /// leads with its type and item, then its note; anything else reads as it
+  /// always did (the note, else who moved it).
+  String cashLineLabel({
+    String? payoutType,
+    String? item,
+    required String note,
+    required String movedByName,
+  });
+
   /// Place the current cart as an order: price it (client-authoritative),
   /// queue an idempotent `create_order` command, clear the cart, and try to
   /// send now. Works offline — the order stays queued and `queued_offline`
@@ -453,6 +529,15 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Open the cash spot: the full live till report (records the look).
   Future<CashSpotView> cashSpotView({ApprovalView? approval});
+
+  /// The art of a kind of the built-in catalogue of category pictures, as
+  /// SVG text in one ink (the host tints it), or null for a kind this build
+  /// does not hold. Compiled into the core: no network, no file.
+  String? categoryArt({required String key});
+
+  /// The Sell screen's category row: the combined categories first, then
+  /// every real category that is on.
+  Future<List<CategoryRowEntryView>> categoryRow();
 
   /// Themed style (icon key + gradient palette) for a category/item name —
   /// the host maps `icon` to a glyph and paints the gradient. Pure; mirrors
@@ -544,6 +629,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
   });
 
@@ -574,6 +660,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String customerId,
   });
 
+  /// A member's loyalty balance for their profile, from the till's own rows
+  /// (offline too, marked "as of" when stale). `None` for a non-member or
+  /// where the server sends no balance.
+  CustomerBalanceView? customerBalance({required String customerId});
+
   /// One customer from the till's list.
   CustomerView? customerById({required String id});
 
@@ -581,6 +672,24 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// scan attaches the person, not just a balance. `None` when the list does
   /// not hold them.
   CustomerView? customerForMember({required String memberId});
+
+  /// A customer's profile: figures, their usual, favourites coloured by how
+  /// strong the habit is, and what is worth knowing. Offline. `None` when
+  /// this till does not hold them. Off the UI thread.
+  Future<CustomerProfileView?> customerProfile({required String customerId});
+
+  /// The customer this till holds under a phone number, however typed:
+  /// "New customer" offers them instead of adding a second one.
+  CustomerView? customerWithPhone({required String phone});
+
+  /// A page of the Customers table: every customer this till holds, most
+  /// recent first, narrowed by a name or phone search. Offline. Off the UI
+  /// thread: it reads the whole list.
+  Future<CustomerPageView> customersPage({
+    required String query,
+    required int offset,
+    required int limit,
+  });
 
   /// The chrome a date-range picker draws itself with: today in the branch
   /// zone, the week start, and the month / weekday words in the till's
@@ -608,6 +717,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     double? discountValue,
   });
 
+  /// Allowed / needs a manager for throwing away the dead op `id` (a
+  /// refused money record needs `approvals.review` or a manager).
+  ActDecisionView decideDiscard({required String id});
+
   /// Allowed / needs a manager / refused for a discount on the cart
   /// (`kind`: preset | manual_amount | manual_percent). Offline.
   ActDecisionView decideDiscount({
@@ -630,6 +743,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
     PlatformInt64? amountMinor,
   });
 
+  /// Allowed / needs a manager / refused for voiding a bill or one of its
+  /// lines (`tickets.void`). Offline.
+  ActDecisionView decideTicketVoid();
+
   /// Advance one step in the lifecycle from `current` (received→confirmed→…→
   /// delivered). Errors if there's no further forward step.
   Future<DeliveryOrderView> deliveryAdvanceStatus({
@@ -648,9 +765,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Finalize a delivery order into a real completed sale on the current open
   /// shift — replays the frozen snapshot. `payment_method_id` resolves to the
   /// raw wire method. Returns the new order id/ref + any oversold warnings.
+  /// `sold_by`: who was picked as serving ("Who's serving?"); required on a
+  /// branch that asks, attribution only.
   Future<DeliveryFinalizeView> deliveryFinalize({
     required String id,
     required String paymentMethodId,
+    String? soldBy,
+    ServeDraft? serveSplit,
   });
 
   /// A single delivery order by id.
@@ -688,6 +809,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   String deviceId();
 
+  /// This build's release secret and who it is, once after boot, so the core
+  /// can answer a request the owner opened for this device. Empty secret: never.
+  void diagConfigure({required String releaseSecret, required DiagMeta meta});
+
+  /// A request answered in the background, worded once; `None` when nothing new.
+  String? diagTakeNotice();
+
   /// Discard a parked draft (frees its table + any waitlist wish). One
   /// someone else started carries the manager's `approval` when
   /// `decide_draft_act("discard")` asked for one.
@@ -695,7 +823,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   /// Discard a single DEAD command (the teller gives up on it). Returns true
   /// if a dead command with that id was removed.
-  Future<bool> discardOutboxItem({required String id});
+  Future<bool> discardOutboxItem({required String id, ApprovalView? approval});
 
   /// The cart is becoming a table's bill (aimed at a table or a ticket): its
   /// staff-drink marks go. Returns the reasons, already worded.
@@ -766,6 +894,22 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// ticket has no server id yet — read it from `list_open_tickets` instead.
   Future<TicketView> getTicket({required String ticketId});
 
+  /// The birthday gift section: which lines may be the free item (rewards in
+  /// `picks` set aside) and whether `line` still may be.
+  GiftBoardView giftBoard({
+    required List<RewardLineInput> lines,
+    required LoyaltyScanView scan,
+    required List<RewardPick> picks,
+    int? line,
+  });
+
+  /// The gift on `line` as a checkout or settle carries it, appended to the
+  /// board's redemptions (priced like a reward, sent as the gift).
+  CheckoutRedemption? giftRedemption({
+    required List<RewardLineInput> lines,
+    required int line,
+  });
+
   /// Cached ACL check (optimistic while offline).
   bool hasPermission({required String resource, required String action});
 
@@ -790,11 +934,25 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? ontoTableId,
   });
 
+  /// Ignore a tap. It leaves this till at once, connection or not.
+  Future<void> ignoreTap({required String tapId});
+
   bool isAuthenticated();
 
   bool isRealtimeSubscribed();
 
   bool isRtl();
+
+  /// Whether the item has a recipe to show: lines on its sizes, steps, or
+  /// an option offered on it that carries ingredient lines (a Pepsi whose
+  /// only ingredients are its "Pepsi Type" choice). An unknown item, or a
+  /// catalog not loaded, has none.
+  bool itemHasRecipe({required String itemId});
+
+  /// Whether the sheet's recipe preview can show anything for the item:
+  /// ingredient lines on its sizes, or on an option offered on it. Drives
+  /// the sheet's recipe button (steps are not part of the preview).
+  bool itemHasRecipeLines({required String itemId});
 
   /// "Make it a meal" from the item sheet, before the item is in the cart.
   Future<ComboDraft> itemMealDraft({
@@ -822,12 +980,28 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Un-bump a kitchen line (undo a mistaken bump). Same outbox-first path.
   Future<void> kdsUnbump({required String itemId});
 
+  /// This till's say on automatic kitchen chits: `follow` (default), `always`
+  /// or `never`. Device-local.
+  String kitchenChitOverride();
+
   /// A cart line as the round's single-dish chits (the fire print): one
   /// per dish, a combo's items each tagged with it (C12).
   List<KitchenChit> kitchenChitsForLine({
     required CartLineView line,
     String? tableLabel,
     String? ticketRef,
+  });
+
+  /// A fired round's automatic chits for one of its lines, each dish routed
+  /// like the per-line button (sweep TILL-U2): its station's printer, else
+  /// the till printer (`target.host == null`). One chit per dish, a combo's
+  /// dishes each their own way. Pair each with its target's printer.
+  List<CartLineChit> kitchenRoundChits({
+    required CartLineView line,
+    String? tableLabel,
+    String? ticketRef,
+    required int width,
+    required PrinterBrand tillBrand,
   });
 
   /// Where the branch expects a fired round to be seen: `kds`, `till`,
@@ -895,6 +1069,12 @@ abstract class MadarBridge implements RustOpaqueInterface {
 
   Future<List<CategoryView>> listCategories();
 
+  /// The combined categories the Sell screen shows, in order (madar-shared's
+  /// rule over the branch's synced list and the menu this till holds). Local
+  /// rows only: it answers offline. Empty from a server older than the
+  /// feature.
+  Future<List<CombinedCategoryView>> listCombinedCategories();
+
   /// The branch's delivery queue (newest first). `status` is a comma-separated
   /// wire filter (e.g. "received,confirmed"); `None` = all. Online-only.
   Future<List<DeliveryOrderView>> listDeliveryOrders({String? status});
@@ -911,6 +1091,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Active addons offered for an item, with their CHARGED price resolved (swap
   /// delta / full) — the customization sheet groups these by `addon_type`.
   Future<List<ItemAddonView>> listItemAddons({required String itemId});
+
+  /// The item's DOSES for a line of `size_label`: what the item sheet's
+  /// wheels show under the sizes. Empty for an item with no dose group.
+  Future<List<ItemDoseView>> listItemDoses({
+    required String itemId,
+    String? sizeLabel,
+  });
 
   /// The item's MODIFIER GROUPS (unified-model projection of `list_item_addons`
   /// + priced optionals) — display-ready, constraints included, prices resolved
@@ -1054,6 +1241,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The party never came: release the table. Optimistic-local + queued.
   Future<void> noShowBooking({required String bookingId});
 
+  /// Is offline sign-in off on this tablet until a manager signs in on it
+  /// once? (The server serves the offline list only to a keyed tablet.)
+  bool offlineSignInNeedsManager();
+
   /// `None` when no bills are open.
   Future<OpenBillsNoticeView?> openBillsNotice();
 
@@ -1062,12 +1253,64 @@ abstract class MadarBridge implements RustOpaqueInterface {
     String? openingReason,
   });
 
+  /// The drawer's last declared close (0 included), or none when the
+  /// suggestion is only the standard float: a different opening needs a
+  /// reason only against THIS.
+  Future<PlatformInt64?> openingCashCarryoverMinor();
+
   /// The customer on a rung sale, by any of its ids. Offline.
   CustomerView? orderCustomer({required String orderId});
 
   /// Fetch a synced order's full detail (lines + modifiers) — the expanded
   /// history row. Offline-durable for any order seen online (cached).
   Future<OrderDetailView> orderDetail({required String orderId});
+
+  /// Hand over every round of one bill in one tap. Queued and shown at once.
+  Future<void> orderFlowCloseAll({required String trackToken});
+
+  /// "Close all" naming who served, over `serve_lines_flow_bill`.
+  Future<void> orderFlowCloseAllPick({
+    required String trackToken,
+    required ServePickInput pick,
+  });
+
+  /// Hand a unit over (one tap). Queued and shown at once; it never waits
+  /// on the network.
+  Future<void> orderFlowHandOver({required String unitId});
+
+  /// Hand a unit over naming who served it (a unit with
+  /// `needs_serve_pick`). Refused before anything is queued when nobody is
+  /// named or a split leaves an item without a person. Queued and shown at
+  /// once.
+  Future<void> orderFlowHandOverPick({
+    required String unitId,
+    required ServePickInput pick,
+  });
+
+  /// The rounds of one bill still waiting, for "close all" right after it is
+  /// charged. Local; no network.
+  List<FlowUnitView> orderFlowOpenOfTicket({required String ticketId});
+
+  /// The tracking QR of a sale's receipt, for the on-screen preview (the
+  /// printer draws the same rows). `None` exactly when the receipt prints
+  /// none: the branch's order flow or its receipt QR is off, or the sale is
+  /// not in the flow. Derived on the till; no network, so a sale rung
+  /// offline has it too.
+  FlowReceiptQr? orderFlowReceiptQr({required String orderId});
+
+  /// Undo a hand over. Queued and shown at once.
+  Future<void> orderFlowReopen({required String unitId});
+
+  /// The branch's order-flow settings. Local; no network. The host re-reads
+  /// on the `catalog` table tick (the settings row rides it).
+  FlowSettings orderFlowSettings();
+
+  /// The branch's orders not yet handed over, oldest first; with
+  /// `include_recent`, also those handed over recently enough to undo.
+  /// Empty while the switch is off. Local; no network. The host re-reads on
+  /// the `order_flow` and `delivery` table ticks, and on a slow beat while
+  /// any is shown (waits and "late" move with the clock).
+  List<FlowUnitView> orderFlowUnits({required bool includeRecent});
 
   /// Project a synced order into a ReceiptView (no bytes) — for an on-screen
   /// receipt preview before reprinting. Offline-durable for any order seen online.
@@ -1094,11 +1337,23 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// A payment method code in the till's language — never a raw code.
   String paymentMethodLabel({required String code});
 
+  /// The branch's inventory items matching `query` (offline): what a stock
+  /// purchase may name.
+  List<PayoutItemView> payoutItems({required String query});
+
+  /// The pay-out types, in the sheet's order, in the till's language.
+  List<PayoutTypeView> payoutTypes();
+
   /// Everything at this till that needs a manager. Offline — the outbox and
   /// the last pulled flags, never the network.
   ManagerActionsView pendingManagerActions();
 
   Future<int> pendingOutboxCount();
+
+  /// The taps waiting for this till's answer, oldest first. Local; no
+  /// network. The host re-reads on the `loyalty_taps` table tick and once a
+  /// second while one is shown (a tap's time runs out by itself).
+  List<TapView> pendingTaps();
 
   /// Seconds before this tablet may try a PIN again (the server's growing
   /// delay, persisted across restarts); 0 when it may now.
@@ -1131,6 +1386,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String itemId,
     String? sizeLabel,
     required List<AddonSelection> addons,
+    required List<DoseSelection> doses,
     required List<String> optionalFieldIds,
     required PlatformInt64 qty,
   });
@@ -1157,6 +1413,16 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// feed. Captures sync dead-letters, cascade failures, and auth parks.
   Future<List<DiagLogView>> recentLogs();
 
+  /// Discard everything the `parked` blocker counts, approved by a manager's
+  /// PIN (`orders.void` at this device's branch) — so a device nobody can
+  /// sign in to any more is never stuck. Returns how many went.
+  Future<int> reconfigureDiscardParked({required String approverPin});
+
+  /// What the reconfigure gate's `parked` blocker counts, each named: every
+  /// order parked on this device and any cart holding lines. Local; works
+  /// with nobody signed in.
+  List<HeldLeftOpenView> reconfigureParked();
+
   /// "Push now": confirm online, drain the outbox, final `/sync/pull`, and
   /// record the outcome the reconfigure gate reads.
   Future<ReconfigureReadinessView> reconfigurePushNow();
@@ -1175,12 +1441,29 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// The spot report of this look was printed.
   Future<SpotViewLineView> recordCashSpotPrint({required String viewId});
 
+  /// Record a press of the till's own "Open drawer" button (who, when, which
+  /// till); call it before kicking the drawer.
+  Future<void> recordDrawerOpen();
+
   /// A pay-out handed to an employee for shop purchases: their expense
   /// advance in Dawam, never deducted (AV-8). `amount_minor` is positive.
   Future<CashMovementView> recordExpenseAdvance({
     required PlatformInt64 amountMinor,
     required String note,
     required String person,
+  });
+
+  /// A pay-out from the cash sheet saying what it was for (owner,
+  /// 2026-12-12): `payout_type` is a `payout_types()` key; `item` (stock
+  /// purchase only, optional) a `payout_items()` id; `advance_to` tags it
+  /// as an employee's expense advance. `amount_minor` is positive. Labels
+  /// only: nothing touches stock, cost or the drawer figures.
+  Future<CashMovementView> recordPayOut({
+    required PlatformInt64 amountMinor,
+    required String note,
+    required String payoutType,
+    String? item,
+    String? advanceTo,
   });
 
   /// Put the drink on the branch's pool (queued; works offline).
@@ -1284,6 +1567,13 @@ abstract class MadarBridge implements RustOpaqueInterface {
   Future<Uint8List> renderKitchenChit({
     required KitchenChit chit,
     required int width,
+    required PrinterBrand brand,
+  });
+
+  /// A round chit's slip rendered again for another printer (its station's
+  /// printer is off, so it goes to the till's, in the till's brand).
+  Uint8List renderKitchenSlip({
+    required KitchenSlip slip,
     required PrinterBrand brand,
   });
 
@@ -1407,6 +1697,79 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required List<int> bytes,
   });
 
+  /// "Split by item": the lines a counter sale's split runs over, the
+  /// cart's (`table_id`: a table's own cart). Local rows only.
+  List<ServeLine> serveLinesCart({String? tableId});
+
+  /// "Split by item": an online order's lines. Local rows only.
+  List<ServeLine> serveLinesDelivery({required String id});
+
+  /// The lines a bill's "close all" names people over: every round still
+  /// open. Local; no network.
+  List<ServeLine> serveLinesFlowBill({required String trackToken});
+
+  /// The lines the handover sheet lists for one unit (a counter sale's, or
+  /// one round's), for its "Split by item". Local; no network.
+  List<ServeLine> serveLinesFlowUnit({required String unitId});
+
+  /// "Split by item": a table bill's live lines. Local rows only.
+  List<ServeLine> serveLinesTicket({required String ticketId});
+
+  /// Tap a line with `user_id` active: the whole line is theirs (tapping a
+  /// line that already is takes it back).
+  ServeDraft serveSplitPaint({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String key,
+    required String userId,
+  });
+
+  /// Take a person off a divided line.
+  ServeDraft serveSplitRemovePerson({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String key,
+    required String userId,
+  });
+
+  /// "Rest to <person>": every unit still without a person is theirs.
+  ServeDraft serveSplitRest({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String userId,
+  });
+
+  /// The tip row: `user_id` gets `amount_minor` (the others keep what they
+  /// were shown).
+  ServeDraft serveSplitSetTip({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required PlatformInt64 tipMinor,
+    required String userId,
+    required PlatformInt64 amountMinor,
+  });
+
+  /// A Divide counter: `user_id` has `units` of the line, held between 0
+  /// and what the others leave. At 0 the person stays as an open counter
+  /// (how another person is added to a divided line).
+  ServeDraft serveSplitSetUnits({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required String key,
+    required String userId,
+    required PlatformInt64 units,
+  });
+
+  /// What the split view shows for the teller's answer so far: who has
+  /// what, what is still without a person, the tip row, and whether the
+  /// tender may open (`ready`). The rule is the core's; the sheet only
+  /// draws this.
+  ServeSplitView serveSplitView({
+    required List<ServeLine> lines,
+    required ServeDraft draft,
+    required PlatformInt64 tipMinor,
+  });
+
   /// Bind the device to a branch (device setup). Clears the reconfigure flag.
   Future<void> setDeviceBranch({required String branchId, String? branchName});
 
@@ -1452,6 +1815,10 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Bind the device's kitchen station (a KDS device). `None` clears it.
   Future<void> setDeviceStation({String? stationId});
 
+  /// Set this till's say on automatic kitchen chits (Settings > Printer).
+  /// Anything but `follow` / `always` / `never` is refused.
+  Future<void> setKitchenChitOverride({required String value});
+
   /// Set the branch's routing mode; `null` clears the override back to auto.
   /// Returns the effective mode the server resolved. Online-only.
   Future<String> setKitchenRoutingMode({String? mode});
@@ -1493,10 +1860,18 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required bool waiveService,
     ApprovalView? discountApproval,
     String? customerId,
+    String? soldBy,
+    ServeDraft? serveSplit,
+    PlatformInt64? expectedTotalMinor,
   });
 
   /// One-call sign-in: online first, offline PIN unlock fallback.
   Future<SessionSnapshot> signIn({required LoginRequest req});
+
+  /// Why the last person was signed out by the core, when a manager removed
+  /// or turned off their account; shown on the sign-in screen until someone
+  /// signs in. `None` otherwise.
+  String? signedOutNotice();
 
   /// The leg a typed amount auto-fills (the only one still open), if any.
   CheckoutSplit? splitAutoFill({
@@ -1599,6 +1974,19 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// in the till's language. Re-checks the cart first. Local; no network.
   List<String> takeStaffDrinkNotices({String? tableId});
 
+  /// Is a tap waiting? While one is, the core refuses every add and ring-up
+  /// (`answer the customer's tap first`). Local; no network.
+  bool tapBlocksSelling();
+
+  /// Is tap to identify switched on at this till's branch? Local; no network.
+  bool tapsOn();
+
+  /// "Who's serving?" for the Charge sheet: whether this branch asks
+  /// (`pick_teller_at_checkout`) and whom to offer — people clocked in
+  /// first (Focused) when Dawam's data is good enough, else everyone (All).
+  /// Read from the device's own rows; never the network.
+  TellerPick tellerPick();
+
   /// Price the tender in hand: the bar's total (tip included, split or not),
   /// the cash due, change / short, and what a split still has to allocate.
   TenderSummaryView tenderSummary({
@@ -1659,8 +2047,22 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required int line,
   });
 
+  /// The teller's answer to "which card pays?" for a line two tracks could
+  /// cover: one unit of it on `track`.
+  List<RewardPick> toggleRewardOnTrack({
+    required List<RewardLineInput> lines,
+    required LoyaltyScanView scan,
+    required List<RewardPick> picks,
+    required int line,
+    required int track,
+  });
+
   /// Localized UI string for `key` (en/ar; falls back to en, then the key).
   String tr({required String key});
+
+  /// [`tr`] in the form a count `n` takes in the till's language (Arabic
+  /// has six); the host fills the placeholders.
+  String trCount({required String key, required PlatformInt64 n});
 
   /// Offline PIN unlock (argon2id against the cached credentials bundle).
   Future<SessionSnapshot> unlockOffline({
@@ -1683,6 +2085,51 @@ abstract class MadarBridge implements RustOpaqueInterface {
   /// Tear down the subscription (idempotent). Call before re-attaching
   /// sinks — including on Flutter hot restart.
   void unsubscribeRealtime();
+
+  /// The last attempt's result has been shown.
+  void updateAckResult();
+
+  /// Start the staged build's helper; the app exits right after `Ok`.
+  void updateApply({required bool restart});
+
+  /// The downloads host's signed manifest for this channel.
+  Future<UpdateStatusView> updateCheck();
+
+  /// Who this build is, once after boot. `enabled`: a Windows release build.
+  UpdateStatusView updateConfigure({
+    required String app,
+    required String version,
+    required PlatformInt64 build,
+    required bool enabled,
+  });
+
+  /// Edit a customer's name and/or phone (`None` leaves it; an empty phone
+  /// takes it off). Needs `customers.edit`. Shows at once, queued for the
+  /// server, told to LAN peers.
+  CustomerView updateCustomer({
+    required String customerId,
+    String? name,
+    String? phone,
+  });
+
+  /// Download, check (size, SHA-256) and stage the available release.
+  Future<UpdateStatusView> updateDownload();
+
+  void updateLog({required String line});
+
+  /// The core is up: the helper's sign that a new build started.
+  void updateNoteBootOk();
+
+  /// A cart holds lines (a sale is being rung up).
+  bool updateOrderInProgress();
+
+  /// No order in progress and no till open: "Restart now" may be offered.
+  bool updateSafeToRestart();
+
+  /// This till's channel: beta (pre-release tags) or stable.
+  UpdateStatusView updateSetBeta({required bool beta});
+
+  UpdateStatusView updateStatus();
 
   /// Check a selection against the item's group constraints (min/max/required).
   /// Empty result = valid; each entry is one violated group for inline display.
@@ -1716,7 +2163,11 @@ abstract class MadarBridge implements RustOpaqueInterface {
   });
 
   /// VOID an open ticket (and pull its kitchen tickets off the KDS). Offline-first.
-  Future<bool> voidTicket({required String ticketId, String? reason});
+  Future<bool> voidTicket({
+    required String ticketId,
+    String? reason,
+    ApprovalView? approval,
+  });
 
   /// Take ONE line off an open bill — "they sent the calamari back".
   ///
@@ -1728,6 +2179,7 @@ abstract class MadarBridge implements RustOpaqueInterface {
     required String ticketId,
     required String itemId,
     String? reason,
+    ApprovalView? approval,
   });
 
   /// Catalog ingredients matching a name. Offline.

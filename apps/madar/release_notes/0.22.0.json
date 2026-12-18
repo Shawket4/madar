@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "On a computer: every letter you type stays in the search, the number row picks who's serving (the keypad types cash), Enter presses the main button, and the PIN pad always hears the keyboard. Windows tills now update themselves, a Diagnostics screen can send the till's data to Madar support, and options like \"Without cashews\" take the ingredient out of stock.",
+    "ar": "على الكمبيوتر: كل حرف تكتبه يفضل في البحث، وأرقام الصف العلوي تختار مين بيقدّم (والأرقام الجانبية تكتب الكاش)، وزرار Enter بيضغط الزرار الأساسي، ولوحة الرقم السري بتسمع الكيبورد دايمًا. أجهزة ويندوز بقت تتحدّث لوحدها، وفيه شاشة تشخيص تبعت بيانات الجهاز لدعم مدار، والإضافات زي \"بدون كاجو\" بتشيل المكوّن من المخزون."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

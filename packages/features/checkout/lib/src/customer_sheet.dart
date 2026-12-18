@@ -6,6 +6,22 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_bridge/rust_bridge.dart';
 
+/// What "Add new" fills in from the search typed before it: a search that is
+/// mostly digits is a phone, anything else a name. The digits are folded
+/// first ([MadarDigitsFormatter.foldDigits]), so a number typed on an Arabic
+/// keyboard's number row (٠-٩) is a phone too and lands as ASCII, the way the
+/// phone field would have kept it.
+@visibleForTesting
+({String name, String phone}) newCustomerFromQuery(String query) {
+  final typed = query.trim();
+  final q = MadarDigitsFormatter.foldDigits(typed);
+  final digits = q.replaceAll(RegExp('[^0-9]'), '');
+  if (digits.length >= 3 && digits.length * 2 >= q.length) {
+    return (name: '', phone: q);
+  }
+  return (name: typed, phone: '');
+}
+
 /// Pick (or add) the customer a sale is for.
 ///
 /// By default the pick lands on the open charge; [onPicked] takes it instead
@@ -19,8 +35,17 @@ class CustomerSheet extends ConsumerStatefulWidget {
     this.initialQuery,
     this.onPicked,
     this.title,
+    this.startAdding = false,
+    this.saveLabel,
     super.key,
   });
+
+  /// Open on the new-customer form (the Customers tab's "New customer").
+  final bool startAdding;
+
+  /// The new-customer form's button; "Save and attach" by default (the sale
+  /// in hand gets them). The Customers tab attaches them to nothing.
+  final String? saveLabel;
 
   /// The sheet's heading; the sale's own by default.
   final String? title;
@@ -46,10 +71,15 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
   bool _adding = false;
   String? _error;
 
+  /// The customer the typed number already belongs to: offered instead of
+  /// a second customer the server would only merge into them.
+  CustomerView? _holder;
+
   @override
   void initState() {
     super.initState();
     _query.text = widget.initialQuery?.trim() ?? '';
+    _adding = widget.startAdding;
     _search(_query.text);
   }
 
@@ -84,6 +114,17 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
   void _save() {
     final bridge = ref.read(bridgeProvider);
     final phone = _phone.text.trim();
+    // A number someone here already has: they are the customer.
+    final holder = phone.isEmpty ? null : _holderOf(phone);
+    if (holder != null) {
+      setState(() {
+        _holder = holder;
+        _error = bridge
+            .tr(key: 'customers.phone_taken')
+            .replaceAll('{name}', holder.name);
+      });
+      return;
+    }
     try {
       final c = bridge.createCustomer(
         name: _name.text,
@@ -92,6 +133,14 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
       _pick(c);
     } on MadarError catch (e) {
       setState(() => _error = bridge.humanMessage(e));
+    }
+  }
+
+  CustomerView? _holderOf(String phone) {
+    try {
+      return ref.read(bridgeProvider).customerWithPhone(phone: phone);
+    } on MadarError {
+      return null;
     }
   }
 
@@ -171,12 +220,11 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
                 onTap: () => setState(() {
                   _adding = true;
                   _error = null;
-                  final q = _query.text.trim();
-                  final digits = q.replaceAll(RegExp('[^0-9]'), '');
-                  if (digits.length >= 3 && digits.length * 2 >= q.length) {
-                    _phone.text = q;
+                  final q = newCustomerFromQuery(_query.text);
+                  if (q.phone.isNotEmpty) {
+                    _phone.text = q.phone;
                   } else {
-                    _name.text = q;
+                    _name.text = q.name;
                   }
                 }),
               ),
@@ -196,14 +244,36 @@ class _CustomerSheetState extends ConsumerState<CustomerSheet> {
               t('customers.phone'),
               kind: MadarFieldKind.phone,
               focusNode: _phoneFocus,
+              onChanged: (_) {
+                if (_holder != null) {
+                  setState(() {
+                    _holder = null;
+                    _error = null;
+                  });
+                }
+              },
             ),
-            MadarButton(label: t('customers.save'), onTap: _save),
+            MadarButton(
+              key: const ValueKey('customer.add.save'),
+              label: widget.saveLabel ?? t('customers.save'),
+              onTap: _save,
+            ),
           ],
           if (_error != null)
             Text(
               _error!,
               style: MadarType.bodySm.copyWith(color: colors.danger),
               textAlign: TextAlign.center,
+            ),
+          if (_holder case final holder?)
+            MadarButton(
+              key: const ValueKey('customer.add.use-existing'),
+              label: t(
+                'customers.use_existing',
+              ).replaceAll('{name}', holder.name),
+              glyph: MadarGlyph.user,
+              variant: MadarButtonVariant.secondary,
+              onTap: () => _pick(holder),
             ),
         ],
       ),

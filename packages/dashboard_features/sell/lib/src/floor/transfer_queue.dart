@@ -227,7 +227,7 @@ class TransferQueue extends ConsumerWidget {
           ],
         ),
         if (tr.note case final note? when note.isNotEmpty)
-          Text(
+          MadarClippedText(
             note,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,

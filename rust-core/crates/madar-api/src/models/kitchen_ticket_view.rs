@@ -31,9 +31,9 @@ pub struct KitchenTicketView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "items")]
@@ -67,7 +67,7 @@ impl KitchenTicketView {
     /// One fire event projected for the kitchen (a round or a counter order).
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         items: Vec<models::KitchenTicketItemView>,
         round_number: i32,

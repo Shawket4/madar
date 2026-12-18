@@ -13,8 +13,8 @@ use madar_money::discount::decimal_of;
 use crate::approvals::{decision_view, ActDecisionView, ApprovalView};
 use crate::cart::{self, ManualDiscount};
 use crate::error::CoreError;
-use madar_api::models;
 use crate::MadarCore;
+use madar_api::models;
 
 // The discount act, its capability and its figures are madar-shared's
 // (`madar_money::discount`), the rule the server judges a sale with — its
@@ -46,7 +46,11 @@ pub(crate) fn bps_of_rate(rate: f64) -> i64 {
 
 /// The request `decide` answers for a discount of `kind` with these figures.
 /// `amount_minor` is what comes off; `percent_bps` the percentage, if any.
-pub(crate) fn discount_request(kind: &str, amount_minor: Option<i64>, percent_bps: Option<i64>) -> Option<Request> {
+pub(crate) fn discount_request(
+    kind: &str,
+    amount_minor: Option<i64>,
+    percent_bps: Option<i64>,
+) -> Option<Request> {
     madar_money::discount::request_for(kind, amount_minor, percent_bps)
 }
 
@@ -63,8 +67,18 @@ pub(crate) fn figures(
     madar_money::discount::figures(kind, preset, amount_minor, percent_bps, subtotal)
 }
 
+/// Do an approval's figures cover the act's? Each figure the approval names is
+/// a ceiling (by magnitude); one it does not name sets none — exactly the
+/// server's check of a token against its own framing of the act.
+pub(crate) fn approval_covers(a: &ApprovalView, req: &Request) -> bool {
+    let over = |limit: Option<i64>, asked: Option<i64>| matches!((limit, asked), (Some(l), Some(x)) if madar_authz::magnitude(x) > l);
+    !(over(a.amount_minor, req.amount)
+        || over(a.percent_bps, req.percent)
+        || over(a.value_minor, req.value))
+}
+
 impl MadarCore {
-    fn preset_by_id(&self, id: &str) -> Option<models::Discount> {
+    pub(crate) fn preset_by_id(&self, id: &str) -> Option<models::Discount> {
         let raw: Vec<models::Discount> = self
             .store
             .kv_get(crate::menu::K_DISCOUNTS)
@@ -72,7 +86,8 @@ impl MadarCore {
             .flatten()
             .and_then(|j| serde_json::from_str(&j).ok())
             .unwrap_or_default();
-        raw.into_iter().find(|d| d.id.to_string() == id && d.is_active)
+        raw.into_iter()
+            .find(|d| d.id.to_string() == id && d.is_active)
     }
 
     /// The cart's subtotal before any discount, under the session's policy.
@@ -91,14 +106,12 @@ impl MadarCore {
         percent_bps: Option<i64>,
     ) -> Result<Request, CoreError> {
         let preset = match kind {
-            KIND_PRESET => Some(
-                preset_id
-                    .and_then(|id| self.preset_by_id(id))
-                    .ok_or_else(|| CoreError::Validation {
-                        field: "discount_id".into(),
-                        detail: "unknown discount".into(),
-                    })?,
-            ),
+            KIND_PRESET => Some(preset_id.and_then(|id| self.preset_by_id(id)).ok_or_else(
+                || CoreError::Validation {
+                    field: "discount_id".into(),
+                    detail: "unknown discount".into(),
+                },
+            )?),
             _ => None,
         };
         let (amount, bps) = figures(
@@ -124,7 +137,13 @@ impl MadarCore {
         amount_minor: Option<i64>,
         percent_bps: Option<i64>,
     ) -> ActDecisionView {
-        match self.discount_ask(table_id.as_deref(), &kind, preset_id.as_deref(), amount_minor, percent_bps) {
+        match self.discount_ask(
+            table_id.as_deref(),
+            &kind,
+            preset_id.as_deref(),
+            amount_minor,
+            percent_bps,
+        ) {
             Ok(req) => self.decide_request(&req),
             Err(_) => decision_view(
                 &Decision::Deny(madar_authz::Why::UnknownCapability),
@@ -143,7 +162,13 @@ impl MadarCore {
         amount_minor: Option<i64>,
         percent_bps: Option<i64>,
     ) -> Result<ApprovalView, CoreError> {
-        let req = self.discount_ask(table_id.as_deref(), &kind, preset_id.as_deref(), amount_minor, percent_bps)?;
+        let req = self.discount_ask(
+            table_id.as_deref(),
+            &kind,
+            preset_id.as_deref(),
+            amount_minor,
+            percent_bps,
+        )?;
         self.approve_request(approver_pin, &req)
     }
 
@@ -166,7 +191,11 @@ impl MadarCore {
             _ => cart::set_manual_discount(
                 &self.store,
                 t,
-                &ManualDiscount { kind: kind.clone(), amount_minor, percent_bps },
+                &ManualDiscount {
+                    kind: kind.clone(),
+                    amount_minor,
+                    percent_bps,
+                },
             )?,
         }
         cart::set_discount_approval(&self.store, t, approval.as_ref())
@@ -174,6 +203,11 @@ impl MadarCore {
 
     /// Allowed outright (`None`), covered by a manager's approval for this
     /// capability (`Some`), or refused with the reason.
+    ///
+    /// The approval covers the figures it was given for and no more (review
+    /// round 1, TILL-U4; the server's token rule): a 10% approved on a 100.00
+    /// cart does not cover the 100.00 off a 1,000.00 cart it grew into, nor a
+    /// fixed 50.00 that became 83% of a cart that shrank. Ask again.
     pub(crate) fn discount_authority(
         &self,
         req: &Request,
@@ -182,8 +216,21 @@ impl MadarCore {
         let cap = Cap::from_id(req.cap).map(|c| c.key()).unwrap_or_default();
         match self.decision_for(req) {
             Decision::Allow => Ok(None),
-            Decision::NeedsApproval(_) if approval.as_ref().is_some_and(|a| a.capability == cap) => {
+            Decision::NeedsApproval(_)
+                if approval
+                    .as_ref()
+                    .is_some_and(|a| a.capability == cap && approval_covers(a, req)) =>
+            {
                 Ok(approval)
+            }
+            Decision::NeedsApproval(_)
+                if approval.as_ref().is_some_and(|a| a.capability == cap) =>
+            {
+                // Coded, so the host shows these words.
+                Err(CoreError::Forbidden {
+                    resource: "APPROVAL_FIGURES_CHANGED".into(),
+                    action: crate::i18n::tr(&self.current_locale(), "approval.figures_changed"),
+                })
             }
             d => Err(CoreError::Forbidden {
                 resource: "discount".into(),
@@ -288,13 +335,19 @@ pub(crate) fn bill_figures(
     let ceiling = if subtotal > 0 { subtotal } else { i64::MAX };
     match kind {
         KIND_PRESET => figures(KIND_PRESET, preset, None, None, ceiling),
-        KIND_MANUAL_PERCENT => {
-            figures(KIND_MANUAL_PERCENT, None, None, Some(bps_of_rate(dvalue.unwrap_or(0.0))), ceiling)
-        }
+        KIND_MANUAL_PERCENT => figures(
+            KIND_MANUAL_PERCENT,
+            None,
+            None,
+            Some(bps_of_rate(dvalue.unwrap_or(0.0))),
+            ceiling,
+        ),
         _ => figures(
             KIND_MANUAL_AMOUNT,
             None,
-            Some(madar_money::discount::fixed_minor(decimal_of(dvalue.unwrap_or(0.0)))),
+            Some(madar_money::discount::fixed_minor(decimal_of(
+                dvalue.unwrap_or(0.0),
+            ))),
             None,
             ceiling,
         ),
@@ -444,7 +497,13 @@ mod tests {
     fn a_manual_amount_over_the_cap_needs_a_manager_and_at_the_cap_is_allowed() {
         let teller = eff(
             &["orders.discount.manual_amount"],
-            &[("orders.discount.manual_amount", Limits { max_amount: Some(1000), ..Default::default() })],
+            &[(
+                "orders.discount.manual_amount",
+                Limits {
+                    max_amount: Some(1000),
+                    ..Default::default()
+                },
+            )],
         );
         let at = discount_request(KIND_MANUAL_AMOUNT, Some(1000), None).unwrap();
         assert_eq!(decide(&teller, &at), Decision::Allow);
@@ -456,19 +515,37 @@ mod tests {
     fn a_percent_cap_is_basis_points_and_unknown_grants_hold_nothing() {
         let teller = eff(
             &["orders.discount.manual_percent"],
-            &[("orders.discount.manual_percent", Limits { max_percent: Some(1000), ..Default::default() })],
+            &[(
+                "orders.discount.manual_percent",
+                Limits {
+                    max_percent: Some(1000),
+                    ..Default::default()
+                },
+            )],
         );
         let (_, bps) = figures(KIND_MANUAL_PERCENT, None, None, Some(1250), 2000);
         let r = discount_request(KIND_MANUAL_PERCENT, None, bps).unwrap();
         assert!(matches!(decide(&teller, &r), Decision::NeedsApproval(_)));
-        assert!(matches!(decide(&eff(&[], &[]), &r), Decision::Deny(_)), "not held: no");
+        assert!(
+            matches!(decide(&eff(&[], &[]), &r), Decision::Deny(_)),
+            "not held: no"
+        );
     }
 
     #[test]
     fn figures_clamp_to_the_bill_and_round_percentages() {
-        assert_eq!(figures(KIND_MANUAL_AMOUNT, None, Some(5000), None, 2000), (Some(2000), None));
-        assert_eq!(figures(KIND_MANUAL_PERCENT, None, None, Some(1250), 2010), (Some(251), Some(1250)));
-        assert_eq!(figures(KIND_MANUAL_PERCENT, None, None, Some(20_000), 100), (Some(100), Some(10_000)));
+        assert_eq!(
+            figures(KIND_MANUAL_AMOUNT, None, Some(5000), None, 2000),
+            (Some(2000), None)
+        );
+        assert_eq!(
+            figures(KIND_MANUAL_PERCENT, None, None, Some(1250), 2010),
+            (Some(251), Some(1250))
+        );
+        assert_eq!(
+            figures(KIND_MANUAL_PERCENT, None, None, Some(20_000), 100),
+            (Some(100), Some(10_000))
+        );
     }
 }
 
@@ -494,8 +571,20 @@ mod bill_tests {
                 "orders.discount.preset",
             ],
             &[
-                ("orders.discount.manual_amount", Limits { max_amount: Some(1000), ..Default::default() }),
-                ("orders.discount.manual_percent", Limits { max_percent: Some(1000), ..Default::default() }),
+                (
+                    "orders.discount.manual_amount",
+                    Limits {
+                        max_amount: Some(1000),
+                        ..Default::default()
+                    },
+                ),
+                (
+                    "orders.discount.manual_percent",
+                    Limits {
+                        max_percent: Some(1000),
+                        ..Default::default()
+                    },
+                ),
             ],
         )
     }
@@ -551,13 +640,25 @@ mod bill_tests {
         assert!(matches!(decide(&t, &over), Decision::NeedsApproval(_)));
 
         // 12.5% on the wire is 0.125, which is 1250 bps — over a 10% cap.
-        let (amt, bps) = bill_figures(KIND_MANUAL_PERCENT, None, Some("percentage"), Some(0.125), 2000);
+        let (amt, bps) = bill_figures(
+            KIND_MANUAL_PERCENT,
+            None,
+            Some("percentage"),
+            Some(0.125),
+            2000,
+        );
         assert_eq!((amt, bps), (Some(250), Some(1250)));
         let pct = discount_request(KIND_MANUAL_PERCENT, amt, bps).unwrap();
         assert!(matches!(decide(&t, &pct), Decision::NeedsApproval(_)));
 
         // 10% exactly: allowed.
-        let (amt, bps) = bill_figures(KIND_MANUAL_PERCENT, None, Some("percentage"), Some(0.10), 2000);
+        let (amt, bps) = bill_figures(
+            KIND_MANUAL_PERCENT,
+            None,
+            Some("percentage"),
+            Some(0.10),
+            2000,
+        );
         assert_eq!((amt, bps), (Some(200), Some(1000)));
         let ok = discount_request(KIND_MANUAL_PERCENT, amt, bps).unwrap();
         assert_eq!(decide(&t, &ok), Decision::Allow);
@@ -571,11 +672,29 @@ mod bill_tests {
     fn a_partial_settle_is_judged_on_its_own_subtotal() {
         let capped = eff(
             &["orders.discount.manual_percent"],
-            &[("orders.discount.manual_percent", Limits { max_amount: Some(1000), ..Default::default() })],
+            &[(
+                "orders.discount.manual_percent",
+                Limits {
+                    max_amount: Some(1000),
+                    ..Default::default()
+                },
+            )],
         );
-        let whole = bill_figures(KIND_MANUAL_PERCENT, None, Some("percentage"), Some(0.20), 10_000);
+        let whole = bill_figures(
+            KIND_MANUAL_PERCENT,
+            None,
+            Some("percentage"),
+            Some(0.20),
+            10_000,
+        );
         assert_eq!(whole, (Some(2000), Some(2000)));
-        let half = bill_figures(KIND_MANUAL_PERCENT, None, Some("percentage"), Some(0.20), 5_000);
+        let half = bill_figures(
+            KIND_MANUAL_PERCENT,
+            None,
+            Some("percentage"),
+            Some(0.20),
+            5_000,
+        );
         assert_eq!(half, (Some(1000), Some(2000)));
         let r = |f: (Option<i64>, Option<i64>)| {
             discount_request(KIND_MANUAL_PERCENT, f.0, f.1).unwrap()
@@ -588,14 +707,26 @@ mod bill_tests {
         // An AMOUNT split in two, though, is two smaller acts — each answers
         // for itself, and each is under the cap.
         let t = teller();
-        let full = bill_figures(KIND_MANUAL_AMOUNT, None, Some("fixed"), Some(1500.0), 10_000);
+        let full = bill_figures(
+            KIND_MANUAL_AMOUNT,
+            None,
+            Some("fixed"),
+            Some(1500.0),
+            10_000,
+        );
         assert!(matches!(
-            decide(&t, &discount_request(KIND_MANUAL_AMOUNT, full.0, full.1).unwrap()),
+            decide(
+                &t,
+                &discount_request(KIND_MANUAL_AMOUNT, full.0, full.1).unwrap()
+            ),
             Decision::NeedsApproval(_)
         ));
         let leg = bill_figures(KIND_MANUAL_AMOUNT, None, Some("fixed"), Some(750.0), 5_000);
         assert_eq!(
-            decide(&t, &discount_request(KIND_MANUAL_AMOUNT, leg.0, leg.1).unwrap()),
+            decide(
+                &t,
+                &discount_request(KIND_MANUAL_AMOUNT, leg.0, leg.1).unwrap()
+            ),
             Decision::Allow
         );
     }

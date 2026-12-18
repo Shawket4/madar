@@ -15,6 +15,14 @@ use serde::{Deserialize, Serialize};
 pub struct RecordAdvance {
     #[serde(rename = "amount_piastres")]
     pub amount_piastres: i64,
+    /// Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice.
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     /// 1 = in full from the next payslip (AV-3).
@@ -38,6 +46,7 @@ impl RecordAdvance {
     pub fn new(amount_piastres: i64, employee_id: uuid::Uuid) -> RecordAdvance {
         RecordAdvance {
             amount_piastres,
+            client_ref: None,
             employee_id,
             installments: None,
             reason: None,

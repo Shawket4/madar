@@ -178,10 +178,16 @@ void main() {
     'SELL-ORD-069/SELL-ALL-017 a refusal toasts its words; the dialog '
     'stays',
     (tester) async {
+      // A person without orders.void is no longer offered Void
+      // (FDASH-W2-6): the refusal comes from a server that took the grant
+      // away meanwhile.
+      final s = ordersServer();
+      s.server.fail('POST', voidRoute, MockResponse.denied('orders.void'));
       final h = await pumpOrders(
         tester,
-        persona: Persona.limited,
         branchId: SeedIds.maadi,
+        server: s.server,
+        db: s.db,
       );
       final id =
           h.db!['orders']

@@ -48,7 +48,7 @@ async fn an_offline_waste_drains_and_moves_the_branch_stock() {
     fx.db
         .execute(
             "INSERT INTO inventory_movements (branch_id, org_ingredient_id, type, quantity, source_type)
-             VALUES ($1, $2, 'purchase_in', 1000, 'scenario')",
+             VALUES ($1, $2, 'purchase_in', 1000, 'seed')",
             &[&branch, &beans],
         )
         .await
@@ -90,8 +90,13 @@ async fn an_offline_waste_drains_and_moves_the_branch_stock() {
         core.logout(false).ok();
     }
     let core = core_at(&proxy.base, &db, &teller, &fx.branch).await;
-    assert!(core.can_record_waste(), "the teller is offered the waste screen");
-    let found = core.waste_ingredients(format!("WASTE-beans-{tag}")).expect("ingredients");
+    assert!(
+        core.can_record_waste(),
+        "the teller is offered the waste screen"
+    );
+    let found = core
+        .waste_ingredients(format!("WASTE-beans-{tag}"))
+        .expect("ingredients");
     assert_eq!(found.len(), 1, "{found:?}");
     assert_eq!(found[0].units, vec!["g", "kg"]);
 
@@ -114,13 +119,17 @@ async fn an_offline_waste_drains_and_moves_the_branch_stock() {
     let small = core.preview_waste(input(100.0, "g")).expect("preview");
     assert_eq!(small.value_minor, Some(200));
     assert_eq!(small.decision.outcome, "allow", "{small:?}");
-    core.record_waste(input(100.0, "g"), None).expect("records offline");
+    core.record_waste(input(100.0, "g"), None)
+        .expect("records offline");
 
     // 0.5 kg = 10.00: over it. Refused without an approval, then approved.
     let big = core.preview_waste(input(0.5, "kg")).expect("preview");
     assert_eq!(big.value_minor, Some(1000));
     assert_eq!(big.decision.outcome, "needs_approval", "{big:?}");
-    assert!(core.record_waste(input(0.5, "kg"), None).is_err(), "not without a manager");
+    assert!(
+        core.record_waste(input(0.5, "kg"), None).is_err(),
+        "not without a manager"
+    );
     assert!(
         core.approve_waste("1234".into(), input(0.5, "kg")).is_err(),
         "the teller cannot approve their own waste"
@@ -129,8 +138,13 @@ async fn an_offline_waste_drains_and_moves_the_branch_stock() {
         .approve_waste("864209".into(), input(0.5, "kg"))
         .expect("the manager approves offline");
     assert_eq!(approval.value_minor, Some(1000));
-    core.record_waste(input(0.5, "kg"), Some(approval.clone())).expect("records with approval");
-    assert_eq!(core.sync_status().pending_outbox, 2, "both wait in the queue");
+    core.record_waste(input(0.5, "kg"), Some(approval.clone()))
+        .expect("records with approval");
+    assert_eq!(
+        core.sync_status().pending_outbox,
+        2,
+        "both wait in the queue"
+    );
 
     // Reconnect and drain.
     proxy.online();
@@ -170,7 +184,10 @@ async fn an_offline_waste_drains_and_moves_the_branch_stock() {
 
     let verified: bool = fx
         .db
-        .query_one("SELECT verified FROM approvals WHERE id = $1", &[&approval_id])
+        .query_one(
+            "SELECT verified FROM approvals WHERE id = $1",
+            &[&approval_id],
+        )
         .await
         .expect("the approval is on record")
         .get(0);

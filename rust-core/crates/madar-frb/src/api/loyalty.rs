@@ -10,9 +10,69 @@ use crate::api::error::MadarError;
 use flutter_rust_bridge::frb;
 
 pub use madar_core::loyalty::{
-    LoyaltyAwardOutcome, LoyaltyLedgerView, LoyaltyMemberView, LoyaltyProgrammeView,
-    LoyaltyRewardView, LoyaltyScanInput, LoyaltyScanView,
+    GiftBoardView, LoyaltyAwardOutcome, LoyaltyGiftView, LoyaltyLedgerView, LoyaltyMemberView,
+    LoyaltyProgrammeView, LoyaltyRewardView, LoyaltyScanInput, LoyaltyScanView, LoyaltyTrackAfter,
+    LoyaltyTrackAward, LoyaltyTrackRewardsView, LoyaltyTrackView,
 };
+
+/// The birthday gift as the till shows it.
+#[frb(mirror(LoyaltyGiftView))]
+pub struct _LoyaltyGiftView {
+    pub open: bool,
+    pub valid_until: String,
+    pub until_label: String,
+    /// "Any item" may be the gift (api v1.24.0+; else the scan's).
+    pub any_item: Option<bool>,
+    /// The whole reward catalogue (api v1.24.0+; else the scan's rewards).
+    pub reward_item_ids: Option<Vec<String>>,
+}
+
+/// The gift's part of the Charge screen.
+#[frb(mirror(GiftBoardView))]
+pub struct _GiftBoardView {
+    pub open: bool,
+    pub headline: String,
+    pub eligible: Vec<u32>,
+    pub line: Option<u32>,
+    pub covered_minor: i64,
+    pub note: Option<String>,
+}
+
+/// One stamp track on a member's card.
+#[frb(mirror(LoyaltyTrackView))]
+pub struct _LoyaltyTrackView {
+    pub position: u32,
+    pub name: String,
+    pub size: i64,
+    pub balance: i64,
+    pub rewards_ready: i64,
+    pub colour: Option<String>,
+}
+
+/// What a track 2-4 offers at the till.
+#[frb(mirror(LoyaltyTrackRewardsView))]
+pub struct _LoyaltyTrackRewardsView {
+    pub position: u32,
+    pub rewards: Vec<LoyaltyRewardView>,
+}
+
+/// One track's share of an award.
+#[frb(mirror(LoyaltyTrackAward))]
+pub struct _LoyaltyTrackAward {
+    pub position: u32,
+    pub name: String,
+    pub awarded: i64,
+    pub balance: i64,
+    pub size: i64,
+}
+
+/// A track's balance once the ticked rewards are taken.
+#[frb(mirror(LoyaltyTrackAfter))]
+pub struct _LoyaltyTrackAfter {
+    pub position: u32,
+    pub name: String,
+    pub balance_after: i64,
+}
 
 /// The branch's programme, as the till needs it. Three facts, not the
 /// dashboard's forty — everything else on the settings decides what the SERVER
@@ -68,6 +128,9 @@ pub struct _LoyaltyMemberView {
     pub progress_label: String,
     /// What to call the balance on screen — "points" or "orders".
     pub balance_label: String,
+    /// Every stamp track, track 1 first, when the shop runs more than one;
+    /// empty otherwise (and then every screen is today's).
+    pub tracks: Vec<LoyaltyTrackView>,
 }
 
 /// One reward the member could claim right now. Empty until they can — the
@@ -112,6 +175,10 @@ pub struct _LoyaltyScanView {
     pub any_item_cost: i64,
     /// The shop's ceiling on reward items per order.
     pub max_rewards_per_order: Option<i64>,
+    /// Tracks 2-4's rewards; empty on a one-track card.
+    pub track_rewards: Vec<LoyaltyTrackRewardsView>,
+    /// The birthday gift; `None` without one (and from an older server).
+    pub birthday_gift: Option<LoyaltyGiftView>,
 }
 
 pub use madar_core::loyalty::{RewardBoardView, RewardLineInput, RewardLineState, RewardPick};
@@ -135,6 +202,8 @@ pub struct _RewardLineInput {
 pub struct _RewardPick {
     pub line: u32,
     pub units: i32,
+    /// The track that pays (1 on a one-track card).
+    pub track: u32,
 }
 
 #[frb(mirror(RewardLineState))]
@@ -147,6 +216,10 @@ pub struct _RewardLineState {
     pub blocked_reason: Option<String>,
     pub covered_minor: i64,
     pub cost_label: String,
+    /// The track covering it; 0 when none.
+    pub track: u32,
+    /// Two or more: the till asks which track pays, nothing preselected.
+    pub track_choices: Vec<u32>,
 }
 
 /// The rewards section, decided by the core: see `madar_core::loyalty::reward_board`.
@@ -159,6 +232,8 @@ pub struct _RewardBoardView {
     pub units_claimed: i32,
     pub covered_minor: i64,
     pub adjusted_reason: Option<String>,
+    /// Each track's balance after the picks; empty on a one-track card.
+    pub tracks_after: Vec<LoyaltyTrackAfter>,
 }
 
 /// What came of pressing "add points" on a sale.
@@ -183,6 +258,8 @@ pub struct _LoyaltyAwardOutcome {
     pub headline: String,
     /// Ready-made line under it, localized.
     pub detail: String,
+    /// What each track earned, track 1 first; empty on a one-track card.
+    pub tracks: Vec<LoyaltyTrackAward>,
 }
 
 impl MadarBridge {
@@ -225,7 +302,10 @@ impl MadarBridge {
     }
 
     /// Re-read an attached member by id (balance, catalogue, per-order cap).
-    pub async fn loyalty_refresh(&self, customer_id: String) -> Result<LoyaltyScanView, MadarError> {
+    pub async fn loyalty_refresh(
+        &self,
+        customer_id: String,
+    ) -> Result<LoyaltyScanView, MadarError> {
         self.inner
             .loyalty_refresh(customer_id)
             .await
@@ -253,7 +333,58 @@ impl MadarBridge {
         picks: Vec<RewardPick>,
         line: u32,
     ) -> Vec<RewardPick> {
-        madar_core::loyalty::toggle_reward(&lines, &scan, &picks, line, &self.inner.current_locale())
+        madar_core::loyalty::toggle_reward(
+            &lines,
+            &scan,
+            &picks,
+            line,
+            &self.inner.current_locale(),
+        )
+    }
+
+    /// The birthday gift section: which lines may be the free item (rewards in
+    /// `picks` set aside) and whether `line` still may be.
+    #[frb(sync)]
+    pub fn gift_board(
+        &self,
+        lines: Vec<RewardLineInput>,
+        scan: LoyaltyScanView,
+        picks: Vec<RewardPick>,
+        line: Option<u32>,
+    ) -> GiftBoardView {
+        madar_core::loyalty::gift_board(&lines, &scan, &picks, line, &self.inner.current_locale())
+    }
+
+    /// The gift on `line` as a checkout or settle carries it, appended to the
+    /// board's redemptions (priced like a reward, sent as the gift).
+    #[frb(sync)]
+    pub fn gift_redemption(
+        &self,
+        lines: Vec<RewardLineInput>,
+        line: u32,
+    ) -> Option<crate::api::orders::CheckoutRedemption> {
+        madar_core::loyalty::gift_redemption(&lines, line)
+    }
+
+    /// The teller's answer to "which card pays?" for a line two tracks could
+    /// cover: one unit of it on `track`.
+    #[frb(sync)]
+    pub fn toggle_reward_on_track(
+        &self,
+        lines: Vec<RewardLineInput>,
+        scan: LoyaltyScanView,
+        picks: Vec<RewardPick>,
+        line: u32,
+        track: u32,
+    ) -> Vec<RewardPick> {
+        madar_core::loyalty::toggle_reward_on_track(
+            &lines,
+            &scan,
+            &picks,
+            line,
+            track,
+            &self.inner.current_locale(),
+        )
     }
 
     /// The board's picks as the redemptions a checkout or settle sends.
@@ -268,14 +399,24 @@ impl MadarBridge {
 
     /// A cart's lines a reward could name.
     #[frb(sync)]
-    pub fn cart_reward_lines(&self, table_id: Option<String>) -> Result<Vec<RewardLineInput>, MadarError> {
-        self.inner.cart_reward_lines(table_id).map_err(MadarError::from)
+    pub fn cart_reward_lines(
+        &self,
+        table_id: Option<String>,
+    ) -> Result<Vec<RewardLineInput>, MadarError> {
+        self.inner
+            .cart_reward_lines(table_id)
+            .map_err(MadarError::from)
     }
 
     /// A bill's lines a reward could name.
     #[frb(sync)]
-    pub fn ticket_reward_lines(&self, ticket_id: String) -> Result<Vec<RewardLineInput>, MadarError> {
-        self.inner.ticket_reward_lines(ticket_id).map_err(MadarError::from)
+    pub fn ticket_reward_lines(
+        &self,
+        ticket_id: String,
+    ) -> Result<Vec<RewardLineInput>, MadarError> {
+        self.inner
+            .ticket_reward_lines(ticket_id)
+            .map_err(MadarError::from)
     }
 
     /// Cart totals with rewards applied — the figure Charge collects.
@@ -301,7 +442,13 @@ impl MadarBridge {
         waive_service: bool,
     ) -> Result<Option<crate::api::tickets::TicketBillView>, MadarError> {
         self.inner
-            .bill_with_rewards(ticket_id, redemptions, discount_type, discount_value, waive_service)
+            .bill_with_rewards(
+                ticket_id,
+                redemptions,
+                discount_type,
+                discount_value,
+                waive_service,
+            )
             .map_err(MadarError::from)
     }
 

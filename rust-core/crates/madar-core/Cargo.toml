@@ -22,34 +22,42 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 [dependencies]
 # Permission decisions, shared with the backend: one crate in madar-shared,
 # pinned by the same tag in both repos (bump them together; see madar-shared's README).
-madar-authz = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-authz = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # Money rules the server runs too (tax engine, refund split, staff pool/comp,
 # reward cover, POS-metrics average): one copy, in madar-shared, same tag.
-madar-money = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-money = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # Business-day rules the server runs too (week start, business date, YYMMDD,
-# day bounds with the DST-gap rule), same tag.
-madar-time = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+# day bounds with the DST-gap rule), same tag. Also every date and instant the
+# core holds (`time`'s types, re-exported) and how each is written and read,
+# byte for byte as chrono did (`madar_time::wire` / `ser`); zones are its `Tz`.
+madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # /sync/pull contract pieces the server runs too (type lists, ledger
 # classification, the R-checksum, kitchen UUIDv5 ids), same tag.
-madar-sync = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-sync = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # A till's drawer / Z report fold, the carryover picker and close
 # reconciliation, the server's rules (its SQL is pinned to them), same tag.
-madar-till = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-till = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # Inventory units and conversion, the server's rule (a waste is converted and
 # judged with it), same tag.
-madar-units = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-units = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # The canonical phone, order-ref formats and the member card token, the
 # server's, same tag.
-madar-ids = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-ids = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # Dawam rules the server runs too (the geofence, the pay period, the offline
 # stamp's shape), same tag.
-madar-dawam = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-dawam = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # How a sale line is priced from the catalogue (size, swaps, add-ons, optional
 # fields): the server's rule, run over the menu mirror, same tag.
-madar-catalog = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-catalog = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # Which rewards a sale may take: the server's rules, trimming here, same tag.
-madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-plan = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+# Diagnostics dumps: copy, seal and upload the store (no core dependency).
+madar-diag = { path = "../madar-diag" }
+madar-plan = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+# The order flow (paid, preparing, ready, handed over): the fold over a unit's
+# events, the late rule, the online mapping and the ids a till derives offline.
+# The server folds with the same crate, same tag.
+madar-flow = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # Proc-macro UniFFI (no .udl). "cli" gates uniffi_bindgen_main for the bin below;
 # "tokio" lets us export `async fn`s with `async_runtime = "tokio"`.
 uniffi = { version = "0.32", features = ["cli", "tokio"], optional = true }
@@ -120,12 +128,15 @@ socket2 = { version = "0.6", features = ["all"] }
 # are trusted, so the relay can't be an injection vector.
 hmac = "0.13"
 sha2 = "0.11"
+# Unzips a Windows update (updates.rs). Already linked by the dashboard bridge
+# (calamine / rust_xlsxwriter); deflate only, pure Rust.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # Content-addressed assets (assets.rs): pure-Rust zstd DECODER for `.lottie.zst`.
 ruzstd = "0.9"
 
 # Local store — embedded SQLite, the source of truth the UI reads from, online
 # or offline. `bundled` vendors SQLite so there's no system dependency.
-rusqlite = { version = "0.40", features = ["bundled", "hooks"] }
+rusqlite = { version = "0.41", features = ["bundled", "hooks"] }
 # DTO/payload (de)serialization + ids + timestamps + the FFI error model.
 serde = { version = "1", features = ["derive"] }
 # Money. The tax engine mirrors MadarRust's exactly, and f64 rounding is the
@@ -133,11 +144,6 @@ serde = { version = "1", features = ["derive"] }
 rust_decimal = { version = "1", default-features = false, features = ["serde"] }
 serde_json = { version = "1", features = ["raw_value"] }
 uuid = { version = "1", features = ["serde", "v4", "v5"] }
-chrono = { version = "0.4", features = ["serde"] }
-# IANA timezone math so the client derives an order's BUSINESS DATE in the branch
-# zone exactly as Postgres `AT TIME ZONE` does — the order_ref must be byte-identical
-# whether minted on the server or predicted offline on the device.
-chrono-tz = "0.10"
 # Time since boot for offline punches (Dawam CL-11).
 libc = "0.2"
 thiserror = "2"
@@ -150,6 +156,9 @@ thiserror = "2"
 # embedded Cairo fonts, so `std` + `swash` (rasterizer) is all we need. `image`
 # is trimmed to png/jpeg (the org-logo formats) to avoid pulling every codec.
 cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+# The order flow's tracking QR on the receipt (the matrix only: the receipt
+# draws the modules itself, so no image backend).
+qrcode = { version = "0.14", default-features = false }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 
 # UniFFI is the ARCHIVED natives' FFI — off by default so the Flutter
@@ -186,11 +195,15 @@ tokio-postgres = { version = "0.7", features = ["with-uuid-1"] }
 proptest = "1"
 # offline_replay reads the persisted session blob straight from the core's db
 # file (the option-C durability model) to hand a session to a second core.
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 
 # Live-backend suites: see the `backend-tests` feature.
 [[test]]
 name = "cash_spot_backend"
+required-features = ["backend-tests"]
+
+[[test]]
+name = "combined_backend"
 required-features = ["backend-tests"]
 
 [[test]]
@@ -203,6 +216,10 @@ required-features = ["backend-tests"]
 
 [[test]]
 name = "discounts_backend"
+required-features = ["backend-tests"]
+
+[[test]]
+name = "loyalty_backend"
 required-features = ["backend-tests"]
 
 [[test]]
@@ -255,6 +272,14 @@ required-features = ["backend-tests"]
 
 [[test]]
 name = "staff_drink_backend"
+required-features = ["backend-tests"]
+
+[[test]]
+name = "teller_pick_backend"
+required-features = ["backend-tests"]
+
+[[test]]
+name = "serve_split_backend"
 required-features = ["backend-tests"]
 
 [[test]]

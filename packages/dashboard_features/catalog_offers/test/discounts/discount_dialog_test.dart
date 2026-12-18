@@ -247,6 +247,8 @@ void main() {
     await h.tap(inDialog(find.text('Create')));
     await h.expectToast('Discount created');
     expect(posts(h).single.body, {
+      // One key per act across retries (sweep T4).
+      'client_ref': isA<String>(),
       'org_id': SeedIds.sabahOrg,
       'name': ' Ramadan 14 ',
       'name_translations': {'ar': 'رمضان'},

@@ -126,7 +126,7 @@ pub async fn order_now_combine(
     }
 }
 
-/// The card's token alone shows only a first name and a masked phone. With a `device_token` for the member's current phone it gives the full prefill and saved addresses.
+/// The card's token alone shows only a first name and a masked phone. With a `device_token` for the member's current phone it gives the full prefill and saved addresses. Send the token in the `X-Phone-Token` header (a URL is logged); the query parameter is still read.
 pub async fn order_now_context(
     configuration: &configuration::Configuration,
     params: OrderNowContextParams,

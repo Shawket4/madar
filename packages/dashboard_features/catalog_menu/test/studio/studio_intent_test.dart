@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
 import 'package:dashboard_core/dashboard_core.dart' show ScopePrefKeys;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -13,6 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../choices/support.dart' show previewSettles;
 import 'support.dart';
 
 const String _animationT = '/recipes/step-presets/{slug}/animation';
@@ -85,8 +87,8 @@ void main() {
     expect(_get(h, _ingCategoriesT), 1);
 
     await h.tap(add);
-    expect(find.text(h.t('menu.groups.editor.newTitle')), findsWidgets);
-    expect(_get(h, _ingCategoriesT), 1);
+    expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+    await previewSettles(h);
   });
 
   testWidgets('MENU-STUDIO-093 intent: a combo option warms that combo; '

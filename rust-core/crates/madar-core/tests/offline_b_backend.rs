@@ -35,7 +35,10 @@ async fn an_offline_till_day_reports_what_the_server_reports() {
     let db = temp_db("day");
     let core = core_at(&proxy.base, &db, &teller, &fx.branch).await;
 
-    let opened = core.open_till(10_000, Some("offline-b integration".into())).await.expect("open");
+    let opened = core
+        .open_till(10_000, Some("offline-b integration".into()))
+        .await
+        .expect("open");
     let till_id = opened.till.expect("a till").id;
     let cash = method(&core, true).expect("a cash method");
     let card = method(&core, false);
@@ -61,10 +64,18 @@ async fn an_offline_till_day_reports_what_the_server_reports() {
     if let Some(card) = &card {
         sell(&core, 2, card, 0).await;
     }
-    core.void_order(voided, "customer_changed_mind".into(), None, false).await.expect("void queues");
-    core.refund_order(synced.id.clone(), synced.total_minor / 2, "cash".into(), "damaged".into(), None)
+    core.void_order(voided, "customer_changed_mind".into(), None, false)
         .await
-        .expect("refund queues");
+        .expect("void queues");
+    core.refund_order(
+        synced.id.clone(),
+        synced.total_minor / 2,
+        "cash".into(),
+        "damaged".into(),
+        None,
+    )
+    .await
+    .expect("refund queues");
     core.record_cash_movement(1_500, "float top-up".into(), Some("pay_in".into()), None)
         .await
         .expect("pay-in queues");
@@ -83,17 +94,28 @@ async fn an_offline_till_day_reports_what_the_server_reports() {
     let s = core.sync_status();
     assert_eq!((s.pending_outbox, s.dead_outbox), (0, 0), "{s:?}");
 
-    let local = core.till_report_for(till_id.clone()).await.expect("local report");
+    let local = core
+        .till_report_for(till_id.clone())
+        .await
+        .expect("local report");
     let server = server_report(&fx, &teller, &till_id).await;
     let mut want = figures(&server);
     eprintln!("DAY server figures: {want:?}");
-    assert_eq!(figures(&local), want, "the device's closed-till report is the server's");
+    assert_eq!(
+        figures(&local),
+        want,
+        "the device's closed-till report is the server's"
+    );
     // Before the close the drawer said what the server now says (bar the count).
     want.insert("closing_declared".into(), -1);
     assert_eq!(offline_open, want, "the offline figures were already right");
     assert!(!server.is_open);
     let expected_orders = if card.is_some() { 4 } else { 3 };
-    assert_eq!(server_orders_on_till(&fx, &till_id).await, expected_orders, "no sale landed twice");
+    assert_eq!(
+        server_orders_on_till(&fx, &till_id).await,
+        expected_orders,
+        "no sale landed twice"
+    );
     let _ = std::fs::remove_file(&db);
 }
 
@@ -107,8 +129,20 @@ async fn two_devices_converge_on_each_others_tills() {
     let a = core_at(&pa.base, &da, &ta, &fx.branch).await;
     let b = core_at(&pb.base, &dbp, &tb, &fx.branch).await;
 
-    let till_a = a.open_till(5_000, Some("device A".into())).await.unwrap().till.unwrap().id;
-    let till_b = b.open_till(7_000, Some("device B".into())).await.unwrap().till.unwrap().id;
+    let till_a = a
+        .open_till(5_000, Some("device A".into()))
+        .await
+        .unwrap()
+        .till
+        .unwrap()
+        .id;
+    let till_b = b
+        .open_till(7_000, Some("device B".into()))
+        .await
+        .unwrap()
+        .till
+        .unwrap()
+        .id;
     let cash = method(&a, true).unwrap();
 
     // Both go offline and trade; A also pays out.
@@ -124,7 +158,9 @@ async fn two_devices_converge_on_each_others_tills() {
     for _ in 0..6 {
         sell(&b, 2, &cash, 1_000_000).await;
     }
-    a.record_cash_movement(-800, "change run".into(), Some("pay_out".into()), None).await.unwrap();
+    a.record_cash_movement(-800, "change run".into(), Some("pay_out".into()), None)
+        .await
+        .unwrap();
 
     // Each device's own drawer is right before anyone reconnects.
     let a_offline = figures(&a.till_report().await.unwrap());
@@ -143,9 +179,23 @@ async fn two_devices_converge_on_each_others_tills() {
     let srv_b = figures(&server_report(&fx, &tb, &till_b).await);
     assert_eq!(a_offline, srv_a, "A's offline drawer");
     assert_eq!(b_offline, srv_b, "B's offline drawer");
-    assert_eq!(figures(&a.till_report_for(till_b.clone()).await.unwrap()), srv_b, "A holds B's till");
-    assert_eq!(figures(&b.till_report_for(till_a.clone()).await.unwrap()), srv_a, "B holds A's till");
-    let a_tills: Vec<String> = a.list_tills().await.unwrap().into_iter().map(|t| t.id).collect();
+    assert_eq!(
+        figures(&a.till_report_for(till_b.clone()).await.unwrap()),
+        srv_b,
+        "A holds B's till"
+    );
+    assert_eq!(
+        figures(&b.till_report_for(till_a.clone()).await.unwrap()),
+        srv_a,
+        "B holds A's till"
+    );
+    let a_tills: Vec<String> = a
+        .list_tills()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|t| t.id)
+        .collect();
     assert!(a_tills.contains(&till_b), "B's till is in A's list");
 
     // Close both; the closes cross over too.
@@ -155,7 +205,11 @@ async fn two_devices_converge_on_each_others_tills() {
     settle(&b, 120).await;
     settle(&a, 120).await;
     let srv_b = figures(&server_report(&fx, &tb, &till_b).await);
-    assert_eq!(figures(&a.till_report_for(till_b).await.unwrap()), srv_b, "A holds B's closed till");
+    assert_eq!(
+        figures(&a.till_report_for(till_b).await.unwrap()),
+        srv_b,
+        "A holds B's closed till"
+    );
     let _ = std::fs::remove_file(&da);
     let _ = std::fs::remove_file(&dbp);
 }
@@ -169,7 +223,13 @@ async fn a_thousand_sale_backlog_drains_exactly_once() {
     let proxy = Proxy::start(&fx.base).await;
     let db = temp_db("backlog");
     let core = core_at(&proxy.base, &db, &teller, &fx.branch).await;
-    let till_id = core.open_till(20_000, Some("backlog".into())).await.unwrap().till.unwrap().id;
+    let till_id = core
+        .open_till(20_000, Some("backlog".into()))
+        .await
+        .unwrap()
+        .till
+        .unwrap()
+        .id;
     let cash = method(&core, true).unwrap();
 
     proxy.offline();
@@ -181,7 +241,9 @@ async fn a_thousand_sale_backlog_drains_exactly_once() {
         sell(&core, 1, &cash, 1_000_000).await;
     }
     let ring = t0.elapsed();
-    core.record_cash_movement(2_500, "mid-day float".into(), Some("pay_in".into()), None).await.unwrap();
+    core.record_cash_movement(2_500, "mid-day float".into(), Some("pay_in".into()), None)
+        .await
+        .unwrap();
     let s = core.sync_status();
     assert!(!s.online);
     assert!(s.pending_outbox as usize > N, "{s:?}");
@@ -198,10 +260,21 @@ async fn a_thousand_sale_backlog_drains_exactly_once() {
     assert_eq!((s.pending_outbox, s.dead_outbox), (0, 0), "{s:?}");
     assert!(s.freshness.state == "fresh", "{s:?}");
 
-    assert_eq!(server_orders_on_till(&fx, &till_id).await, N as i64, "every sale exactly once");
+    assert_eq!(
+        server_orders_on_till(&fx, &till_id).await,
+        N as i64,
+        "every sale exactly once"
+    );
     let server = figures(&server_report(&fx, &teller, &till_id).await);
-    assert_eq!(offline_report, server, "the offline drawer with 1000 queued sales was the server's");
-    assert_eq!(figures(&core.till_report().await.unwrap()), server, "and still is after the drain");
+    assert_eq!(
+        offline_report, server,
+        "the offline drawer with 1000 queued sales was the server's"
+    );
+    assert_eq!(
+        figures(&core.till_report().await.unwrap()),
+        server,
+        "and still is after the drain"
+    );
     eprintln!(
         "BACKLOG N={N}: ring {:.1}s ({:.1} ms/sale), offline report {} ms, drain+confirm {:.1}s",
         ring.as_secs_f64(),

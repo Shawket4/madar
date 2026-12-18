@@ -193,7 +193,7 @@ class _Bridge implements MadarBridge {
         ),
       );
     }
-    return null;
+    return fakeConnectionInvocation(invocation);
   }
 }
 
@@ -304,6 +304,34 @@ void main() {
     expect(container.read(shellProvider).tillOpen, isTrue);
   });
 
+  // The All scope follows the one connection state: offline means no search
+  // (and the notice), and the offline-to-online edge re-runs it.
+  test(
+    'All: offline skips the search; the reconnect edge re-runs it',
+    () async {
+      final c = ProviderContainer(
+        overrides: [
+          bridgeProvider.overrideWithValue(bridge),
+          tillConnectionOverride(kOfflineConnection),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(historyProvider, (_, _) {});
+      await _settle();
+      c.read(historyProvider.notifier).setScope(OrdersScope.all);
+      await _settle();
+      expect(bridge.pages, isEmpty, reason: 'offline: no search call');
+      expect(c.read(historyProvider).loading, isFalse);
+
+      (c.read(tillConnectionProvider.notifier) as FixedTillConnection).set(
+        kOnlineConnection.copyWith(reconnects: 1),
+      );
+      await _settle();
+      expect(bridge.pages, [1], reason: 'back online: the search ran again');
+      expect(c.read(historyProvider).rows, isNotEmpty);
+    },
+  );
+
   test('rows sort by the instant, not the text, and ties keep order', () async {
     bridge.rows = [
       // 20:30+02:00 is 18:30Z — EARLIER than 19:00Z though it sorts later
@@ -318,6 +346,43 @@ void main() {
       'b',
       'c',
       'a',
+    ]);
+  });
+
+  // "Who's serving?": a sale is found by the person picked for it as well as
+  // by whoever was signed in.
+  test('a search finds a sale by either person on it', () async {
+    bridge.rows = [
+      const OrderSummaryView(
+        id: 'picked',
+        orderNumber: 41,
+        subtotalMinor: 1000,
+        taxMinor: 0,
+        totalMinor: 1000,
+        paymentLabel: 'cash',
+        status: 'completed',
+        createdAt: '2026-09-12T19:00:00Z',
+        queued: false,
+        tellerName: 'Sara',
+        soldByName: 'Mona',
+        orderType: 'takeaway',
+        priceFlagged: false,
+        displayNumber: '',
+      ),
+      _o('plain', 42, '2026-09-12T19:05:00Z'),
+    ];
+    container.listen(historyProvider, (_, _) {});
+    await _settle();
+    final notifier = container.read(historyProvider.notifier)
+      ..setSearch('mona');
+    await _settle();
+    expect(container.read(historyProvider).filtered.map((o) => o.id), [
+      'picked',
+    ]);
+    notifier.setSearch('sara');
+    await _settle();
+    expect(container.read(historyProvider).filtered.map((o) => o.id), [
+      'picked',
     ]);
   });
 

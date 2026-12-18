@@ -56,6 +56,9 @@ class ImportPeopleDialog extends ConsumerStatefulWidget {
 }
 
 class _ImportPeopleDialogState extends ConsumerState<ImportPeopleDialog> {
+  /// One `client_ref` per sheet row across runs (sweep T4): a row whose
+  /// answer never came is not added twice when the import runs again.
+  final _keys = AttemptKeys();
   ParsedPeople? _parsed;
   String? _fileName;
   Map<int, _Outcome> _outcomes = const {};
@@ -102,13 +105,21 @@ class _ImportPeopleDialogState extends ConsumerState<ImportPeopleDialog> {
       if (done[p.row]?.ok ?? false) continue;
       try {
         // A sheet row is a staff-app person: a name, a number, a branch.
+        final salary = canSetSalary ? p.salaryPiastres : null;
+        final act = {
+          'name': p.name,
+          'phone': p.phone,
+          'branch': p.branchId,
+          'salary': salary,
+        };
         await api.staff.createEmployee(
           body: CreateEmployeeRequest(
             name: p.name,
             phone: p.phone,
             appAccess: true,
             branchIds: [p.branchId],
-            baseSalaryPiastres: canSetSalary ? p.salaryPiastres : null,
+            baseSalaryPiastres: salary,
+            clientRef: _keys.keyFor(act),
           ),
         );
         done[p.row] = (ok: true, message: null);
@@ -395,13 +406,17 @@ class _Preview extends ConsumerWidget {
               (_branch, Text(branchName[p.branchId] ?? '', style: body)),
               (
                 _salary,
-                Text(
-                  salaryOf(p),
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
-                  style: mono,
+                // A salary is never cut: it scales down to fit its column.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Text(
+                    salaryOf(p),
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: mono,
+                  ),
                 ),
               ),
             ] else

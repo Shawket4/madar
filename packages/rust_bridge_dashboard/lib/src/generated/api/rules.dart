@@ -407,6 +407,24 @@ String priceOptions({
   selectionJson: selectionJson,
 );
 
+/// The positions of `items` in the order a reader in `locale` sees the menu
+/// (madar-catalog's `order::item_order`; owner, 2026-12-04): by category in
+/// the manager's order, then A to Z by the name they read, then the id; an
+/// item with no category, or whose category is not in `categories` or is
+/// switched off there, after the rest. Both lists cross as the API's own rows
+/// (`/menu-items`, `/categories`; other fields are ignored, deleted
+/// categories left out): `order[0]` is the index of the first item shown.
+/// Empty for a list that does not parse, so the caller keeps the order it has.
+Uint32List itemOrder({
+  required String itemsJson,
+  required String categoriesJson,
+  required String locale,
+}) => DashboardBridge.instance.api.crateApiRulesItemOrder(
+  itemsJson: itemsJson,
+  categoriesJson: categoriesJson,
+  locale: locale,
+);
+
 /// The ids of the combo's slots that take the item (madar-catalog's
 /// `combo::choice_for`: its own item choice, else its category's), in order;
 /// none for a combo that does not parse.
@@ -430,6 +448,41 @@ String comboQuote({
   comboJson: comboJson,
   picksJson: picksJson,
   n: n,
+);
+
+/// The combined categories a manager lists, in order, as JSON
+/// `[{"index": n, "hidden": bool}]` (`index` is the position in
+/// `combined_json`, the `/combined-categories` array). No `branch`: the
+/// organization's own. A branch: the organization's (each flagged when that
+/// branch hides it), then the branch's own. `[]` for input that does not parse.
+String combinedListed({
+  required String combinedJson,
+  String? branch,
+  required String locale,
+}) => DashboardBridge.instance.api.crateApiRulesCombinedListed(
+  combinedJson: combinedJson,
+  branch: branch,
+  locale: locale,
+);
+
+/// What the tills of `branch` (none: a branch with no setup of its own) show
+/// for these combined categories, in order, as JSON `[CombinedShown]`: each
+/// with its name for a reader in `locale`, its member categories as headed
+/// sections and its picture; one with nothing to sell is left out. The
+/// categories and the items are the API's arrays as they are. `[]` for input
+/// that does not parse.
+String combinedShown({
+  required String combinedJson,
+  String? branch,
+  required String categoriesJson,
+  required String itemsJson,
+  required String locale,
+}) => DashboardBridge.instance.api.crateApiRulesCombinedShown(
+  combinedJson: combinedJson,
+  branch: branch,
+  categoriesJson: categoriesJson,
+  itemsJson: itemsJson,
+  locale: locale,
 );
 
 /// A Foodics console export read into a bulk menu: each file's text, in any
@@ -456,6 +509,72 @@ bool confirmsReplace({required String orgName, required String typed}) =>
       orgName: orgName,
       typed: typed,
     );
+
+/// The rows-per-page choices, the same on every list.
+Uint32List pagingSizes() =>
+    DashboardBridge.instance.api.crateApiRulesPagingSizes();
+
+/// Rows per page where nobody chose: 25.
+int pagingDefaultSize() =>
+    DashboardBridge.instance.api.crateApiRulesPagingDefaultSize();
+
+/// A stored or requested size as an allowed one (anything else is the
+/// default).
+int pagingNormalizeSize({required PlatformInt64 requested}) => DashboardBridge
+    .instance
+    .api
+    .crateApiRulesPagingNormalizeSize(requested: requested);
+
+/// The page (1-based) that keeps the first visible row on screen when the
+/// size changes.
+int pagingResize({
+  required PlatformInt64 page,
+  required PlatformInt64 oldSize,
+  required PlatformInt64 newSize,
+}) => DashboardBridge.instance.api.crateApiRulesPagingResize(
+  page: page,
+  oldSize: oldSize,
+  newSize: newSize,
+);
+
+/// What was typed into "Go to page", clamped into `1..=last_page`; `None`
+/// when it is not a whole number (rejected: the list stays where it is).
+int? pagingGoTo({required String typed, required int lastPage}) =>
+    DashboardBridge.instance.api.crateApiRulesPagingGoTo(
+      typed: typed,
+      lastPage: lastPage,
+    );
+
+/// The pager for a list. `total` is the row count of the whole filtered
+/// list, or `None` when the list cannot know it (then `shown`, the rows on
+/// this page, and `has_more`, rows exist past it, stand in); with `has_more`
+/// a `total` is only the rows loaded so far. `slots` is how many cells the
+/// numbered window may use.
+PagingView pagingView({
+  required PlatformInt64 page,
+  required PlatformInt64 size,
+  PlatformInt64? total,
+  required int shown,
+  required bool hasMore,
+  required int slots,
+}) => DashboardBridge.instance.api.crateApiRulesPagingView(
+  page: page,
+  size: size,
+  total: total,
+  shown: shown,
+  hasMore: hasMore,
+  slots: slots,
+);
+
+/// The row count from which an export is large (the dashboards ask before
+/// starting it).
+int largeExportRows() =>
+    DashboardBridge.instance.api.crateApiRulesLargeExportRows();
+
+/// Whether an export of `rows` rows is large: confirmed first, never
+/// refused.
+bool isLargeExport({required PlatformInt64 rows}) =>
+    DashboardBridge.instance.api.crateApiRulesIsLargeExport(rows: rows);
 
 /// One recipe line: its quantity and its cost per unit (`None`: unknown; 0
 /// is known, free).
@@ -669,6 +788,71 @@ class LoyaltyCard {
           progressToNext == other.progressToNext &&
           pointsToNextReward == other.pointsToNextReward &&
           canRedeem == other.canRedeem;
+}
+
+/// Everything a pager draws (madar-paging `View`). Pages are 1-based;
+/// `window` holds page numbers, and `0` for a gap.
+class PagingView {
+  final int page;
+  final int size;
+
+  /// `None` when the total is unknown.
+  final int? pageCount;
+
+  /// The last page "Go to page" may reach.
+  final int lastPage;
+
+  /// The first and last row shown, counted from 1; both 0 on an empty page.
+  final BigInt from;
+  final BigInt to;
+
+  /// `None` when unknown.
+  final BigInt? total;
+  final bool hasPrev;
+  final bool hasNext;
+  final Uint32List window;
+
+  const PagingView({
+    required this.page,
+    required this.size,
+    this.pageCount,
+    required this.lastPage,
+    required this.from,
+    required this.to,
+    this.total,
+    required this.hasPrev,
+    required this.hasNext,
+    required this.window,
+  });
+
+  @override
+  int get hashCode =>
+      page.hashCode ^
+      size.hashCode ^
+      pageCount.hashCode ^
+      lastPage.hashCode ^
+      from.hashCode ^
+      to.hashCode ^
+      total.hashCode ^
+      hasPrev.hashCode ^
+      hasNext.hashCode ^
+      window.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PagingView &&
+          runtimeType == other.runtimeType &&
+          page == other.page &&
+          size == other.size &&
+          pageCount == other.pageCount &&
+          lastPage == other.lastPage &&
+          from == other.from &&
+          to == other.to &&
+          total == other.total &&
+          hasPrev == other.hasPrev &&
+          hasNext == other.hasNext &&
+          window == other.window;
 }
 
 /// The pay period holding a day, both ends inclusive.

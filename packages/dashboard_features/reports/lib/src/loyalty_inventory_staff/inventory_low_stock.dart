@@ -98,22 +98,21 @@ class _InventoryLowStockTabState extends ConsumerState<InventoryLowStockTab> {
       retrying: q.isLoading,
       errorMessage: q.failed ? errorMessage(q.error, t) : null,
       onRetry: k == null ? null : () => ref.invalidate(invLowStockProvider(k)),
-      pageSize: 50,
       toolbar: DashExportButton(
         key: const ValueKey('low-stock-export'),
         compact: true,
         loading: _exporting,
         enabled: rows.isNotEmpty,
-        onExport: () async {
+        rowCount: rows.length,
+        onExport: (_) async {
           final config = _config(rows, all);
           setState(() => _exporting = true);
           try {
-            await lisExportExcel(context, ref, config);
+            await lisExport(context, ref, config);
           } finally {
             if (mounted) setState(() => _exporting = false);
           }
         },
-        onExportCsv: () => lisExportCsv(context, ref, _config(rows, all)),
       ),
       empty: DashEmptyState(title: t('inventory.today.noLowStock')),
       columns: [

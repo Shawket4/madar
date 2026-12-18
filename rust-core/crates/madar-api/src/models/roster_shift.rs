@@ -22,13 +22,13 @@ pub struct RosterShift {
     #[serde(rename = "crosses_midnight")]
     pub crosses_midnight: bool,
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(rename = "employee_name")]
     pub employee_name: String,
     #[serde(rename = "end_at")]
-    pub end_at: chrono::DateTime<chrono::FixedOffset>,
+    pub end_at: String,
     #[serde(rename = "end_time")]
     pub end_time: String,
     /// The date holds its own set, not the standing pattern.
@@ -40,7 +40,7 @@ pub struct RosterShift {
     #[serde(rename = "shift_name")]
     pub shift_name: String,
     #[serde(rename = "start_at")]
-    pub start_at: chrono::DateTime<chrono::FixedOffset>,
+    pub start_at: String,
     /// Effective wall-clock times at the branch (the assignment's own, else the block's for that weekday, else its default).
     #[serde(rename = "start_time")]
     pub start_time: String,
@@ -56,15 +56,15 @@ impl RosterShift {
         branch_id: uuid::Uuid,
         changed: bool,
         crosses_midnight: bool,
-        date: chrono::NaiveDate,
+        date: String,
         employee_id: uuid::Uuid,
         employee_name: String,
-        end_at: chrono::DateTime<chrono::FixedOffset>,
+        end_at: String,
         end_time: String,
         from_override: bool,
         on_leave: bool,
         shift_name: String,
-        start_at: chrono::DateTime<chrono::FixedOffset>,
+        start_at: String,
         start_time: String,
         times_edited: bool,
         work_shift_id: uuid::Uuid,

@@ -257,7 +257,7 @@ class _ScheduleTabState extends ConsumerState<ScheduleTab> {
           onTap: () => _goWeek(7),
         ),
         Expanded(
-          child: Text(
+          child: MadarClippedText(
             '${dayMonth(ws)} – ${dayMonth(end)}',
             style: MadarType.h3,
             maxLines: 1,

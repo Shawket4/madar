@@ -37,7 +37,7 @@ pub struct TillSpotView {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(
         rename = "device_id",
         default,
@@ -55,11 +55,11 @@ pub struct TillSpotView {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub printed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub printed_at: Option<Option<String>>,
     #[serde(rename = "till_id")]
     pub till_id: uuid::Uuid,
     #[serde(rename = "viewed_at")]
-    pub viewed_at: chrono::DateTime<chrono::FixedOffset>,
+    pub viewed_at: String,
     #[serde(rename = "viewed_by")]
     pub viewed_by: uuid::Uuid,
     #[serde(rename = "viewed_by_name")]
@@ -69,11 +69,11 @@ pub struct TillSpotView {
 impl TillSpotView {
     pub fn new(
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         printed: bool,
         till_id: uuid::Uuid,
-        viewed_at: chrono::DateTime<chrono::FixedOffset>,
+        viewed_at: String,
         viewed_by: uuid::Uuid,
         viewed_by_name: String,
     ) -> TillSpotView {

@@ -44,6 +44,13 @@ class HostVault {
     unawaited(_prefs.setString('madar.locale', value));
   }
 
+  /// The keyboard keys shown on their controls all the time on a computer;
+  /// false: only while Alt is held. On by default (owner, 2026-12-05).
+  bool get keyLegendAlways => _prefs.getBool('madar.key_legend_always') ?? true;
+  set keyLegendAlways(bool value) {
+    unawaited(_prefs.setBool('madar.key_legend_always', value));
+  }
+
   /// Tablet landscape-flip choice (true = landscapeRight, the default).
   bool get landscapeRight => _prefs.getBool('madar.landscape_right') ?? true;
   set landscapeRight(bool value) {

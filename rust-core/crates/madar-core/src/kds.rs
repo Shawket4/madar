@@ -16,6 +16,7 @@
 //! ([`overlay_pending_bumps`]) reflects the cook's latest tap on the board instantly,
 //! even offline, before the op syncs.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +62,17 @@ pub struct KdsTicketView {
     pub items: Vec<KdsLineView>,
 }
 
+/// A kitchen screen's board row (sweep APPS-W2-1): an open ticket, or one the
+/// kitchen finished a moment ago (`finished_at`), so the Expo's Ready lane and
+/// Recall can show it. The POS board keeps [`KdsTicketView`] via `kds_list`.
+#[derive(Clone, Debug)]
+pub struct KdsBoardTicket {
+    pub ticket: KdsTicketView,
+    /// When its last line was bumped (the server's close, or this device's
+    /// record of a LAN copy going done). `None` while it is open.
+    pub finished_at: Option<String>,
+}
+
 /// The short number a person reads for a kitchen ticket, the way the POS
 /// prints it: a till sale's receipt number (`36B-12`, madar-shared's
 /// `display_number_from_ref` over its `<BR>-<YYMMDD>-<DEV>-<RRRR>` ref), and a
@@ -88,19 +100,37 @@ mod display_ref_tests {
 
     #[test]
     fn a_till_sale_reads_like_its_receipt() {
-        assert_eq!(display_ref(Some("ARK-261011-36B-0012"), "order").as_deref(), Some("36B-12"));
+        assert_eq!(
+            display_ref(Some("ARK-261011-36B-0012"), "order").as_deref(),
+            Some("36B-12")
+        );
         // A real device-numbered ref from a POS: the receipt reads "Order #244-6".
-        assert_eq!(display_ref(Some("TEST2-260915-244-0006"), "order").as_deref(), Some("244-6"));
+        assert_eq!(
+            display_ref(Some("TEST2-260915-244-0006"), "order").as_deref(),
+            Some("244-6")
+        );
         // An old server-numbered ref (3-digit sequence): the plain number, as the receipt.
-        assert_eq!(display_ref(Some("MAADIB-260811-C3423C-011"), "order").as_deref(), Some("11"));
+        assert_eq!(
+            display_ref(Some("MAADIB-260811-C3423C-011"), "order").as_deref(),
+            Some("11")
+        );
         // Two devices shared a code offline: the suffix stays on the number.
-        assert_eq!(display_ref(Some("ARK-261011-36B-0012~a1b2"), "order").as_deref(), Some("36B-12~a1b2"));
+        assert_eq!(
+            display_ref(Some("ARK-261011-36B-0012~a1b2"), "order").as_deref(),
+            Some("36B-12~a1b2")
+        );
     }
 
     #[test]
     fn a_waiters_ticket_is_t_and_its_number() {
-        assert_eq!(display_ref(Some("T-TESTBR-261011-0010"), "open_ticket").as_deref(), Some("T-10"));
-        assert_eq!(display_ref(Some("T-DOWNTO-261008-0042"), "order").as_deref(), Some("T-42"));
+        assert_eq!(
+            display_ref(Some("T-TESTBR-261011-0010"), "open_ticket").as_deref(),
+            Some("T-10")
+        );
+        assert_eq!(
+            display_ref(Some("T-DOWNTO-261008-0042"), "order").as_deref(),
+            Some("T-42")
+        );
     }
 
     #[test]
@@ -143,7 +173,11 @@ fn combo_tag(line: Option<&serde_json::Value>) -> Option<KdsComboTag> {
     let c = line?.get("combo").filter(|c| c.is_object())?;
     Some(KdsComboTag {
         line_id: c.get("line_id")?.as_str()?.to_string(),
-        name: c.get("name").and_then(|n| n.as_str()).unwrap_or_default().to_string(),
+        name: c
+            .get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or_default()
+            .to_string(),
     })
 }
 
@@ -176,7 +210,7 @@ pub(crate) fn ticket_view(t: &models::KitchenTicketView) -> KdsTicketView {
         round_number: t.round_number,
         source_type: t.source_type.clone(),
         status: t.status.clone(),
-        created_at: t.created_at.to_rfc3339(),
+        created_at: t.created_at.rfc3339_own(),
         items: t.items.iter().map(line_view).collect(),
     }
 }
@@ -232,7 +266,13 @@ pub struct ChitPrinterTarget {
 impl ChitPrinterTarget {
     /// The device's own till printer.
     pub fn till() -> Self {
-        ChitPrinterTarget { station_id: None, station_name: None, host: None, port: None, brand: None }
+        ChitPrinterTarget {
+            station_id: None,
+            station_name: None,
+            host: None,
+            port: None,
+            brand: None,
+        }
     }
     pub fn is_till(&self) -> bool {
         self.host.is_none()
@@ -255,26 +295,14 @@ pub fn resolve_chit_printer(
     routes: &models::StationRoutes,
     stations: &[KdsStationView],
 ) -> ChitPrinterTarget {
-    let routed = routes
-        .items
-        .iter()
-        .find(|r| r.menu_item_id.to_string() == item_id)
-        .map(|r| r.station_id.to_string())
-        .or_else(|| {
-            category_id.and_then(|c| {
-                routes
-                    .categories
-                    .iter()
-                    .find(|r| r.category_id.to_string() == c)
-                    .map(|r| r.station_id.to_string())
-            })
-        });
-    let station = match routed {
-        Some(id) => stations.iter().find(|s| s.id == id),
-        None => stations.iter().find(|s| s.is_default),
-    };
+    let station = routed_station(item_id, category_id, routes, stations);
     match station {
-        Some(s) if s.is_active => match s.printer_ip.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
+        Some(s) if s.is_active => match s
+            .printer_ip
+            .as_deref()
+            .map(str::trim)
+            .filter(|h| !h.is_empty())
+        {
             Some(host) => ChitPrinterTarget {
                 station_id: Some(s.id.clone()),
                 station_name: Some(s.name.clone()),
@@ -291,6 +319,143 @@ pub fn resolve_chit_printer(
         },
         _ => ChitPrinterTarget::till(),
     }
+}
+
+/// The station an item routes to: its own route, else its category's, else
+/// the branch's default station. `None` when nothing routes it (an unrouted
+/// item and no default station, or a route to a station that is gone).
+fn routed_station<'a>(
+    item_id: &str,
+    category_id: Option<&str>,
+    routes: &models::StationRoutes,
+    stations: &'a [KdsStationView],
+) -> Option<&'a KdsStationView> {
+    let routed = routes
+        .items
+        .iter()
+        .find(|r| r.menu_item_id.to_string() == item_id)
+        .map(|r| r.station_id.to_string())
+        .or_else(|| {
+            category_id.and_then(|c| {
+                routes
+                    .categories
+                    .iter()
+                    .find(|r| r.category_id.to_string() == c)
+                    .map(|r| r.station_id.to_string())
+            })
+        });
+    match routed {
+        Some(id) => stations.iter().find(|s| s.id == id),
+        None => stations.iter().find(|s| s.is_default),
+    }
+}
+
+// ── Automatic kitchen chits (after the receipt) ───────────────────────────────
+
+/// The branch's rule value that turns automatic chits on.
+pub const CHIT_AUTO: &str = "auto_after_receipt";
+
+/// The till's own say on automatic chits (Settings > Printer). Device-local;
+/// it never goes on the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum KitchenChitOverride {
+    /// Use the branch's rule (the default).
+    #[default]
+    Follow,
+    /// Automatic, whatever the branch says.
+    Always,
+    /// Tap only, whatever the branch says.
+    Never,
+}
+
+impl KitchenChitOverride {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "follow" => Some(Self::Follow),
+            "always" => Some(Self::Always),
+            "never" => Some(Self::Never),
+            _ => None,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Follow => "follow",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+}
+
+/// Do kitchen chits print by themselves after a sale on this till? A branch
+/// row without the key (an older backend, or a never-synced till) reads as
+/// "tap only", exactly as before.
+pub fn auto_chits_on(branch_rule: Option<&str>, till: KitchenChitOverride) -> bool {
+    match till {
+        KitchenChitOverride::Always => true,
+        KitchenChitOverride::Never => false,
+        KitchenChitOverride::Follow => branch_rule == Some(CHIT_AUTO),
+    }
+}
+
+/// Where the automatic chit of ONE item goes, or `None` when the item gets no
+/// automatic chit. `off`, `kds` (screens instead of paper: no duplicates) and
+/// an unknown mode print nothing. In `till` / `both`, a branch with at least
+/// one active station sends only the items an ACTIVE station takes (item
+/// route, category route, else the default station; a route to an inactive
+/// station falls through to the default); an unrouted bottle of water gets
+/// none. A branch with no active station sends every item to the till.
+/// `routes` is `None` when this till does not know the branch's routes (an
+/// older backend): the filter is skipped, every item is bound, and the target
+/// is what the Kitchen button gives with no routes (default station, else the
+/// till printer). The target is always [`resolve_chit_printer`]'s.
+pub fn kitchen_bound_target(
+    mode: Option<&str>,
+    routes: Option<&models::StationRoutes>,
+    stations: &[KdsStationView],
+    item_id: &str,
+    category_id: Option<&str>,
+) -> Option<ChitPrinterTarget> {
+    if !till_shows_kitchen(mode) {
+        return None;
+    }
+    let empty = models::StationRoutes {
+        categories: vec![],
+        items: vec![],
+    };
+    if let Some(known) = routes {
+        if stations.iter().any(|s| s.is_active) && !takes_it(item_id, category_id, known, stations)
+        {
+            return None;
+        }
+    }
+    Some(resolve_chit_printer(
+        item_id,
+        category_id,
+        routes.unwrap_or(&empty),
+        stations,
+    ))
+}
+
+/// Does an ACTIVE station take the item: its own route, else its category's
+/// (each only when that station is active), else the default station.
+fn takes_it(
+    item_id: &str,
+    category_id: Option<&str>,
+    routes: &models::StationRoutes,
+    stations: &[KdsStationView],
+) -> bool {
+    let active = |id: String| stations.iter().any(|s| s.id == id && s.is_active);
+    routes
+        .items
+        .iter()
+        .any(|r| r.menu_item_id.to_string() == item_id && active(r.station_id.to_string()))
+        || category_id.is_some_and(|c| {
+            routes
+                .categories
+                .iter()
+                .any(|r| r.category_id.to_string() == c && active(r.station_id.to_string()))
+        })
+        || stations.iter().any(|s| s.is_default && s.is_active)
 }
 
 // ── Routing mode ──────────────────────────────────────────────────────────────
@@ -345,17 +510,114 @@ pub(crate) fn derive_kitchen_item_id(kitchen_ticket_id: &str, index: usize) -> S
     madar_sync::kitchen::derive_kitchen_item_id(kt, index).to_string()
 }
 
-/// Build the KDS projection of a just-fired round from the cart lines, with the
-/// SAME ids the server will mint (so reconnect dedups it). `None` if the round id
-/// isn't a UUID (a non-client fire — no projection to predict).
-pub(crate) fn build_fire_projection(
+/// How a LAN projection routes its lines: the server's rule
+/// (`kitchen::resolve_stations`) over the synced routes and stations, under the
+/// branch's routing mode (`emit_kitchen_ticket`). The default knows nothing: no
+/// station, every line kept (an unknown mode with no stations reads as `till`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ProjectionRouting {
+    /// `kitchen_routing_effective` (`kds` | `till` | `both` | `off`), if known.
+    pub mode: Option<String>,
+    /// The branch's stations as synced (deleted ones are not listed).
+    pub stations: Vec<KdsStationView>,
+    pub routes: Option<models::StationRoutes>,
+    /// Menu item id → its category id.
+    pub categories: std::collections::HashMap<String, String>,
+}
+
+impl ProjectionRouting {
+    /// The station the server would freeze for this menu item
+    /// (`kitchen::resolve_stations`): the item's own route, then its
+    /// category's, then the default station — each only while that station is
+    /// active and listed (a deleted station is not).
+    pub(crate) fn station_for(&self, item_id: &str) -> Option<&KdsStationView> {
+        let live = |id: String| self.stations.iter().find(|s| s.id == id && s.is_active);
+        let routes = self.routes.as_ref();
+        routes
+            .and_then(|r| {
+                r.items
+                    .iter()
+                    .find(|x| x.menu_item_id.to_string() == item_id)
+            })
+            .and_then(|x| live(x.station_id.to_string()))
+            .or_else(|| {
+                let cat = self.categories.get(item_id)?;
+                routes
+                    .and_then(|r| {
+                        r.categories
+                            .iter()
+                            .find(|x| &x.category_id.to_string() == cat)
+                    })
+                    .and_then(|x| live(x.station_id.to_string()))
+            })
+            .or_else(|| self.stations.iter().find(|s| s.is_default && s.is_active))
+    }
+
+    /// The mode `emit_kitchen_ticket` applies: the synced one, else the server's
+    /// own default (`kds` when the branch has an active station, else `till`).
+    fn mode(&self) -> &str {
+        match self.mode.as_deref() {
+            Some(m) => m,
+            None if self.stations.iter().any(|s| s.is_active) => "kds",
+            None => "till",
+        }
+    }
+
+    /// Route a projection's dishes (`item_ids[i]` is dish `i`'s menu item),
+    /// AFTER their ids were numbered, as the server numbers them before it
+    /// drops a line: `off` projects nothing, `kds` drops the lines no station
+    /// takes (nothing left, nothing projected), `till` / `both` keep them all.
+    fn route(&self, mut t: KdsTicketView, item_ids: &[String]) -> Option<KdsTicketView> {
+        let mode = self.mode();
+        if mode == "off" {
+            return None;
+        }
+        let mut items = Vec::with_capacity(t.items.len());
+        for (mut line, item) in t.items.into_iter().zip(item_ids) {
+            match self.station_for(item) {
+                Some(s) => {
+                    line.station_id = Some(s.id.clone());
+                    line.station_name = Some(s.name.clone());
+                }
+                None if mode == "kds" => continue,
+                None => {}
+            }
+            items.push(line);
+        }
+        if items.is_empty() {
+            return None;
+        }
+        t.items = items;
+        Some(t)
+    }
+}
+
+/// How long the kitchen screen's board keeps a ticket the kitchen finished
+/// (sweep APPS-W2-1): the Expo's Ready lane shows it until handed off or this
+/// long; Recall offers the last ten minutes of it (KB-4, in the app).
+pub(crate) const FINISHED_WINDOW_MS: i64 = 30 * 60 * 1000;
+
+/// A fire's dishes in the order the server numbers kitchen lines (a combo is
+/// never fired itself: each of its items goes, tagged with it, C12), each with
+/// its derived id, and each dish's menu item (what routes it). Unrouted: the
+/// ids are numbered before any line is dropped, as the server numbers them.
+fn fire_dishes(
+    kt: &str,
     round_idem: &str,
     lines: &[crate::cart::CartLineView],
-    table_label: Option<String>,
-    round_number: i32,
-    created_at: String,
-) -> Option<KdsTicketView> {
-    let kt = derive_kitchen_ticket_id(round_idem)?;
+) -> (Vec<KdsLineView>, Vec<String>) {
+    // Each dish's menu item, in dish order: what routes it (a combo's parts
+    // each to their own station, as the server fires them).
+    let item_ids: Vec<String> = lines
+        .iter()
+        .flat_map(|l| -> Vec<String> {
+            if l.kind == crate::menu::KIND_COMBO {
+                l.parts.iter().map(|p| p.item_id.clone()).collect()
+            } else {
+                vec![l.item_id.clone()]
+            }
+        })
+        .collect();
     // A combo is never fired itself: each of its items goes to the kitchen,
     // tagged with it (C12), in the order the server numbers kitchen lines.
     let dishes: Vec<KdsLineView> = lines
@@ -374,7 +636,8 @@ pub(crate) fn build_fire_projection(
                     .parts
                     .iter()
                     .map(|p| {
-                        let mut modifiers: Vec<String> = p.addons.iter().map(|a| a.name.clone()).collect();
+                        let mut modifiers: Vec<String> =
+                            p.addons.iter().map(|a| a.name.clone()).collect();
                         modifiers.extend(p.optionals.iter().map(|o| o.name.clone()));
                         KdsLineView {
                             id: String::new(),
@@ -400,74 +663,88 @@ pub(crate) fn build_fire_projection(
                 size_label: l.size_label.clone(),
                 modifiers,
                 notes: l.notes.clone(),
-                station_id: None, // routing is server config; unknown offline
+                station_id: None, // set by `routing` below
                 station_name: None,
                 bumped: false,
                 combo: None,
             }]
         })
         .collect();
-    let items = dishes
+    let dishes = dishes
         .into_iter()
         .enumerate()
         .map(|(i, mut d)| {
-            d.id = derive_kitchen_item_id(&kt, i);
+            d.id = derive_kitchen_item_id(kt, i);
             d
         })
         .collect();
-    Some(KdsTicketView {
-        id: kt,
-        kitchen_ref: None,
-        table_label,
-        round_number,
-        source_type: "open_ticket".into(),
-        status: "firing".into(),
-        created_at,
-        items,
-    })
+    (dishes, item_ids)
+}
+
+/// Build the KDS projection of a just-fired round from the cart lines, with the
+/// SAME ids the server will mint (so reconnect dedups it). `None` if the round id
+/// isn't a UUID (a non-client fire — no projection to predict).
+pub(crate) fn build_fire_projection(
+    round_idem: &str,
+    lines: &[crate::cart::CartLineView],
+    table_label: Option<String>,
+    round_number: i32,
+    created_at: String,
+    routing: &ProjectionRouting,
+) -> Option<KdsTicketView> {
+    let kt = derive_kitchen_ticket_id(round_idem)?;
+    let (items, item_ids) = fire_dishes(&kt, round_idem, lines);
+    routing.route(
+        KdsTicketView {
+            id: kt,
+            kitchen_ref: None,
+            table_label,
+            round_number,
+            source_type: "open_ticket".into(),
+            status: "firing".into(),
+            created_at,
+            items,
+        },
+        &item_ids,
+    )
 }
 
 /// The `send_cart_to_kitchen` request (madar-shared `SendCartRequest`) for a
-/// counter cart, built from its fire projection so its lines come in the
-/// projection's order: the server numbers them by position, as the
-/// projection's derived ids do. A combo's parts are its lines, as on the board.
+/// counter cart (from madar #21): EVERY dish, unrouted, in the order the
+/// server numbers a sale's kitchen lines, so the server's line `i` is the
+/// LAN copy's line `i` (`derive_kitchen_item_id(cart_key, i)`) and the sale
+/// that takes the ticket over numbers its lines the same. The server routes
+/// them itself. A combo's parts are its lines, as on the board.
 pub(crate) fn cart_send_request(
     branch_id: &str,
     cart_key: &str,
     lines: &[crate::cart::CartLineView],
-    projection: &KdsTicketView,
-) -> serde_json::Value {
-    let menu_ids: Vec<&str> = lines
+    kitchen_ref: Option<&str>,
+    sent_at: &str,
+) -> Option<serde_json::Value> {
+    let kt = derive_kitchen_ticket_id(cart_key)?;
+    let (dishes, item_ids) = fire_dishes(&kt, cart_key, lines);
+    let wire: Vec<serde_json::Value> = dishes
         .iter()
-        .flat_map(|l| -> Vec<&str> {
-            if l.kind == crate::menu::KIND_COMBO {
-                l.parts.iter().map(|p| p.item_id.as_str()).collect()
-            } else {
-                vec![l.item_id.as_str()]
-            }
-        })
-        .collect();
-    let wire: Vec<serde_json::Value> = projection
-        .items
-        .iter()
-        .enumerate()
-        .map(|(i, d)| {
+        .zip(&item_ids)
+        .map(|(d, item)| {
             serde_json::json!({
-                "menu_item_id": menu_ids.get(i).and_then(|m| uuid::Uuid::parse_str(m).ok()),
+                "menu_item_id": uuid::Uuid::parse_str(item).ok(),
                 "name": d.name,
-                "qty": d.qty,
+                "qty": d.qty.max(1),
                 "size_label": d.size_label,
                 "modifiers": d.modifiers,
                 "notes": d.notes,
             })
         })
         .collect();
-    serde_json::json!({
+    Some(serde_json::json!({
         "branch_id": branch_id,
         "cart_key": cart_key,
-        "kitchen_ref": projection.kitchen_ref,
+        "kitchen_ref": kitchen_ref,
         "lines": wire,
-    })
+        "sent_at": sent_at,
+    }))
 }
 
 /// The KDS projection of a fire or round from its replay envelope (catch-up of an
@@ -477,8 +754,30 @@ pub(crate) fn projection_from_envelope(
     envelope: &serde_json::Value,
     names: &std::collections::HashMap<String, String>,
     created_at: &str,
+    routing: &ProjectionRouting,
 ) -> Option<KdsTicketView> {
     let req = envelope.get("request")?;
+    // Each dish's menu item, in dish order (a combo line's picks are its dishes).
+    let menu_of = |v: &serde_json::Value| {
+        v.get("menu_item_id")
+            .and_then(|m| m.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let item_ids: Vec<String> = req
+        .get("items")
+        .and_then(|v| v.as_array())
+        .map(|a| {
+            a.iter()
+                .flat_map(
+                    |it| match it.pointer("/combo/picks").and_then(|p| p.as_array()) {
+                        Some(picks) => picks.iter().map(menu_of).collect::<Vec<_>>(),
+                        None => vec![menu_of(it)],
+                    },
+                )
+                .collect()
+        })
+        .unwrap_or_default();
     let round_idem = req
         .get("round_idempotency_key")
         .or_else(|| req.get("idempotency_key"))
@@ -492,18 +791,35 @@ pub(crate) fn projection_from_envelope(
             a.iter()
                 .enumerate()
                 .flat_map(|(li, it)| -> Vec<KdsLineView> {
-                    let menu = it.get("menu_item_id").and_then(|m| m.as_str()).unwrap_or("");
+                    let menu = it
+                        .get("menu_item_id")
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("");
                     let qty = it.get("quantity").and_then(|q| q.as_i64()).unwrap_or(1);
                     // A combo line: its picks are the dishes (C12).
                     if let Some(picks) = it.pointer("/combo/picks").and_then(|p| p.as_array()) {
-                        let tag = KdsComboTag { line_id: format!("{round_idem}:{li}"), name: name_of(menu) };
+                        let tag = KdsComboTag {
+                            line_id: format!("{round_idem}:{li}"),
+                            name: name_of(menu),
+                        };
                         return picks
                             .iter()
                             .map(|p| KdsLineView {
                                 id: String::new(),
-                                name: name_of(p.get("menu_item_id").and_then(|m| m.as_str()).unwrap_or("")),
-                                qty: (p.get("quantity").and_then(|q| q.as_i64()).unwrap_or(1).max(1) * qty.max(1)) as i32,
-                                size_label: crate::cart::real_size(p.get("size_label").and_then(|x| x.as_str()).map(str::to_string)),
+                                name: name_of(
+                                    p.get("menu_item_id").and_then(|m| m.as_str()).unwrap_or(""),
+                                ),
+                                qty: (p
+                                    .get("quantity")
+                                    .and_then(|q| q.as_i64())
+                                    .unwrap_or(1)
+                                    .max(1)
+                                    * qty.max(1)) as i32,
+                                size_label: crate::cart::real_size(
+                                    p.get("size_label")
+                                        .and_then(|x| x.as_str())
+                                        .map(str::to_string),
+                                ),
                                 modifiers: Vec::new(),
                                 notes: p.get("notes").and_then(|x| x.as_str()).map(str::to_string),
                                 station_id: None,
@@ -517,7 +833,11 @@ pub(crate) fn projection_from_envelope(
                         id: String::new(),
                         name: name_of(menu),
                         qty: qty as i32,
-                        size_label: crate::cart::real_size(it.get("size_label").and_then(|x| x.as_str()).map(str::to_string)),
+                        size_label: crate::cart::real_size(
+                            it.get("size_label")
+                                .and_then(|x| x.as_str())
+                                .map(str::to_string),
+                        ),
                         modifiers: Vec::new(),
                         notes: it.get("notes").and_then(|x| x.as_str()).map(str::to_string),
                         station_id: None,
@@ -538,16 +858,19 @@ pub(crate) fn projection_from_envelope(
         return None;
     }
     let is_round = envelope.get("op").and_then(|o| o.as_str()) == Some("add_ticket_round");
-    Some(KdsTicketView {
-        id: kt,
-        kitchen_ref: None,
-        table_label: None,
-        round_number: if is_round { 0 } else { 1 },
-        source_type: "open_ticket".into(),
-        status: "firing".into(),
-        created_at: created_at.to_string(),
-        items,
-    })
+    routing.route(
+        KdsTicketView {
+            id: kt,
+            kitchen_ref: None,
+            table_label: None,
+            round_number: if is_round { 0 } else { 1 },
+            source_type: "open_ticket".into(),
+            status: "firing".into(),
+            created_at: created_at.to_string(),
+            items,
+        },
+        &item_ids,
+    )
 }
 
 /// Overlay LAN-received (un-synced) kitchen tickets onto the server feed: include a
@@ -820,7 +1143,10 @@ mod tests {
     }
 
     fn no_routes() -> models::StationRoutes {
-        models::StationRoutes { categories: vec![], items: vec![] }
+        models::StationRoutes {
+            categories: vec![],
+            items: vec![],
+        }
     }
 
     #[test]
@@ -829,7 +1155,10 @@ mod tests {
             categories: vec![],
             items: vec![models::ItemRoute::new(uid(ITEM), uid(GRILL))],
         };
-        let stations = [st(BAR, "Bar", true, Some("10.0.0.9")), st(GRILL, "Grill", false, Some("10.0.0.5"))];
+        let stations = [
+            st(BAR, "Bar", true, Some("10.0.0.9")),
+            st(GRILL, "Grill", false, Some("10.0.0.5")),
+        ];
         let t = resolve_chit_printer(ITEM, Some(CAT), &routes, &stations);
         assert!(!t.is_till());
         assert_eq!(t.station_name.as_deref(), Some("Grill"));
@@ -849,7 +1178,10 @@ mod tests {
     #[test]
     fn no_station_printer_falls_back_to_the_till() {
         // No stations at all.
-        assert_eq!(resolve_chit_printer(ITEM, None, &no_routes(), &[]), ChitPrinterTarget::till());
+        assert_eq!(
+            resolve_chit_printer(ITEM, None, &no_routes(), &[]),
+            ChitPrinterTarget::till()
+        );
         // Routed to a station that has no printer.
         let routes = models::StationRoutes {
             categories: vec![],
@@ -866,6 +1198,248 @@ mod tests {
         assert!(resolve_chit_printer(ITEM, Some(CAT), &no_routes(), &stations).is_till());
         // Unrouted items follow the default station, like a fired round.
         let stations = [st(BAR, "Bar", true, Some("10.0.0.9"))];
-        assert_eq!(resolve_chit_printer(ITEM, None, &no_routes(), &stations).host.as_deref(), Some("10.0.0.9"));
+        assert_eq!(
+            resolve_chit_printer(ITEM, None, &no_routes(), &stations)
+                .host
+                .as_deref(),
+            Some("10.0.0.9")
+        );
+    }
+
+    // ── Sweep 2026-12 (T6, APPS-W2-5): a LAN projection routes as the server ──
+
+    fn routing(
+        mode: &str,
+        stations: Vec<KdsStationView>,
+        routes: models::StationRoutes,
+    ) -> ProjectionRouting {
+        ProjectionRouting {
+            mode: Some(mode.into()),
+            stations,
+            routes: Some(routes),
+            categories: [(ITEM.to_string(), CAT.to_string())].into_iter().collect(),
+        }
+    }
+
+    /// The server's `resolve_stations`: the item's route, then its category's,
+    /// then the default station, each only while that station is active.
+    #[test]
+    fn a_projection_line_takes_the_station_the_server_would_freeze() {
+        let mut inactive_grill = st(GRILL, "Grill", false, None);
+        inactive_grill.is_active = false;
+        let both = models::StationRoutes {
+            categories: vec![models::CategoryRoute::new(uid(CAT), uid(BAR))],
+            items: vec![models::ItemRoute::new(uid(ITEM), uid(GRILL))],
+        };
+        let r = routing(
+            "kds",
+            vec![st(GRILL, "Grill", false, None), st(BAR, "Bar", false, None)],
+            both.clone(),
+        );
+        assert_eq!(
+            r.station_for(ITEM).map(|s| s.id.as_str()),
+            Some(GRILL),
+            "the item's own route"
+        );
+        let r = routing(
+            "kds",
+            vec![inactive_grill.clone(), st(BAR, "Bar", false, None)],
+            both.clone(),
+        );
+        assert_eq!(
+            r.station_for(ITEM).map(|s| s.id.as_str()),
+            Some(BAR),
+            "an inactive station falls to the category's"
+        );
+        let r = routing("kds", vec![st(BAR, "Bar", false, None)], both);
+        assert_eq!(
+            r.station_for(ITEM).map(|s| s.id.as_str()),
+            Some(BAR),
+            "a deleted (unlisted) station too"
+        );
+        let r = routing("kds", vec![st(BAR, "Bar", true, None)], no_routes());
+        assert_eq!(
+            r.station_for(ITEM).map(|s| s.id.as_str()),
+            Some(BAR),
+            "else the default station"
+        );
+        let mut off_default = st(BAR, "Bar", true, None);
+        off_default.is_active = false;
+        let r = routing("kds", vec![off_default], no_routes());
+        assert!(r.station_for(ITEM).is_none(), "an inactive default is none");
+        assert!(ProjectionRouting::default().station_for(ITEM).is_none());
+    }
+
+    fn envelope(items: &[&str]) -> serde_json::Value {
+        serde_json::json!({ "op": "fire_open_ticket", "request": {
+            "round_idempotency_key": "55555555-5555-5555-5555-555555555555",
+            "items": items.iter().map(|m| serde_json::json!({ "menu_item_id": m, "quantity": 1 })).collect::<Vec<_>>() } })
+    }
+
+    /// `kds` drops a line no station takes (the server's `emit_kitchen_ticket`)
+    /// AFTER the ids are numbered, so the lines kept keep the server's ids;
+    /// `off` projects nothing; `till` keeps every line.
+    #[test]
+    fn the_routing_mode_decides_which_lines_a_projection_keeps() {
+        const WATER: &str = "66666666-6666-6666-6666-666666666666";
+        let routes = models::StationRoutes {
+            categories: vec![],
+            items: vec![models::ItemRoute::new(uid(ITEM), uid(GRILL))],
+        };
+        let names = std::collections::HashMap::new();
+        let env = envelope(&[WATER, ITEM]);
+        let all =
+            projection_from_envelope(&env, &names, "now", &ProjectionRouting::default()).unwrap();
+        let kds = projection_from_envelope(
+            &env,
+            &names,
+            "now",
+            &routing("kds", vec![st(GRILL, "Grill", false, None)], routes.clone()),
+        )
+        .unwrap();
+        assert_eq!(kds.items.len(), 1, "the water routes nowhere");
+        assert_eq!(
+            kds.items[0].id, all.items[1].id,
+            "the burger keeps its server id"
+        );
+        assert_eq!(kds.items[0].station_id.as_deref(), Some(GRILL));
+        assert_eq!(kds.items[0].station_name.as_deref(), Some("Grill"));
+        let till = projection_from_envelope(
+            &env,
+            &names,
+            "now",
+            &routing(
+                "till",
+                vec![st(GRILL, "Grill", false, None)],
+                routes.clone(),
+            ),
+        )
+        .unwrap();
+        assert_eq!(till.items.len(), 2);
+        assert!(projection_from_envelope(
+            &env,
+            &names,
+            "now",
+            &routing("off", vec![], routes.clone())
+        )
+        .is_none());
+        let only_water = envelope(&[WATER]);
+        assert!(
+            projection_from_envelope(
+                &only_water,
+                &names,
+                "now",
+                &routing("kds", vec![st(GRILL, "Grill", false, None)], routes)
+            )
+            .is_none(),
+            "nothing left: no projection, as the server emits no ticket"
+        );
+    }
+
+    #[test]
+    fn the_effective_rule_follows_the_branch_unless_the_till_overrides() {
+        use KitchenChitOverride::*;
+        assert!(auto_chits_on(Some("auto_after_receipt"), Follow));
+        assert!(!auto_chits_on(Some("on_tap"), Follow));
+        assert!(
+            !auto_chits_on(None, Follow),
+            "a row without the key is today's tap"
+        );
+        assert!(!auto_chits_on(Some("something_new"), Follow));
+        for rule in [Some("on_tap"), Some("auto_after_receipt"), None] {
+            assert!(auto_chits_on(rule, Always));
+            assert!(!auto_chits_on(rule, Never));
+        }
+        assert_eq!(KitchenChitOverride::parse("always"), Some(Always));
+        assert_eq!(KitchenChitOverride::parse("Always"), None);
+        assert_eq!(KitchenChitOverride::default(), Follow);
+        for o in [Follow, Always, Never] {
+            assert_eq!(KitchenChitOverride::parse(o.as_str()), Some(o));
+        }
+    }
+
+    #[test]
+    fn kitchen_bound_matrix() {
+        let grill_routes = models::StationRoutes {
+            categories: vec![],
+            items: vec![models::ItemRoute::new(uid(ITEM), uid(GRILL))],
+        };
+        let stations = [st(GRILL, "Grill", false, Some("10.0.0.5"))];
+        let bound = |mode, routes: &models::StationRoutes, stations: &[KdsStationView], item| {
+            kitchen_bound_target(mode, Some(routes), stations, item, None)
+        };
+        // No kitchen, screens, or never asked: no chit at all.
+        for mode in [Some("off"), Some("kds"), Some("weird"), None] {
+            assert_eq!(
+                bound(mode, &grill_routes, &stations, ITEM),
+                None,
+                "{mode:?}"
+            );
+        }
+        // till / both, a routed item: its station's printer.
+        for mode in [Some("till"), Some("both")] {
+            let t = bound(mode, &grill_routes, &stations, ITEM).unwrap();
+            assert_eq!(t.station_name.as_deref(), Some("Grill"));
+            assert_eq!(t.host.as_deref(), Some("10.0.0.5"));
+            // An unrouted item (water) with an active station and no default: none.
+            assert_eq!(bound(mode, &grill_routes, &stations, CAT), None);
+        }
+        // A category route counts.
+        let by_cat = models::StationRoutes {
+            categories: vec![models::CategoryRoute::new(uid(CAT), uid(GRILL))],
+            items: vec![],
+        };
+        assert!(
+            kitchen_bound_target(Some("till"), Some(&by_cat), &stations, ITEM, Some(CAT)).is_some()
+        );
+        assert!(kitchen_bound_target(Some("till"), Some(&by_cat), &stations, ITEM, None).is_none());
+        // The default station takes the unrouted.
+        let with_default = [st(BAR, "Bar", true, Some("10.0.0.9"))];
+        let t = bound(Some("both"), &no_routes(), &with_default, ITEM).unwrap();
+        assert_eq!(t.station_name.as_deref(), Some("Bar"));
+        // A routed station without a printer still takes the dish: the chit goes to the till.
+        let no_printer = [st(GRILL, "Grill", false, None)];
+        let t = bound(Some("till"), &grill_routes, &no_printer, ITEM).unwrap();
+        assert!(t.is_till());
+        // No active station at all: every line, on the till printer.
+        let mut off = st(GRILL, "Grill", false, Some("10.0.0.5"));
+        off.is_active = false;
+        for set in [&[][..], &[off][..]] {
+            let t = bound(Some("till"), &grill_routes, set, ITEM).unwrap();
+            assert!(t.is_till());
+            assert!(bound(Some("till"), &no_routes(), set, CAT).is_some());
+        }
+        // Routes UNKNOWN (an older backend): active stations, no default, every
+        // line is bound; with no routes the chit goes to the till printer.
+        for item in [ITEM, CAT] {
+            let t = kitchen_bound_target(Some("till"), None, &stations, item, None).unwrap();
+            assert!(t.is_till());
+        }
+        let t = kitchen_bound_target(Some("both"), None, &with_default, ITEM, None).unwrap();
+        assert_eq!(
+            t.station_name.as_deref(),
+            Some("Bar"),
+            "the default station, as the Kitchen button"
+        );
+        assert_eq!(
+            kitchen_bound_target(Some("kds"), None, &stations, ITEM, None),
+            None
+        );
+        // A route to an INACTIVE station does not count: the item falls through
+        // to the default station, or gets none without one.
+        let mut grill_off = st(GRILL, "Grill", false, Some("10.0.0.5"));
+        grill_off.is_active = false;
+        let bar = st(BAR, "Bar", false, Some("10.0.0.9"));
+        assert_eq!(
+            bound(
+                Some("till"),
+                &grill_routes,
+                &[grill_off.clone(), bar.clone()],
+                ITEM
+            ),
+            None
+        );
+        let bar_default = st(BAR, "Bar", true, Some("10.0.0.9"));
+        assert!(bound(Some("till"), &grill_routes, &[grill_off, bar_default], ITEM).is_some());
     }
 }

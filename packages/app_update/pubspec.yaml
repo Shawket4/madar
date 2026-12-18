@@ -1,0 +1,19 @@
+name: app_update
+description: "Windows over-the-air updates for the Madar Flutter apps (the POS and the dashboard): the check timer, the prompts, the mandatory screen, the settings row and the headless starts. The Rust core decides and verifies (madar-core updates.rs); this only sequences and draws."
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+dependencies:
+  design_system: ^0.1.0
+  flutter:
+    sdk: flutter
+  package_info_plus: ^10.2.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

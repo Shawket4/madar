@@ -17,25 +17,35 @@ pub struct RefundFull {
     pub amount: i32,
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
-    #[serde(rename = "client_ref", skip_serializing_if = "Option::is_none")]
-    pub client_ref: Option<uuid::Uuid>,
+    #[serde(
+        rename = "client_ref",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Whether `method` meant cash when the refund was issued. Snapshotted.
     #[serde(rename = "is_cash")]
     pub is_cash: bool,
     #[serde(rename = "issued_at")]
-    pub issued_at: chrono::DateTime<chrono::FixedOffset>,
+    pub issued_at: String,
     #[serde(rename = "issued_by")]
     pub issued_by: uuid::Uuid,
     #[serde(rename = "issued_by_name")]
     pub issued_by_name: String,
     #[serde(rename = "method")]
     pub method: String,
-    #[serde(rename = "note", skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
+    #[serde(
+        rename = "note",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub note: Option<Option<String>>,
     #[serde(rename = "order_id")]
     pub order_id: uuid::Uuid,
     /// One of the [`RefundReason`] spellings.
@@ -64,10 +74,10 @@ impl RefundFull {
     pub fn new(
         amount: i32,
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_cash: bool,
-        issued_at: chrono::DateTime<chrono::FixedOffset>,
+        issued_at: String,
         issued_by: uuid::Uuid,
         issued_by_name: String,
         method: String,

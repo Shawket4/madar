@@ -130,8 +130,8 @@ pub struct ListTillsParams {
     pub device_id: Option<String>,
     /// Only tills opened while another was open, or with a disagreed reconciliation.
     pub flagged: Option<bool>,
-    pub from: Option<chrono::DateTime<chrono::FixedOffset>>,
-    pub to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    pub from: Option<String>,
+    pub to: Option<String>,
     pub page: Option<i64>,
     pub per_page: Option<i64>,
 }

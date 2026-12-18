@@ -25,14 +25,14 @@ pub struct Refund {
     )]
     pub client_ref: Option<Option<uuid::Uuid>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     /// Whether `method` meant cash when the refund was issued. Snapshotted.
     #[serde(rename = "is_cash")]
     pub is_cash: bool,
     #[serde(rename = "issued_at")]
-    pub issued_at: chrono::DateTime<chrono::FixedOffset>,
+    pub issued_at: String,
     #[serde(rename = "issued_by")]
     pub issued_by: uuid::Uuid,
     #[serde(rename = "issued_by_name")]
@@ -72,10 +72,10 @@ impl Refund {
     pub fn new(
         amount: i32,
         branch_id: uuid::Uuid,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_cash: bool,
-        issued_at: chrono::DateTime<chrono::FixedOffset>,
+        issued_at: String,
         issued_by: uuid::Uuid,
         issued_by_name: String,
         method: String,

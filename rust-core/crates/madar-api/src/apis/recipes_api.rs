@@ -28,6 +28,17 @@ pub struct DeleteDrinkRecipeParams {
     pub size: String,
 }
 
+/// struct for passing parameters to the method [`get_recipe_book`]
+#[derive(Clone, Debug)]
+pub struct GetRecipeBookParams {
+    pub org_id: String,
+    pub category_id: Option<String>,
+    /// Case-insensitive filter on the item name (as `/costing/catalog`).
+    pub search: Option<String>,
+    /// `true` → only items with a recipe on some size; `false` → only items with none; absent → all.
+    pub has_recipe: Option<bool>,
+}
+
 /// struct for passing parameters to the method [`list_addon_ingredients`]
 #[derive(Clone, Debug)]
 pub struct ListAddonIngredientsParams {
@@ -82,6 +93,7 @@ pub enum DeleteAddonIngredientError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -90,6 +102,20 @@ pub enum DeleteAddonIngredientError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteDrinkRecipeError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_recipe_book`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetRecipeBookError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -173,6 +199,7 @@ pub enum UpsertAddonIngredientError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -186,6 +213,7 @@ pub enum UpsertDrinkRecipeError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -261,6 +289,59 @@ pub async fn delete_drink_recipe(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteDrinkRecipeError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_recipe_book(
+    configuration: &configuration::Configuration,
+    params: GetRecipeBookParams,
+) -> Result<models::RecipeBook, Error<GetRecipeBookError>> {
+    let uri_str = format!("{}/recipes/book", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("org_id", &params.org_id.to_string())]);
+    if let Some(ref param_value) = params.category_id {
+        req_builder = req_builder.query(&[("category_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.search {
+        req_builder = req_builder.query(&[("search", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.has_recipe {
+        req_builder = req_builder.query(&[("has_recipe", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::RecipeBook`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::RecipeBook`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetRecipeBookError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -503,7 +584,7 @@ pub async fn put_recipe_steps(
 pub async fn upsert_addon_ingredient(
     configuration: &configuration::Configuration,
     params: UpsertAddonIngredientParams,
-) -> Result<models::AddonIngredient, Error<UpsertAddonIngredientError>> {
+) -> Result<(), Error<UpsertAddonIngredientError>> {
     let uri_str = format!(
         "{}/recipes/addons/{addon_item_id}",
         configuration.base_path,
@@ -525,20 +606,9 @@ pub async fn upsert_addon_ingredient(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AddonIngredient`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AddonIngredient`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpsertAddonIngredientError> = serde_json::from_str(&content).ok();
@@ -553,7 +623,7 @@ pub async fn upsert_addon_ingredient(
 pub async fn upsert_drink_recipe(
     configuration: &configuration::Configuration,
     params: UpsertDrinkRecipeParams,
-) -> Result<models::DrinkRecipe, Error<UpsertDrinkRecipeError>> {
+) -> Result<(), Error<UpsertDrinkRecipeError>> {
     let uri_str = format!(
         "{}/recipes/drinks/{menu_item_id}",
         configuration.base_path,
@@ -575,20 +645,9 @@ pub async fn upsert_drink_recipe(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::DrinkRecipe`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::DrinkRecipe`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpsertDrinkRecipeError> = serde_json::from_str(&content).ok();

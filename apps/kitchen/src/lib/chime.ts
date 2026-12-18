@@ -1,6 +1,7 @@
 /*
- * KB-5: the new-order chime. One player, made on first use; it rings with the
- * iPad's silent switch on, because a kitchen screen is never meant to be quiet.
+ * KB-5: the new-order chime (from madar #21). One player, made on first use;
+ * it rings with the iPad's silent switch on, because a kitchen screen is never
+ * meant to be quiet.
  */
 import { createAudioPlayer, setAudioModeAsync } from "expo-audio";
 

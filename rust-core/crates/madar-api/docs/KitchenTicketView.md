@@ -6,8 +6,8 @@ Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | 
 **close_reason** | Option<**String**> | `bumped`, `settled`, `voided` or `retired` — see [`CloseReason`]. | [optional]
-**closed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> | When the ticket left the kitchen's attention for good; `null` while it is live. A till queue that shows history renders closed tickets greyed; the KDS feed never returns them. | [optional]
-**created_at** | **chrono::DateTime<chrono::FixedOffset>** |  | 
+**closed_at** | Option<**String**> | When the ticket left the kitchen's attention for good; `null` while it is live. A till queue that shows history renders closed tickets greyed; the KDS feed never returns them. | [optional]
+**created_at** | **String** |  | 
 **id** | **uuid::Uuid** |  | 
 **items** | [**Vec<models::KitchenTicketItemView>**](KitchenTicketItemView.md) |  | 
 **kitchen_ref** | Option<**String**> |  | [optional]

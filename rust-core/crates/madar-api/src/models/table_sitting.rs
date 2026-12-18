@@ -21,7 +21,7 @@ pub struct TableSitting {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     /// The customer the sitting belongs to, when one is known: the sale's once settled (a settle may name one the bill never had), else the bill's. Read through the merge chain, so it is always a live customer.
     #[serde(
         rename = "customer_id",
@@ -51,7 +51,7 @@ pub struct TableSitting {
     pub open_ticket_id: uuid::Uuid,
     /// When the party's bill was opened — the closest thing the server has to when they sat down.
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     /// The settled sale, when the bill became one.
     #[serde(
         rename = "order_id",
@@ -69,7 +69,7 @@ pub struct TableSitting {
     pub order_number: Option<Option<i32>>,
     /// When the party sat down: the seat hold's stamp when they were seated before ordering, else the bill's opening.
     #[serde(rename = "seated_at")]
-    pub seated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub seated_at: String,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(
@@ -94,8 +94,8 @@ impl TableSitting {
     pub fn new(
         minutes: i64,
         open_ticket_id: uuid::Uuid,
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
-        seated_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
+        seated_at: String,
         status: String,
     ) -> TableSitting {
         TableSitting {

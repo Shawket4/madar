@@ -19,20 +19,35 @@ pub struct PayrollPeriod {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub closed_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub closed_at: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "employee_count")]
     pub employee_count: i32,
     #[serde(rename = "end_date")]
-    pub end_date: chrono::NaiveDate,
+    pub end_date: String,
+    #[serde(
+        rename = "full_end",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub full_end: Option<Option<String>>,
+    /// A bridge after the pay day changed (STAFF-8): the whole month it is part of, first and last day. Its base and monthly lines are paid for its days over that month's days. `null` = a full period.
+    #[serde(
+        rename = "full_start",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub full_start: Option<Option<String>>,
     #[serde(
         rename = "generated_at",
         default,
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub generated_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub generated_at: Option<Option<String>>,
     #[serde(
         rename = "generated_by",
         default,
@@ -52,35 +67,37 @@ pub struct PayrollPeriod {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub paid_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub paid_at: Option<Option<String>>,
     #[serde(rename = "start_date")]
-    pub start_date: chrono::NaiveDate,
+    pub start_date: String,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "total_net_piastres")]
     pub total_net_piastres: i64,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl PayrollPeriod {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         employee_count: i32,
-        end_date: chrono::NaiveDate,
+        end_date: String,
         id: uuid::Uuid,
         name: String,
         org_id: uuid::Uuid,
-        start_date: chrono::NaiveDate,
+        start_date: String,
         status: String,
         total_net_piastres: i64,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> PayrollPeriod {
         PayrollPeriod {
             closed_at: None,
             created_at,
             employee_count,
             end_date,
+            full_end: None,
+            full_start: None,
             generated_at: None,
             generated_by: None,
             id,

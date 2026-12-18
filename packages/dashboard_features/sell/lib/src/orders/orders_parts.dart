@@ -108,7 +108,7 @@ class _ExcludeListState extends ConsumerState<_ExcludeList> {
     final notifier = ref.read(excludedItemsProvider(org).notifier);
     final AsyncValue<List<MenuItem>> menu = org == null
         ? const AsyncData(<MenuItem>[])
-        : ref.watch(ordersMenuItemsProvider(org));
+        : ref.watch(ordersMenuItemsInOrderProvider(org));
     final options = [
       for (final m in menu.value ?? const <MenuItem>[])
         (m.id, translatedName(m.name, m.nameTranslations, lang)),

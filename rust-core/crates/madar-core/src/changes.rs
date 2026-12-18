@@ -41,6 +41,14 @@ pub const CATALOG: &str = "catalog";
 pub const PAYMENT_METHODS: &str = "payment_methods";
 /// The outbox (queued / failed counts, the sync center).
 pub const OUTBOX: &str = "outbox";
+/// Tap to identify: the taps waiting for this till's answer (`tap.rs`).
+pub const TAPS: &str = "loyalty_taps";
+/// The order flow: units waiting to be handed over (`order_flow.rs`).
+pub const ORDER_FLOW: &str = "order_flow";
+/// The customers list and their profiles (`customers.rs`,
+/// `customer_profile.rs`): one added or edited here, by a LAN peer, or by the
+/// feed (a sale that changed someone's profile).
+pub const CUSTOMERS: &str = "customers";
 /// Sync health (cursor, phase, freshness).
 pub const SYNC: &str = "sync";
 /// Everything — a lagging subscriber re-reads every board.
@@ -48,8 +56,22 @@ pub const ALL: &str = "*";
 
 /// Every logical table name a subscriber may see (besides [`ALL`]).
 pub const TABLES: &[&str] = &[
-    TILLS, ORDERS, CASH_MOVEMENTS, REFUNDS, OPEN_TICKETS, KITCHEN, DELIVERY, BOOKINGS, FLOOR, CATALOG,
-    PAYMENT_METHODS, OUTBOX, SYNC,
+    TILLS,
+    ORDERS,
+    CASH_MOVEMENTS,
+    REFUNDS,
+    OPEN_TICKETS,
+    KITCHEN,
+    DELIVERY,
+    BOOKINGS,
+    FLOOR,
+    CATALOG,
+    PAYMENT_METHODS,
+    OUTBOX,
+    SYNC,
+    TAPS,
+    ORDER_FLOW,
+    CUSTOMERS,
 ];
 
 /// The logical table a changefeed wire type lands in.
@@ -64,6 +86,8 @@ pub fn table_for_sync_type(ty: &str) -> &'static str {
         "delivery" => DELIVERY,
         "booking" => BOOKINGS,
         "staff_drink" => ORDERS,
+        "order_flow" => ORDER_FLOW,
+        "customer" => CUSTOMERS,
         "floor_section" | "floor_table" | "table_occupancy" | "table_transfer" => FLOOR,
         "payment_method" | "payment_availability" => PAYMENT_METHODS,
         _ => CATALOG,
@@ -76,28 +100,69 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
     let mut t = vec![OUTBOX];
     t.extend_from_slice(match op_type {
         "open_till" | "open_shift" | "close_till" | "close_shift" => &[TILLS][..],
-        "create_order" | "void_order" => &[ORDERS, TILLS][..],
-        "refund_order" => &[REFUNDS, ORDERS, TILLS][..],
+        // A sale rung here is in the order flow at once (a local unit), and
+        // a visit of the customer it names (the Customers tab).
+        "create_order" => &[ORDERS, TILLS, ORDER_FLOW, CUSTOMERS][..],
+        "void_order" => &[ORDERS, TILLS, CUSTOMERS][..],
+        "order_flow_event" => &[ORDER_FLOW][..],
+        // A refund changes what the customer it names spent.
+        "refund_order" => &[REFUNDS, ORDERS, TILLS, CUSTOMERS][..],
         "cash_movement" => &[CASH_MOVEMENTS, TILLS][..],
-        "spot_report_view" => &[TILLS][..],
+        "spot_report_view" | "drawer_opened" => &[TILLS][..],
         // The pool count lives on the order screen, beside the cart it is spent from.
         "record_staff_drink" => &[ORDERS][..],
         // The history row and the sale's detail show who it is for.
-        "attach_customer" => &[ORDERS][..],
+        "attach_customer" => &[ORDERS, CUSTOMERS][..],
+        "create_customer" | "update_customer" => &[CUSTOMERS][..],
         // The bill's header and the bills list show who it is for.
         "set_ticket_customer" => &[OPEN_TICKETS][..],
-        "settle_open_ticket" => &[OPEN_TICKETS, ORDERS, TILLS, FLOOR][..],
-        "open_ticket" | "ticket_add_round" | "void_ticket" | "void_ticket_line" => {
-            &[OPEN_TICKETS, FLOOR, KITCHEN][..]
-        }
+        "settle_open_ticket" => &[OPEN_TICKETS, ORDERS, TILLS, FLOOR, CUSTOMERS][..],
+        "open_ticket" | "ticket_add_round" => &[OPEN_TICKETS, FLOOR, KITCHEN, ORDER_FLOW][..],
+        "void_ticket" | "void_ticket_line" => &[OPEN_TICKETS, FLOOR, KITCHEN][..],
         "bump_kitchen" | "unbump_kitchen" | "send_cart_to_kitchen" => &[KITCHEN][..],
         "seat_booking" | "no_show_booking" => &[BOOKINGS, FLOOR][..],
-        "swap_tables" | "create_table_transfer" | "cancel_table_transfer" | "fulfill_table_transfer"
-        | "clear_table" | "hold_table" | "release_table" => &[FLOOR][..],
-        // A LAN peer's op mirrored here: its bills and kitchen work overlay the boards.
-        "lan_mirror" => &[OPEN_TICKETS, KITCHEN, FLOOR, ORDERS, TILLS, CASH_MOVEMENTS, REFUNDS][..],
+        "swap_tables"
+        | "create_table_transfer"
+        | "cancel_table_transfer"
+        | "fulfill_table_transfer"
+        | "clear_table"
+        | "hold_table"
+        | "release_table" => &[FLOOR][..],
+        // A LAN peer's op mirrored here: its bills and kitchen work overlay the
+        // boards. The Customers tab only for a customer op or a sale
+        // (`lan_mirror_tables`), not for every bump.
+        "lan_mirror" => &[
+            OPEN_TICKETS,
+            KITCHEN,
+            FLOOR,
+            ORDERS,
+            TILLS,
+            CASH_MOVEMENTS,
+            REFUNDS,
+            ORDER_FLOW,
+        ][..],
         _ => &[][..],
     });
+    t
+}
+
+/// The tables a LAN peer's mirrored op touches: the boards, and the Customers
+/// tab when the op is a customer's add or edit or a sale that may name one
+/// (review U1, S7: a busy kitchen's bumps must not re-read the customers).
+pub fn lan_mirror_tables(inner_op: &str) -> Vec<&'static str> {
+    let mut t = tables_for_op("lan_mirror");
+    if matches!(
+        inner_op,
+        "create_customer"
+            | "update_customer"
+            | "create_order"
+            | "void_order"
+            | "refund_order"
+            | "settle_open_ticket"
+            | "attach_customer"
+    ) {
+        t.push(CUSTOMERS);
+    }
     t
 }
 
@@ -124,6 +189,12 @@ pub fn tables_for_event(event_type: &str) -> Vec<&'static str> {
     }
     if has("till.") {
         t.push(TILLS);
+    }
+    if has("order_flow.") {
+        t.push(ORDER_FLOW);
+    }
+    if has("customer.") {
+        t.push(CUSTOMERS);
     }
     if has("sync.") {
         t.push(SYNC);
@@ -225,7 +296,10 @@ mod tests {
         c.emit([TILLS, ORDERS]);
         c.emit([OUTBOX]);
         let got = sub.next(Duration::from_millis(10)).await.unwrap();
-        assert_eq!(got, vec![ORDERS.to_string(), OUTBOX.to_string(), TILLS.to_string()]);
+        assert_eq!(
+            got,
+            vec![ORDERS.to_string(), OUTBOX.to_string(), TILLS.to_string()]
+        );
     }
 
     #[tokio::test]
@@ -235,7 +309,10 @@ mod tests {
         for _ in 0..600 {
             c.emit([ORDERS]);
         }
-        assert_eq!(sub.next(Duration::ZERO).await.unwrap(), vec![ALL.to_string()]);
+        assert_eq!(
+            sub.next(Duration::ZERO).await.unwrap(),
+            vec![ALL.to_string()]
+        );
     }
 
     #[test]
@@ -264,7 +341,13 @@ mod tests {
 
     #[test]
     fn money_ops_touch_the_till() {
-        for op in ["create_order", "void_order", "refund_order", "cash_movement", "settle_open_ticket"] {
+        for op in [
+            "create_order",
+            "void_order",
+            "refund_order",
+            "cash_movement",
+            "settle_open_ticket",
+        ] {
             assert!(tables_for_op(op).contains(&TILLS), "{op}");
             assert!(tables_for_op(op).contains(&OUTBOX), "{op}");
         }

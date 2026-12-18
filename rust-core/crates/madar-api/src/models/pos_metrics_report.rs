@@ -19,7 +19,7 @@ pub struct PosMetricsReport {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     #[serde(rename = "gross_sales")]
     pub gross_sales: i64,
     /// Always 24 rows, hour 0 first.
@@ -48,7 +48,7 @@ pub struct PosMetricsReport {
     #[serde(rename = "timezone")]
     pub timezone: String,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
     /// Top [`TOP_ITEMS`] by quantity (then revenue, then name).
     #[serde(rename = "top_items")]
     pub top_items: Vec<models::PosMetricsItem>,
@@ -58,16 +58,16 @@ pub struct PosMetricsReport {
     pub voided_count: i64,
     /// `[window_from, window_to)`: local midnight of `from` to local midnight after `to`.
     #[serde(rename = "window_from")]
-    pub window_from: chrono::DateTime<chrono::FixedOffset>,
+    pub window_from: String,
     #[serde(rename = "window_to")]
-    pub window_to: chrono::DateTime<chrono::FixedOffset>,
+    pub window_to: String,
 }
 
 impl PosMetricsReport {
     pub fn new(
         average_ticket: i64,
         branch_id: uuid::Uuid,
-        from: chrono::NaiveDate,
+        from: String,
         gross_sales: i64,
         hourly: Vec<models::PosMetricsHour>,
         net_sales: i64,
@@ -78,12 +78,12 @@ impl PosMetricsReport {
         refunds_issued_count: i64,
         tenders: Vec<models::PosMetricsTender>,
         timezone: String,
-        to: chrono::NaiveDate,
+        to: String,
         top_items: Vec<models::PosMetricsItem>,
         voided_amount: i64,
         voided_count: i64,
-        window_from: chrono::DateTime<chrono::FixedOffset>,
-        window_to: chrono::DateTime<chrono::FixedOffset>,
+        window_from: String,
+        window_to: String,
     ) -> PosMetricsReport {
         PosMetricsReport {
             average_ticket,

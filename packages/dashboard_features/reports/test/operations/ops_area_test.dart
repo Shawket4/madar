@@ -19,6 +19,8 @@ const _reportPaths = [
   '/reports/staff',
   '/reports/staff-pool',
   '/reports/tills',
+  '/reports/payouts',
+  '/reports/order-flow',
 ];
 
 /// The sidebar's leaves (their paths), top to bottom, every group opened.
@@ -51,7 +53,7 @@ List<String> _sidebarWords() => [
 ];
 
 void main() {
-  testWidgets('REP-ALL-001 the Reports group lists its nine leaves in order; '
+  testWidgets('REP-ALL-001 the Reports group lists its eleven leaves in order; '
       'Operations is the active one', (tester) async {
     final h = await pumpOps(tester);
     final leaves = await _leaves(h);
@@ -61,7 +63,11 @@ void main() {
     ], _reportPaths);
     final words = _sidebarWords();
     expect(words, contains(h.t('nav.reports')));
-    for (final k in ['nav.reportsStaffPool', 'nav.reportsBundles']) {
+    for (final k in [
+      'nav.reportsStaffPool',
+      'nav.reportsBundles',
+      'nav.reportsPayouts',
+    ]) {
       expect(words, contains(h.t(k)));
     }
     final active = tester.widget<DashSidebar>(find.byType(DashSidebar)).path;
@@ -78,9 +84,8 @@ void main() {
   });
 
   testWidgets('REP-ALL-002 / 003 leaf gates: without till.read.branch no '
-      'Tills (plain till.read is not enough); without reports.read no Basira', (
-    tester,
-  ) async {
+      'Tills and no Pay-outs (plain till.read is not enough); without '
+      'reports.read no Basira', (tester) async {
     final s = opsServer();
     authzWithout(s.server, Persona.owner, {
       Cap.tillReadBranch,
@@ -90,6 +95,7 @@ void main() {
     expect(h.container.read(authzProvider).can(Cap.tillRead), isTrue);
     final leaves = await _leaves(h);
     expect(leaves, isNot(contains('/reports/tills')));
+    expect(leaves, isNot(contains('/reports/payouts')));
     expect(leaves, isNot(contains('/basira')));
     expect(leaves, contains('/reports/operations'));
   });

@@ -4,8 +4,8 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**check_in_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**check_out_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**check_in_at** | Option<**String**> |  | [optional]
+**check_out_at** | Option<**String**> |  | [optional]
 **notes** | Option<**String**> |  | [optional]
 **reason** | **String** | Required — corrections are audited. | 
 **status** | Option<**String**> |  | [optional]

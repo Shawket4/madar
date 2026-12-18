@@ -14,11 +14,19 @@ use serde::{Deserialize, Serialize};
 /// SignupResponse : A session like `POST /auth/login`'s, for the owner just made, plus the ids the dashboard lands on.
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SignupResponse {
+    /// Features the org has as add-ons beside its plan (Rewards by Madar: `[\"loyalty\"]` on Free). Additive: an old client ignores it and sees the plan alone.
+    #[serde(rename = "addons", skip_serializing_if = "Option::is_none")]
+    pub addons: Option<Vec<String>>,
     #[serde(rename = "currency_code")]
     pub currency_code: String,
     /// The person's open till at the branch they signed into (any device), so the device can resume it or show where it is open.
-    #[serde(rename = "open_till", skip_serializing_if = "Option::is_none")]
-    pub open_till: Option<Box<models::TillBrief>>,
+    #[serde(
+        rename = "open_till",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub open_till: Option<Option<Box<models::TillBrief>>>,
     /// The organization's plan: `free` | `paid` (`madar-plan`; an old client that does not read it behaves as before, and a missing value is `paid`). A till also learns it from the sync feed's branch settings.
     #[serde(rename = "plan", skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
@@ -58,6 +66,7 @@ impl SignupResponse {
         org_id: uuid::Uuid,
     ) -> SignupResponse {
         SignupResponse {
+            addons: None,
             currency_code,
             open_till: None,
             plan: None,

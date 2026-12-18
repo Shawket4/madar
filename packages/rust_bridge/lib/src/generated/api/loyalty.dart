@@ -6,6 +6,46 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+/// The gift's part of the Charge screen.
+class GiftBoardView {
+  final bool open;
+  final String headline;
+  final Uint32List eligible;
+  final int? line;
+  final PlatformInt64 coveredMinor;
+  final String? note;
+
+  const GiftBoardView({
+    required this.open,
+    required this.headline,
+    required this.eligible,
+    this.line,
+    required this.coveredMinor,
+    this.note,
+  });
+
+  @override
+  int get hashCode =>
+      open.hashCode ^
+      headline.hashCode ^
+      eligible.hashCode ^
+      line.hashCode ^
+      coveredMinor.hashCode ^
+      note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GiftBoardView &&
+          runtimeType == other.runtimeType &&
+          open == other.open &&
+          headline == other.headline &&
+          eligible == other.eligible &&
+          line == other.line &&
+          coveredMinor == other.coveredMinor &&
+          note == other.note;
+}
+
 /// What came of pressing "add points" on a sale.
 ///
 /// Three outcomes a teller must be able to tell apart — added, already
@@ -33,6 +73,9 @@ class LoyaltyAwardOutcome {
   /// Ready-made line under it, localized.
   final String detail;
 
+  /// What each track earned, track 1 first; empty on a one-track card.
+  final List<LoyaltyTrackAward> tracks;
+
   const LoyaltyAwardOutcome({
     this.member,
     required this.queued,
@@ -40,6 +83,7 @@ class LoyaltyAwardOutcome {
     required this.pointsAwarded,
     required this.headline,
     required this.detail,
+    required this.tracks,
   });
 
   @override
@@ -49,7 +93,8 @@ class LoyaltyAwardOutcome {
       alreadyCollected.hashCode ^
       pointsAwarded.hashCode ^
       headline.hashCode ^
-      detail.hashCode;
+      detail.hashCode ^
+      tracks.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -61,7 +106,48 @@ class LoyaltyAwardOutcome {
           alreadyCollected == other.alreadyCollected &&
           pointsAwarded == other.pointsAwarded &&
           headline == other.headline &&
-          detail == other.detail;
+          detail == other.detail &&
+          tracks == other.tracks;
+}
+
+/// The birthday gift as the till shows it.
+class LoyaltyGiftView {
+  final bool open;
+  final String validUntil;
+  final String untilLabel;
+
+  /// "Any item" may be the gift (api v1.24.0+; else the scan's).
+  final bool? anyItem;
+
+  /// The whole reward catalogue (api v1.24.0+; else the scan's rewards).
+  final List<String>? rewardItemIds;
+
+  const LoyaltyGiftView({
+    required this.open,
+    required this.validUntil,
+    required this.untilLabel,
+    this.anyItem,
+    this.rewardItemIds,
+  });
+
+  @override
+  int get hashCode =>
+      open.hashCode ^
+      validUntil.hashCode ^
+      untilLabel.hashCode ^
+      anyItem.hashCode ^
+      rewardItemIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoyaltyGiftView &&
+          runtimeType == other.runtimeType &&
+          open == other.open &&
+          validUntil == other.validUntil &&
+          untilLabel == other.untilLabel &&
+          anyItem == other.anyItem &&
+          rewardItemIds == other.rewardItemIds;
 }
 
 /// One line of the member's recent history, already phrased for display.
@@ -148,6 +234,10 @@ class LoyaltyMemberView {
   /// What to call the balance on screen — "points" or "orders".
   final String balanceLabel;
 
+  /// Every stamp track, track 1 first, when the shop runs more than one;
+  /// empty otherwise (and then every screen is today's).
+  final List<LoyaltyTrackView> tracks;
+
   const LoyaltyMemberView({
     required this.id,
     required this.name,
@@ -161,6 +251,7 @@ class LoyaltyMemberView {
     required this.canRedeem,
     required this.progressLabel,
     required this.balanceLabel,
+    required this.tracks,
   });
 
   @override
@@ -176,7 +267,8 @@ class LoyaltyMemberView {
       pointsToNextReward.hashCode ^
       canRedeem.hashCode ^
       progressLabel.hashCode ^
-      balanceLabel.hashCode;
+      balanceLabel.hashCode ^
+      tracks.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -194,7 +286,8 @@ class LoyaltyMemberView {
           pointsToNextReward == other.pointsToNextReward &&
           canRedeem == other.canRedeem &&
           progressLabel == other.progressLabel &&
-          balanceLabel == other.balanceLabel;
+          balanceLabel == other.balanceLabel &&
+          tracks == other.tracks;
 }
 
 /// The branch's programme, as the till needs it. Three facts, not the
@@ -325,6 +418,12 @@ class LoyaltyScanView {
   /// The shop's ceiling on reward items per order.
   final PlatformInt64? maxRewardsPerOrder;
 
+  /// Tracks 2-4's rewards; empty on a one-track card.
+  final List<LoyaltyTrackRewardsView> trackRewards;
+
+  /// The birthday gift; `None` without one (and from an older server).
+  final LoyaltyGiftView? birthdayGift;
+
   const LoyaltyScanView({
     required this.member,
     required this.rewards,
@@ -332,6 +431,8 @@ class LoyaltyScanView {
     required this.anyItem,
     required this.anyItemCost,
     this.maxRewardsPerOrder,
+    required this.trackRewards,
+    this.birthdayGift,
   });
 
   @override
@@ -341,7 +442,9 @@ class LoyaltyScanView {
       recent.hashCode ^
       anyItem.hashCode ^
       anyItemCost.hashCode ^
-      maxRewardsPerOrder.hashCode;
+      maxRewardsPerOrder.hashCode ^
+      trackRewards.hashCode ^
+      birthdayGift.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -353,7 +456,132 @@ class LoyaltyScanView {
           recent == other.recent &&
           anyItem == other.anyItem &&
           anyItemCost == other.anyItemCost &&
-          maxRewardsPerOrder == other.maxRewardsPerOrder;
+          maxRewardsPerOrder == other.maxRewardsPerOrder &&
+          trackRewards == other.trackRewards &&
+          birthdayGift == other.birthdayGift;
+}
+
+/// A track's balance once the ticked rewards are taken.
+class LoyaltyTrackAfter {
+  final int position;
+  final String name;
+  final PlatformInt64 balanceAfter;
+
+  const LoyaltyTrackAfter({
+    required this.position,
+    required this.name,
+    required this.balanceAfter,
+  });
+
+  @override
+  int get hashCode => position.hashCode ^ name.hashCode ^ balanceAfter.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoyaltyTrackAfter &&
+          runtimeType == other.runtimeType &&
+          position == other.position &&
+          name == other.name &&
+          balanceAfter == other.balanceAfter;
+}
+
+/// One track's share of an award.
+class LoyaltyTrackAward {
+  final int position;
+  final String name;
+  final PlatformInt64 awarded;
+  final PlatformInt64 balance;
+  final PlatformInt64 size;
+
+  const LoyaltyTrackAward({
+    required this.position,
+    required this.name,
+    required this.awarded,
+    required this.balance,
+    required this.size,
+  });
+
+  @override
+  int get hashCode =>
+      position.hashCode ^
+      name.hashCode ^
+      awarded.hashCode ^
+      balance.hashCode ^
+      size.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoyaltyTrackAward &&
+          runtimeType == other.runtimeType &&
+          position == other.position &&
+          name == other.name &&
+          awarded == other.awarded &&
+          balance == other.balance &&
+          size == other.size;
+}
+
+/// What a track 2-4 offers at the till.
+class LoyaltyTrackRewardsView {
+  final int position;
+  final List<LoyaltyRewardView> rewards;
+
+  const LoyaltyTrackRewardsView({
+    required this.position,
+    required this.rewards,
+  });
+
+  @override
+  int get hashCode => position.hashCode ^ rewards.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoyaltyTrackRewardsView &&
+          runtimeType == other.runtimeType &&
+          position == other.position &&
+          rewards == other.rewards;
+}
+
+/// One stamp track on a member's card.
+class LoyaltyTrackView {
+  final int position;
+  final String name;
+  final PlatformInt64 size;
+  final PlatformInt64 balance;
+  final PlatformInt64 rewardsReady;
+  final String? colour;
+
+  const LoyaltyTrackView({
+    required this.position,
+    required this.name,
+    required this.size,
+    required this.balance,
+    required this.rewardsReady,
+    this.colour,
+  });
+
+  @override
+  int get hashCode =>
+      position.hashCode ^
+      name.hashCode ^
+      size.hashCode ^
+      balance.hashCode ^
+      rewardsReady.hashCode ^
+      colour.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LoyaltyTrackView &&
+          runtimeType == other.runtimeType &&
+          position == other.position &&
+          name == other.name &&
+          size == other.size &&
+          balance == other.balance &&
+          rewardsReady == other.rewardsReady &&
+          colour == other.colour;
 }
 
 /// The rewards section, decided by the core: see `madar_core::loyalty::reward_board`.
@@ -366,6 +594,9 @@ class RewardBoardView {
   final PlatformInt64 coveredMinor;
   final String? adjustedReason;
 
+  /// Each track's balance after the picks; empty on a one-track card.
+  final List<LoyaltyTrackAfter> tracksAfter;
+
   const RewardBoardView({
     required this.lines,
     required this.picks,
@@ -374,6 +605,7 @@ class RewardBoardView {
     required this.unitsClaimed,
     required this.coveredMinor,
     this.adjustedReason,
+    required this.tracksAfter,
   });
 
   @override
@@ -384,7 +616,8 @@ class RewardBoardView {
       balanceAfter.hashCode ^
       unitsClaimed.hashCode ^
       coveredMinor.hashCode ^
-      adjustedReason.hashCode;
+      adjustedReason.hashCode ^
+      tracksAfter.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -397,7 +630,8 @@ class RewardBoardView {
           balanceAfter == other.balanceAfter &&
           unitsClaimed == other.unitsClaimed &&
           coveredMinor == other.coveredMinor &&
-          adjustedReason == other.adjustedReason;
+          adjustedReason == other.adjustedReason &&
+          tracksAfter == other.tracksAfter;
 }
 
 class RewardLineInput {
@@ -465,6 +699,12 @@ class RewardLineState {
   final PlatformInt64 coveredMinor;
   final String costLabel;
 
+  /// The track covering it; 0 when none.
+  final int track;
+
+  /// Two or more: the till asks which track pays, nothing preselected.
+  final Uint32List trackChoices;
+
   const RewardLineState({
     required this.line,
     required this.claimable,
@@ -474,6 +714,8 @@ class RewardLineState {
     this.blockedReason,
     required this.coveredMinor,
     required this.costLabel,
+    required this.track,
+    required this.trackChoices,
   });
 
   @override
@@ -485,7 +727,9 @@ class RewardLineState {
       canAdd.hashCode ^
       blockedReason.hashCode ^
       coveredMinor.hashCode ^
-      costLabel.hashCode;
+      costLabel.hashCode ^
+      track.hashCode ^
+      trackChoices.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -499,17 +743,26 @@ class RewardLineState {
           canAdd == other.canAdd &&
           blockedReason == other.blockedReason &&
           coveredMinor == other.coveredMinor &&
-          costLabel == other.costLabel;
+          costLabel == other.costLabel &&
+          track == other.track &&
+          trackChoices == other.trackChoices;
 }
 
 class RewardPick {
   final int line;
   final int units;
 
-  const RewardPick({required this.line, required this.units});
+  /// The track that pays (1 on a one-track card).
+  final int track;
+
+  const RewardPick({
+    required this.line,
+    required this.units,
+    required this.track,
+  });
 
   @override
-  int get hashCode => line.hashCode ^ units.hashCode;
+  int get hashCode => line.hashCode ^ units.hashCode ^ track.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -517,5 +770,6 @@ class RewardPick {
       other is RewardPick &&
           runtimeType == other.runtimeType &&
           line == other.line &&
-          units == other.units;
+          units == other.units &&
+          track == other.track;
 }

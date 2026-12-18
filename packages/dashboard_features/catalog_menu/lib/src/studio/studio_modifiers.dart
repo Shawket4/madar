@@ -5,7 +5,8 @@
 /// "New group" opens the choice-group editor and attaches what it saves.
 library;
 
-import 'package:dashboard_api/dashboard_api.dart' show GroupOut;
+import 'package:dashboard_api/dashboard_api.dart'
+    show GroupAmount, GroupOut, ItemDose;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:design_system/design_system.dart';
@@ -14,11 +15,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../groups/group_editor_dialog.dart';
+import '../choices/choice_editor_dialog.dart';
+import '../choices/choice_entry.dart';
+import '../groups/group_usage_dialog.dart' show DoseBadge;
 import '../shared/menu_providers.dart';
 import '../shared/menu_queries.dart';
 import '../shared/menu_text.dart';
+import 'studio_dose.dart';
 import 'studio_model.dart';
+import 'studio_providers.dart';
 import 'studio_widgets.dart';
 
 class StudioModifiersSection extends ConsumerWidget {
@@ -27,8 +32,12 @@ class StudioModifiersSection extends ConsumerWidget {
     required this.itemId,
     required this.attached,
     required this.onChanged,
+    this.onGoToRecipe,
     super.key,
   });
+
+  /// A dose's "Go to the recipe" (its deducted-twice warning).
+  final VoidCallback? onGoToRecipe;
 
   final String? orgId;
   final String itemId;
@@ -56,6 +65,22 @@ class StudioModifiersSection extends ConsumerWidget {
                   .value ??
               const <GroupOut>[];
     final attachedIds = {for (final a in attached) a.groupId};
+    // The item's SAVED dose groups, each with its rule and where it starts
+    // per size. A dose group attached in this session has none until the
+    // Studio is saved (it wears its mark from the group list meanwhile).
+    final doseOf = {
+      for (final d
+          in ref.watch(itemDosesProvider(itemId)).value ?? const <ItemDose>[])
+        d.groupId: d,
+    };
+    final ruleOf = <String, GroupAmount>{for (final g in all) g.id: ?g.amount};
+    // The SAVED sizes, in menu order: a dose's starting amount is kept per
+    // saved size label.
+    final studio = ref.watch(menuStudioProvider(itemId)).value;
+    final savedSizes = [
+      for (final z in [...?studio?.sizes]..sort((a, b) => a.sort - b.sort))
+        if (z.isActive) z.label,
+    ];
     // Another item's own options set is not a reusable group.
     final pickable = [
       for (final g in all)
@@ -75,6 +100,8 @@ class StudioModifiersSection extends ConsumerWidget {
       final withRecipes = a.allOptions.any(
         (o) => (o.recipe ?? const []).isNotEmpty,
       );
+      final dose = doseOf[a.groupId];
+      final doseRule = dose?.rule ?? ruleOf[a.groupId];
       return Container(
         key: ValueKey('studio-group-${a.groupId}'),
         padding: const EdgeInsets.all(Space.md),
@@ -106,6 +133,7 @@ class StudioModifiersSection extends ConsumerWidget {
                             ? t('menu.studio.modifiers.single')
                             : t('menu.studio.modifiers.multi'),
                       ),
+                      if (doseRule != null) DoseBadge(doseRule),
                     ],
                   ),
                 ),
@@ -201,53 +229,94 @@ class StudioModifiersSection extends ConsumerWidget {
                     ),
                 ],
               ),
-            Container(
-              padding: const EdgeInsets.only(top: Space.md),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: c.hairline)),
+            if (dose != null)
+              StudioDoseBySize(
+                itemId: itemId,
+                dose: dose,
+                sizes: savedSizes,
+                readOnly: !canEditGroups,
+                onGoToRecipe: onGoToRecipe,
               ),
-              child: Wrap(
-                spacing: Space.xl,
-                runSpacing: Space.sm,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    spacing: Space.xs,
-                    children: [
-                      DashSwitch(
-                        value: a.isRequired,
-                        semanticLabel: t('menu.studio.modifiers.required'),
-                        onChanged: (v) => update(i, a.copyWith(isRequired: v)),
-                      ),
+            // A server from before named stops says nothing of them (S1).
+            if (dose != null && dose.stopsSource != null)
+              StudioDoseStops(
+                itemId: itemId,
+                dose: dose,
+                readOnly: !canEditGroups,
+              ),
+            // A dose is dialled, not picked: its Required / Min / Max are not
+            // asked (what is stored is left as it was).
+            if (doseRule == null)
+              Container(
+                padding: const EdgeInsets.only(top: Space.md),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: c.hairline)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: Space.xs,
+                  children: [
+                    Wrap(
+                      spacing: Space.xl,
+                      runSpacing: Space.sm,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: Space.xs,
+                          children: [
+                            DashSwitch(
+                              value: a.isRequired,
+                              semanticLabel: t(
+                                'menu.studio.modifiers.required',
+                              ),
+                              onChanged: (v) =>
+                                  update(i, a.copyWith(isRequired: v)),
+                            ),
+                            Text(
+                              t('menu.studio.modifiers.required'),
+                              style: DashType.body.copyWith(
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        _CountField(
+                          label: t('menu.studio.modifiers.min'),
+                          value: '${a.min}',
+                          onChanged: (v) => update(
+                            i,
+                            a.copyWith(
+                              min: v.isEmpty ? 0 : int.tryParse(v) ?? 0,
+                            ),
+                          ),
+                        ),
+                        _CountField(
+                          label: t('menu.studio.modifiers.max'),
+                          value: a.max == null ? '' : '${a.max}',
+                          placeholder: t('menu.studio.modifiers.unlimited'),
+                          onChanged: (v) => update(
+                            i,
+                            a.copyWith(
+                              max: () =>
+                                  v.isEmpty ? null : int.tryParse(v) ?? 0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (attachMinOverMax(a))
                       Text(
-                        t('menu.studio.modifiers.required'),
-                        style: DashType.body.copyWith(color: c.textPrimary),
+                        t(
+                          'menu.studio.modifiers.minAboveMax',
+                          defaultValue: "Min can't be higher than Max.",
+                        ),
+                        key: ValueKey('studio-min-over-max-${a.groupId}'),
+                        style: DashType.small.copyWith(color: c.danger),
                       ),
-                    ],
-                  ),
-                  _CountField(
-                    label: t('menu.studio.modifiers.min'),
-                    value: '${a.min}',
-                    onChanged: (v) => update(
-                      i,
-                      a.copyWith(min: v.isEmpty ? 0 : int.tryParse(v) ?? 0),
-                    ),
-                  ),
-                  _CountField(
-                    label: t('menu.studio.modifiers.max'),
-                    value: a.max == null ? '' : '${a.max}',
-                    placeholder: t('menu.studio.modifiers.unlimited'),
-                    onChanged: (v) => update(
-                      i,
-                      a.copyWith(
-                        max: () => v.isEmpty ? null : int.tryParse(v) ?? 0,
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       );
@@ -311,12 +380,19 @@ class StudioModifiersSection extends ConsumerWidget {
                     ? null
                     : () async {
                         final invalidate = ref.menuInvalidate;
-                        final saved = await showGroupEditorDialog(
+                        final made = await showChoiceEditorDialog(
                           context,
-                          orgId: org,
+                          itemId: itemId,
                         );
-                        if (saved != null) {
-                          onChanged([...attached, attachFromGroup(saved)]);
+                        if (made?.id case final id?) {
+                          onChanged(
+                            await withMadeChoice(
+                              ref,
+                              orgId: org,
+                              choiceId: id,
+                              attached: attached,
+                            ),
+                          );
                         }
                         // Closing the editor refreshes the studio.
                         invalidate.studio(itemId);
@@ -437,7 +513,10 @@ class _CountField extends StatelessWidget {
             placeholder: placeholder,
             semanticLabel: label,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            inputFormatters: [
+              dashLatinDigits,
+              FilteringTextInputFormatter.digitsOnly,
+            ],
             onChanged: onChanged,
           ),
         ),

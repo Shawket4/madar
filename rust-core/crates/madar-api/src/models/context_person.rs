@@ -49,7 +49,7 @@ pub struct ContextPerson {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub device_since: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub device_since: Option<Option<String>>,
     #[serde(rename = "employee_id")]
     pub employee_id: uuid::Uuid,
     #[serde(
@@ -65,7 +65,7 @@ pub struct ContextPerson {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub hire_date: Option<Option<chrono::NaiveDate>>,
+    pub hire_date: Option<Option<String>>,
     #[serde(rename = "name")]
     pub name: String,
     #[serde(

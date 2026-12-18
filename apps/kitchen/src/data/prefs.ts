@@ -1,6 +1,7 @@
 /*
- * This screen's own settings (theme, language, chime), kept across restarts.
- * Pure: the store reads and writes the file (`lib/prefs-file.ts`).
+ * This screen's own settings (theme, language, chime), kept across restarts
+ * (from madar #21): the chime switch means nothing if a restart turns it back
+ * on. Pure: the store reads and writes the file (`lib/prefs-file.ts`).
  */
 export interface Prefs {
   theme: "light" | "dark";

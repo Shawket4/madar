@@ -34,9 +34,10 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Duration, Utc};
+use madar_time::ext::DateExt;
+use madar_time::{Duration, OffsetDateTime};
 use serde_json::value::RawValue;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use super::CacheRequest;
 use crate::reports::ALL_BRANCHES_ID;
@@ -52,7 +53,7 @@ enum Kind {
 
 #[derive(Clone, Debug)]
 enum Range {
-    Instant(DateTime<Utc>, DateTime<Utc>),
+    Instant(OffsetDateTime, OffsetDateTime),
     Date(String, String),
 }
 
@@ -105,14 +106,29 @@ fn is_attendance(p: &str) -> bool {
 
 static DERIVERS: [Deriver; 5] = [
     // MadarRust `branch_sales_timeseries`: see `timeseries`.
-    Deriver { matches: is_timeseries, source: None, kind: Kind::Instant, rule: Rule::Timeseries },
+    Deriver {
+        matches: is_timeseries,
+        source: None,
+        kind: Kind::Instant,
+        rule: Rule::Timeseries,
+    },
     // MadarRust `branch_till_sessions`: tills with `opened_at` in [from, to],
     // every figure the whole till's own, newest first; past 5000 the range is
     // refused, never cut, so an answer is the full list.
-    Deriver { matches: is_tills, source: None, kind: Kind::Instant, rule: Rule::Rows("opened_at") },
+    Deriver {
+        matches: is_tills,
+        source: None,
+        kind: Kind::Instant,
+        rule: Rule::Rows("opened_at"),
+    },
     // MadarRust `staff_pool/record.rs` `list`: `business_date BETWEEN from AND
     // to`, every row the drink's own, no limit.
-    Deriver { matches: is_drinks, source: None, kind: Kind::Date, rule: Rule::Rows("business_date") },
+    Deriver {
+        matches: is_drinks,
+        source: None,
+        kind: Kind::Date,
+        rule: Rule::Rows("business_date"),
+    },
     Deriver {
         matches: is_drinks_summary,
         source: Some("/staff-pool/drinks"),
@@ -123,7 +139,12 @@ static DERIVERS: [Deriver; 5] = [
     // row the record's own (`month_closed` is its own month's), no limit.
     // `ORDER BY business_date DESC, lower(name)`: rows tied on both come in no
     // set order from the server either.
-    Deriver { matches: is_attendance, source: None, kind: Kind::Date, rule: Rule::Rows("business_date") },
+    Deriver {
+        matches: is_attendance,
+        source: None,
+        kind: Kind::Date,
+        rule: Rule::Rows("business_date"),
+    },
 ];
 
 fn deriver_for(path: &str) -> Option<&'static Deriver> {
@@ -144,10 +165,20 @@ pub(super) fn zone_branch(path: &str) -> Option<Option<String>> {
 
 /// The deriver for `req` and what it asks for; `None` when no deriver answers
 /// its path or its range is not named properly.
-pub(super) fn want<'a>(req: &'a CacheRequest, zone: Option<&'a str>) -> Option<(&'static Deriver, Want<'a>)> {
+pub(super) fn want<'a>(
+    req: &'a CacheRequest,
+    zone: Option<&'a str>,
+) -> Option<(&'static Deriver, Want<'a>)> {
     let d = deriver_for(&req.path)?;
     let range = range_of(d.kind, &req.query)?;
-    Some((d, Want { query: &req.query, range, zone }))
+    Some((
+        d,
+        Want {
+            query: &req.query,
+            range,
+            zone,
+        },
+    ))
 }
 
 /// The only value of `name`, when it is given exactly once.
@@ -158,18 +189,25 @@ fn single<'q>(query: &'q [(String, String)], name: &str) -> Option<&'q str> {
 }
 
 fn param<'q>(query: &'q [(String, String)], name: &str) -> Option<&'q str> {
-    query.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str())
+    query
+        .iter()
+        .find(|(k, _)| k == name)
+        .map(|(_, v)| v.as_str())
 }
 
-fn instant(s: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(s).ok().map(|d| d.with_timezone(&Utc))
+fn instant(s: &str) -> Option<OffsetDateTime> {
+    madar_time::wire::parse_rfc3339(s).map(crate::time_compat::utc)
 }
 
 fn is_date(s: &str) -> bool {
     s.len() == 10
-        && s.bytes()
-            .enumerate()
-            .all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+        && s.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        })
 }
 
 fn range_of(kind: Kind, query: &[(String, String)]) -> Option<Range> {
@@ -179,9 +217,8 @@ fn range_of(kind: Kind, query: &[(String, String)]) -> Option<Range> {
             let (a, b) = (instant(from)?, instant(to)?);
             (b >= a).then_some(Range::Instant(a, b))
         }
-        Kind::Date => {
-            (is_date(from) && is_date(to) && to >= from).then(|| Range::Date(from.to_string(), to.to_string()))
-        }
+        Kind::Date => (is_date(from) && is_date(to) && to >= from)
+            .then(|| Range::Date(from.to_string(), to.to_string())),
     }
 }
 
@@ -246,7 +283,11 @@ impl Deriver {
 /// The local days `from..=to` covers in `tz` when the range is exactly whole
 /// days there: `from` is a local midnight and `to` the last millisecond before
 /// one (the period picker's ranges), as madar-time draws days, DST included.
-fn whole_local_days(from: DateTime<Utc>, to: DateTime<Utc>, tz: chrono_tz::Tz) -> Option<(String, String)> {
+fn whole_local_days(
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+    tz: madar_time::Tz,
+) -> Option<(String, String)> {
     let first = madar_time::business_date_of(tz, from);
     if madar_time::day_bounds(tz, first).0 != from {
         return None;
@@ -256,8 +297,8 @@ fn whole_local_days(from: DateTime<Utc>, to: DateTime<Utc>, tz: chrono_tz::Tz) -
     if madar_time::day_bounds(tz, next).0 != end {
         return None;
     }
-    let last = next.pred_opt()?;
-    (last >= first).then(|| (first.to_string(), last.to_string()))
+    let last = next.previous_day()?;
+    (last >= first).then(|| (first.ymd(), last.ymd()))
 }
 
 /// Which rows (by index) have their `field` in `want`'s range; `None` when
@@ -300,7 +341,7 @@ fn timeseries(points: &[Value], want: &Want<'_>) -> Option<Vec<usize>> {
         return None;
     }
     // The zone the caller named for this path's branch; never guessed.
-    let tz: chrono_tz::Tz = want.zone?.parse().ok()?;
+    let tz = madar_time::parse_zone(want.zone?)?;
     let Range::Instant(from, to) = want.range else {
         return None;
     };
@@ -320,7 +361,9 @@ fn timeseries(points: &[Value], want: &Want<'_>) -> Option<Vec<usize>> {
 
 fn int(v: Option<&Value>) -> i64 {
     match v {
-        Some(Value::Number(n)) => n.as_i64().unwrap_or_else(|| n.as_f64().map_or(0, |f| f as i64)),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .unwrap_or_else(|| n.as_f64().map_or(0, |f| f as i64)),
         _ => 0,
     }
 }

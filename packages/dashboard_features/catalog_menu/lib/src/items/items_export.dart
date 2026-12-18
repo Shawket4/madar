@@ -16,7 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../shared/menu_text.dart';
 import 'items_providers.dart';
 
-/// Builds and saves the workbook; toasts as `exportToExcel` does. A failed
+/// Builds and saves the workbook; toasts as `exportFile` does. A failed
 /// walk (or a too-large one) is an error toast with its words.
 Future<void> exportMenu(
   BuildContext context,
@@ -24,6 +24,7 @@ Future<void> exportMenu(
   required CatalogQuery query,
   required List<Category> categories,
   required List<AddonItem> addons,
+  DashExportPick pick = const DashExportPick(),
 }) async {
   final t = ref.read(tProvider);
   final api = apiWithHeaders(ref.read(transportProvider), exportRequestHeaders);
@@ -39,19 +40,23 @@ Future<void> exportMenu(
 
   final List<MenuItemWithCosts> items;
   try {
-    items = await fetchAllPages<MenuItemWithCosts>((offset, limit) async {
-      final res = await api.menu.listMenuCatalog(
-        orgId: query.orgId,
-        categoryId: query.categoryId,
-        search: query.search,
-        hasRecipe: query.hasRecipe,
-        page: offset ~/ limit + 1,
-        perPage: limit,
-      );
-      return ExportPage(res.data, total: res.total);
-    });
-  } on ExportTooLargeError catch (e) {
-    if (context.mounted) DashToast.error(context, e.message(t));
+    items = await fetchAllPages<MenuItemWithCosts>(
+      idOf: (m) => m.id,
+      run: ref.read(exportRunProvider.notifier),
+      (offset, limit) async {
+        final res = await api.menu.listMenuCatalog(
+          orgId: query.orgId,
+          categoryId: query.categoryId,
+          search: query.search,
+          hasRecipe: query.hasRecipe,
+          page: offset ~/ limit + 1,
+          perPage: limit,
+        );
+        return ExportPage(res.data, total: res.total);
+      },
+    );
+  } on ExportCancelled catch (e) {
+    if (context.mounted) DashToast.info(context, e.message(t));
     return;
   } on Object catch (e) {
     if (context.mounted) DashToast.error(context, errorMessage(e, t));
@@ -65,7 +70,7 @@ Future<void> exportMenu(
   final toast = DashToast.loading(context, t('excel.generating'));
   final outcome = await ref
       .read(exporterProvider)
-      .exportToExcel(
+      .exportFile(
         ExcelConfig(
           filename: 'Madar-Menu',
           logoUrl: exportLogoUrl(brand),
@@ -157,6 +162,7 @@ Future<void> exportMenu(
             ),
           ],
         ),
+        pick,
       );
   toast.update(
     outcome is ExportDone ? DashToastKind.success : DashToastKind.error,

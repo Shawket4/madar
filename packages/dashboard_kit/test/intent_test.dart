@@ -126,7 +126,7 @@ void main() {
     final pages = <int>[];
     await pumpDashApp(
       tester,
-      SingleChildScrollView(
+      Material(
         child: DashDataTable<String>(
           columns: [
             DashColumn<String>(id: 'name', label: 'Name', text: (s) => s),
@@ -136,7 +136,7 @@ void main() {
           onRowTap: (_) {},
           onRowIntent: rows.add,
           pageIndex: 0,
-          pageCount: 3,
+          total: 60,
           onPageChanged: (_) {},
           onPageIntent: pages.add,
         ),
@@ -208,7 +208,7 @@ void main() {
     expect(warmed, ['tab:b', 'seg:y', 'menu']);
   });
 
-  testWidgets('batch 1 hooks: load more, back, add, date, quick range, '
+  testWidgets('batch 1 hooks: back, add, date, quick range, '
       'select field option', (tester) async {
     final warmed = <String>[];
     await pumpDashApp(
@@ -227,11 +227,6 @@ void main() {
                 ],
                 rows: const ['Alpha'],
                 rowKey: (s) => s,
-                loadMore: DashLoadMore(
-                  hasMore: true,
-                  onLoadMore: () {},
-                  onIntent: () => warmed.add('more'),
-                ),
               ),
               DashEditableCardGrid<String>(
                 rows: const [],
@@ -292,14 +287,13 @@ void main() {
     }
 
     await rest(find.bySemanticsLabel('Back'));
-    await rest(find.text('Load more'));
     await rest(find.text('Add item'));
     await rest(find.bySemanticsLabel(RegExp('^Day')));
     await rest(find.text('This month'));
     await tester.tap(find.text('Zamalek'));
     await tester.pumpAndSettle();
     await rest(find.text('Maadi'));
-    expect(warmed, ['back', 'more', 'add', 'date', 'quick:10/1', 'option:m']);
+    expect(warmed, ['back', 'add', 'date', 'quick:10/1', 'option:m']);
   });
 
   group('to: the page a press opens, through DashRouteIntent', () {

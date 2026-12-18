@@ -25,37 +25,42 @@ thiserror = "2"
 # The api_stream cancel handle (a oneshot per open stream).
 tokio = { version = "1", features = ["sync"] }
 # Spreadsheet export / import (`xlsx_write` / `xlsx_read`), dashboard only — the
-# POS binary never links them. Both pure Rust, no default features.
-rust_xlsxwriter = "0.99"
-calamine = { version = "0.36", features = ["chrono"] }
+# POS binary never links them. Both pure Rust. calamine without its `chrono`
+# feature: a date cell is read by `xlsx::excel_date`, as that feature read it.
+rust_xlsxwriter = "0.104"
+calamine = "0.39"
 # The export's banner logo: an org logo is stored as WebP, which the writer
 # cannot embed, so it is re-encoded as PNG. Already linked through madar-core.
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# The business rules the dashboard shows (api/rules.rs): madar-shared's own
-# crates, the same tag as madar-core's (bump them together).
-chrono = { version = "0.4", default-features = false, features = ["std"] }
-chrono-tz = "0.10"
 # Dawam's salary money crosses as f64 and is read as the exact Decimal the
 # crate takes.
 rust_decimal = { version = "1", default-features = false }
-madar-time = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-units = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-dawam = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-ids = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-money = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-catalog = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-till = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-inventory = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
-madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1" }
+# The business rules the dashboard shows (api/rules.rs): madar-shared's own
+# crates, the same tag as madar-core's (bump them together). Dates and zones
+# are madar-time's (`time` underneath; chrono is gone).
+madar-time = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-units = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-dawam = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-ids = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-money = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-catalog = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-till = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-inventory = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+madar-loyalty = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
+# How a paged list pages and when an export is large (api/rules.rs): the
+# dashboard only. The crate ships with the madar-shared tag AFTER v0.19.3;
+# bump every madar-shared pin to that tag together (until then this builds
+# only against a linked checkout, madar-shared `dev/link.sh`).
+madar-paging = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02" }
 # The self-serve menu import (api/rules.rs): the Foodics reader and the bulk
 # menu's checks, the dashboard only (the POS binary never links the reader).
-madar-menu = { git = "https://github.com/Shawket4/madar-shared", tag = "v0.11.1", features = ["foodics"] }
+madar-menu = { git = "https://github.com/Shawket4/madar-shared", rev = "898f9d403a428333e2f0b2f9ebf5ba8ee1f65a02", features = ["foodics"] }
 
 [dev-dependencies]
 # Reads the written workbook's XML in the xlsx tests (rust_xlsxwriter's own zip).
-zip = { version = "8", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

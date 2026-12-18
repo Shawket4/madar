@@ -3,14 +3,18 @@
 /// `hooks/use-org-modules.ts`, `components/layout/**` and the `/_app` route):
 /// sign-in, the current user, `/authz/me`, the org with its modules and
 /// its readiness, the org list for platform admins, branches, the public
-/// brand, timezones, the realtime stream, and the Dawam set-up progress reads
-/// (employees, work shifts, attendance settings) the sidebar asks for.
+/// brand, timezones, the realtime stream, the Dawam set-up progress reads
+/// (employees, work shifts, attendance settings) the sidebar asks for, and
+/// the PDF of an export (`POST /exports/pdf`), which every Export menu offers.
 ///
 /// Register these first; an area that needs richer behaviour for one of these
 /// routes registers it again (the later registration wins).
 library;
 
+import 'dart:convert';
+
 import '../../generated/models.dart';
+import '../mock_clock.dart';
 import '../mock_db.dart';
 import '../mock_server.dart';
 import '../personas.dart';
@@ -34,9 +38,10 @@ const List<String> mockTimezones = [
 String realtimeChannel(String? branchId) => 'realtime:${branchId ?? 'org'}';
 
 /// `PATCH /orgs/{id}`'s guard (`update_org`, B3): `org.settings.edit`, then
-/// a body with nothing but the org's own brand fields (`social_links`,
-/// `logo_url`) needs the caller's own org, and any other field is super-admin
-/// only (`UpdateOrgRequest::brand_only`). A null counts as absent, except
+/// a body with nothing but the fields the owner may set (the brand's
+/// `social_links` and `logo_url`, and `serve_pick`) needs the caller's own
+/// org, and any other field is super-admin only
+/// (`UpdateOrgRequest::brand_only`). A null counts as absent, except
 /// `max_warehouses`, whose null means "unlimited".
 void requireOrgPatch(MockRequest req, String orgId) {
   req.requireCap('org.settings.edit');
@@ -66,6 +71,31 @@ const List<String> _superAdminOrgFields = [
   'timezone',
   'custom_branding',
 ];
+
+/// The branch [row] as the backend reads it (`COALESCE(b.serve_pick,
+/// o.serve_pick)`, owner 2026-12-09): its own "Who's serving?" rule
+/// (`serve_pick`, null follows the business), the rule that applies
+/// (`serve_pick_effective`) and the legacy `pick_teller_at_checkout` (true
+/// when a till asks at all). Resolved on every read, so a change to the
+/// org's rule shows on its branches at once.
+///
+/// The zone too (`COALESCE(b.timezone, o.timezone)`, sweep FDASH-U7):
+/// `timezone` is the zone that applies and `timezone_own` the branch's own
+/// (null: it follows the business), as every branch read answers.
+Map<String, Object?> withServePick(MockDb db, Map<String, Object?> row) {
+  final own = row['serve_pick'] as String?;
+  final org = db['orgs'].find(row['org_id'] as String? ?? '');
+  final effective = own ?? org?['serve_pick'] as String? ?? 'off';
+  final zone = row['timezone'] as String?;
+  return {
+    ...row,
+    'serve_pick': own,
+    'serve_pick_effective': effective,
+    'pick_teller_at_checkout': effective != 'off',
+    'timezone': zone ?? org?['timezone'] as String? ?? MockClock.timezone,
+    'timezone_own': zone,
+  };
+}
 
 /// Registers the shell's routes on [server] over [db] (a [MockDb.seeded]).
 void registerCoreMocks(MockServer server, MockDb db) {
@@ -197,13 +227,14 @@ void registerCoreMocks(MockServer server, MockDb db) {
     final kind =
         req.q('kind') ??
         (req.qBool('include_warehouses') ?? false ? null : 'branch');
-    return MockResponse.ok(
-      db['branches'].query(
+    return MockResponse.ok([
+      for (final b in db['branches'].query(
         filters: {'org_id': orgId, 'kind': ?kind},
         where: (b) => req.persona.seesBranch(b['id']! as String),
         sort: 'name',
-      ),
-    );
+      ))
+        withServePick(db, b),
+    ]);
   });
 
   server.on('GET', '/branches/{id}', (req) {
@@ -211,7 +242,7 @@ void registerCoreMocks(MockServer server, MockDb db) {
     final b = db['branches'].get(req.param('id'), what: 'Branch not found');
     req.requireSameOrg(b['org_id'] as String?);
     req.requireBranch(b['id']! as String);
-    return MockResponse.ok(b);
+    return MockResponse.ok(withServePick(db, b));
   });
 
   server.on('GET', '/timezones', (req) => MockResponse.ok(mockTimezones));
@@ -272,7 +303,54 @@ void registerCoreMocks(MockServer server, MockDb db) {
     }
     return MockResponse.ok(row);
   });
+
+  // ── exports ───────────────────────────────────────────────────────────
+  // POST /exports/pdf — render_pdf (src/exports/mod.rs): anyone signed in,
+  // the body a PrintDoc, refused past pdf.rs's row cap in its own words.
+  // The pages are the backend's to draw: the mock answers a tiny stand-in.
+  server.on('POST', '/exports/pdf', (req) {
+    final doc = req.bodyAs(PrintDoc.fromJson);
+    final rows = mockPrintRows(doc);
+    if (rows > mockPdfMaxRows) {
+      req.badRequest(
+        'That is about $rows rows, and a PDF holds at most $mockPdfMaxRows. '
+        'Narrow the dates or the branch, or export Excel.',
+      );
+    }
+    return MockResponse.bytes(
+      mockPdfBytes(doc.filename),
+      contentType: 'application/pdf',
+    );
+  });
 }
+
+/// The most rows one PDF may carry (pdf.rs `MAX_ROWS`).
+const int mockPdfMaxRows = 10000;
+
+/// What pdf.rs `row_count` counts: a band is one row; a table its body, its
+/// footer and its header.
+int mockPrintRows(PrintDoc doc) => doc.sheets
+    .expand((s) => s.blocks)
+    .map(
+      (b) => switch (b) {
+        PrintBlockTable(:final rows, :final footer) =>
+          (rows?.length ?? 0) + (footer?.length ?? 0) + 1,
+        _ => 1,
+      },
+    )
+    .fold(0, (a, n) => a + n);
+
+/// A minimal one-page PDF naming [title] (the mock's stand-in for the
+/// backend's pages).
+List<int> mockPdfBytes(String title) => utf8.encode(
+  '%PDF-1.7\n'
+  '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n'
+  '2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n'
+  '3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj\n'
+  '% ${title.replaceAll(RegExp(r'[\r\n]'), ' ')}\n'
+  'trailer << /Root 1 0 R >>\n'
+  '%%EOF\n',
+);
 
 final TaxPolicyPublic _taxPolicy = TaxPolicyPublic(
   taxRate: MockSeed.taxRate,

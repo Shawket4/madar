@@ -35,7 +35,81 @@ void main() {
       expect(reasonTone('stale_snapshot'), DashTone.info);
       expect(reasonTone('unauthorized_offline'), DashTone.danger);
       expect(reasonTone('pin_wrong_branch'), DashTone.warning);
+      expect(reasonTone('bill_mismatch'), DashTone.warning);
+      expect(reasonTone('settled_twice'), DashTone.danger);
+      expect(reasonTone('approved_offline'), DashTone.warning);
+      expect(reasonTone('author_not_on_device'), DashTone.danger);
+      expect(reasonTone('discarded'), DashTone.danger);
+      expect(reasonTone('value_unknown'), DashTone.warning);
       expect(reasonTone('something_else'), DashTone.neutral);
+    });
+
+    test('a flag names the approver, the person, the two bills, the money', () {
+      ReplayFlag flag(
+        String reason,
+        Map<String, Object?> details, {
+        String? approver,
+      }) => ReplayFlag(
+        approverName: approver,
+        authorId: 'a',
+        capability: 'c',
+        createdAt: DateTime.utc(2026, 12, 11),
+        details: details,
+        id: 1,
+        occurredAt: DateTime.utc(2026, 12, 11),
+        op: 'RefundOrder',
+        reason: reason,
+      );
+      String money(num m) => 'EGP $m';
+      List<String> lines(ReplayFlag f) => [
+        for (final l in flagDetailLines(f, money)) '${l.key} ${l.args}',
+      ];
+
+      expect(lines(flag('approved_offline', {}, approver: 'Mona')), [
+        'access.review.detail.approvedBy {name: Mona}',
+      ]);
+      expect(lines(flag('approved_offline', {'approver_name': 'Mona'})), [
+        'access.review.detail.approvedBy {name: Mona}',
+      ]);
+      expect(
+        lines(flag('author_not_on_device', {'claimed_author_name': 'Owner'})),
+        ['access.review.detail.claimedAuthor {name: Owner}'],
+      );
+      expect(
+        lines(
+          flag('bill_mismatch', {'server_total': 5000, 'till_total': 4500}),
+        ),
+        ['access.review.detail.billTotals {server: EGP 5000, till: EGP 4500}'],
+      );
+      expect(
+        lines(flag('settled_twice', {'booked_total': 900, 'other_total': 900})),
+        ['access.review.detail.settledTwice {booked: EGP 900, other: EGP 900}'],
+      );
+      expect(
+        lines(
+          flag('discarded', {'amount_minor': 45000, 'approver_name': 'Owner'}),
+        ),
+        [
+          'access.review.detail.discardedAmount {amount: EGP 45000}',
+          'access.review.detail.approvedBy {name: Owner}',
+        ],
+      );
+      expect(
+        lines(
+          flag('value_unknown', {
+            'stated_value_minor': 1200,
+            'approver_name': 'Mona',
+          }),
+        ),
+        [
+          'access.review.detail.statedValue {amount: EGP 1200}',
+          'access.review.detail.approvedBy {name: Mona}',
+        ],
+      );
+      // Missing figures say nothing; they never fail.
+      expect(lines(flag('bill_mismatch', {'server_total': 'x'})), isEmpty);
+      expect(lines(flag('author_not_on_device', {})), isEmpty);
+      expect(lines(flag('stale_snapshot', {'anything': 1})), isEmpty);
     });
 
     test('ADM-REV-008 a staff-drink detail has words and a tone', () {
@@ -58,6 +132,36 @@ void main() {
           'access.review.details.orders_staff_drink_record.$d',
         );
       }
+    });
+
+    test('ADM-REV-008 a dose rung offline outside its size: a warning', () {
+      final r = readFlagCapability('orders.dose:outside_range');
+      expect(r.capability, 'orders.dose');
+      expect(r.known?.tone, DashTone.warning);
+      expect(r.known?.key, 'access.review.details.orders_dose.outside_range');
+      expect(readFlagCapability('orders.dose:new').known, isNull);
+    });
+
+    test('ADM-REV-008 a sale rung over the amount limits: a warning', () {
+      final r = readFlagCapability('orders.create:amount_over_cap');
+      expect(r.capability, 'orders.create');
+      expect(r.known?.tone, DashTone.warning);
+      expect(
+        r.known?.key,
+        'access.review.details.orders_create.amount_over_cap',
+      );
+      expect(readFlagCapability('orders.create:new').known, isNull);
+    });
+
+    test('ADM-REV-008 a sale queued by someone since deleted or switched '
+        'off: a warning that names it', () {
+      for (final d in ['author_deleted', 'author_inactive']) {
+        final r = readFlagCapability('pos.sign_in:$d');
+        expect(r.capability, 'pos.sign_in');
+        expect(r.known?.tone, DashTone.warning, reason: d);
+        expect(r.known?.key, 'access.review.details.pos_sign_in.$d');
+      }
+      expect(readFlagCapability('pos.sign_in:new').known, isNull);
     });
 
     test('ADM-REV-008 a plain cell or an unknown detail has none', () {

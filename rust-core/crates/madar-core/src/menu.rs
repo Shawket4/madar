@@ -168,6 +168,63 @@ pub struct CategoryView {
     /// render in order — the field is exposed for any screen that re-sorts a
     /// filtered subset and needs to preserve it.
     pub display_order: i32,
+    /// Why the category shows the picture it does, as the SERVER resolved it
+    /// (madar-shared `category_image`): `override_catalog` (the shop picked a
+    /// catalogue kind), `override_upload` (the shop's own picture), `matched`
+    /// (picked automatically), `item` (one of its items' pictures) or `none`
+    /// — which is also what a server older than the feature reads as.
+    pub image_source: String,
+    /// The built-in catalogue kind to draw (`MadarCore::category_art`), when
+    /// the picture is the catalogue's AND this build holds that kind. A kind
+    /// a newer server knows and this build does not is no picture.
+    pub image_catalog_key: Option<String>,
+    /// The picture's file on this device, when it is an upload or an item's
+    /// picture and has been downloaded. The box shows it from disk, online or
+    /// not; until the file is here the box is drawn as it always was.
+    pub local_image_path: Option<String>,
+}
+
+/// The picture the server resolved for a category (`resolved_image` on
+/// `GET /categories` and on the feed's `category` row), as much of it as the
+/// till uses. Every field is optional so an older or a newer server's object
+/// still reads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub(crate) struct CategoryPicture {
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub catalog_key: Option<String>,
+    #[serde(default)]
+    pub item_id: Option<String>,
+    #[serde(default)]
+    pub image_hash: Option<String>,
+}
+
+impl CategoryPicture {
+    pub(crate) const OVERRIDE_CATALOG: &'static str = "override_catalog";
+    pub(crate) const OVERRIDE_UPLOAD: &'static str = "override_upload";
+    pub(crate) const MATCHED: &'static str = "matched";
+    pub(crate) const ITEM: &'static str = "item";
+    pub(crate) const NONE: &'static str = "none";
+
+    /// `resolved_image` as a row holds it; anything that is not the object
+    /// (absent, null, another shape) is no picture rather than a failed read.
+    pub(crate) fn from_value(v: &Value) -> Option<Self> {
+        v.is_object()
+            .then(|| serde_json::from_value::<Self>(v.clone()).ok())
+            .flatten()
+            .filter(|p| !p.source.is_empty())
+    }
+
+    /// The catalogue kind to draw: only for the two catalogue sources, and
+    /// only a kind this build's catalogue holds.
+    pub(crate) fn drawable_key(&self) -> Option<String> {
+        matches!(self.source.as_str(), Self::OVERRIDE_CATALOG | Self::MATCHED)
+            .then(|| self.catalog_key.as_deref())
+            .flatten()
+            .filter(|k| madar_catalog::category_image::art(k).is_some())
+            .map(str::to_string)
+    }
 }
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -234,8 +291,8 @@ struct FullItem {
     #[serde(default)]
     image_url: Option<String>,
     is_active: bool,
-    #[serde(default)]
-    deleted_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    #[serde(default, with = "madar_time::ser::at_offset_opt")]
+    deleted_at: Option<madar_time::OffsetDateTime>,
     #[serde(default)]
     default_milk_addon_id: Option<String>,
     #[serde(default)]
@@ -674,19 +731,53 @@ struct LocalCategory {
     /// Missing (an older cache) or `null` is 0, as madar-shared's rule reads it.
     #[serde(default)]
     display_order: Option<i32>,
+    /// The picture the server resolved. Kept as a raw value: a cache written
+    /// before the field existed has none, and a shape this build does not
+    /// expect must not blank the category list.
+    #[serde(default)]
+    resolved_image: Value,
 }
 
+#[cfg(test)]
 pub(crate) fn categories(store: &Store, locale: &str) -> CoreResult<Vec<CategoryView>> {
+    categories_with_pictures(store, locale).map(|(views, _)| views)
+}
+
+/// The categories, and for each the picture the server resolved at the last
+/// catalogue refresh (by category id; none for a server older than the
+/// feature). The views carry the source and the drawable catalogue kind; the
+/// file of an uploaded or item picture is found by the caller, which holds
+/// the asset store ([`crate::MadarCore`]'s catalogue snapshot).
+pub(crate) fn categories_with_pictures(
+    store: &Store,
+    locale: &str,
+) -> CoreResult<(
+    Vec<CategoryView>,
+    std::collections::HashMap<String, CategoryPicture>,
+)> {
     let cats: Vec<LocalCategory> = parse_kv(store, K_CATEGORIES)?;
+    let mut pictures = std::collections::HashMap::new();
     let mut views: Vec<CategoryView> = cats
         .into_iter()
         .filter(|c| c.deleted_at.as_ref().map(|v| v.is_null()).unwrap_or(true))
-        .map(|c| CategoryView {
-            id: c.id.to_string(),
-            name: resolve(&c.name_translations, &c.name, locale),
-            image_url: c.image_url,
-            is_active: c.is_active,
-            display_order: c.display_order.unwrap_or(0),
+        .map(|c| {
+            let picture = CategoryPicture::from_value(&c.resolved_image);
+            let view = CategoryView {
+                id: c.id.to_string(),
+                name: resolve(&c.name_translations, &c.name, locale),
+                image_url: c.image_url,
+                is_active: c.is_active,
+                display_order: c.display_order.unwrap_or(0),
+                image_source: picture
+                    .as_ref()
+                    .map_or(CategoryPicture::NONE.to_string(), |p| p.source.clone()),
+                image_catalog_key: picture.as_ref().and_then(CategoryPicture::drawable_key),
+                local_image_path: None,
+            };
+            if let Some(p) = picture {
+                pictures.insert(view.id.clone(), p);
+            }
+            view
         })
         .collect();
     // Custom drag-and-drop order, authored on the dashboard; ties break on the
@@ -697,7 +788,37 @@ pub(crate) fn categories(store: &Store, locale: &str) -> CoreResult<Vec<Category
         name: &c.name,
         id: &c.id,
     });
-    Ok(views)
+    Ok((views, pictures))
+}
+
+/// The menu's order (owner, 2026-12-04: "by category first, then A to Z, no
+/// matter what screen"): `items` by the place of their category in
+/// `categories` (the manager's order, the one the category chips use), then
+/// the name this reader sees, then the id; an item whose category holds no
+/// place (it has none, or the category is deleted or switched off) after the
+/// rest. madar-shared's rule (madar-catalog `order`), which the server lists
+/// by for an English reader; run here over the names resolved for this
+/// till's language, so a till in Arabic is A to Z in Arabic.
+///
+/// `categories` are this reader's views ([`categories_with_pictures`]:
+/// resolved for the locale, deleted ones dropped).
+pub(crate) fn in_menu_order(items: &mut [MenuItemView], categories: &[CategoryView]) {
+    use madar_catalog::order::{sort_items, ItemRow, Key, Places};
+    let places = Places::new(categories.iter().map(|c| {
+        (
+            Key {
+                display_order: c.display_order,
+                name: &c.name,
+                id: &c.id,
+            },
+            c.is_active,
+        )
+    }));
+    sort_items(items, &places, |i| ItemRow {
+        category_id: i.category_id.as_deref(),
+        name: &i.name,
+        id: &i.id,
+    });
 }
 
 pub(crate) fn addons(store: &Store, locale: &str) -> CoreResult<Vec<AddonItemView>> {
@@ -1487,6 +1608,95 @@ mod tests {
     }
 
     #[test]
+    fn categories_carry_the_picture_the_server_resolved() {
+        let store = Store::open("").unwrap();
+        let row = |n: u8, name: &str, extra: &str| {
+            format!(
+                r#"{{"created_at":"2026-06-19T10:00:00Z","updated_at":"2026-06-19T10:00:00Z",
+                "id":"00000000-0000-0000-0000-0000000000c{n}","org_id":"00000000-0000-0000-0000-0000000000ff",
+                "is_active":true,"name":"{name}","name_translations":{{}},"deleted_at":null,
+                "display_order":{n}{extra}}}"#
+            )
+        };
+        seed(
+            &store,
+            K_CATEGORIES,
+            &format!(
+                "[{}]",
+                [
+                    row(1, "Hot Drinks", r#","resolved_image":{"source":"matched","catalog_key":"hot_drinks","matched_by":"name","url":"https://api/category-images/hot_drinks.svg?v=1"}"#),
+                    row(2, "Pizza", r#","image_catalog_key":"sushi","resolved_image":{"source":"override_catalog","catalog_key":"sushi"}"#),
+                    row(3, "Ours", r#","resolved_image":{"source":"override_upload","image_hash":"ab","url":"https://api/assets/x"}"#),
+                    row(4, "Zone A", r#","resolved_image":{"source":"item","item_id":"00000000-0000-0000-0000-0000000000a1"}"#),
+                    row(5, "Zone B", r#","resolved_image":{"source":"none"}"#),
+                    // A cache written before the feature, a null, and shapes
+                    // this build does not expect: no picture, and still a category.
+                    row(6, "Old cache", ""),
+                    row(7, "Null", r#","resolved_image":null"#),
+                    row(8, "Odd", r#","resolved_image":"soon""#),
+                    row(9, "Odder", r#","resolved_image":{"source":7}"#),
+                ]
+                .join(",")
+            ),
+        );
+        let (views, pictures) = categories_with_pictures(&store, "en").unwrap();
+        assert_eq!(views.len(), 9, "every category reads, whatever its picture");
+        let by_name = |n: &str| views.iter().find(|c| c.name == n).unwrap();
+        assert_eq!(by_name("Hot Drinks").image_source, "matched");
+        assert_eq!(
+            by_name("Hot Drinks").image_catalog_key.as_deref(),
+            Some("hot_drinks")
+        );
+        assert_eq!(by_name("Pizza").image_source, "override_catalog");
+        assert_eq!(by_name("Pizza").image_catalog_key.as_deref(), Some("sushi"));
+        // Not the catalogue's: no key to draw, and the file is the snapshot's to find.
+        assert_eq!(by_name("Ours").image_source, "override_upload");
+        assert_eq!(by_name("Ours").image_catalog_key, None);
+        assert_eq!(
+            pictures[&by_name("Ours").id].image_hash.as_deref(),
+            Some("ab")
+        );
+        assert_eq!(by_name("Zone A").image_source, "item");
+        assert_eq!(
+            pictures[&by_name("Zone A").id].item_id.as_deref(),
+            Some("00000000-0000-0000-0000-0000000000a1")
+        );
+        for name in ["Zone B", "Old cache", "Null", "Odd", "Odder"] {
+            let c = by_name(name);
+            assert_eq!(
+                (c.image_source.as_str(), &c.image_catalog_key),
+                ("none", &None),
+                "{name}"
+            );
+        }
+        assert!(views.iter().all(|c| c.local_image_path.is_none()));
+    }
+
+    #[test]
+    fn a_catalogue_kind_this_build_does_not_hold_is_not_drawn() {
+        // The server's catalogue may be newer than the till's.
+        let known = CategoryPicture {
+            source: "matched".into(),
+            catalog_key: Some("coffee".into()),
+            ..Default::default()
+        };
+        let newer = CategoryPicture {
+            source: "matched".into(),
+            catalog_key: Some("a_kind_from_next_year".into()),
+            ..Default::default()
+        };
+        // A key on a source that is not the catalogue's is not a kind to draw.
+        let stray = CategoryPicture {
+            source: "item".into(),
+            catalog_key: Some("coffee".into()),
+            ..Default::default()
+        };
+        assert_eq!(known.drawable_key().as_deref(), Some("coffee"));
+        assert_eq!(newer.drawable_key(), None);
+        assert_eq!(stray.drawable_key(), None);
+    }
+
+    #[test]
     fn categories_null_image_url_flattens_to_none() {
         let store = Store::open("").unwrap();
         seed(
@@ -1517,7 +1727,10 @@ mod tests {
         );
         let v = categories(&store, "en").unwrap();
         // display_order wins; a tie (both 0) breaks on name.
-        assert_eq!(v.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["Apple", "Bread", "Zebra"]);
+        assert_eq!(
+            v.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            vec!["Apple", "Bread", "Zebra"]
+        );
         assert_eq!(v[0].display_order, 0);
         assert_eq!(v[2].display_order, 2);
     }
@@ -1543,9 +1756,18 @@ mod tests {
         for case in &v.categories {
             // The vectors' ids are short names; the cache holds UUIDs. Number
             // them in the ids' own order so the id tie-break still holds.
-            let mut ids: Vec<&str> = case.categories.iter().map(|c| c["id"].as_str().unwrap()).collect();
+            let mut ids: Vec<&str> = case
+                .categories
+                .iter()
+                .map(|c| c["id"].as_str().unwrap())
+                .collect();
             ids.sort_unstable();
-            let uuid = |id: &str| format!("00000000-0000-0000-0000-{:012}", ids.binary_search(&id).unwrap());
+            let uuid = |id: &str| {
+                format!(
+                    "00000000-0000-0000-0000-{:012}",
+                    ids.binary_search(&id).unwrap()
+                )
+            };
             let rows: Vec<Value> = case
                 .categories
                 .iter()
@@ -1558,10 +1780,148 @@ mod tests {
                 .collect();
             let store = Store::open("").unwrap();
             seed(&store, K_CATEGORIES, &Value::Array(rows).to_string());
-            let got: Vec<String> = categories(&store, &case.locale).unwrap().into_iter().map(|c| c.id).collect();
+            let got: Vec<String> = categories(&store, &case.locale)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
             let want: Vec<String> = case.expected.iter().map(|id| uuid(id)).collect();
             assert_eq!(got, want, "{}", case.name);
         }
+    }
+
+    /// One cached `/menu-items` row with the fields the projection needs.
+    fn item_row(id: &str, name: &str, translations: &Value, category_id: Option<&str>) -> Value {
+        serde_json::json!({
+            "base_price": 100, "created_at": "2026-06-19T10:00:00Z", "updated_at": "2026-06-19T10:00:00Z",
+            "id": id, "org_id": "00000000-0000-0000-0000-0000000000ff",
+            "is_active": true, "name": name, "name_translations": translations,
+            "category_id": category_id,
+            "description_translations": {}, "addon_slots": [], "allowed_addon_ids": [],
+            "optional_fields": [], "recipes": [], "sizes": []
+        })
+    }
+
+    #[test]
+    fn items_follow_madar_shareds_menu_order_vectors() {
+        // The same bytes the server, the dashboards and the customer pages
+        // are pinned by (madar-catalog `menu_order_vectors.json`, `items`),
+        // through the till's own path: the cached `/menu-items` and
+        // `/categories` rows, resolved for the locale, then `in_menu_order`.
+        #[derive(serde::Deserialize)]
+        struct Vectors {
+            items: Vec<Case>,
+        }
+        #[derive(serde::Deserialize)]
+        struct Case {
+            name: String,
+            locale: String,
+            categories: Vec<Value>,
+            items: Vec<Value>,
+            expected: Vec<String>,
+        }
+        let v: Vectors = serde_json::from_str(madar_catalog::vectors::MENU_ORDER).unwrap();
+        assert!(v.items.len() >= 16);
+        for case in &v.items {
+            // The vectors' ids are short names; the cache holds UUIDs. Number
+            // each kind in the ids' own order so the id tie-breaks still hold
+            // (a category an item names but the list leaves out included).
+            fn numbered(ids: Vec<&str>, kind: u8) -> impl Fn(&str) -> String {
+                let mut ids: Vec<String> = ids.into_iter().map(str::to_string).collect();
+                ids.sort_unstable();
+                ids.dedup();
+                move |id: &str| {
+                    let at = ids.binary_search_by(|have| have.as_str().cmp(id)).unwrap();
+                    format!("00000000-0000-0000-00{kind:02}-{at:012}")
+                }
+            }
+            let cat_uuid = numbered(
+                case.categories
+                    .iter()
+                    .map(|c| c["id"].as_str().unwrap())
+                    .chain(case.items.iter().filter_map(|i| i["category_id"].as_str()))
+                    .collect(),
+                1,
+            );
+            let item_uuid = numbered(
+                case.items
+                    .iter()
+                    .map(|i| i["id"].as_str().unwrap())
+                    .collect(),
+                2,
+            );
+            let categories: Vec<Value> = case
+                .categories
+                .iter()
+                .map(|c| {
+                    let mut row = c.clone();
+                    row["id"] = Value::String(cat_uuid(c["id"].as_str().unwrap()));
+                    // The cache always holds the flag; the vectors leave it
+                    // out (or null) for a category that is on.
+                    row["is_active"] = Value::Bool(c["is_active"].as_bool().unwrap_or(true));
+                    row
+                })
+                .collect();
+            let items: Vec<Value> = case
+                .items
+                .iter()
+                .map(|i| {
+                    item_row(
+                        &item_uuid(i["id"].as_str().unwrap()),
+                        i["name"].as_str().unwrap(),
+                        &i["name_translations"],
+                        i["category_id"].as_str().map(&cat_uuid).as_deref(),
+                    )
+                })
+                .collect();
+            let store = Store::open("").unwrap();
+            seed(&store, K_CATEGORIES, &Value::Array(categories).to_string());
+            seed(&store, K_MENU_ITEMS, &Value::Array(items).to_string());
+            let mut got = menu_items(&store, &case.locale).unwrap();
+            assert_eq!(got.len(), case.items.len(), "{}", case.name);
+            in_menu_order(&mut got, &categories_of(&store, &case.locale));
+            let got: Vec<String> = got.into_iter().map(|i| i.id).collect();
+            let want: Vec<String> = case.expected.iter().map(|id| item_uuid(id)).collect();
+            assert_eq!(got, want, "{}", case.name);
+        }
+    }
+
+    fn categories_of(store: &Store, locale: &str) -> Vec<CategoryView> {
+        categories(store, locale).unwrap()
+    }
+
+    #[test]
+    fn a_menu_with_no_categories_cached_is_a_to_z() {
+        // A till that has items but no category list (a first sync cut
+        // short): nothing holds a place, so the menu is by name, then id.
+        let store = Store::open("").unwrap();
+        let rows = vec![
+            item_row(
+                "00000000-0000-0000-0000-0000000000a3",
+                "Mocha",
+                &Value::Null,
+                Some("00000000-0000-0000-0000-0000000000c1"),
+            ),
+            item_row(
+                "00000000-0000-0000-0000-0000000000a2",
+                "Americano",
+                &Value::Null,
+                None,
+            ),
+            item_row(
+                "00000000-0000-0000-0000-0000000000a1",
+                "Latte",
+                &Value::Null,
+                Some("00000000-0000-0000-0000-0000000000c2"),
+            ),
+        ];
+        seed(&store, K_MENU_ITEMS, &Value::Array(rows).to_string());
+        let mut got = menu_items(&store, "en").unwrap();
+        in_menu_order(&mut got, &categories_of(&store, "en"));
+        assert_eq!(
+            got.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(),
+            ["Americano", "Latte", "Mocha"]
+        );
     }
 
     #[test]

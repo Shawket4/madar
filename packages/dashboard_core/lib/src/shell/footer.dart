@@ -115,7 +115,7 @@ class DashFooter extends ConsumerWidget {
       spacing: Space.md,
       children: [
         Expanded(
-          child: Text(
+          child: MadarClippedText(
             copyrightLine(ref),
             style: style,
             maxLines: 1,
@@ -188,7 +188,7 @@ class PoweredByMadar extends ConsumerWidget {
           spacing: Space.xs,
           children: [
             Flexible(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 style: style.copyWith(
                   color: s.highlighted

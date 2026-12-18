@@ -5,7 +5,9 @@ use flutter_rust_bridge::frb;
 
 use madar_core::checkout::ReceiptView;
 pub use madar_core::kds::ChitPrinterTarget;
-pub use madar_core::receipt::{CartKitchenChit, CartLineChit, ChitLineView, KitchenChit, KitchenSlip, KitchenSlipItem};
+pub use madar_core::receipt::{
+    CartKitchenChit, CartLineChit, ChitLineView, KitchenChit, KitchenSlip, KitchenSlipItem,
+};
 use madar_core::till::TillReportView;
 
 use crate::api::bridge::MadarBridge;
@@ -66,7 +68,32 @@ impl MadarBridge {
         table_label: Option<String>,
         ticket_ref: Option<String>,
     ) -> Vec<KitchenChit> {
-        self.inner.kitchen_chits_for_line(line, table_label, ticket_ref)
+        self.inner
+            .kitchen_chits_for_line(line, table_label, ticket_ref)
+    }
+
+    /// A fired round's automatic chits for one of its lines, each dish routed
+    /// like the per-line button (sweep TILL-U2): its station's printer, else
+    /// the till printer (`target.host == null`). One chit per dish, a combo's
+    /// dishes each their own way. Pair each with its target's printer.
+    #[frb(sync)]
+    pub fn kitchen_round_chits(
+        &self,
+        line: crate::api::cart::CartLineView,
+        table_label: Option<String>,
+        ticket_ref: Option<String>,
+        width: u32,
+        till_brand: PrinterBrand,
+    ) -> Vec<CartLineChit> {
+        self.inner
+            .kitchen_round_chits(line, table_label, ticket_ref, width, till_brand)
+    }
+
+    /// A round chit's slip rendered again for another printer (its station's
+    /// printer is off, so it goes to the till's, in the till's brand).
+    #[frb(sync)]
+    pub fn render_kitchen_slip(&self, slip: KitchenSlip, brand: PrinterBrand) -> Vec<u8> {
+        self.inner.render_kitchen_slip(slip, brand)
     }
 
     /// ONE cart line as a kitchen chit, sent early from the cart (the per-line
@@ -88,9 +115,73 @@ impl MadarBridge {
         dine_in: bool,
         width: u32,
         till_brand: PrinterBrand,
+        // The person picked as serving, when the caller holds one: the chit
+        // names them instead of the signed-in person. `None`: as before.
+        sold_by: Option<String>,
     ) -> Result<CartLineChit, MadarError> {
         self.inner
-            .cart_line_chit(table_id, line_key, table_label, ticket_ref, dine_in, width, till_brand)
+            .cart_line_chit(
+                table_id,
+                line_key,
+                table_label,
+                ticket_ref,
+                dine_in,
+                width,
+                till_brand,
+                sold_by,
+            )
+            .map_err(MadarError::from)
+    }
+
+    /// The kitchen chits a counter sale prints by itself after its receipt:
+    /// one routed chit per kitchen-bound line, built exactly like
+    /// `cart_line_chit`. Empty when the rule is off for this till or the
+    /// branch's routing takes no paper. Takes the line views (and the two
+    /// cart-level notes) the host read before Charge cleared the cart.
+    /// Local only; marks nothing sent.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a bridge signature: changing it means regenerating the bindings"
+    )]
+    pub fn auto_kitchen_chits(
+        &self,
+        lines: Vec<crate::api::cart::CartLineView>,
+        table_label: Option<String>,
+        ticket_ref: Option<String>,
+        dine_in: bool,
+        order_note: Option<String>,
+        kitchen_note: Option<String>,
+        width: u32,
+        till_brand: PrinterBrand,
+        sold_by: Option<String>,
+    ) -> Result<Vec<CartLineChit>, MadarError> {
+        self.inner
+            .auto_kitchen_chits(
+                lines,
+                table_label,
+                ticket_ref,
+                dine_in,
+                order_note,
+                kitchen_note,
+                width,
+                till_brand,
+                sold_by,
+            )
+            .map_err(MadarError::from)
+    }
+
+    /// This till's say on automatic kitchen chits: `follow` (default), `always`
+    /// or `never`. Device-local.
+    #[frb(sync)]
+    pub fn kitchen_chit_override(&self) -> String {
+        self.inner.kitchen_chit_override()
+    }
+
+    /// Set this till's say on automatic kitchen chits (Settings > Printer).
+    /// Anything but `follow` / `always` / `never` is refused.
+    pub fn set_kitchen_chit_override(&self, value: String) -> Result<(), MadarError> {
+        self.inner
+            .set_kitchen_chit_override(value)
             .map_err(MadarError::from)
     }
 
@@ -112,7 +203,15 @@ impl MadarBridge {
         till_brand: PrinterBrand,
     ) -> Result<CartLineChit, MadarError> {
         self.inner
-            .cart_line_recipe_chit(table_id, line_key, table_label, ticket_ref, dine_in, width, till_brand)
+            .cart_line_recipe_chit(
+                table_id,
+                line_key,
+                table_label,
+                ticket_ref,
+                dine_in,
+                width,
+                till_brand,
+            )
             .map_err(MadarError::from)
     }
 
@@ -121,6 +220,10 @@ impl MadarBridge {
     /// note, plus the cart-level kitchen note. Always to the till printer —
     /// a whole-cart copy is a manual/backup pass, not per-station routing.
     /// Local only; marks nothing sent; checkout/fire printing is unchanged.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a bridge signature: changing it means regenerating the bindings"
+    )]
     pub fn cart_kitchen_chit(
         &self,
         table_id: Option<String>,
@@ -129,9 +232,20 @@ impl MadarBridge {
         dine_in: bool,
         width: u32,
         till_brand: PrinterBrand,
+        // The person picked as serving, when the caller holds one: the slip
+        // names them instead of the signed-in person. `None`: as before.
+        sold_by: Option<String>,
     ) -> Result<CartKitchenChit, MadarError> {
         self.inner
-            .cart_kitchen_chit(table_id, table_label, ticket_ref, dine_in, width, till_brand)
+            .cart_kitchen_chit(
+                table_id,
+                table_label,
+                ticket_ref,
+                dine_in,
+                width,
+                till_brand,
+                sold_by,
+            )
             .map_err(MadarError::from)
     }
 

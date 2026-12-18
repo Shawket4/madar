@@ -32,7 +32,7 @@ pub struct BranchMenuOverride {
     #[serde(rename = "sizes", skip_serializing_if = "Option::is_none")]
     pub sizes: Option<Vec<models::BranchSizeOverride>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl BranchMenuOverride {
@@ -40,7 +40,7 @@ impl BranchMenuOverride {
         branch_id: uuid::Uuid,
         is_available: bool,
         menu_item_id: uuid::Uuid,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> BranchMenuOverride {
         BranchMenuOverride {
             branch_id,

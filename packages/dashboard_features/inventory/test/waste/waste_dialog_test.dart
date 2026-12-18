@@ -56,10 +56,18 @@ Future<DashHarness> openFromLog(
   return h;
 }
 
-/// The POST bodies sent so far.
+/// The POST bodies sent so far, each without its client_ref (every write-off
+/// carries one, sweep T4 CAT-U7: checked here).
 List<Object?> posted(DashHarness h) => [
-  for (final c in h.server.callsTo(createRoute, method: 'POST')) c.body,
+  for (final c in h.server.callsTo(createRoute, method: 'POST'))
+    _withoutKey(c.body),
 ];
+
+Object? _withoutKey(Object? body) {
+  final m = Map<String, Object?>.of((body! as Map).cast<String, Object?>());
+  expect(m.remove('client_ref'), isA<String>());
+  return m;
+}
 
 void main() {
   testWidgets('INV-TOD-030 / INV-WST-014…021 from Today: pick, type, record; '

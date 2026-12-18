@@ -7,6 +7,9 @@
 /// palette (their menus open the same way); the work surface stays paper.
 library;
 
+import 'dart:async';
+
+import 'package:app_update/app_update.dart';
 import 'package:dashboard_api/dashboard_api.dart' show Org;
 import 'package:dashboard_core/src/format/format.dart' show initials;
 import 'package:dashboard_core/src/format/tz.dart';
@@ -209,7 +212,7 @@ class PaletteButton extends ConsumerWidget {
           children: [
             DashIcon('search', size: IconSize.sm, color: c.textSecondary),
             Expanded(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -346,8 +349,8 @@ class DashOrgPicker extends ConsumerWidget {
   }
 }
 
-/// The branch (or all branches), for whoever works every branch
-/// (`canPickBranch`); everyone else is scoped by the server.
+/// The branch (or all branches), for whoever works every branch, or several
+/// (`canPickBranch`); someone with one branch is scoped by the server.
 class DashBranchPicker extends ConsumerWidget {
   const DashBranchPicker({super.key});
 
@@ -668,6 +671,19 @@ class _UserMenuBody extends ConsumerWidget {
                 ref.read(themePrefProvider.notifier).set(p);
               },
             ),
+          if (UpdateScope.maybeOf(context) case final updates?
+              when !updates.status.isOff) ...[
+            divider(),
+            _MenuRow(
+              icon: 'download',
+              label: updates.t('update.title'),
+              hint: updates.status.currentVersion,
+              onTap: () {
+                close();
+                unawaited(_showUpdates(context, updates));
+              },
+            ),
+          ],
           divider(),
           _MenuRow(
             icon: 'log-out',
@@ -683,6 +699,22 @@ class _UserMenuBody extends ConsumerWidget {
     );
   }
 }
+
+/// The updates section (version, Check for updates, the beta switch) in a
+/// dialog: the dashboard keeps its preferences in this menu.
+Future<void> _showUpdates(BuildContext context, UpdateController updates) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(Space.lg),
+            child: UpdateSettingsSection(controller: updates),
+          ),
+        ),
+      ),
+    );
 
 class _MenuRow extends StatelessWidget {
   const _MenuRow({
@@ -731,7 +763,7 @@ class _MenuRow extends StatelessWidget {
               color: destructive ? fg : c.textSecondary,
             ),
             Expanded(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

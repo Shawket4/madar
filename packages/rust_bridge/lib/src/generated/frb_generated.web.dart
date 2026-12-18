@@ -15,12 +15,14 @@ import 'api/catalog.dart';
 import 'api/customers.dart';
 import 'api/delivery.dart';
 import 'api/device.dart';
+import 'api/diag.dart';
 import 'api/drawer.dart';
 import 'api/error.dart';
 import 'api/floor.dart';
 import 'api/kds.dart';
 import 'api/loyalty.dart';
 import 'api/metrics.dart';
+import 'api/order_flow.dart';
 import 'api/orders.dart';
 import 'api/plan.dart';
 import 'api/printing.dart';
@@ -28,10 +30,12 @@ import 'api/realtime.dart';
 import 'api/routes.dart';
 import 'api/staff_pool.dart';
 import 'api/sync.dart';
+import 'api/taps.dart';
 import 'api/tickets.dart';
 import 'api/till.dart';
 import 'api/till_review.dart';
 import 'api/types.dart';
+import 'api/updates.dart';
 import 'api/waste.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -120,6 +124,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   AssetSyncView dco_decode_asset_sync_view(dynamic raw);
 
   @protected
+  BalanceCardView dco_decode_balance_card_view(dynamic raw);
+
+  @protected
   BatchAuthorizeView dco_decode_batch_authorize_view(dynamic raw);
 
   @protected
@@ -138,6 +145,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  CartDoseView dco_decode_box_autoadd_cart_dose_view(dynamic raw);
+
+  @protected
   CartLineView dco_decode_box_autoadd_cart_line_view(dynamic raw);
 
   @protected
@@ -153,6 +163,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CheckoutInput dco_decode_box_autoadd_checkout_input(dynamic raw);
 
   @protected
+  CheckoutRedemption dco_decode_box_autoadd_checkout_redemption(dynamic raw);
+
+  @protected
   CheckoutSplit dco_decode_box_autoadd_checkout_split(dynamic raw);
 
   @protected
@@ -162,10 +175,25 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComboDraft dco_decode_box_autoadd_combo_draft(dynamic raw);
 
   @protected
+  CustomerBalanceView dco_decode_box_autoadd_customer_balance_view(dynamic raw);
+
+  @protected
+  CustomerProfileView dco_decode_box_autoadd_customer_profile_view(dynamic raw);
+
+  @protected
   CustomerView dco_decode_box_autoadd_customer_view(dynamic raw);
 
   @protected
+  DiagDump dco_decode_box_autoadd_diag_dump(dynamic raw);
+
+  @protected
+  DiagMeta dco_decode_box_autoadd_diag_meta(dynamic raw);
+
+  @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  FlowReceiptQr dco_decode_box_autoadd_flow_receipt_qr(dynamic raw);
 
   @protected
   HeldParkInput dco_decode_box_autoadd_held_park_input(dynamic raw);
@@ -183,6 +211,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   KitchenChit dco_decode_box_autoadd_kitchen_chit(dynamic raw);
 
   @protected
+  KitchenSlip dco_decode_box_autoadd_kitchen_slip(dynamic raw);
+
+  @protected
   LanAdvertView dco_decode_box_autoadd_lan_advert_view(dynamic raw);
 
   @protected
@@ -195,6 +226,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   LoginRequest dco_decode_box_autoadd_login_request(dynamic raw);
+
+  @protected
+  LoyaltyGiftView dco_decode_box_autoadd_loyalty_gift_view(dynamic raw);
 
   @protected
   LoyaltyMemberView dco_decode_box_autoadd_loyalty_member_view(dynamic raw);
@@ -214,7 +248,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  ProfileLineView dco_decode_box_autoadd_profile_line_view(dynamic raw);
+
+  @protected
   ReceiptView dco_decode_box_autoadd_receipt_view(dynamic raw);
+
+  @protected
+  ServeDraft dco_decode_box_autoadd_serve_draft(dynamic raw);
+
+  @protected
+  ServePickInput dco_decode_box_autoadd_serve_pick_input(dynamic raw);
 
   @protected
   SessionSnapshot dco_decode_box_autoadd_session_snapshot(dynamic raw);
@@ -265,6 +308,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CartDiscountView dco_decode_cart_discount_view(dynamic raw);
 
   @protected
+  CartDoseView dco_decode_cart_dose_view(dynamic raw);
+
+  @protected
   CartKitchenChit dco_decode_cart_kitchen_chit(dynamic raw);
 
   @protected
@@ -304,6 +350,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CatStyleView dco_decode_cat_style_view(dynamic raw);
 
   @protected
+  CategoryRowEntryView dco_decode_category_row_entry_view(dynamic raw);
+
+  @protected
   CategoryView dco_decode_category_view(dynamic raw);
 
   @protected
@@ -337,6 +386,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CloseTillPreviewView dco_decode_close_till_preview_view(dynamic raw);
 
   @protected
+  CombinedCategoryView dco_decode_combined_category_view(dynamic raw);
+
+  @protected
+  CombinedSectionView dco_decode_combined_section_view(dynamic raw);
+
+  @protected
   ComboChoiceDetail dco_decode_combo_choice_detail(dynamic raw);
 
   @protected
@@ -367,6 +422,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CustomerAddressView dco_decode_customer_address_view(dynamic raw);
 
   @protected
+  CustomerBalanceView dco_decode_customer_balance_view(dynamic raw);
+
+  @protected
+  CustomerPageView dco_decode_customer_page_view(dynamic raw);
+
+  @protected
+  CustomerProfileView dco_decode_customer_profile_view(dynamic raw);
+
+  @protected
+  CustomerRowView dco_decode_customer_row_view(dynamic raw);
+
+  @protected
   CustomerView dco_decode_customer_view(dynamic raw);
 
   @protected
@@ -388,10 +455,28 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DeviceConfigView dco_decode_device_config_view(dynamic raw);
 
   @protected
+  DiagDump dco_decode_diag_dump(dynamic raw);
+
+  @protected
   DiagLogView dco_decode_diag_log_view(dynamic raw);
 
   @protected
+  DiagMeta dco_decode_diag_meta(dynamic raw);
+
+  @protected
+  DiagSendResult dco_decode_diag_send_result(dynamic raw);
+
+  @protected
   DiscountView dco_decode_discount_view(dynamic raw);
+
+  @protected
+  DoseNamedStopView dco_decode_dose_named_stop_view(dynamic raw);
+
+  @protected
+  DoseSelection dco_decode_dose_selection(dynamic raw);
+
+  @protected
+  DoseStopView dco_decode_dose_stop_view(dynamic raw);
 
   @protected
   DraftSwitchView dco_decode_draft_switch_view(dynamic raw);
@@ -415,7 +500,19 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   FloorTableStateView dco_decode_floor_table_state_view(dynamic raw);
 
   @protected
+  FlowReceiptQr dco_decode_flow_receipt_qr(dynamic raw);
+
+  @protected
+  FlowSettings dco_decode_flow_settings(dynamic raw);
+
+  @protected
+  FlowUnitView dco_decode_flow_unit_view(dynamic raw);
+
+  @protected
   FreshnessView dco_decode_freshness_view(dynamic raw);
+
+  @protected
+  GiftBoardView dco_decode_gift_board_view(dynamic raw);
 
   @protected
   GroupViolationView dco_decode_group_violation_view(dynamic raw);
@@ -434,6 +531,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ItemAddonView dco_decode_item_addon_view(dynamic raw);
+
+  @protected
+  ItemDoseView dco_decode_item_dose_view(dynamic raw);
 
   @protected
   ItemSizeView dco_decode_item_size_view(dynamic raw);
@@ -499,6 +599,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<AppliedDealView> dco_decode_list_applied_deal_view(dynamic raw);
 
   @protected
+  List<BalanceCardView> dco_decode_list_balance_card_view(dynamic raw);
+
+  @protected
   List<BookingView> dco_decode_list_booking_view(dynamic raw);
 
   @protected
@@ -512,6 +615,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CartAddonView> dco_decode_list_cart_addon_view(dynamic raw);
+
+  @protected
+  List<CartLineChit> dco_decode_list_cart_line_chit(dynamic raw);
 
   @protected
   List<CartLineView> dco_decode_list_cart_line_view(dynamic raw);
@@ -529,6 +635,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<CashQuickTenderView> dco_decode_list_cash_quick_tender_view(dynamic raw);
 
   @protected
+  List<CategoryRowEntryView> dco_decode_list_category_row_entry_view(
+    dynamic raw,
+  );
+
+  @protected
   List<CategoryView> dco_decode_list_category_view(dynamic raw);
 
   @protected
@@ -542,6 +653,14 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CloseTillMethodView> dco_decode_list_close_till_method_view(dynamic raw);
+
+  @protected
+  List<CombinedCategoryView> dco_decode_list_combined_category_view(
+    dynamic raw,
+  );
+
+  @protected
+  List<CombinedSectionView> dco_decode_list_combined_section_view(dynamic raw);
 
   @protected
   List<ComboChoiceDetail> dco_decode_list_combo_choice_detail(dynamic raw);
@@ -567,6 +686,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<CustomerAddressView> dco_decode_list_customer_address_view(dynamic raw);
 
   @protected
+  List<CustomerRowView> dco_decode_list_customer_row_view(dynamic raw);
+
+  @protected
   List<CustomerView> dco_decode_list_customer_view(dynamic raw);
 
   @protected
@@ -582,6 +704,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<DiscountView> dco_decode_list_discount_view(dynamic raw);
 
   @protected
+  List<DoseNamedStopView> dco_decode_list_dose_named_stop_view(dynamic raw);
+
+  @protected
+  List<DoseSelection> dco_decode_list_dose_selection(dynamic raw);
+
+  @protected
+  List<DoseStopView> dco_decode_list_dose_stop_view(dynamic raw);
+
+  @protected
   List<DraftView> dco_decode_list_draft_view(dynamic raw);
 
   @protected
@@ -591,6 +722,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<FloorTableStateView> dco_decode_list_floor_table_state_view(dynamic raw);
 
   @protected
+  List<FlowUnitView> dco_decode_list_flow_unit_view(dynamic raw);
+
+  @protected
   List<GroupViolationView> dco_decode_list_group_violation_view(dynamic raw);
 
   @protected
@@ -598,6 +732,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ItemAddonView> dco_decode_list_item_addon_view(dynamic raw);
+
+  @protected
+  List<ItemDoseView> dco_decode_list_item_dose_view(dynamic raw);
 
   @protected
   List<ItemSizeView> dco_decode_list_item_size_view(dynamic raw);
@@ -628,6 +765,20 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<LoyaltyRewardView> dco_decode_list_loyalty_reward_view(dynamic raw);
+
+  @protected
+  List<LoyaltyTrackAfter> dco_decode_list_loyalty_track_after(dynamic raw);
+
+  @protected
+  List<LoyaltyTrackAward> dco_decode_list_loyalty_track_award(dynamic raw);
+
+  @protected
+  List<LoyaltyTrackRewardsView> dco_decode_list_loyalty_track_rewards_view(
+    dynamic raw,
+  );
+
+  @protected
+  List<LoyaltyTrackView> dco_decode_list_loyalty_track_view(dynamic raw);
 
   @protected
   List<ManagerActionView> dco_decode_list_manager_action_view(dynamic raw);
@@ -672,10 +823,31 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<PaymentMethodView> dco_decode_list_payment_method_view(dynamic raw);
 
   @protected
+  List<PayoutItemView> dco_decode_list_payout_item_view(dynamic raw);
+
+  @protected
+  List<PayoutTypeView> dco_decode_list_payout_type_view(dynamic raw);
+
+  @protected
+  List<PickPerson> dco_decode_list_pick_person(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
+
+  @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProfileInsightView> dco_decode_list_profile_insight_view(dynamic raw);
+
+  @protected
+  List<ProfileLineView> dco_decode_list_profile_line_view(dynamic raw);
+
+  @protected
+  List<ProfilePickView> dco_decode_list_profile_pick_view(dynamic raw);
 
   @protected
   List<ReceiptDealView> dco_decode_list_receipt_deal_view(dynamic raw);
@@ -733,6 +905,30 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<RewardPick> dco_decode_list_reward_pick(dynamic raw);
 
   @protected
+  List<ServeDraftLine> dco_decode_list_serve_draft_line(dynamic raw);
+
+  @protected
+  List<ServeLine> dco_decode_list_serve_line(dynamic raw);
+
+  @protected
+  List<ServeLineView> dco_decode_list_serve_line_view(dynamic raw);
+
+  @protected
+  List<ServePersonView> dco_decode_list_serve_person_view(dynamic raw);
+
+  @protected
+  List<ServeTip> dco_decode_list_serve_tip(dynamic raw);
+
+  @protected
+  List<ServeTipView> dco_decode_list_serve_tip_view(dynamic raw);
+
+  @protected
+  List<ServeUnits> dco_decode_list_serve_units(dynamic raw);
+
+  @protected
+  List<ServeUnitsView> dco_decode_list_serve_units_view(dynamic raw);
+
+  @protected
   List<SpotViewLineView> dco_decode_list_spot_view_line_view(dynamic raw);
 
   @protected
@@ -742,10 +938,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<TableSittingView> dco_decode_list_table_sitting_view(dynamic raw);
 
   @protected
+  List<TapView> dco_decode_list_tap_view(dynamic raw);
+
+  @protected
   List<TicketLineView> dco_decode_list_ticket_line_view(dynamic raw);
 
   @protected
   List<TicketView> dco_decode_list_ticket_view(dynamic raw);
+
+  @protected
+  List<TillPersonLineView> dco_decode_list_till_person_line_view(dynamic raw);
 
   @protected
   List<TillReportCashLine> dco_decode_list_till_report_cash_line(dynamic raw);
@@ -783,6 +985,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   LoyaltyAwardOutcome dco_decode_loyalty_award_outcome(dynamic raw);
 
   @protected
+  LoyaltyGiftView dco_decode_loyalty_gift_view(dynamic raw);
+
+  @protected
   LoyaltyLedgerView dco_decode_loyalty_ledger_view(dynamic raw);
 
   @protected
@@ -799,6 +1004,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   LoyaltyScanView dco_decode_loyalty_scan_view(dynamic raw);
+
+  @protected
+  LoyaltyTrackAfter dco_decode_loyalty_track_after(dynamic raw);
+
+  @protected
+  LoyaltyTrackAward dco_decode_loyalty_track_award(dynamic raw);
+
+  @protected
+  LoyaltyTrackRewardsView dco_decode_loyalty_track_rewards_view(dynamic raw);
+
+  @protected
+  LoyaltyTrackView dco_decode_loyalty_track_view(dynamic raw);
 
   @protected
   MadarConfig dco_decode_madar_config(dynamic raw);
@@ -855,12 +1072,20 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  CartDoseView? dco_decode_opt_box_autoadd_cart_dose_view(dynamic raw);
+
+  @protected
   CartStaffDrinkView? dco_decode_opt_box_autoadd_cart_staff_drink_view(
     dynamic raw,
   );
 
   @protected
   CartStaffSummary? dco_decode_opt_box_autoadd_cart_staff_summary(dynamic raw);
+
+  @protected
+  CheckoutRedemption? dco_decode_opt_box_autoadd_checkout_redemption(
+    dynamic raw,
+  );
 
   @protected
   CheckoutSplit? dco_decode_opt_box_autoadd_checkout_split(dynamic raw);
@@ -872,10 +1097,23 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComboDraft? dco_decode_opt_box_autoadd_combo_draft(dynamic raw);
 
   @protected
+  CustomerBalanceView? dco_decode_opt_box_autoadd_customer_balance_view(
+    dynamic raw,
+  );
+
+  @protected
+  CustomerProfileView? dco_decode_opt_box_autoadd_customer_profile_view(
+    dynamic raw,
+  );
+
+  @protected
   CustomerView? dco_decode_opt_box_autoadd_customer_view(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
+
+  @protected
+  FlowReceiptQr? dco_decode_opt_box_autoadd_flow_receipt_qr(dynamic raw);
 
   @protected
   HeldParkInput? dco_decode_opt_box_autoadd_held_park_input(dynamic raw);
@@ -901,6 +1139,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  LoyaltyGiftView? dco_decode_opt_box_autoadd_loyalty_gift_view(dynamic raw);
+
+  @protected
   LoyaltyMemberView? dco_decode_opt_box_autoadd_loyalty_member_view(
     dynamic raw,
   );
@@ -912,6 +1153,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   OpenBillsNoticeView? dco_decode_opt_box_autoadd_open_bills_notice_view(
     dynamic raw,
   );
+
+  @protected
+  ProfileLineView? dco_decode_opt_box_autoadd_profile_line_view(dynamic raw);
+
+  @protected
+  ServeDraft? dco_decode_opt_box_autoadd_serve_draft(dynamic raw);
 
   @protected
   SessionSnapshot? dco_decode_opt_box_autoadd_session_snapshot(dynamic raw);
@@ -942,6 +1189,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
 
   @protected
+  List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
   OptionalFieldView dco_decode_optional_field_view(dynamic raw);
 
   @protected
@@ -969,10 +1219,31 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   PaymentMethodView dco_decode_payment_method_view(dynamic raw);
 
   @protected
+  PayoutItemView dco_decode_payout_item_view(dynamic raw);
+
+  @protected
+  PayoutTypeView dco_decode_payout_type_view(dynamic raw);
+
+  @protected
+  PickMode dco_decode_pick_mode(dynamic raw);
+
+  @protected
+  PickPerson dco_decode_pick_person(dynamic raw);
+
+  @protected
   PosMetricsView dco_decode_pos_metrics_view(dynamic raw);
 
   @protected
   PrinterBrand dco_decode_printer_brand(dynamic raw);
+
+  @protected
+  ProfileInsightView dco_decode_profile_insight_view(dynamic raw);
+
+  @protected
+  ProfileLineView dco_decode_profile_line_view(dynamic raw);
+
+  @protected
+  ProfilePickView dco_decode_profile_pick_view(dynamic raw);
 
   @protected
   RealtimeMessage dco_decode_realtime_message(dynamic raw);
@@ -1041,6 +1312,39 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   RewardPick dco_decode_reward_pick(dynamic raw);
 
   @protected
+  ServeDraft dco_decode_serve_draft(dynamic raw);
+
+  @protected
+  ServeDraftLine dco_decode_serve_draft_line(dynamic raw);
+
+  @protected
+  ServeLine dco_decode_serve_line(dynamic raw);
+
+  @protected
+  ServeLineView dco_decode_serve_line_view(dynamic raw);
+
+  @protected
+  ServePersonView dco_decode_serve_person_view(dynamic raw);
+
+  @protected
+  ServePickInput dco_decode_serve_pick_input(dynamic raw);
+
+  @protected
+  ServeSplitView dco_decode_serve_split_view(dynamic raw);
+
+  @protected
+  ServeTip dco_decode_serve_tip(dynamic raw);
+
+  @protected
+  ServeTipView dco_decode_serve_tip_view(dynamic raw);
+
+  @protected
+  ServeUnits dco_decode_serve_units(dynamic raw);
+
+  @protected
+  ServeUnitsView dco_decode_serve_units_view(dynamic raw);
+
+  @protected
   SessionSnapshot dco_decode_session_snapshot(dynamic raw);
 
   @protected
@@ -1098,6 +1402,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   TableSittingView dco_decode_table_sitting_view(dynamic raw);
 
   @protected
+  TapAccepted dco_decode_tap_accepted(dynamic raw);
+
+  @protected
+  TapView dco_decode_tap_view(dynamic raw);
+
+  @protected
+  TellerPick dco_decode_teller_pick(dynamic raw);
+
+  @protected
   TenderSummaryView dco_decode_tender_summary_view(dynamic raw);
 
   @protected
@@ -1120,6 +1433,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   TillOpenSyncView dco_decode_till_open_sync_view(dynamic raw);
+
+  @protected
+  TillPersonLineView dco_decode_till_person_line_view(dynamic raw);
 
   @protected
   TillPunchView dco_decode_till_punch_view(dynamic raw);
@@ -1165,6 +1481,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void dco_decode_unit(dynamic raw);
+
+  @protected
+  UpdateStatusView dco_decode_update_status_view(dynamic raw);
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
@@ -1262,6 +1581,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   AssetSyncView sse_decode_asset_sync_view(SseDeserializer deserializer);
 
   @protected
+  BalanceCardView sse_decode_balance_card_view(SseDeserializer deserializer);
+
+  @protected
   BatchAuthorizeView sse_decode_batch_authorize_view(
     SseDeserializer deserializer,
   );
@@ -1282,6 +1604,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
+
+  @protected
+  CartDoseView sse_decode_box_autoadd_cart_dose_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CartLineView sse_decode_box_autoadd_cart_line_view(
@@ -1307,6 +1634,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CheckoutRedemption sse_decode_box_autoadd_checkout_redemption(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CheckoutSplit sse_decode_box_autoadd_checkout_split(
     SseDeserializer deserializer,
   );
@@ -1318,12 +1650,33 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   ComboDraft sse_decode_box_autoadd_combo_draft(SseDeserializer deserializer);
 
   @protected
+  CustomerBalanceView sse_decode_box_autoadd_customer_balance_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CustomerProfileView sse_decode_box_autoadd_customer_profile_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CustomerView sse_decode_box_autoadd_customer_view(
     SseDeserializer deserializer,
   );
 
   @protected
+  DiagDump sse_decode_box_autoadd_diag_dump(SseDeserializer deserializer);
+
+  @protected
+  DiagMeta sse_decode_box_autoadd_diag_meta(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  FlowReceiptQr sse_decode_box_autoadd_flow_receipt_qr(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HeldParkInput sse_decode_box_autoadd_held_park_input(
@@ -1345,6 +1698,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   KitchenChit sse_decode_box_autoadd_kitchen_chit(SseDeserializer deserializer);
 
   @protected
+  KitchenSlip sse_decode_box_autoadd_kitchen_slip(SseDeserializer deserializer);
+
+  @protected
   LanAdvertView sse_decode_box_autoadd_lan_advert_view(
     SseDeserializer deserializer,
   );
@@ -1361,6 +1717,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   LoginRequest sse_decode_box_autoadd_login_request(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LoyaltyGiftView sse_decode_box_autoadd_loyalty_gift_view(
     SseDeserializer deserializer,
   );
 
@@ -1386,7 +1747,20 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  ProfileLineView sse_decode_box_autoadd_profile_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ReceiptView sse_decode_box_autoadd_receipt_view(SseDeserializer deserializer);
+
+  @protected
+  ServeDraft sse_decode_box_autoadd_serve_draft(SseDeserializer deserializer);
+
+  @protected
+  ServePickInput sse_decode_box_autoadd_serve_pick_input(
+    SseDeserializer deserializer,
+  );
 
   @protected
   SessionSnapshot sse_decode_box_autoadd_session_snapshot(
@@ -1451,6 +1825,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   CartDiscountView sse_decode_cart_discount_view(SseDeserializer deserializer);
 
   @protected
+  CartDoseView sse_decode_cart_dose_view(SseDeserializer deserializer);
+
+  @protected
   CartKitchenChit sse_decode_cart_kitchen_chit(SseDeserializer deserializer);
 
   @protected
@@ -1492,6 +1869,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   CatStyleView sse_decode_cat_style_view(SseDeserializer deserializer);
+
+  @protected
+  CategoryRowEntryView sse_decode_category_row_entry_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   CategoryView sse_decode_category_view(SseDeserializer deserializer);
@@ -1539,6 +1921,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CombinedCategoryView sse_decode_combined_category_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CombinedSectionView sse_decode_combined_section_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   ComboChoiceDetail sse_decode_combo_choice_detail(
     SseDeserializer deserializer,
   );
@@ -1575,6 +1967,22 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CustomerBalanceView sse_decode_customer_balance_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CustomerPageView sse_decode_customer_page_view(SseDeserializer deserializer);
+
+  @protected
+  CustomerProfileView sse_decode_customer_profile_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CustomerRowView sse_decode_customer_row_view(SseDeserializer deserializer);
+
+  @protected
   CustomerView sse_decode_customer_view(SseDeserializer deserializer);
 
   @protected
@@ -1604,10 +2012,30 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   DeviceConfigView sse_decode_device_config_view(SseDeserializer deserializer);
 
   @protected
+  DiagDump sse_decode_diag_dump(SseDeserializer deserializer);
+
+  @protected
   DiagLogView sse_decode_diag_log_view(SseDeserializer deserializer);
 
   @protected
+  DiagMeta sse_decode_diag_meta(SseDeserializer deserializer);
+
+  @protected
+  DiagSendResult sse_decode_diag_send_result(SseDeserializer deserializer);
+
+  @protected
   DiscountView sse_decode_discount_view(SseDeserializer deserializer);
+
+  @protected
+  DoseNamedStopView sse_decode_dose_named_stop_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  DoseSelection sse_decode_dose_selection(SseDeserializer deserializer);
+
+  @protected
+  DoseStopView sse_decode_dose_stop_view(SseDeserializer deserializer);
 
   @protected
   DraftSwitchView sse_decode_draft_switch_view(SseDeserializer deserializer);
@@ -1633,7 +2061,19 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  FlowReceiptQr sse_decode_flow_receipt_qr(SseDeserializer deserializer);
+
+  @protected
+  FlowSettings sse_decode_flow_settings(SseDeserializer deserializer);
+
+  @protected
+  FlowUnitView sse_decode_flow_unit_view(SseDeserializer deserializer);
+
+  @protected
   FreshnessView sse_decode_freshness_view(SseDeserializer deserializer);
+
+  @protected
+  GiftBoardView sse_decode_gift_board_view(SseDeserializer deserializer);
 
   @protected
   GroupViolationView sse_decode_group_violation_view(
@@ -1654,6 +2094,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   ItemAddonView sse_decode_item_addon_view(SseDeserializer deserializer);
+
+  @protected
+  ItemDoseView sse_decode_item_dose_view(SseDeserializer deserializer);
 
   @protected
   ItemSizeView sse_decode_item_size_view(SseDeserializer deserializer);
@@ -1733,6 +2176,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<BalanceCardView> sse_decode_list_balance_card_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BookingView> sse_decode_list_booking_view(SseDeserializer deserializer);
 
   @protected
@@ -1750,6 +2198,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CartAddonView> sse_decode_list_cart_addon_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CartLineChit> sse_decode_list_cart_line_chit(
     SseDeserializer deserializer,
   );
 
@@ -1779,6 +2232,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<CategoryRowEntryView> sse_decode_list_category_row_entry_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CategoryView> sse_decode_list_category_view(
     SseDeserializer deserializer,
   );
@@ -1800,6 +2258,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CloseTillMethodView> sse_decode_list_close_till_method_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CombinedCategoryView> sse_decode_list_combined_category_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CombinedSectionView> sse_decode_list_combined_section_view(
     SseDeserializer deserializer,
   );
 
@@ -1839,6 +2307,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<CustomerRowView> sse_decode_list_customer_row_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<CustomerView> sse_decode_list_customer_view(
     SseDeserializer deserializer,
   );
@@ -1862,6 +2335,21 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<DoseNamedStopView> sse_decode_list_dose_named_stop_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DoseSelection> sse_decode_list_dose_selection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<DoseStopView> sse_decode_list_dose_stop_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<DraftView> sse_decode_list_draft_view(SseDeserializer deserializer);
 
   @protected
@@ -1871,6 +2359,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<FloorTableStateView> sse_decode_list_floor_table_state_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FlowUnitView> sse_decode_list_flow_unit_view(
     SseDeserializer deserializer,
   );
 
@@ -1886,6 +2379,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<ItemAddonView> sse_decode_list_item_addon_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ItemDoseView> sse_decode_list_item_dose_view(
     SseDeserializer deserializer,
   );
 
@@ -1932,6 +2430,26 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<LoyaltyRewardView> sse_decode_list_loyalty_reward_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LoyaltyTrackAfter> sse_decode_list_loyalty_track_after(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LoyaltyTrackAward> sse_decode_list_loyalty_track_award(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LoyaltyTrackRewardsView> sse_decode_list_loyalty_track_rewards_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LoyaltyTrackView> sse_decode_list_loyalty_track_view(
     SseDeserializer deserializer,
   );
 
@@ -2006,10 +2524,41 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<PayoutItemView> sse_decode_list_payout_item_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PayoutTypeView> sse_decode_list_payout_type_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<PickPerson> sse_decode_list_pick_person(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
+
+  @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProfileInsightView> sse_decode_list_profile_insight_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProfileLineView> sse_decode_list_profile_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ProfilePickView> sse_decode_list_profile_pick_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<ReceiptDealView> sse_decode_list_receipt_deal_view(
@@ -2093,6 +2642,40 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   List<RewardPick> sse_decode_list_reward_pick(SseDeserializer deserializer);
 
   @protected
+  List<ServeDraftLine> sse_decode_list_serve_draft_line(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServeLine> sse_decode_list_serve_line(SseDeserializer deserializer);
+
+  @protected
+  List<ServeLineView> sse_decode_list_serve_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServePersonView> sse_decode_list_serve_person_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServeTip> sse_decode_list_serve_tip(SseDeserializer deserializer);
+
+  @protected
+  List<ServeTipView> sse_decode_list_serve_tip_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<ServeUnits> sse_decode_list_serve_units(SseDeserializer deserializer);
+
+  @protected
+  List<ServeUnitsView> sse_decode_list_serve_units_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SpotViewLineView> sse_decode_list_spot_view_line_view(
     SseDeserializer deserializer,
   );
@@ -2108,12 +2691,20 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  List<TapView> sse_decode_list_tap_view(SseDeserializer deserializer);
+
+  @protected
   List<TicketLineView> sse_decode_list_ticket_line_view(
     SseDeserializer deserializer,
   );
 
   @protected
   List<TicketView> sse_decode_list_ticket_view(SseDeserializer deserializer);
+
+  @protected
+  List<TillPersonLineView> sse_decode_list_till_person_line_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<TillReportCashLine> sse_decode_list_till_report_cash_line(
@@ -2167,6 +2758,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  LoyaltyGiftView sse_decode_loyalty_gift_view(SseDeserializer deserializer);
+
+  @protected
   LoyaltyLedgerView sse_decode_loyalty_ledger_view(
     SseDeserializer deserializer,
   );
@@ -2191,6 +2785,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   LoyaltyScanView sse_decode_loyalty_scan_view(SseDeserializer deserializer);
+
+  @protected
+  LoyaltyTrackAfter sse_decode_loyalty_track_after(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LoyaltyTrackAward sse_decode_loyalty_track_award(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LoyaltyTrackRewardsView sse_decode_loyalty_track_rewards_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LoyaltyTrackView sse_decode_loyalty_track_view(SseDeserializer deserializer);
 
   @protected
   MadarConfig sse_decode_madar_config(SseDeserializer deserializer);
@@ -2265,12 +2877,22 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  CartDoseView? sse_decode_opt_box_autoadd_cart_dose_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CartStaffDrinkView? sse_decode_opt_box_autoadd_cart_staff_drink_view(
     SseDeserializer deserializer,
   );
 
   @protected
   CartStaffSummary? sse_decode_opt_box_autoadd_cart_staff_summary(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CheckoutRedemption? sse_decode_opt_box_autoadd_checkout_redemption(
     SseDeserializer deserializer,
   );
 
@@ -2290,12 +2912,27 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  CustomerBalanceView? sse_decode_opt_box_autoadd_customer_balance_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  CustomerProfileView? sse_decode_opt_box_autoadd_customer_profile_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   CustomerView? sse_decode_opt_box_autoadd_customer_view(
     SseDeserializer deserializer,
   );
 
   @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
+
+  @protected
+  FlowReceiptQr? sse_decode_opt_box_autoadd_flow_receipt_qr(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HeldParkInput? sse_decode_opt_box_autoadd_held_park_input(
@@ -2329,6 +2966,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  LoyaltyGiftView? sse_decode_opt_box_autoadd_loyalty_gift_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LoyaltyMemberView? sse_decode_opt_box_autoadd_loyalty_member_view(
     SseDeserializer deserializer,
   );
@@ -2340,6 +2982,16 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   OpenBillsNoticeView? sse_decode_opt_box_autoadd_open_bills_notice_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProfileLineView? sse_decode_opt_box_autoadd_profile_line_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ServeDraft? sse_decode_opt_box_autoadd_serve_draft(
     SseDeserializer deserializer,
   );
 
@@ -2374,6 +3026,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
 
   @protected
   OptionalFieldView sse_decode_optional_field_view(
@@ -2411,10 +3066,33 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  PayoutItemView sse_decode_payout_item_view(SseDeserializer deserializer);
+
+  @protected
+  PayoutTypeView sse_decode_payout_type_view(SseDeserializer deserializer);
+
+  @protected
+  PickMode sse_decode_pick_mode(SseDeserializer deserializer);
+
+  @protected
+  PickPerson sse_decode_pick_person(SseDeserializer deserializer);
+
+  @protected
   PosMetricsView sse_decode_pos_metrics_view(SseDeserializer deserializer);
 
   @protected
   PrinterBrand sse_decode_printer_brand(SseDeserializer deserializer);
+
+  @protected
+  ProfileInsightView sse_decode_profile_insight_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ProfileLineView sse_decode_profile_line_view(SseDeserializer deserializer);
+
+  @protected
+  ProfilePickView sse_decode_profile_pick_view(SseDeserializer deserializer);
 
   @protected
   RealtimeMessage sse_decode_realtime_message(SseDeserializer deserializer);
@@ -2497,6 +3175,39 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   RewardPick sse_decode_reward_pick(SseDeserializer deserializer);
 
   @protected
+  ServeDraft sse_decode_serve_draft(SseDeserializer deserializer);
+
+  @protected
+  ServeDraftLine sse_decode_serve_draft_line(SseDeserializer deserializer);
+
+  @protected
+  ServeLine sse_decode_serve_line(SseDeserializer deserializer);
+
+  @protected
+  ServeLineView sse_decode_serve_line_view(SseDeserializer deserializer);
+
+  @protected
+  ServePersonView sse_decode_serve_person_view(SseDeserializer deserializer);
+
+  @protected
+  ServePickInput sse_decode_serve_pick_input(SseDeserializer deserializer);
+
+  @protected
+  ServeSplitView sse_decode_serve_split_view(SseDeserializer deserializer);
+
+  @protected
+  ServeTip sse_decode_serve_tip(SseDeserializer deserializer);
+
+  @protected
+  ServeTipView sse_decode_serve_tip_view(SseDeserializer deserializer);
+
+  @protected
+  ServeUnits sse_decode_serve_units(SseDeserializer deserializer);
+
+  @protected
+  ServeUnitsView sse_decode_serve_units_view(SseDeserializer deserializer);
+
+  @protected
   SessionSnapshot sse_decode_session_snapshot(SseDeserializer deserializer);
 
   @protected
@@ -2566,6 +3277,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   TableSittingView sse_decode_table_sitting_view(SseDeserializer deserializer);
 
   @protected
+  TapAccepted sse_decode_tap_accepted(SseDeserializer deserializer);
+
+  @protected
+  TapView sse_decode_tap_view(SseDeserializer deserializer);
+
+  @protected
+  TellerPick sse_decode_teller_pick(SseDeserializer deserializer);
+
+  @protected
   TenderSummaryView sse_decode_tender_summary_view(
     SseDeserializer deserializer,
   );
@@ -2592,6 +3312,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   TillOpenSyncView sse_decode_till_open_sync_view(SseDeserializer deserializer);
+
+  @protected
+  TillPersonLineView sse_decode_till_person_line_view(
+    SseDeserializer deserializer,
+  );
 
   @protected
   TillPunchView sse_decode_till_punch_view(SseDeserializer deserializer);
@@ -2643,6 +3368,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_decode_unit(SseDeserializer deserializer);
+
+  @protected
+  UpdateStatusView sse_decode_update_status_view(SseDeserializer deserializer);
 
   @protected
   BigInt sse_decode_usize(SseDeserializer deserializer);
@@ -2763,6 +3491,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_asset_sync_view(AssetSyncView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_balance_card_view(
+    BalanceCardView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_batch_authorize_view(
     BatchAuthorizeView self,
     SseSerializer serializer,
@@ -2788,6 +3522,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_cart_dose_view(
+    CartDoseView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_cart_line_view(
@@ -2820,6 +3560,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_checkout_redemption(
+    CheckoutRedemption self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_checkout_split(
     CheckoutSplit self,
     SseSerializer serializer,
@@ -2838,13 +3584,43 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_customer_balance_view(
+    CustomerBalanceView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_customer_profile_view(
+    CustomerProfileView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_customer_view(
     CustomerView self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_box_autoadd_diag_dump(
+    DiagDump self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_diag_meta(
+    DiagMeta self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_flow_receipt_qr(
+    FlowReceiptQr self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_held_park_input(
@@ -2874,6 +3650,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_kitchen_slip(
+    KitchenSlip self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_lan_advert_view(
     LanAdvertView self,
     SseSerializer serializer,
@@ -2894,6 +3676,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_box_autoadd_login_request(
     LoginRequest self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_loyalty_gift_view(
+    LoyaltyGiftView self,
     SseSerializer serializer,
   );
 
@@ -2928,8 +3716,26 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_profile_line_view(
+    ProfileLineView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_receipt_view(
     ReceiptView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_serve_draft(
+    ServeDraft self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_serve_pick_input(
+    ServePickInput self,
     SseSerializer serializer,
   );
 
@@ -3015,6 +3821,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_cart_dose_view(CartDoseView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_cart_kitchen_chit(
     CartKitchenChit self,
     SseSerializer serializer,
@@ -3072,6 +3881,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_cat_style_view(CatStyleView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_category_row_entry_view(
+    CategoryRowEntryView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_category_view(CategoryView self, SseSerializer serializer);
 
   @protected
@@ -3122,6 +3937,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_close_till_preview_view(
     CloseTillPreviewView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_combined_category_view(
+    CombinedCategoryView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_combined_section_view(
+    CombinedSectionView self,
     SseSerializer serializer,
   );
 
@@ -3177,6 +4004,30 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_customer_balance_view(
+    CustomerBalanceView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_customer_page_view(
+    CustomerPageView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_customer_profile_view(
+    CustomerProfileView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_customer_row_view(
+    CustomerRowView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_customer_view(CustomerView self, SseSerializer serializer);
 
   @protected
@@ -3216,10 +4067,34 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_diag_dump(DiagDump self, SseSerializer serializer);
+
+  @protected
   void sse_encode_diag_log_view(DiagLogView self, SseSerializer serializer);
 
   @protected
+  void sse_encode_diag_meta(DiagMeta self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_diag_send_result(
+    DiagSendResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_discount_view(DiscountView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_dose_named_stop_view(
+    DoseNamedStopView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_dose_selection(DoseSelection self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_dose_stop_view(DoseStopView self, SseSerializer serializer);
 
   @protected
   void sse_encode_draft_switch_view(
@@ -3258,7 +4133,19 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_flow_receipt_qr(FlowReceiptQr self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_flow_settings(FlowSettings self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_flow_unit_view(FlowUnitView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_freshness_view(FreshnessView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_gift_board_view(GiftBoardView self, SseSerializer serializer);
 
   @protected
   void sse_encode_group_violation_view(
@@ -3283,6 +4170,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_item_addon_view(ItemAddonView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_item_dose_view(ItemDoseView self, SseSerializer serializer);
 
   @protected
   void sse_encode_item_size_view(ItemSizeView self, SseSerializer serializer);
@@ -3384,6 +4274,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_balance_card_view(
+    List<BalanceCardView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_booking_view(
     List<BookingView> self,
     SseSerializer serializer,
@@ -3410,6 +4306,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_cart_addon_view(
     List<CartAddonView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cart_line_chit(
+    List<CartLineChit> self,
     SseSerializer serializer,
   );
 
@@ -3444,6 +4346,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_category_row_entry_view(
+    List<CategoryRowEntryView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_category_view(
     List<CategoryView> self,
     SseSerializer serializer,
@@ -3470,6 +4378,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_close_till_method_view(
     List<CloseTillMethodView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_combined_category_view(
+    List<CombinedCategoryView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_combined_section_view(
+    List<CombinedSectionView> self,
     SseSerializer serializer,
   );
 
@@ -3516,6 +4436,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_customer_row_view(
+    List<CustomerRowView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_customer_view(
     List<CustomerView> self,
     SseSerializer serializer,
@@ -3546,6 +4472,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_dose_named_stop_view(
+    List<DoseNamedStopView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_dose_selection(
+    List<DoseSelection> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_dose_stop_view(
+    List<DoseStopView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_draft_view(
     List<DraftView> self,
     SseSerializer serializer,
@@ -3564,6 +4508,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_flow_unit_view(
+    List<FlowUnitView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_group_violation_view(
     List<GroupViolationView> self,
     SseSerializer serializer,
@@ -3578,6 +4528,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_item_addon_view(
     List<ItemAddonView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_item_dose_view(
+    List<ItemDoseView> self,
     SseSerializer serializer,
   );
 
@@ -3638,6 +4594,30 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_loyalty_reward_view(
     List<LoyaltyRewardView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_loyalty_track_after(
+    List<LoyaltyTrackAfter> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_loyalty_track_award(
+    List<LoyaltyTrackAward> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_loyalty_track_rewards_view(
+    List<LoyaltyTrackRewardsView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_loyalty_track_view(
+    List<LoyaltyTrackView> self,
     SseSerializer serializer,
   );
 
@@ -3726,11 +4706,53 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_payout_item_view(
+    List<PayoutItemView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_payout_type_view(
+    List<PayoutTypeView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_pick_person(
+    List<PickPerson> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_insight_view(
+    List<ProfileInsightView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_line_view(
+    List<ProfileLineView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_profile_pick_view(
+    List<ProfilePickView> self,
     SseSerializer serializer,
   );
 
@@ -3837,6 +4859,51 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_serve_draft_line(
+    List<ServeDraftLine> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_line(
+    List<ServeLine> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_line_view(
+    List<ServeLineView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_person_view(
+    List<ServePersonView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_tip(List<ServeTip> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_serve_tip_view(
+    List<ServeTipView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_units(
+    List<ServeUnits> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_serve_units_view(
+    List<ServeUnitsView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_spot_view_line_view(
     List<SpotViewLineView> self,
     SseSerializer serializer,
@@ -3855,6 +4922,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_list_tap_view(List<TapView> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_ticket_line_view(
     List<TicketLineView> self,
     SseSerializer serializer,
@@ -3863,6 +4933,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_ticket_view(
     List<TicketView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_till_person_line_view(
+    List<TillPersonLineView> self,
     SseSerializer serializer,
   );
 
@@ -3927,6 +5003,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_loyalty_gift_view(
+    LoyaltyGiftView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_loyalty_ledger_view(
     LoyaltyLedgerView self,
     SseSerializer serializer,
@@ -3959,6 +5041,30 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_loyalty_scan_view(
     LoyaltyScanView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_loyalty_track_after(
+    LoyaltyTrackAfter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_loyalty_track_award(
+    LoyaltyTrackAward self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_loyalty_track_rewards_view(
+    LoyaltyTrackRewardsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_loyalty_track_view(
+    LoyaltyTrackView self,
     SseSerializer serializer,
   );
 
@@ -4053,6 +5159,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_cart_dose_view(
+    CartDoseView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_cart_staff_drink_view(
     CartStaffDrinkView? self,
     SseSerializer serializer,
@@ -4061,6 +5173,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_opt_box_autoadd_cart_staff_summary(
     CartStaffSummary? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_checkout_redemption(
+    CheckoutRedemption? self,
     SseSerializer serializer,
   );
 
@@ -4083,6 +5201,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_customer_balance_view(
+    CustomerBalanceView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_customer_profile_view(
+    CustomerProfileView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_customer_view(
     CustomerView? self,
     SseSerializer serializer,
@@ -4090,6 +5220,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_flow_receipt_qr(
+    FlowReceiptQr? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_held_park_input(
@@ -4131,6 +5267,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_loyalty_gift_view(
+    LoyaltyGiftView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_loyalty_member_view(
     LoyaltyMemberView? self,
     SseSerializer serializer,
@@ -4145,6 +5287,18 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_opt_box_autoadd_open_bills_notice_view(
     OpenBillsNoticeView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_profile_line_view(
+    ProfileLineView? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_serve_draft(
+    ServeDraft? self,
     SseSerializer serializer,
   );
 
@@ -4186,6 +5340,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
 
   @protected
   void sse_encode_optional_field_view(
@@ -4242,6 +5399,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_payout_item_view(
+    PayoutItemView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_payout_type_view(
+    PayoutTypeView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_pick_mode(PickMode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pick_person(PickPerson self, SseSerializer serializer);
+
+  @protected
   void sse_encode_pos_metrics_view(
     PosMetricsView self,
     SseSerializer serializer,
@@ -4249,6 +5424,24 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_printer_brand(PrinterBrand self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_profile_insight_view(
+    ProfileInsightView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_profile_line_view(
+    ProfileLineView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_profile_pick_view(
+    ProfilePickView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_realtime_message(
@@ -4374,6 +5567,54 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   void sse_encode_reward_pick(RewardPick self, SseSerializer serializer);
 
   @protected
+  void sse_encode_serve_draft(ServeDraft self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_draft_line(
+    ServeDraftLine self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_line(ServeLine self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_line_view(ServeLineView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_person_view(
+    ServePersonView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_pick_input(
+    ServePickInput self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_split_view(
+    ServeSplitView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_serve_tip(ServeTip self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_tip_view(ServeTipView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_units(ServeUnits self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_serve_units_view(
+    ServeUnitsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_session_snapshot(
     SessionSnapshot self,
     SseSerializer serializer,
@@ -4473,6 +5714,15 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_tap_accepted(TapAccepted self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tap_view(TapView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_teller_pick(TellerPick self, SseSerializer serializer);
+
+  @protected
   void sse_encode_tender_summary_view(
     TenderSummaryView self,
     SseSerializer serializer,
@@ -4511,6 +5761,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_till_open_sync_view(
     TillOpenSyncView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_till_person_line_view(
+    TillPersonLineView self,
     SseSerializer serializer,
   );
 
@@ -4576,6 +5832,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_update_status_view(
+    UpdateStatusView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_usize(BigInt self, SseSerializer serializer);

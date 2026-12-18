@@ -14,9 +14,13 @@ library;
 
 export 'src/charge_sheet.dart'
     show
+        ChargeOpenNotifier,
         ChargeSheet,
         DoneCardCallback,
+        chargeOpenProvider,
+        chargeTwoColumns,
         discountLabel,
+        kChargeTwoColumnMinWidth,
         paymentGlyph,
         showCartDiscountPicker,
         showCharge;
@@ -37,6 +41,21 @@ export 'src/checkout_provider.dart'
         checkoutProvider;
 export 'src/customer_card.dart'
     show CustomerCardSheet, LinkedCustomerRow, showCustomerCard;
+export 'src/customer_profile.dart'
+    show
+        AddProfileLines,
+        CustomerBalanceCard,
+        CustomerProfileBody,
+        CustomerTierTag,
+        ProfileHue,
+        customerBalanceProvider,
+        customerProfileProvider,
+        insightHue,
+        showCustomerProfile,
+        showEditCustomer,
+        strengthHue,
+        tierHue,
+        tierLook;
 export 'src/customer_sheet.dart' show CustomerSheet;
 export 'src/discount_sheet.dart' show cartDiscountLabel, showCartDiscountSheet;
 export 'src/done_card.dart'
@@ -55,7 +74,20 @@ export 'src/kitchen_chit_sheet.dart'
         sayChitPrint;
 export 'src/loyalty_award_sheet.dart' show LoyaltyAwardSheet;
 export 'src/loyalty_scan_sheet.dart' show LoyaltyScanSheet;
+export 'src/loyalty_words.dart' show loyaltyTrackProgress, loyaltyUnit;
 export 'src/manager_approval_sheet.dart' show askManagerWith;
+export 'src/order_flow.dart'
+    show
+        FlowCloseAllButton,
+        FlowStrip,
+        FlowUnitSheet,
+        flowGlyph,
+        flowStepLabel,
+        flowTone,
+        flowUnitTitle,
+        flowWaitLabel,
+        kFlowStripHeight,
+        showFlowUnitSheet;
 export 'src/receipt_paper.dart' show ReceiptPaper;
 export 'src/receipt_printing.dart'
     show
@@ -65,6 +97,7 @@ export 'src/receipt_printing.dart'
         buildCartLineRecipeChit,
         kPrintTimeout,
         kReceiptChars,
+        openCashDrawer,
         printCartKitchenChit,
         printCartLineChit,
         printReceiptView,
@@ -76,3 +109,27 @@ export 'src/receipt_sheet.dart'
         ReceiptPreviewState,
         ReceiptSheet,
         receiptPreviewProvider;
+export 'src/serve_pick.dart'
+    show
+        ServePickSection,
+        handOverOrAsk,
+        serveChargerLabel,
+        showServePickCloseAllSheet;
+export 'src/serve_split_panel.dart' show ServeSplitPanel;
+export 'src/tap_award.dart'
+    show
+        CartCustomerRemoval,
+        LastSale,
+        TapQueueNotifier,
+        lastSaleProvider,
+        sameCartOrder,
+        takeCustomerOffCart,
+        tapMemberId,
+        tapQueueProvider;
+export 'src/who_serving.dart' show WhoServing;
+export 'src/who_serving_provider.dart'
+    show
+        WhoServingNotifier,
+        WhoServingState,
+        handoverServingProvider,
+        whoServingProvider;

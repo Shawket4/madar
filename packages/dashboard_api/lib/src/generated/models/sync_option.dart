@@ -13,6 +13,7 @@ class SyncOption {
     this.nameTranslations,
     required this.price,
     required this.recipe,
+    this.removesIngredientId,
     this.replacesIngredientId,
     this.explicitNulls = const {},
   });
@@ -31,6 +32,10 @@ class SyncOption {
       json['recipe'],
       'SyncOption.recipe',
       (e) => decObject(e, 'SyncOption.recipe[]', SyncRecipeLine.fromJson),
+    ),
+    removesIngredientId: decStringN(
+      json['removes_ingredient_id'],
+      'SyncOption.removes_ingredient_id',
     ),
     replacesIngredientId: decStringN(
       json['replaces_ingredient_id'],
@@ -58,6 +63,9 @@ class SyncOption {
 
   final List<SyncRecipeLine> recipe;
 
+  /// The org_ingredient picking this option takes out of the drink. Additive.
+  final String? removesIngredientId;
+
   /// The org_ingredient this option swaps out, if it is a swap-style option.
   final String? replacesIngredientId;
 
@@ -75,6 +83,9 @@ class SyncOption {
       'name_translations': nameTranslations,
     'price': price,
     'recipe': recipe.map((e) => e.toJson()).toList(),
+    if (removesIngredientId != null ||
+        explicitNulls.contains('removes_ingredient_id'))
+      'removes_ingredient_id': removesIngredientId,
     if (replacesIngredientId != null ||
         explicitNulls.contains('replaces_ingredient_id'))
       'replaces_ingredient_id': replacesIngredientId,

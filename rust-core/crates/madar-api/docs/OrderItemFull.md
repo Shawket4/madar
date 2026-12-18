@@ -26,6 +26,7 @@ Name | Type | Description | Notes
 **order_id** | **uuid::Uuid** |  | 
 **quantity** | **i32** |  | 
 **reward_covered** | Option<**i32**> | Minor units the reward took off this line (0 for a paid line). | [optional]
+**reward_track** | Option<**i32**> | The stamp track (2–4) whose reward covered it; absent for track 1. | [optional]
 **reward_units** | Option<**i32**> | How many of `quantity` the reward covered. | [optional]
 **size_label** | Option<**String**> |  | [optional]
 **staff_comp_minor** | Option<**i32**> | A staff drink: what the branch's pool comped on this line, in minor units, size part and required-choice part together. ALREADY taken off `line_total` (the size part) and the add-ons' `line_total` (their part): print it as a line discount, never subtract it again. 0 on a paid line. | [optional]
@@ -34,6 +35,9 @@ Name | Type | Description | Notes
 **unit_price** | **i32** |  | 
 **addons** | [**Vec<models::OrderItemAddon>**](OrderItemAddon.md) |  | 
 **optionals** | [**Vec<models::OrderItemOptional>**](OrderItemOptional.md) |  | 
+**reward_source** | Option<**String**> | Why a covered line was free: `reward` (paid for with points or stamps) or `gift` (the member's birthday gift), so a reprint and history can say which. Absent on a line nothing covered. Additive. | [optional]
+**served_by** | Option<[**Vec<models::ServedBy>**](ServedBy.md)> | Who served this line's units, on a sale split across people (`orders::serve_split`): the units add up to `quantity`. On a combo it sits on the header line. Absent on every other line. Additive. | [optional]
+**service_mode** | Option<**String**> | This line's own `takeaway` / `dine_in`, when it differs from the order's `service_mode`. Absent ⇒ as the order says. On a combo it sits on the header line. Additive. | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

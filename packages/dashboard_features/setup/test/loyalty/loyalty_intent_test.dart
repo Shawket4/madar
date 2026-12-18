@@ -107,16 +107,16 @@ void main() {
     expect(online(), 1);
   });
 
-  testWidgets('SET-LOY-058 Load more warms the wider window; the press asks '
+  testWidgets('SET-LOY-058 Next warms the next page; the press asks '
       'nothing more', (tester) async {
     final h = await pumpLoyalty(tester);
     await openTab(h, 'Members');
     int wide() => [
       for (final c in h.server.callsTo(LoyaltyRoutes.customers))
-        if (c.query['limit']?.single == '100') c,
+        if (c.query['offset']?.single == '25') c,
     ].length;
     final mouse = await _mouse(tester);
-    final more = inPage(find.text('Load more'));
+    final more = inPage(find.bySemanticsLabel('Next'));
     expect(wide(), 0);
     await _rest(h, mouse, more);
     expect(wide(), 1);

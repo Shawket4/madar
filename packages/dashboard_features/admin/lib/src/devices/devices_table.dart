@@ -116,7 +116,6 @@ class DevicesTable extends ConsumerWidget {
       onRetry: onRetry,
       onRowTap: onEdit,
       hideViewOptions: true,
-      pageSize: 20,
       rowSemanticLabel: (d) =>
           d.label == null ? d.code : '${d.code} ${d.label}',
       rowActions: (context, d) => AdminRowAction(
@@ -164,15 +163,58 @@ class DevicesTable extends ConsumerWidget {
           label: t('devices.label'),
           text: (d) => d.label ?? '',
           minWidth: 96,
-          cell: (context, d) => d.label == null
-              ? const DevicesDash()
-              : MadarClippedText(
-                  d.label!,
-                  textDirection: dashTextDirectionOf(d.label!),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: DashType.body.copyWith(color: c.textPrimary),
-                ),
+          cell: (context, d) {
+            final label = d.label == null
+                ? const DevicesDash()
+                : MadarClippedText(
+                    d.label!,
+                    textDirection: dashTextDirectionOf(d.label!),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: DashType.body.copyWith(color: c.textPrimary),
+                  );
+            // Who keyed this till by signing in on it (a tablet bound the old
+            // way), so the owner sees it (till trust, review round 1); and who
+            // last reset its key check (T1b review).
+            final keyedBy = d.credentialKeyedByName;
+            final resetBy = d.credentialSeenResetByName;
+            if (keyedBy == null && resetBy == null) return label;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                label,
+                if (keyedBy != null)
+                  MadarClippedText(
+                    t(
+                      'devices.keyedBy',
+                      args: {
+                        'name': keyedBy,
+                        'when': fmt.fmtStamp(d.credentialKeyedAt),
+                      },
+                    ),
+                    key: ValueKey('device-keyed-${d.id}'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
+                  ),
+                if (resetBy != null)
+                  MadarClippedText(
+                    t(
+                      'devices.keyCheck.resetBy',
+                      args: {
+                        'name': resetBy,
+                        'when': fmt.fmtStamp(d.credentialSeenResetAt),
+                      },
+                    ),
+                    key: ValueKey('device-key-reset-${d.id}'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: muted,
+                  ),
+              ],
+            );
+          },
         ),
         DashColumn<Device>(
           id: 'kind',

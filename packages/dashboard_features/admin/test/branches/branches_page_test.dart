@@ -9,6 +9,7 @@ import 'package:dashboard_api/dashboard_api.dart' show BranchKind;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart' show ScopePrefKeys;
 import 'package:dashboard_core/shell.dart' show DashSidebar;
+import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -61,7 +62,7 @@ void main() {
       _pageText('Manage your branch locations and printer config'),
       findsOneWidget,
     );
-    expect(_pageText('Export Excel'), findsOneWidget);
+    expect(_pageText('Export'), findsOneWidget);
     final warehouse = button(tester, 'New warehouse');
     expect(warehouse.variant, DashButtonVariant.outline);
     expect(warehouse.icon, 'warehouse');
@@ -206,16 +207,20 @@ void main() {
     for (var i = 1; i <= 8; i++) {
       addLocation(s.db, name: 'Kiosk Number $i', kind: 'branch');
     }
+    DashHarness.pageSizeForTest = 10;
     final h = await pumpBranches(tester, server: s.server, db: s.db);
     final table = tester.widget<DashDataTable<Object?>>(
       _inPage(find.byWidgetPredicate((w) => w is DashDataTable)),
     );
-    expect(table.pageSize, 10);
     expect(
       [for (final c in table.columns) c.label],
       ['Name', 'Phone', 'Printer', 'Status'],
     );
-    expect(_inPage(find.textContaining('Page 1')), findsOneWidget);
+    expect(table.rows.length, greaterThan(10));
+    expect(
+      dashPagerPage(tester),
+      'Page 1 of ${(table.rows.length / 10).ceil()}',
+    );
     await h.tapText('Columns');
     expect(find.text('Printer').hitTestable(), findsWidgets);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -399,7 +404,7 @@ void main() {
     branchNamed(s.db, 'Obour Warehouse')['printer_brand'] = 'star';
     final h = await pumpBranches(tester, server: s.server, db: s.db);
     await h.enterText(find.byType(DashSearchInput), 'zama');
-    await h.tapText('Export Excel');
+    await h.exportVia();
     await h.expectToast('Exported 5 rows');
     final sheet = h.exports.built.single.sheets.single;
     expect(sheet.name, 'Branches');
@@ -432,7 +437,7 @@ void main() {
   testWidgets('ADM-BRA-018 a failed export: "Export failed"', (tester) async {
     final h = await pumpBranches(tester);
     h.exports.failNext = StateError('disk full');
-    await h.tapText('Export Excel');
+    await h.exportVia();
     await h.expectToast(h.t('excel.failed'));
   });
 

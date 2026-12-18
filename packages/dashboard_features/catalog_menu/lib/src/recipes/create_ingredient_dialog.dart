@@ -45,14 +45,15 @@ IngredientCategory? defaultIngredientCategory(
     categories.where((c) => c.slug == 'general').firstOrNull ??
     categories.firstOrNull;
 
-/// The cost box in pounds as the wire's piastres per unit: blank (or not a
-/// number) is null, "unknown" — never 0.
+/// The cost box in pounds as the wire's piastres per unit, to the fraction
+/// of a piastre the server keeps (0.004 EGP per gram is 0.4 piastres, never
+/// whole piastres: FDASH-W2-2, the web's WEB-17). Blank is null, "unknown"
+/// (never 0); anything but a non-negative number is null too, and the
+/// dialog refuses it.
 double? ingredientCostPiastres(String text) {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return null;
-  final egp = jsParseFloat(trimmed);
-  if (!egp.isFinite) return null;
-  return egpToPiastres(egp).toDouble();
+  return egpTextToCostPiastres(trimmed);
 }
 
 class CreateIngredientDialog extends ConsumerStatefulWidget {
@@ -80,6 +81,10 @@ class CreateIngredientDialog extends ConsumerStatefulWidget {
 
 class _CreateIngredientDialogState
     extends ConsumerState<CreateIngredientDialog> {
+  /// One `client_ref` per new ingredient across tries (sweep T4): a save
+  /// whose answer never came is that ingredient, never a second one.
+  final _keys = AttemptKeys();
+
   String _name = '';
   String? _categoryId;
   String _unit = 'g';
@@ -102,12 +107,23 @@ class _CreateIngredientDialogState
     if (name.isEmpty) return;
     final t = ref.read(tProvider);
     final cost = ingredientCostPiastres(_cost);
+    if (_cost.trim().isNotEmpty && cost == null) {
+      DashToast.error(context, t('menu.studio.recipe.invalidCost'));
+      return;
+    }
     final categoryId = _categoryId;
     // Taken before the await: the refresh happens even if the dialog is gone.
     final invalidate = ref.menuInvalidate;
     final api = ref.read(apiProvider);
     final onCreated = widget.onCreated;
     setState(() => _busy = true);
+    final act = {
+      'org': widget.orgId,
+      'name': name,
+      'category': categoryId,
+      'unit': _unit,
+      'cost': cost,
+    };
     try {
       final created = await api.inventory.createCatalogItem(
         orgId: widget.orgId,
@@ -116,12 +132,14 @@ class _CreateIngredientDialogState
           categoryId: categoryId,
           unit: _unit,
           costPerUnit: cost,
+          clientRef: _keys.keyFor(act),
           explicitNulls: {
             if (categoryId == null) 'category_id',
             if (cost == null) 'cost_per_unit',
           },
         ),
       );
+      _keys.settle(act);
       invalidate.recipes();
       onCreated?.call(created);
       _toast((at) => DashToast.success(at, t('common.savedChanges')));

@@ -44,21 +44,41 @@ impl MadarBridge {
 
     /// Someone holding the grant unlocks one action with their PIN.
     pub fn approve_cash_spot(&self, approver_pin: String) -> Result<ApprovalView, MadarError> {
-        self.inner.approve_cash_spot(approver_pin).map_err(MadarError::from)
+        self.inner
+            .approve_cash_spot(approver_pin)
+            .map_err(MadarError::from)
     }
 
     /// Open the cash spot: the full live till report (records the look).
-    pub async fn cash_spot_view(&self, approval: Option<ApprovalView>) -> Result<CashSpotView, MadarError> {
-        self.inner.cash_spot_view(approval).await.map_err(MadarError::from)
+    pub async fn cash_spot_view(
+        &self,
+        approval: Option<ApprovalView>,
+    ) -> Result<CashSpotView, MadarError> {
+        self.inner
+            .cash_spot_view(approval)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// The spot report of this look was printed.
-    pub async fn record_cash_spot_print(&self, view_id: String) -> Result<SpotViewLineView, MadarError> {
-        self.inner.record_cash_spot_print(view_id).await.map_err(MadarError::from)
+    pub async fn record_cash_spot_print(
+        &self,
+        view_id: String,
+    ) -> Result<SpotViewLineView, MadarError> {
+        self.inner
+            .record_cash_spot_print(view_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// The expected figures on the close screen, before closing.
-    pub async fn close_figures(&self, approval: Option<ApprovalView>) -> Result<CloseTillPreviewView, MadarError> {
-        self.inner.close_figures(approval).await.map_err(MadarError::from)
+    pub async fn close_figures(
+        &self,
+        approval: Option<ApprovalView>,
+    ) -> Result<CloseTillPreviewView, MadarError> {
+        self.inner
+            .close_figures(approval)
+            .await
+            .map_err(MadarError::from)
     }
 }

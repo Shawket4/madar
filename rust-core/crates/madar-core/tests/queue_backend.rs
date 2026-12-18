@@ -79,13 +79,29 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
         .into_iter()
         .find(|i| i.base_price_minor > 0)
         .expect("a priced item");
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
+    core.hold_cart(None, "Ali's regular".into(), None, None)
         .unwrap();
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
-        .unwrap();
-    core.hold_cart(None, "Ali's regular".into(), None, None).unwrap();
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
-        .unwrap();
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
 
     // The switch happens offline: nothing in it needs the server.
     proxy.offline();
@@ -96,18 +112,36 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
     core.unlock_offline(badr.clone(), "1234".into(), fx.branch.clone())
         .expect("Badr unlocks offline");
 
-    assert!(core.cart_lines(None).unwrap().is_empty(), "Badr starts empty-handed");
+    assert!(
+        core.cart_lines(None).unwrap().is_empty(),
+        "Badr starts empty-handed"
+    );
     let drafts = core.list_drafts().unwrap();
-    assert_eq!(drafts.len(), 2, "nothing of Ali's was discarded: {drafts:?}");
-    assert!(drafts.iter().all(|d| d.by_other && d.created_by_name.as_deref() == Some(ali.as_str())));
-    let regular = drafts.iter().find(|d| d.name == "Ali's regular").expect("the parked order").id.clone();
+    assert_eq!(
+        drafts.len(),
+        2,
+        "nothing of Ali's was discarded: {drafts:?}"
+    );
+    assert!(drafts
+        .iter()
+        .all(|d| d.by_other && d.created_by_name.as_deref() == Some(ali.as_str())));
+    let regular = drafts
+        .iter()
+        .find(|d| d.name == "Ali's regular")
+        .expect("the parked order")
+        .id
+        .clone();
 
     let decision = core.decide_draft_act("resume".into(), regular.clone());
-    assert_eq!(decision.outcome, "allow", "someone else's order is not gated: {decision:?}");
+    assert_eq!(
+        decision.outcome, "allow",
+        "someone else's order is not gated: {decision:?}"
+    );
     // And there is no approval to mint for it any more, even with the
     // manager's real PIN.
     assert!(
-        core.approve_draft_act("5678".into(), "resume".into(), regular.clone()).is_err(),
+        core.approve_draft_act("5678".into(), "resume".into(), regular.clone())
+            .is_err(),
         "a resume asks for no approval"
     );
     let resumed = core
@@ -115,12 +149,16 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
         .expect("Badr resumes Ali's order with no manager anywhere near the till");
     assert_eq!(resumed.lines.iter().map(|l| l.qty).sum::<i64>(), 2);
 
-    core.open_till(5_000, Some("queue scenario".into())).await.expect("open offline");
+    core.open_till(5_000, Some("queue scenario".into()))
+        .await
+        .expect("open offline");
     let cash = method(&core, true).expect("a cash method");
     let receipt = core
         .checkout(
             None,
             CheckoutInput {
+                sold_by: None,
+                serve_split: None,
                 payment_method_id: cash,
                 amount_tendered_minor: 1_000_000,
                 tip_minor: 0,
@@ -138,7 +176,8 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
         .expect("settle offline");
     assert!(receipt.queued_offline);
     // The host marks the resumed held order completed after the sale.
-    core.complete_draft(regular, None).expect("complete the held order");
+    core.complete_draft(regular, None)
+        .expect("complete the held order");
 
     // Back online; Badr signs in for real and the queue drains.
     proxy.online();
@@ -159,7 +198,10 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
     let key = uuid::Uuid::parse_str(&receipt.local_order_id).unwrap();
     let row = fx
         .db
-        .query_one("SELECT id, teller_id, started_by FROM orders WHERE idempotency_key = $1", &[&key])
+        .query_one(
+            "SELECT id, teller_id, started_by FROM orders WHERE idempotency_key = $1",
+            &[&key],
+        )
         .await
         .expect("the sale replayed");
     let (order_id, teller, started): (uuid::Uuid, uuid::Uuid, Option<uuid::Uuid>) =
@@ -168,7 +210,10 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
     assert_eq!(started, Some(ali_id), "started by Ali");
     let flags: i64 = fx
         .db
-        .query_one("SELECT count(*) FROM authz_replay_flags WHERE author_id = $1", &[&badr_id])
+        .query_one(
+            "SELECT count(*) FROM authz_replay_flags WHERE author_id = $1",
+            &[&badr_id],
+        )
         .await
         .unwrap()
         .get(0);
@@ -194,12 +239,26 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
     // Badr closes his till: the warning lists Ali's order; he closes anyway.
     let preflight = core.close_preflight();
     assert_eq!(preflight.held_count, 1, "{preflight:?}");
-    assert_eq!(preflight.held[0].started_by_name.as_deref(), Some(ali.as_str()));
-    assert!(core.close_till_confirmed(0, None, vec![], false).await.is_err(), "not without choosing");
+    assert_eq!(
+        preflight.held[0].started_by_name.as_deref(),
+        Some(ali.as_str())
+    );
+    assert!(
+        core.close_till_confirmed(0, None, vec![], false)
+            .await
+            .is_err(),
+        "not without choosing"
+    );
     let till_id = core.current_till().unwrap().expect("open").id;
-    core.close_till_confirmed(0, None, vec![], true).await.expect("close anyway");
+    core.close_till_confirmed(0, None, vec![], true)
+        .await
+        .expect("close anyway");
     settle(&core, 180).await;
-    assert_eq!(core.list_drafts().unwrap().len(), 1, "Ali's order survives the close");
+    assert_eq!(
+        core.list_drafts().unwrap().len(),
+        1,
+        "Ali's order survives the close"
+    );
     let row = fx
         .db
         .query_one(
@@ -209,8 +268,15 @@ async fn a_held_order_started_by_one_teller_is_settled_by_the_next_and_names_bot
         .await
         .expect("the till");
     assert_eq!(row.get::<_, String>(0), "closed");
-    assert_eq!(row.get::<_, Option<i32>>(1), Some(1), "the close shows 1 left open");
-    assert_eq!(row.get::<_, Option<i32>>(2), Some(item.base_price_minor as i32));
+    assert_eq!(
+        row.get::<_, Option<i32>>(1),
+        Some(1),
+        "the close shows 1 left open"
+    );
+    assert_eq!(
+        row.get::<_, Option<i32>>(2),
+        Some(item.base_price_minor as i32)
+    );
 }
 
 /// The owner's report: "when a teller signs in after a manager they shouldn't
@@ -257,9 +323,15 @@ async fn a_teller_resumes_their_own_held_order_after_a_manager_used_the_till() {
         .into_iter()
         .find(|i| i.base_price_minor > 0)
         .expect("a priced item");
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
+    core.hold_cart(None, "Ali's tab".into(), None, None)
         .unwrap();
-    core.hold_cart(None, "Ali's tab".into(), None, None).unwrap();
     core.logout(false).unwrap();
 
     // The manager takes the till, then leaves it.
@@ -290,13 +362,23 @@ async fn a_teller_resumes_their_own_held_order_after_a_manager_used_the_till() {
     .expect("Ali signs back in");
 
     let drafts = core.list_drafts().unwrap();
-    assert_eq!(drafts.len(), 1, "his order is still on the strip: {drafts:?}");
-    assert!(!drafts[0].by_other, "his own chip wears no lock: {drafts:?}");
+    assert_eq!(
+        drafts.len(),
+        1,
+        "his order is still on the strip: {drafts:?}"
+    );
+    assert!(
+        !drafts[0].by_other,
+        "his own chip wears no lock: {drafts:?}"
+    );
     assert_eq!(drafts[0].created_by_name.as_deref(), Some(ali.as_str()));
     let tab = drafts[0].id.clone();
 
     let decision = core.decide_draft_act("resume".into(), tab.clone());
-    assert_eq!(decision.outcome, "allow", "no prompt on his own order: {decision:?}");
+    assert_eq!(
+        decision.outcome, "allow",
+        "no prompt on his own order: {decision:?}"
+    );
     let resumed = core
         .switch_to_draft(None, tab.clone(), None, None)
         .expect("resumes with no approval at all");
@@ -310,6 +392,8 @@ async fn a_teller_resumes_their_own_held_order_after_a_manager_used_the_till() {
         .checkout(
             None,
             CheckoutInput {
+                sold_by: None,
+                serve_split: None,
                 payment_method_id: cash,
                 amount_tendered_minor: 1_000_000,
                 tip_minor: 0,
@@ -325,7 +409,8 @@ async fn a_teller_resumes_their_own_held_order_after_a_manager_used_the_till() {
         )
         .await
         .expect("settle");
-    core.complete_draft(tab, None).expect("complete the held order");
+    core.complete_draft(tab, None)
+        .expect("complete the held order");
     settle(&core, 180).await;
 
     let key = uuid::Uuid::parse_str(&receipt.local_order_id).unwrap();
@@ -340,7 +425,10 @@ async fn a_teller_resumes_their_own_held_order_after_a_manager_used_the_till() {
     let (order_id, teller, started): (uuid::Uuid, uuid::Uuid, Option<uuid::Uuid>) =
         (row.get(0), row.get(1), row.get(2));
     assert_eq!(teller, ali_id, "Ali's sale");
-    assert_eq!(started, None, "one person: nothing extra recorded on the sale");
+    assert_eq!(
+        started, None,
+        "one person: nothing extra recorded on the sale"
+    );
     let approvals: i64 = fx
         .db
         .query_one(
@@ -402,23 +490,58 @@ async fn a_table_bill_is_shared_between_devices_and_people() {
     a.refresh_connectivity().await;
     a.refresh_catalog().await.expect("catalog");
     a.sync_full().await.expect("snapshot");
-    let item = a.list_menu_items().unwrap().into_iter().find(|i| i.base_price_minor > 0).unwrap();
-    a.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).unwrap();
-    let ticket = a.fire_ticket(None, Some("Table 4".into()), None, Some(2), None, None).await.expect("fire").ticket_id;
+    let item = a
+        .list_menu_items()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.base_price_minor > 0)
+        .unwrap();
+    a.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
+    let ticket = a
+        .fire_ticket(None, Some("Table 4".into()), None, Some(2), None, None)
+        .await
+        .expect("fire")
+        .ticket_id;
     settle(&a, 120).await;
-    a.cart_add(Some("t4-local".into()), item.id.clone(), item.name.clone(), item.base_price_minor).unwrap();
+    a.cart_add(
+        Some("t4-local".into()),
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
     a.logout(false).unwrap();
-    assert!(a.list_drafts().unwrap_or_default().is_empty(), "no person-scoped copy of the table");
+    assert!(
+        a.list_drafts().unwrap_or_default().is_empty(),
+        "no person-scoped copy of the table"
+    );
     assert!(a.cart_lines(Some("t4-local".into())).unwrap().is_empty());
 
     // Device A, waiter 2: sees the shared bill.
     let a2 = signed_in_pin(&pa.base, &da, &waiters[1].0, &fx.branch, waiters[1].1).await;
     a2.sync_full().await.expect("snapshot");
-    assert!(a2.list_open_tickets().await.unwrap().iter().any(|t| t.id == ticket || t.customer_name.as_deref() == Some("Table 4")));
+    assert!(a2
+        .list_open_tickets()
+        .await
+        .unwrap()
+        .iter()
+        .any(|t| t.id == ticket || t.customer_name.as_deref() == Some("Table 4")));
 
     // Device B, a teller: adds a round to the same bill and settles it.
     let b = core_at(&pb.base, &dbp, &teller, &fx.branch).await;
-    let till = b.open_till(0, Some("tables".into())).await.unwrap().till.unwrap().id;
+    let till = b
+        .open_till(0, Some("tables".into()))
+        .await
+        .unwrap()
+        .till
+        .unwrap()
+        .id;
     let bill = b
         .list_open_tickets()
         .await
@@ -426,17 +549,45 @@ async fn a_table_bill_is_shared_between_devices_and_people() {
         .into_iter()
         .find(|t| t.customer_name.as_deref() == Some("Table 4"))
         .expect("the bill is on the teller's device");
-    b.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).unwrap();
-    b.add_ticket_round(None, bill.id.clone()).await.expect("a round on someone else's table");
+    b.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
+    b.add_ticket_round(None, bill.id.clone())
+        .await
+        .expect("a round on someone else's table");
     settle(&b, 120).await;
     let cash = method(&b, true).expect("cash");
-    b.settle_ticket(bill.id.clone(), till, cash, Some(1_000_000), None, None, None, None, None, None, vec![], vec![], false, None, None)
-        .await
-        .expect("settle someone else's table");
+    b.settle_ticket(
+        bill.id.clone(),
+        till,
+        cash,
+        Some(1_000_000),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        vec![],
+        vec![],
+        false,
+        None,
+        None,
+        None,
+    )
+    .await
+    .expect("settle someone else's table");
     settle(&b, 180).await;
     let status: String = fx
         .db
-        .query_one("SELECT status::text FROM open_tickets WHERE id = $1", &[&uuid::Uuid::parse_str(&bill.id).unwrap()])
+        .query_one(
+            "SELECT status::text FROM open_tickets WHERE id = $1",
+            &[&uuid::Uuid::parse_str(&bill.id).unwrap()],
+        )
         .await
         .expect("the bill")
         .get(0);

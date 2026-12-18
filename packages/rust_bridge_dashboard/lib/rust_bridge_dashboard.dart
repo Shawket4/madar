@@ -14,4 +14,5 @@ export 'src/generated/api/offline.dart';
 export 'src/generated/api/reports.dart';
 export 'src/generated/api/transport.dart';
 export 'src/generated/api/types.dart';
+export 'src/generated/api/updates.dart';
 export 'src/generated/api/xlsx.dart';

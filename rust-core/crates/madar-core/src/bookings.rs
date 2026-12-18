@@ -5,8 +5,8 @@
 //! unreachable. The floor mirror carries each table's `next_booking` (see
 //! `held.rs`), which is how the canvas shows a table as reserved.
 
+use crate::time_compat::OwnOffset;
 use serde::{Deserialize, Serialize};
-
 
 /// One booking as the floor staff see it.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -38,9 +38,9 @@ impl From<madar_api::models::BookingView> for BookingView {
             id: b.id.to_string(),
             status: b.status,
             party_size: b.party_size,
-            starts_at: b.starts_at.to_rfc3339(),
-            ends_at: b.ends_at.to_rfc3339(),
-            held_from: b.held_from.to_rfc3339(),
+            starts_at: b.starts_at.rfc3339_own(),
+            ends_at: b.ends_at.rfc3339_own(),
+            held_from: b.held_from.rfc3339_own(),
             guest_name: b.guest_name,
             guest_phone: b.guest_phone,
             notes: b.notes.flatten(),
@@ -51,7 +51,6 @@ impl From<madar_api::models::BookingView> for BookingView {
         }
     }
 }
-
 
 /// Outbox payloads (the `/sync/replay` bodies minus the actor, which the drain adds).
 #[derive(Serialize, Deserialize, Clone, Debug)]

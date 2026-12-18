@@ -16,6 +16,7 @@ part of '../models.dart';
 @immutable
 class TicketBill {
   const TicketBill({
+    this.dealsAmount,
     required this.discountAmount,
     required this.serviceChargeAmount,
     required this.serviceChargeRate,
@@ -29,6 +30,7 @@ class TicketBill {
   });
 
   factory TicketBill.fromJson(Map<String, Object?> json) => TicketBill(
+    dealsAmount: decIntN(json['deals_amount'], 'TicketBill.deals_amount'),
     discountAmount: decInt(
       json['discount_amount'],
       'TicketBill.discount_amount',
@@ -51,6 +53,12 @@ class TicketBill {
     taxRate: decDouble(json['tax_rate'], 'TicketBill.tax_rate'),
     total: decInt(json['total'], 'TicketBill.total'),
   );
+
+  /// What the deals a QR table's bill takes by itself come to (§11.2, the
+  /// settle's `deals::order::auto` on the QR channel). `subtotal` is
+  /// already net of them, so `total` is what the customer's page quoted and
+  /// what the settle books (MONEY-2). 0 on every other bill. Additive.
+  final int? dealsAmount;
 
   /// The waiter's discount, resolved (a `discount_id` is looked up the way
   /// the settle looks it up). A cashier who clears it at settle will see a
@@ -86,6 +94,8 @@ class TicketBill {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (dealsAmount != null || explicitNulls.contains('deals_amount'))
+      'deals_amount': dealsAmount,
     'discount_amount': discountAmount,
     'service_charge_amount': serviceChargeAmount,
     'service_charge_rate': serviceChargeRate,

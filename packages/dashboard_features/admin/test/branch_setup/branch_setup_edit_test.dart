@@ -201,6 +201,73 @@ void main() {
     expect(byKey('bb-review-save'), findsOneWidget);
   });
 
+  testWidgets('KAP the chit rule: follow shows the business rule; picking '
+      'one makes a draft; Save sends it at the top level; follow sends null; '
+      'no other key moves into plan', (tester) async {
+    final m = PlanBackend();
+    m.db['orgs'].get(SeedIds.sabahOrg)['kitchen_chit_print'] = 'on_tap';
+    final h = await pumpBuilder(
+      tester,
+      branchId: SeedIds.heliopolis,
+      backend: m,
+    );
+    await h.tap(byKey('bb-lock'));
+    expect(byKey('bb-chit-print'), findsOneWidget);
+    expect(
+      inInspector(
+        find.text(
+          h.t(
+            'builder.kitchenChitPrintFollow',
+            args: {'rule': h.t('printing.onTap')},
+          ),
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(planOf(tester).kitchenChitPrint, isNull);
+    expect(byKey('bb-unsaved'), findsNothing);
+    await h.tap(inInspector(find.text(h.t('printing.auto'))));
+    expect(planOf(tester).kitchenChitPrint, 'auto_after_receipt');
+    expect(byKey('bb-unsaved'), findsOneWidget);
+    await h.tap(byKey('bb-save'));
+    await h.tap(byKey('bb-review-save'));
+    await h.expectToast('Branch plan saved');
+    var puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
+    expect(puts, hasLength(1));
+    final body = puts.single.body! as Map;
+    expect(body['kitchen_chit_print'], 'auto_after_receipt');
+    expect((body['plan']! as Map).containsKey('kitchen_chit_print'), isFalse);
+    expect(
+      m.db['branches'].get(SeedIds.heliopolis)['kitchen_chit_print'],
+      'auto_after_receipt',
+    );
+    expect(byKey('bb-unsaved'), findsNothing);
+    // Back to following the business.
+    await h.tap(
+      inInspector(
+        find.text(
+          h.t(
+            'builder.kitchenChitPrintFollow',
+            args: {'rule': h.t('printing.onTap')},
+          ),
+        ),
+      ),
+    );
+    expect(planOf(tester).kitchenChitPrint, isNull);
+    await h.tap(byKey('bb-save'));
+    await h.tap(byKey('bb-review-save'));
+    await h.expectToast('Branch plan saved');
+    puts = m.server.callsTo(BranchPlanRoutes.plan, method: 'PUT');
+    expect(puts, hasLength(2));
+    final again = puts.last.body! as Map;
+    expect(again.containsKey('kitchen_chit_print'), isTrue);
+    expect(again['kitchen_chit_print'], isNull);
+    expect(
+      m.db['branches'].get(SeedIds.heliopolis)['kitchen_chit_print'],
+      isNull,
+    );
+  });
+
   testWidgets('ADM-BSU-021/087 someone else saves while the draft is dirty: '
       'the banner, the draft kept; "Load their version" follows theirs', (
     tester,

@@ -8,6 +8,7 @@
 //! has never seen (its detail, its refunds): there is nothing local to show, so
 //! it is fetched online under [`FETCH_TIMEOUT`] or refused offline.
 
+use madar_time::ext::*;
 use std::time::Duration;
 
 use madar_api::apis::{orders_api, refunds_api, tills_api};
@@ -29,7 +30,9 @@ pub(crate) async fn within<T, E>(
 ) -> Result<T, CoreError> {
     match tokio::time::timeout(FETCH_TIMEOUT, call).await {
         Ok(r) => r.map_err(net::map_api_error),
-        Err(_) => Err(CoreError::Offline { detail: "the server did not answer in time".into() }),
+        Err(_) => Err(CoreError::Offline {
+            detail: "the server did not answer in time".into(),
+        }),
     }
 }
 /// The longest a background fill of a till may take before it is abandoned.
@@ -61,20 +64,32 @@ impl MadarCore {
         let newest = views::newest_seq(&self.store, till_id).unwrap_or(0);
         if views::till_complete(&self.store, till_id)
             || !self.online()
-            || self.scheduler.manual.load(std::sync::atomic::Ordering::SeqCst)
+            || self
+                .scheduler
+                .manual
+                .load(std::sync::atomic::Ordering::SeqCst)
             || self.branch_fills.till_filled(till_id, newest)
         {
             return;
         }
         let key = format!("{K_FILL_ASKED}{till_id}");
-        let now = chrono::Utc::now().timestamp_millis();
-        let last = self.store.kv_get(&key).ok().flatten().and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
+        let last = self
+            .store
+            .kv_get(&key)
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse::<i64>().ok())
+            .unwrap_or(0);
         // The gate spaces RETRIES of a fill that failed; a till the feed moved
         // since its last good fill is filled again at once.
         if now - last < FILL_EVERY_MS && !self.branch_fills.till_ever_filled(till_id) {
             return;
         }
-        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current()) else { return };
+        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
         if !self.branch_fills.begin_fill(till_id) {
             return;
         }
@@ -110,8 +125,10 @@ impl MadarCore {
         &self,
         till_id: &str,
         unlock: Option<&ApprovalView>,
-    ) -> Result<madar_api::models::TillReportResponse, madar_api::apis::Error<tills_api::GetTillReportError>>
-    {
+    ) -> Result<
+        madar_api::models::TillReportResponse,
+        madar_api::apis::Error<tills_api::GetTillReportError>,
+    > {
         tills_api::get_till_report(
             &self.api.config(),
             tills_api::GetTillReportParams {
@@ -125,7 +142,9 @@ impl MadarCore {
     /// The fill itself: every page of the till's sales into rows, and the
     /// server's report stored for it. `true` when both arrived.
     pub(crate) async fn fill_till(&self, till_id: &str) -> bool {
-        let Ok(branch) = self.session_branch_id() else { return false };
+        let Ok(branch) = self.session_branch_id() else {
+            return false;
+        };
         let mut done = true;
         if let Some(list) = self.fetch_shift_order_models(&branch, till_id).await {
             let rows: Vec<serde_json::Value> = list
@@ -144,7 +163,7 @@ impl MadarCore {
         }
         match self.fetch_till_report(till_id, None).await {
             Ok(report) => {
-                crate::timefmt::remember_payload_tz(&self.store, &Some(report.timezone.clone()));
+                crate::timefmt::remember_payload_tz(&self.store, &report.timezone);
                 if views::put_till_report(&self.store, till_id, &report).is_ok() {
                     self.store.emit_changes([changes::TILLS]);
                 }
@@ -165,7 +184,10 @@ impl MadarCore {
     }
 
     /// A past till's sales (the history expansion).
-    pub async fn list_orders_for_till(&self, till_id: String) -> Result<Vec<orders::OrderSummaryView>, CoreError> {
+    pub async fn list_orders_for_till(
+        &self,
+        till_id: String,
+    ) -> Result<Vec<orders::OrderSummaryView>, CoreError> {
         self.fill_till_soon(&till_id);
         views::till_orders(&self.store, &till_id)
     }
@@ -174,7 +196,10 @@ impl MadarCore {
     /// sale in the feed's window, every sale opened here before), else fetched
     /// online under [`FETCH_TIMEOUT`] and stored. Offline, a sale never seen here
     /// has no record to show, and the error says so.
-    pub(crate) async fn order_full_for(&self, order_id: &str) -> Result<madar_api::models::OrderFull, CoreError> {
+    pub(crate) async fn order_full_for(
+        &self,
+        order_id: &str,
+    ) -> Result<madar_api::models::OrderFull, CoreError> {
         if let Some(full) = views::order_full(&self.store, order_id)? {
             return Ok(full);
         }
@@ -185,10 +210,21 @@ impl MadarCore {
             return Err(not_here());
         }
         let config = self.api.config();
-        let o = within(orders_api::get_order(&config, orders_api::GetOrderParams { order_id: order_id.to_string() })).await?;
-        crate::timefmt::remember_tz(&self.store, o.timezone.as_deref().unwrap_or(""));
-        if let Ok(v) = serde_json::to_value(&o) {
-            let _ = self.store.with_conn(|c| crate::ledger::fold::put_order_detail(c, order_id, &v));
+        let o = within(orders_api::get_order(
+            &config,
+            orders_api::GetOrderParams {
+                order_id: order_id.to_string(),
+            },
+        ))
+        .await?;
+        crate::timefmt::remember_tz(
+            &self.store,
+            o.timezone.clone().flatten().as_deref().unwrap_or(""),
+        );
+        if let Ok(v) = serde_json::to_value(crate::api_compat::order_full(o.clone())) {
+            let _ = self
+                .store
+                .with_conn(|c| crate::ledger::fold::put_order_detail(c, order_id, &v));
         }
         Ok(o)
     }
@@ -199,7 +235,8 @@ impl MadarCore {
     fn report_now(&self, till_id: &str) -> Result<Option<till::TillReportView>, CoreError> {
         let label = |m: &str| self.payment_method_label(m.to_string());
         if views::till_complete(&self.store, till_id) {
-            return Ok(views::till_report(&self.store, till_id, &label)?.map(|r| self.with_server_authority(till_id, r)));
+            return Ok(views::till_report(&self.store, till_id, &label)?
+                .map(|r| self.with_server_authority(till_id, r)));
         }
         self.fill_till_soon(till_id);
         if let Some(report) = views::stored_till_report(&self.store, till_id) {
@@ -209,30 +246,44 @@ impl MadarCore {
             // are the last ones it gave.
             let queued_cash = crate::checkout::queued_cash_total_for(&self.store, till_id)?;
             let queued = self.queued_movement_lines(till_id)?;
-            return Ok(Some(if self.online() && queued_cash == 0 && queued.is_empty() {
-                till::report_view(&report, 0, &label)
-            } else {
-                till::cached_report_view(&report, queued_cash, queued, &label)
-            }));
+            return Ok(Some(
+                if self.online() && queued_cash == 0 && queued.is_empty() {
+                    till::report_view(&report, 0, &label)
+                } else {
+                    till::cached_report_view(&report, queued_cash, queued, &label)
+                },
+            ));
         }
         views::till_report_rows(&self.store, till_id, &label)
     }
 
     /// Drawer movements of a till still in the outbox, as report lines.
-    fn queued_movement_lines(&self, till_id: &str) -> Result<Vec<till::TillReportCashLine>, CoreError> {
-        let teller = self.current_session().map(|s| s.display_name).unwrap_or_default();
+    fn queued_movement_lines(
+        &self,
+        till_id: &str,
+    ) -> Result<Vec<till::TillReportCashLine>, CoreError> {
+        let teller = self
+            .current_session()
+            .map(|s| s.display_name)
+            .unwrap_or_default();
         Ok(self
             .store
             .list_active_for_till(till_id)?
             .into_iter()
             .filter(|i| i.op_type == "cash_movement" && i.status != "dead")
             .filter_map(|i| {
-                serde_json::from_str::<till::CashMovementCommand>(&i.payload).ok().map(|cmd| till::TillReportCashLine {
-                    amount_minor: cmd.request.amount as i64,
-                    note: cmd.request.note,
-                    moved_by_name: teller.clone(),
-                    created_at: i.event_at.clone(),
-                })
+                serde_json::from_str::<till::CashMovementCommand>(&i.payload)
+                    .ok()
+                    .map(|cmd| till::TillReportCashLine {
+                        amount_minor: cmd.request.amount as i64,
+                        note: cmd.request.note,
+                        moved_by_name: teller.clone(),
+                        created_at: i.event_at.clone(),
+                        payout_type: cmd.request.payout_type.flatten().map(|t| t.to_string()),
+                        payout_item_name: cmd.request.payout_item_id.flatten().and_then(|u| {
+                            crate::pay_out::feed_item_name(&self.store, &u.to_string())
+                        }),
+                    })
             })
             .collect())
     }
@@ -240,18 +291,23 @@ impl MadarCore {
     /// The current till's Z report (drives the close count).
     pub async fn till_report(&self) -> Result<till::TillReportView, CoreError> {
         let t = self.held_current_till()?;
-        self.report_now(&t.id)?.ok_or_else(|| CoreError::Validation {
-            field: "till".into(),
-            detail: "this till is not on this device yet".into(),
-        })
+        self.report_now(&t.id)?
+            .ok_or_else(|| CoreError::Validation {
+                field: "till".into(),
+                detail: "this till is not on this device yet".into(),
+            })
     }
 
     /// Any till's Z report (the history reprint).
-    pub async fn till_report_for(&self, till_id: String) -> Result<till::TillReportView, CoreError> {
-        self.report_now(&till_id)?.ok_or_else(|| CoreError::Validation {
-            field: "till".into(),
-            detail: "this till is not on this device yet".into(),
-        })
+    pub async fn till_report_for(
+        &self,
+        till_id: String,
+    ) -> Result<till::TillReportView, CoreError> {
+        self.report_now(&till_id)?
+            .ok_or_else(|| CoreError::Validation {
+                field: "till".into(),
+                detail: "this till is not on this device yet".into(),
+            })
     }
 
     /// The current till's drawer movements.
@@ -264,13 +320,17 @@ impl MadarCore {
     /// What closing will check: every method used, the cash line carrying the
     /// drawer — computed from the rows, so it is the same figure offline.
     pub async fn close_till_preview(&self) -> Result<till::CloseTillPreviewView, CoreError> {
-        let t = till::current(&self.store)?.filter(|t| t.is_open).ok_or_else(|| CoreError::Validation {
-            field: "till".into(),
-            detail: "no open till".into(),
-        })?;
+        let t = till::current(&self.store)?
+            .filter(|t| t.is_open)
+            .ok_or_else(|| CoreError::Validation {
+                field: "till".into(),
+                detail: "no open till".into(),
+            })?;
         self.fill_till_soon(&t.id);
         let label = |m: &str| self.payment_method_label(m.to_string());
-        let Some((expected, methods, confirmed)) = views::close_methods(&self.store, &t.id, &label)? else {
+        let Some((expected, methods, confirmed)) =
+            views::close_methods(&self.store, &t.id, &label)?
+        else {
             return Err(CoreError::Validation {
                 field: "till".into(),
                 detail: "this till is not on this device yet".into(),
@@ -281,14 +341,22 @@ impl MadarCore {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
-            .map(|r| r.branch_open_tills().iter().filter(|(_, bt)| bt.till_id != t.id).count())
+            .map(|r| {
+                r.branch_open_tills()
+                    .iter()
+                    .filter(|(_, bt)| bt.till_id != t.id)
+                    .count()
+            })
             .unwrap_or(0);
         let others = views::other_open_tills(&self.store, &t.branch_id, &t.id)? + lan_others;
         let notice = self.local_open_bills_notice(&t.branch_id);
         let warning = till::last_till_warning(
             others,
             notice.as_ref().map(|n| n.open_bills_count).unwrap_or(0),
-            notice.as_ref().map(|n| n.open_bills_amount_minor).unwrap_or(0),
+            notice
+                .as_ref()
+                .map(|n| n.open_bills_amount_minor)
+                .unwrap_or(0),
             notice.as_ref().map(|n| n.seated_tables_count).unwrap_or(0),
         );
         let authority = views::till_complete(&self.store, &t.id)
@@ -323,31 +391,49 @@ impl MadarCore {
     /// the rows. A sale this device has never seen (a search result from
     /// another till) is asked of the server under [`FETCH_TIMEOUT`], with this
     /// device's queued refunds taken off; offline it cannot be answered.
-    pub async fn list_order_refunds(&self, order_id: String) -> Result<orders::OrderRefundsView, CoreError> {
+    pub async fn list_order_refunds(
+        &self,
+        order_id: String,
+    ) -> Result<orders::OrderRefundsView, CoreError> {
         if let Some(v) = views::order_refunds(&self.store, &order_id)? {
             return Ok(v);
         }
         if !self.online() {
             return Err(CoreError::Offline {
-                detail: "this sale is not on this device yet — its refunds need a connection".into(),
+                detail: "this sale is not on this device yet — its refunds need a connection"
+                    .into(),
             });
         }
         let config = self.api.config();
-        let r = within(refunds_api::list_order_refunds(&config, refunds_api::ListOrderRefundsParams { order_id })).await?;
+        let r = within(refunds_api::list_order_refunds(
+            &config,
+            refunds_api::ListOrderRefundsParams { order_id },
+        ))
+        .await?;
         Ok(self.with_pending_refunds(orders::order_refunds_view(&r)))
     }
 
     /// The sale's lines and how many units of each may still be refunded —
     /// the refund sheet's item picker. Earlier refunds, queued ones included,
     /// are taken off.
-    pub async fn refundable_lines(&self, order_id: String) -> Result<Vec<orders::RefundableLineView>, CoreError> {
+    pub async fn refundable_lines(
+        &self,
+        order_id: String,
+    ) -> Result<Vec<orders::RefundableLineView>, CoreError> {
         let full = self.order_full_for(&order_id).await?;
         let refunds = self.list_order_refunds(order_id).await?;
-        Ok(orders::refundable_lines(&full, &refunds, &self.current_locale()))
+        Ok(orders::refundable_lines(
+            &full,
+            &refunds,
+            &self.current_locale(),
+        ))
     }
 
     /// Every refund issued from a till's drawer.
-    pub async fn list_till_refunds(&self, till_id: String) -> Result<orders::TillRefundsView, CoreError> {
+    pub async fn list_till_refunds(
+        &self,
+        till_id: String,
+    ) -> Result<orders::TillRefundsView, CoreError> {
         self.fill_till_soon(&till_id);
         views::till_refunds(&self.store, &till_id)
     }
@@ -358,27 +444,45 @@ impl MadarCore {
         crate::sync_pull::rows_of_type(&self.store, branch, "branch_settings")
             .into_iter()
             .find(|v| v.get("id").and_then(serde_json::Value::as_str) == Some(branch))
-            .and_then(|v| v.get("name").and_then(serde_json::Value::as_str).map(str::to_string))
+            .and_then(|v| {
+                v.get("name")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+            })
             .or_else(|| crate::device::load(&self.store).branch_name)
             .filter(|n| !n.trim().is_empty())
     }
 
     /// The open-bills notice from the synced rows only (no network).
-    pub(crate) fn local_open_bills_notice(&self, branch: &str) -> Option<till::OpenBillsNoticeView> {
-        let bills: Vec<till::LocalBill> = crate::sync_pull::rows_of_type(&self.store, branch, "open_ticket")
-            .into_iter()
-            .filter(|t| t.get("status").and_then(|s| s.as_str()) == Some("open"))
-            .map(|t| till::LocalBill {
-                opened_at: t.get("opened_at").and_then(|s| s.as_str()).unwrap_or("").to_string(),
-                amount_minor: t.get("subtotal").and_then(|s| s.as_i64()).unwrap_or(0),
-            })
-            .collect();
+    pub(crate) fn local_open_bills_notice(
+        &self,
+        branch: &str,
+    ) -> Option<till::OpenBillsNoticeView> {
+        let bills: Vec<till::LocalBill> =
+            crate::sync_pull::rows_of_type(&self.store, branch, "open_ticket")
+                .into_iter()
+                .filter(|t| t.get("status").and_then(|s| s.as_str()) == Some("open"))
+                .map(|t| till::LocalBill {
+                    opened_at: t
+                        .get("opened_at")
+                        .and_then(|s| s.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                    amount_minor: t.get("subtotal").and_then(|s| s.as_i64()).unwrap_or(0),
+                })
+                .collect();
         let seated = self
             .floor_layout()
             .map(|l| l.tables.iter().filter(|t| t.status == "seated").count() as i64)
             .unwrap_or(0);
         let hours = crate::sync_pull::old_bill_hours(&self.store, branch);
-        till::local_open_bills_notice(&bills, seated, hours, None, chrono::Utc::now())
+        till::local_open_bills_notice(
+            &bills,
+            seated,
+            hours,
+            None,
+            madar_time::OffsetDateTime::now_utc(),
+        )
     }
 
     /// Once per branch, after its first complete snapshot: bring the past tills
@@ -425,7 +529,9 @@ impl MadarCore {
             touched.push(changes::TILLS);
             Ok(())
         });
-        let _ = self.store.kv_put(&flag, &chrono::Utc::now().to_rfc3339());
+        let _ = self
+            .store
+            .kv_put(&flag, &madar_time::OffsetDateTime::now_utc().rfc3339());
     }
 
     /// Production money parity (OFFLINE_B_DESIGN §7): when the current till is
@@ -437,7 +543,11 @@ impl MadarCore {
     /// Serve the server's report when it is the authority for this till
     /// (`views::server_authority`), logging every field where the device's own
     /// figures differ; otherwise the local report. No network.
-    pub(crate) fn with_server_authority(&self, till_id: &str, local: till::TillReportView) -> till::TillReportView {
+    pub(crate) fn with_server_authority(
+        &self,
+        till_id: &str,
+        local: till::TillReportView,
+    ) -> till::TillReportView {
         let label = |m: &str| self.payment_method_label(m.to_string());
         match views::server_authority(&self.store, till_id) {
             Ok(Some(report)) => {
@@ -459,7 +569,7 @@ impl MadarCore {
     }
 
     pub(crate) async fn money_parity_check(&self) {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = madar_time::OffsetDateTime::now_utc().unix_millis();
         let last = self
             .store
             .kv_get(K_PARITY_AT)
@@ -476,7 +586,12 @@ impl MadarCore {
             // new to compare: an idle till asks the server nothing.
             let newest = views::newest_seq(&self.store, &till_id).unwrap_or(0);
             let key = format!("{K_PARITY_SEQ}{till_id}");
-            let checked = self.store.kv_get(&key).ok().flatten().and_then(|v| v.parse::<i64>().ok());
+            let checked = self
+                .store
+                .kv_get(&key)
+                .ok()
+                .flatten()
+                .and_then(|v| v.parse::<i64>().ok());
             if checked == Some(newest) {
                 continue;
             }
@@ -491,7 +606,10 @@ impl MadarCore {
     pub(crate) async fn parity_check_till(&self, till_id: &str) -> Vec<String> {
         let label = |m: &str| self.payment_method_label(m.to_string());
         let ready = |store: &crate::store::Store| {
-            views::figures(store, till_id).ok().flatten().is_some_and(|f| f.complete && f.unsynced == 0 && f.unconfirmed == 0)
+            views::figures(store, till_id)
+                .ok()
+                .flatten()
+                .is_some_and(|f| f.complete && f.unsynced == 0 && f.unconfirmed == 0)
         };
         if !ready(&self.store) {
             return Vec::new();
@@ -505,7 +623,9 @@ impl MadarCore {
         if !matches!(views::server_authority(&self.store, till_id), Ok(Some(_))) {
             return Vec::new();
         }
-        let Ok(Some(local)) = views::till_report(&self.store, till_id, &label) else { return Vec::new() };
+        let Ok(Some(local)) = views::till_report(&self.store, till_id, &label) else {
+            return Vec::new();
+        };
         let server = till::report_view(&report, 0, &label);
         let lines = parity::diff_keyed(
             &format!("till {till_id} server vs local"),

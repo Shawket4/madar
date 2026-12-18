@@ -18,10 +18,12 @@ import 'package:feature_checkout/feature_checkout.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/order_customer_row.dart';
 import 'package:feature_order/src/order_providers.dart';
+import 'package:feature_order/src/sale_on_screen.dart';
 import 'package:feature_order/src/sell_screen.dart';
 import 'package:feature_order/src/table_history_sheet.dart';
 import 'package:feature_order/src/tables_screen.dart'
     show moveParty, showTablePickerSheet;
+import 'package:feature_order/src/ticket_void_gate.dart';
 import 'package:feature_order/src/waiter_sheets.dart';
 import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
@@ -258,6 +260,13 @@ class _BillScreenState extends ConsumerState<BillScreen> {
   /// the header, so the teller can see which plate they are about to remove.
   Future<void> _voidLine(TicketView t, TicketLineView line) async {
     if (line.voided) return;
+    final gate = await gateTicketVoid(
+      context,
+      ref,
+      ticketId: t.id,
+      itemId: line.id,
+    );
+    if (gate == null || !mounted) return;
     final result = await showMadarSheet<VoidTicketResult>(
       context,
       size: SheetSize.hug,
@@ -266,10 +275,17 @@ class _BillScreenState extends ConsumerState<BillScreen> {
           WaiterVoidSheet(ticket: t, lineLabel: '${line.qty}× ${line.name}'),
     );
     if (result == null || !mounted) return;
-    await _notifier.voidTicketLine(t.id, line.id, result.reason);
+    await _notifier.voidTicketLine(
+      t.id,
+      line.id,
+      result.reason,
+      approval: gate.approval,
+    );
   }
 
   Future<void> _void(TicketView t) async {
+    final gate = await gateTicketVoid(context, ref, ticketId: t.id);
+    if (gate == null || !mounted) return;
     final result = await showMadarSheet<VoidTicketResult>(
       context,
       size: SheetSize.hug,
@@ -277,14 +293,21 @@ class _BillScreenState extends ConsumerState<BillScreen> {
       builder: (_) => WaiterVoidSheet(ticket: t),
     );
     if (result == null || !mounted) return;
-    await _notifier.voidTicket(t.id, result.reason);
+    await _notifier.voidTicket(t.id, result.reason, approval: gate.approval);
     if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
   }
 
   // ── build ──────────────────────────────────────────────────────────────────
 
+  /// While this bill is in front it is the sale on screen: a customer's
+  /// tap accepted now goes on it.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SaleOnScreenMarker(
+    sale: SaleOnScreen.bill(widget.ticketId),
+    child: _page(context),
+  );
+
+  Widget _page(BuildContext context) {
     final colors = context.madarColors;
     final bridge = ref.bridge;
     // Settle books onto THE till — the shell's, the one owner.

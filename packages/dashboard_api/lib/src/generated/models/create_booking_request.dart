@@ -6,6 +6,7 @@ part of '../models.dart';
 class CreateBookingRequest {
   const CreateBookingRequest({
     required this.branchId,
+    this.clientRef,
     this.durationMinutes,
     this.force,
     required this.guestName,
@@ -24,6 +25,10 @@ class CreateBookingRequest {
     Map<String, Object?> json,
   ) => CreateBookingRequest(
     branchId: decString(json['branch_id'], 'CreateBookingRequest.branch_id'),
+    clientRef: decStringN(
+      json['client_ref'],
+      'CreateBookingRequest.client_ref',
+    ),
     durationMinutes: decIntN(
       json['duration_minutes'],
       'CreateBookingRequest.duration_minutes',
@@ -54,6 +59,10 @@ class CreateBookingRequest {
   );
 
   final String branchId;
+
+  /// Client-minted idempotency key (sweep T4): the same save sent again
+  /// with it is answered with the first answer, never recorded twice.
+  final String? clientRef;
 
   /// Defaults to the branch's `default_duration_minutes`.
   final int? durationMinutes;
@@ -89,6 +98,8 @@ class CreateBookingRequest {
 
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (durationMinutes != null || explicitNulls.contains('duration_minutes'))
       'duration_minutes': durationMinutes,
     if (force != null || explicitNulls.contains('force')) 'force': force,

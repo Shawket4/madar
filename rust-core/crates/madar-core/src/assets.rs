@@ -5,6 +5,7 @@
 //! needed, deleted only after a round saved its new files, never while a
 //! protected row (one with an active outbox op) still references it.
 
+use madar_time::ext::*;
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -36,7 +37,9 @@ pub(crate) const EXT_ANIMATION: &str = "lottie.zst";
 const TOPUP_CHUNK: usize = 500;
 
 fn is_hash(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -92,7 +95,11 @@ fn all_rows(store: &Store, branch: &str) -> Vec<(String, String, serde_json::Val
             let mut st = c.prepare("SELECT type, id, data FROM sync_rows WHERE branch_id=?1")?;
             let rows = st
                 .query_map([branch], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?))
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(rows)
@@ -178,7 +185,7 @@ pub(crate) fn save_verified(
         c.execute(
             "INSERT INTO asset_files(hash, ext, bytes, verified_at) VALUES(?1,?2,?3,?4)
              ON CONFLICT(hash) DO UPDATE SET ext=excluded.ext, bytes=excluded.bytes, verified_at=excluded.verified_at",
-            params![hash, ext, bytes.len() as i64, chrono::Utc::now().to_rfc3339()],
+            params![hash, ext, bytes.len() as i64, madar_time::OffsetDateTime::now_utc().rfc3339()],
         )?;
         Ok(())
     })?;
@@ -277,7 +284,9 @@ where
         .kv_get(&key)?
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
-    let on_disk = std::fs::metadata(partial_path).map(|m| m.len()).unwrap_or(0);
+    let on_disk = std::fs::metadata(partial_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
     if on_disk < done {
         done = on_disk; // never trust a count the file does not back
     }
@@ -303,7 +312,8 @@ where
             .append(true)
             .open(partial_path)
             .map_err(|e| err(format!("open: {e}")))?;
-        f.write_all(&chunk).map_err(|e| err(format!("append: {e}")))?;
+        f.write_all(&chunk)
+            .map_err(|e| err(format!("append: {e}")))?;
         done += chunk.len() as u64;
         store.kv_put(&key, &done.to_string())?;
         if let Ok(mut p) = PROGRESS.lock() {
@@ -331,8 +341,8 @@ pub(crate) fn lottie_json_path(dir: &Path, hash: &str) -> CoreResult<Option<Path
         return Ok(Some(out));
     }
     let raw = std::fs::read(&src).map_err(|e| err(format!("read: {e}")))?;
-    let mut dec = ruzstd::decoding::StreamingDecoder::new(&raw[..])
-        .map_err(|e| err(format!("zstd: {e}")))?;
+    let mut dec =
+        ruzstd::decoding::StreamingDecoder::new(&raw[..]).map_err(|e| err(format!("zstd: {e}")))?;
     let mut json = Vec::new();
     dec.read_to_end(&mut json)
         .map_err(|e| err(format!("zstd: {e}")))?;
@@ -370,7 +380,11 @@ impl MadarCore {
                 .flatten()
                 .map(|p| p.to_string_lossy().into_owned());
         }
-        Some(dir.join(file_name(&hash, &ext)).to_string_lossy().into_owned())
+        Some(
+            dir.join(file_name(&hash, &ext))
+                .to_string_lossy()
+                .into_owned(),
+        )
     }
 
     pub(crate) fn asset_sync_view(&self) -> AssetSyncView {
@@ -395,9 +409,15 @@ impl MadarCore {
         if let Some(t) = cfg.bearer_access_token.clone() {
             rb = rb.bearer_auth(t);
         }
-        let resp = rb.send().await.map_err(|e| crate::net::classify_reqwest(&e))?;
+        let resp = rb
+            .send()
+            .await
+            .map_err(|e| crate::net::classify_reqwest(&e))?;
         let status = resp.status();
-        let bytes = resp.bytes().await.map_err(|e| crate::net::classify_reqwest(&e))?;
+        let bytes = resp
+            .bytes()
+            .await
+            .map_err(|e| crate::net::classify_reqwest(&e))?;
         if !status.is_success() {
             return Err(crate::net::status_to_error(status.as_u16(), ""));
         }
@@ -411,22 +431,30 @@ impl MadarCore {
         } else {
             format!("{}{}", cfg.base_path, url)
         };
-        let mut rb = cfg
-            .client
-            .get(full)
-            .header("Range", format!("bytes={from}-{}", from + 4 * 1024 * 1024 - 1));
+        let mut rb = cfg.client.get(full).header(
+            "Range",
+            format!("bytes={from}-{}", from + 4 * 1024 * 1024 - 1),
+        );
         if let Some(t) = cfg.bearer_access_token.clone() {
             rb = rb.bearer_auth(t);
         }
-        let resp = rb.send().await.map_err(|e| crate::net::classify_reqwest(&e))?;
+        let resp = rb
+            .send()
+            .await
+            .map_err(|e| crate::net::classify_reqwest(&e))?;
         match resp.status().as_u16() {
             416 => Ok(Vec::new()),
             s if (200..300).contains(&s) => {
                 let whole = s == 200;
-                let b = resp.bytes().await.map_err(|e| crate::net::classify_reqwest(&e))?;
+                let b = resp
+                    .bytes()
+                    .await
+                    .map_err(|e| crate::net::classify_reqwest(&e))?;
                 // A server ignoring Range sends everything: only take what is new.
                 Ok(if whole {
-                    b.get(from as usize..).map(|x| x.to_vec()).unwrap_or_default()
+                    b.get(from as usize..)
+                        .map(|x| x.to_vec())
+                        .unwrap_or_default()
                 } else {
                     b.to_vec()
                 })
@@ -444,7 +472,7 @@ impl MadarCore {
             .and_then(|v| serde_json::from_str::<BTreeMap<String, i64>>(&v).ok())
             .unwrap_or_default()
             .into_iter()
-            .filter(|(_, at)| *at > chrono::Utc::now().timestamp())
+            .filter(|(_, at)| *at > madar_time::OffsetDateTime::now_utc().unix_timestamp())
             .map(|(h, _)| h)
             .collect();
         let want: Vec<String> = want.into_iter().filter(|h| !skip.contains(h)).collect();
@@ -453,12 +481,17 @@ impl MadarCore {
             let tar = self.post_topup(branch, chunk).await?;
             let (_, _, server_missing) = unpack_tar(&self.store, dir, &tar)?;
             for h in server_missing {
-                later.insert(h, chrono::Utc::now().timestamp() + 3600);
+                later.insert(
+                    h,
+                    madar_time::OffsetDateTime::now_utc().unix_timestamp() + 3600,
+                );
             }
         }
         if !later.is_empty() {
-            self.store
-                .kv_put(retry_key, &serde_json::to_string(&later).unwrap_or_default())?;
+            self.store.kv_put(
+                retry_key,
+                &serde_json::to_string(&later).unwrap_or_default(),
+            )?;
         }
         Ok(())
     }
@@ -530,7 +563,8 @@ mod tests {
     use super::*;
 
     fn tmpdir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("madar-assets-test-{tag}-{}", uuid::Uuid::new_v4()));
+        let d =
+            std::env::temp_dir().join(format!("madar-assets-test-{tag}-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -571,9 +605,19 @@ mod tests {
         let img = sha256_hex(b"img");
         let anim = sha256_hex(b"anim");
         let old = sha256_hex(b"old");
-        put_row(&store, "menu_item", "m1", serde_json::json!({"image_hash": img,
-            "recipe_steps": [{"animation_hash": anim}, {"animation_hash": null}]}));
-        put_row(&store, "branch_settings", "B", serde_json::json!({"logo_hash": null}));
+        put_row(
+            &store,
+            "menu_item",
+            "m1",
+            serde_json::json!({"image_hash": img,
+            "recipe_steps": [{"animation_hash": anim}, {"animation_hash": null}]}),
+        );
+        put_row(
+            &store,
+            "branch_settings",
+            "B",
+            serde_json::json!({"logo_hash": null}),
+        );
         let dir = tmpdir("derive");
         assert!(save_verified(&store, &dir, &img, EXT_IMAGE, b"img").unwrap());
         assert!(save_verified(&store, &dir, &old, EXT_IMAGE, b"old").unwrap());
@@ -581,7 +625,10 @@ mod tests {
         assert_eq!(need.get(&img).map(String::as_str), Some("webp"));
         assert_eq!(need.get(&anim).map(String::as_str), Some("lottie.zst"));
         assert_eq!(need.len(), 2);
-        assert_eq!(missing(&store, "B").into_keys().collect::<Vec<_>>(), vec![anim]);
+        assert_eq!(
+            missing(&store, "B").into_keys().collect::<Vec<_>>(),
+            vec![anim]
+        );
         assert_eq!(unused(&store, "B"), vec![old]);
     }
 
@@ -626,7 +673,13 @@ mod tests {
         })
         .await;
         assert!(r.is_err());
-        assert_eq!(store.kv_get("assets:bundle_partial:b.tar").unwrap().as_deref(), Some("4000"));
+        assert_eq!(
+            store
+                .kv_get("assets:bundle_partial:b.tar")
+                .unwrap()
+                .as_deref(),
+            Some("4000")
+        );
         // Second attempt must ask from 4000, not 0.
         let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
         let a2 = asked.clone();
@@ -634,13 +687,22 @@ mod tests {
         let got = download_resumable(&store, "b.tar", &part, &sha, move |off| {
             a2.lock().unwrap().push(off);
             let b2 = b2.clone();
-            async move { Ok(b2[(off as usize).min(b2.len())..].iter().take(3000).copied().collect()) }
+            async move {
+                Ok(b2[(off as usize).min(b2.len())..]
+                    .iter()
+                    .take(3000)
+                    .copied()
+                    .collect())
+            }
         })
         .await
         .unwrap();
         assert_eq!(asked.lock().unwrap()[0], 4000);
         assert_eq!(got, body);
-        assert!(store.kv_get("assets:bundle_partial:b.tar").unwrap().is_none());
+        assert!(store
+            .kv_get("assets:bundle_partial:b.tar")
+            .unwrap()
+            .is_none());
     }
 
     #[test]
@@ -650,7 +712,12 @@ mod tests {
         let old = sha256_hex(b"old");
         let new = sha256_hex(b"new");
         save_verified(&store, &dir, &old, EXT_IMAGE, b"old").unwrap();
-        put_row(&store, "menu_item", "m1", serde_json::json!({"image_hash": new}));
+        put_row(
+            &store,
+            "menu_item",
+            "m1",
+            serde_json::json!({"image_hash": new}),
+        );
         // The round: save the new file FIRST, then evict. Before saving, the old
         // file is still on disk (the item keeps a picture until the new one lands).
         assert!(dir.join(format!("{old}.webp")).exists());
@@ -671,7 +738,12 @@ mod tests {
         save_verified(&store, &dir, &h, EXT_IMAGE, b"pic").unwrap();
         // The row still names the hash, but only via a locally-changed row whose
         // op is queued; even if another row stops needing it, it is kept.
-        put_row(&store, "discount", "d1", serde_json::json!({"image_hash": h}));
+        put_row(
+            &store,
+            "discount",
+            "d1",
+            serde_json::json!({"image_hash": h}),
+        );
         store
             .enqueue(&crate::store::NewOutboxOp {
                 id: "op1".into(),

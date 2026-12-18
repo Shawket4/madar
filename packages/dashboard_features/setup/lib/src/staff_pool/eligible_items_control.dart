@@ -228,7 +228,7 @@ class _PickerBodyState extends ConsumerState<_PickerBody> {
     final lang = ref.watch(localeProvider);
     final c = context.madarColors;
     final org = widget.orgId;
-    final q = org == null ? null : ref.watch(staffPoolMenuProvider(org));
+    final q = org == null ? null : ref.watch(staffPoolMenuInOrderProvider(org));
     final heading = t('staffPool.itemsHeading');
     final options = [
       for (final m in q?.value ?? const <MenuItem>[])

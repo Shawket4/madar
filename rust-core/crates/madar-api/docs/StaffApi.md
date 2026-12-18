@@ -171,8 +171,8 @@ Advances given in range, and what is still owed.
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 
 ### Return type
@@ -258,8 +258,8 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **status** | Option<**String**> |  |  |
@@ -966,7 +966,7 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**date** | **chrono::NaiveDate** |  | [required] |
+**date** | **String** |  | [required] |
 **holiday_decision** | [**HolidayDecision**](HolidayDecision.md) |  | [required] |
 
 ### Return type
@@ -1419,8 +1419,8 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> | Omit for every branch in the org. |  |
 
 ### Return type
@@ -1480,7 +1480,7 @@ Owner only, monthly: who works the nights, by gender, against who said they want
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**month** | **chrono::NaiveDate** | Any day of the month. | [required] |
+**month** | **String** | Any day of the month. | [required] |
 **branch_id** | Option<**uuid::Uuid**> | One branch; omit for every branch and the business as a whole. |  |
 
 ### Return type
@@ -1647,7 +1647,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **employee_id** | **uuid::Uuid** |  | [required] |
-**date** | **chrono::NaiveDate** |  | [required] |
+**date** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> | Which branch's timezone the day is measured in. Defaults to the employee's only branch assignment when they have exactly one. |  |
 
 ### Return type
@@ -1676,8 +1676,8 @@ Labour cost vs sales, per branch and day. Only when POS is on (DSH-4).
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 
 ### Return type
@@ -1761,8 +1761,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **employee_id** | Option<**uuid::Uuid**> |  |  |
-**from** | Option<**chrono::NaiveDate**> |  |  |
-**to** | Option<**chrono::NaiveDate**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 
 ### Return type
 
@@ -1818,8 +1818,8 @@ Name | Type | Description  | Required | Notes
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | Option<**chrono::NaiveDate**> | Required unless `cover_status` or `overtime_status` is `pending`. |  |
-**to** | Option<**chrono::NaiveDate**> | Required unless `cover_status` or `overtime_status` is `pending`. |  |
+**from** | Option<**String**> | Required unless `cover_status` or `overtime_status` is `pending`. |  |
+**to** | Option<**String**> | Required unless `cover_status` or `overtime_status` is `pending`. |  |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **status** | Option<**String**> |  |  |
@@ -1911,8 +1911,8 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **employee_id** | Option<**uuid::Uuid**> |  |  |
-**from** | Option<**chrono::NaiveDate**> |  |  |
-**to** | Option<**chrono::NaiveDate**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 
 ### Return type
 
@@ -1966,8 +1966,8 @@ This endpoint does not need any parameter.
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **employee_id** | Option<**uuid::Uuid**> |  |  |
-**from** | Option<**chrono::NaiveDate**> |  |  |
-**to** | Option<**chrono::NaiveDate**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 
 ### Return type
 
@@ -2109,8 +2109,8 @@ Open shifts and their claims at the branches I run (SC-9) — the dashboard's ap
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 
 ### Return type
 
@@ -2194,8 +2194,8 @@ Name | Type | Description  | Required | Notes
 **employee_id** | Option<**uuid::Uuid**> |  |  |
 **kind** | Option<**String**> |  |  |
 **status** | Option<**String**> |  |  |
-**from** | Option<**chrono::NaiveDate**> |  |  |
-**to** | Option<**chrono::NaiveDate**> |  |  |
+**from** | Option<**String**> |  |  |
+**to** | Option<**String**> |  |  |
 
 ### Return type
 
@@ -2412,8 +2412,8 @@ This endpoint does not need any parameter.
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 
 ### Return type
 
@@ -2645,8 +2645,8 @@ My published shifts, open shifts to claim, and my swaps.
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 
 ### Return type
 
@@ -2676,8 +2676,8 @@ Own-row scoped like the rest of `/staff/me/_*`: it needs no permission grant, be
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 
 ### Return type
 
@@ -2787,8 +2787,8 @@ Overtime and payroll history: one row per pay period in range.
 
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> |  |  |
 
 ### Return type
@@ -3297,7 +3297,7 @@ Put a date back on the standing pattern.
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **employee_id** | **uuid::Uuid** |  | [required] |
-**on_date** | **chrono::NaiveDate** |  | [required] |
+**on_date** | **String** |  | [required] |
 **branch_id** | Option<**uuid::Uuid**> | The board it is reset from (BUG-4): only the blocks worked at that branch go back to the pattern; the other branches' stay (one of the person's branches, else 400 `EMPLOYEE_NOT_AT_BRANCH`). Omitted (an old client) = the branches the caller may edit the roster at: an owner resets the whole date, as before. |  |
 
 ### Return type
@@ -3413,8 +3413,8 @@ The manager's roster for one branch (SC-7, RO-6).
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**from** | **chrono::NaiveDate** |  | [required] |
-**to** | **chrono::NaiveDate** |  | [required] |
+**from** | **String** |  | [required] |
+**to** | **String** |  | [required] |
 
 ### Return type
 
@@ -3557,7 +3557,7 @@ Name | Type | Description  | Required | Notes
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **branch_id** | **uuid::Uuid** |  | [required] |
-**week_start** | **chrono::NaiveDate** |  | [required] |
+**week_start** | **String** |  | [required] |
 
 ### Return type
 

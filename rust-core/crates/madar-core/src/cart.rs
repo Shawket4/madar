@@ -18,10 +18,12 @@ use madar_api::models;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog_pricing::{self, PricingMirror};
+use crate::dose::DoseSelection;
 use crate::error::{CoreError, CoreResult};
 use crate::menu;
 use crate::pricing::{self, DiscountKind, PriceCartInput};
 use crate::store::Store;
+use crate::tax::Minor;
 
 /// kv key — the whole cart is one JSON array.
 pub(crate) const K_CART: &str = "cart:lines";
@@ -45,14 +47,21 @@ pub(crate) const K_KITCHEN_NOTES: &str = "cart:kitchen_notes";
 /// note, distinct from [`K_NOTE`]'s order note). Same rule: local only,
 /// kitchen-chit only, cleared when the whole-cart chit prints.
 pub(crate) const K_KITCHEN_NOTE: &str = "cart:kitchen_note";
-/// kv key — the order key a counter cart was sent to the kitchen screen under
-/// before it was charged. The sale takes it as its own, so the ticket the
-/// charge fires replaces the one already on the board instead of doubling it.
+/// kv key — the order key a counter cart was sent to the kitchen under before
+/// it was charged ("Send to kitchen", from madar #21). The sale takes it as
+/// its own, so the kitchen ticket the server and the LAN copy already have for
+/// the cart becomes the sale's instead of a second one.
 const K_KITCHEN_KEY: &str = "cart:kitchen_key";
+/// kv key — what the cart's last "Send to kitchen" sent (JSON map, line key →
+/// quantity). The automatic chits after the receipt (Release B) leave out a
+/// line sent unchanged, so the kitchen never gets the same chit twice.
+const K_KITCHEN_SENT: &str = "cart:kitchen_sent";
 
 /// The key this cart was sent to the kitchen under, if it was.
 pub(crate) fn kitchen_key(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<uuid::Uuid>> {
-    Ok(store.kv_get(&key_for(ctx, K_KITCHEN_KEY))?.and_then(|v| uuid::Uuid::parse_str(&v).ok()))
+    Ok(store
+        .kv_get(&key_for(ctx, K_KITCHEN_KEY))?
+        .and_then(|v| uuid::Uuid::parse_str(&v).ok()))
 }
 
 /// That key, minted the first time the cart goes to the kitchen.
@@ -65,6 +74,38 @@ pub(crate) fn kitchen_key_or_new(store: &Store, ctx: Ctx<'_>) -> CoreResult<uuid
     Ok(k)
 }
 
+fn kitchen_sent_map(store: &Store, ctx: Ctx<'_>) -> CoreResult<HashMap<String, i64>> {
+    Ok(store
+        .kv_get(&key_for(ctx, K_KITCHEN_SENT))?
+        .and_then(|v| serde_json::from_str(&v).ok())
+        .unwrap_or_default())
+}
+
+/// Record the cart as it stands as sent to the kitchen (every line and its
+/// quantity), after the whole-cart chit printed or the cart reached the
+/// kitchen screen.
+pub(crate) fn mark_kitchen_sent(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    let sent: HashMap<String, i64> = lines(store, ctx)?
+        .into_iter()
+        .map(|l| (l.key, l.qty))
+        .collect();
+    store.kv_put(&key_for(ctx, K_KITCHEN_SENT), &serde_json::to_string(&sent)?)
+}
+
+/// The cart's lines the kitchen has not had yet: every line the last "Send to
+/// kitchen" did not send, or sent with another quantity. All of them when the
+/// cart was never sent.
+pub(crate) fn lines_unsent_to_kitchen(
+    store: &Store,
+    ctx: Ctx<'_>,
+) -> CoreResult<Vec<CartLineView>> {
+    let sent = kitchen_sent_map(store, ctx)?;
+    Ok(lines(store, ctx)?
+        .into_iter()
+        .filter(|l| sent.get(&l.key) != Some(&l.qty))
+        .collect())
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 struct StoredAddon {
     addon_item_id: String,
@@ -72,6 +113,62 @@ struct StoredAddon {
     /// The CHARGED delta (swap families) or full price (additive), per unit.
     price_modifier_minor: i64,
     qty: i64,
+    /// Set when this is a DOSE (`crate::dose`): the option was sold in an
+    /// amount. It is ONE add-on line: `qty` is 1, `price_modifier_minor` the
+    /// whole dose's charge and `name` says the amount ("Coffee 17.5 g"), as
+    /// the server writes the sale. A dose of zero is kept too (free, and it
+    /// deducts nothing): the order says so and the kitchen reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dose: Option<StoredDose>,
+}
+
+/// The amount a dose add-on was sold in.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+struct StoredDose {
+    /// The amount in the rule's ticks (`amount × 10^decimals`).
+    ticks: i64,
+    #[serde(default)]
+    decimals: u8,
+    /// Someone dialled it; `false` = the size's own amount, which follows a
+    /// change of size.
+    #[serde(default)]
+    dialled: bool,
+    /// The dose is optional: it is on the line only because someone asked,
+    /// so even a zero ("Sugar: Sada") is printed on the receipt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    optional: bool,
+}
+
+impl StoredAddon {
+    /// The line key's word for this add-on: a dose keys by its amount.
+    fn key(&self) -> String {
+        match &self.dose {
+            Some(d) => format!("{}:{}:d{}", self.addon_item_id, self.qty, d.ticks),
+            None => format!("{}:{}", self.addon_item_id, self.qty),
+        }
+    }
+
+    /// A dose of nothing nobody asked for (not an optional dose's "none"):
+    /// on the line so the order and the kitchen say it, never a charged
+    /// add-on, and not on the server's sale.
+    fn is_unasked_zero_dose(&self) -> bool {
+        self.dose.is_some_and(|d| d.ticks == 0 && !d.optional)
+    }
+
+    fn view(&self) -> CartAddonView {
+        CartAddonView {
+            addon_item_id: self.addon_item_id.clone(),
+            name: self.name.clone(),
+            qty: self.qty,
+            price_modifier_minor: self.price_modifier_minor,
+            dose: self.dose.map(|d| CartDoseView {
+                ticks: d.ticks,
+                decimals: d.decimals,
+                dialled: d.dialled,
+                optional: d.optional,
+            }),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -116,6 +213,11 @@ pub(crate) struct StoredLine {
     /// The name of the deal that took `deal_cut` (the last applied).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     deal_name: Option<String>,
+    /// This line's OWN dine-in (true) or takeaway (false), when the teller
+    /// said so for the line; `None` goes the cart's way. Part of the line's
+    /// key, so the same drink can sit in the cart once each way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dine_in: Option<bool>,
 }
 
 fn is_zero(v: &i64) -> bool {
@@ -164,7 +266,14 @@ impl StoredPick {
     /// The part's own money for `n` combo units: its share, its surcharges
     /// and its add-ons.
     fn total(&self, n: i64) -> i64 {
-        n * (self.share_minor + self.qty * (self.surcharge_minor + self.extras()))
+        Minor::new(self.share_minor)
+            .saturating_add(
+                Minor::new(self.surcharge_minor)
+                    .saturating_add(Minor::new(self.extras()))
+                    .saturating_times(self.qty),
+            )
+            .saturating_times(n)
+            .get()
     }
 
     /// The pick as the host re-submits it (an edit, a make-it-a-meal draft).
@@ -238,6 +347,39 @@ pub struct CartAddonView {
     pub name: String,
     pub qty: i64,
     pub price_modifier_minor: i64,
+    /// Set when the add-on is a DOSE (`crate::dose`): `name` already says the
+    /// amount ("Coffee 17.5 g"), `qty` is 1 and `price_modifier_minor` is the
+    /// whole dose's charge. `None` for every ordinary add-on.
+    pub dose: Option<CartDoseView>,
+}
+
+/// The amount a dose add-on was sold in.
+#[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CartDoseView {
+    /// The amount in the rule's ticks (`amount × 10^decimals`): the wheel's
+    /// stop. Zero = made without.
+    pub ticks: i64,
+    pub decimals: u8,
+    /// Someone dialled it. `false` = the size's own amount: reopening the
+    /// line and changing its size moves the dose with it.
+    pub dialled: bool,
+    /// An optional dose (on the line only because someone asked for it).
+    pub optional: bool,
+}
+
+impl CartAddonView {
+    /// A dose of nothing: said to the server and the kitchen, never listed
+    /// as a charged add-on.
+    pub fn is_zero_dose(&self) -> bool {
+        self.dose.is_some_and(|d| d.ticks == 0)
+    }
+
+    /// Left off the receipt: a dose of nothing nobody asked for. An optional
+    /// dose of zero was asked for ("Sugar: Sada (0 tsp)") and is printed.
+    pub fn is_unasked_zero_dose(&self) -> bool {
+        self.dose.is_some_and(|d| d.ticks == 0 && !d.optional)
+    }
 }
 
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -306,6 +448,9 @@ pub struct CartLineView {
     /// cut under it and the totals are already net of it.
     pub deal_cut_minor: i64,
     pub deal_name: Option<String>,
+    /// The line's OWN dine-in (true) / takeaway (false); `None` goes the
+    /// cart's way.
+    pub dine_in: Option<bool>,
 }
 
 /// A cart line's staff-drink mark, as the host renders it.
@@ -360,6 +505,23 @@ pub(crate) const K_LEGACY_CONTEXT: &str = "cart:context";
 const K_CONTEXT_TABLES: &str = "cart:context_tables";
 /// kv key — the context's cart meta (JSON `CartMeta`).
 const K_META: &str = "cart:meta";
+/// kv: which order a context's cart holds (`CartMeta::order_epoch`).
+const K_EPOCH: &str = "cart:epoch";
+
+/// The order count of a context's cart (0 before its first order ended).
+fn epoch(store: &Store, ctx: Ctx<'_>) -> CoreResult<i64> {
+    Ok(store
+        .kv_get(&key_for(ctx, K_EPOCH))?
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .unwrap_or(0))
+}
+
+/// The cart now holds a different order (it was spent, or a held order was
+/// put in it).
+fn bump_epoch(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    let next = epoch(store, ctx)? + 1;
+    store.kv_put(&key_for(ctx, K_EPOCH), &next.to_string())
+}
 /// kv key — who started the context's cart, when it is not the signed-in
 /// person's own (JSON `CartOwner`; see `queue.rs`). Kept apart from
 /// [`CartMeta`] because the host replaces the meta wholesale.
@@ -417,6 +579,71 @@ pub struct CartMeta {
     /// name stays the free-text snapshot: typing one never makes a customer.
     #[serde(default)]
     pub customer_id: Option<String>,
+    /// The name the order took from that customer when they were put on it
+    /// (`set_customer`). Taking them off clears the order's name only while
+    /// it is still this one: a name typed since stays.
+    #[serde(default)]
+    pub customer_name: Option<String>,
+    /// Which order this context's cart holds: a count bumped whenever the cart
+    /// is spent (charged, parked, fired or emptied) or a held order is put in
+    /// it. Read, never stored with the meta (`cart:epoch`), and ignored on a
+    /// write. An Undo raised for one order checks it, so it never acts on the
+    /// next order in the same cart (review A.1, S2).
+    #[serde(default, skip_serializing)]
+    pub order_epoch: Option<i64>,
+}
+
+#[cfg(test)]
+impl CartMeta {
+    /// The meta as stored, without the order count read beside it.
+    pub(crate) fn without_epoch(mut self) -> Self {
+        self.order_epoch = None;
+        self
+    }
+}
+
+/// [`CartMeta`] with the customer set — or, with no `customer_id`, taken off.
+///
+/// Putting someone on the order names it after them (the snapshot the bill
+/// and the kitchen carry). Taking them off leaves NOTHING of them behind: the
+/// id goes, and so does the order's name when it is still the one their pick
+/// gave it (`fallback_name` is the till's own row for them, for an order
+/// named before `customer_name` was kept). A name typed since is the
+/// teller's and stays.
+pub(crate) fn with_customer(
+    mut meta: CartMeta,
+    customer_id: Option<String>,
+    customer_name: Option<String>,
+    fallback_name: Option<String>,
+) -> CartMeta {
+    let id = customer_id
+        .map(|c| c.trim().to_string())
+        .filter(|c| !c.is_empty());
+    match id {
+        Some(id) => {
+            let name = customer_name
+                .map(|n| n.trim().to_string())
+                .filter(|n| !n.is_empty());
+            if let Some(n) = &name {
+                meta.name = n.clone();
+            }
+            meta.customer_id = Some(id);
+            meta.customer_name = name;
+        }
+        None => {
+            let theirs = meta
+                .customer_name
+                .take()
+                .or(fallback_name)
+                .map(|n| n.trim().to_string());
+            if meta.customer_id.take().is_some()
+                && theirs.is_some_and(|n| !n.is_empty() && n == meta.name.trim())
+            {
+                meta.name = String::new();
+            }
+        }
+    }
+    meta
 }
 
 /// Drop the retired global-context key (idempotent; called on core open).
@@ -463,10 +690,12 @@ fn track(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
 
 /// The context's cart meta (default when none was set).
 pub(crate) fn meta(store: &Store, ctx: Ctx<'_>) -> CoreResult<CartMeta> {
-    Ok(match store.kv_get(&key_for(ctx, K_META))? {
+    let mut m: CartMeta = match store.kv_get(&key_for(ctx, K_META))? {
         Some(j) => serde_json::from_str(&j).unwrap_or_default(),
         None => CartMeta::default(),
-    })
+    };
+    m.order_epoch = Some(epoch(store, ctx)?);
+    Ok(m)
 }
 
 /// Replace the context's cart meta.
@@ -488,7 +717,9 @@ pub(crate) fn table_contexts_with_lines(store: &Store) -> CoreResult<Vec<String>
 
 /// Every context the till knows of: the counter (`None`) and each table.
 pub(crate) fn contexts(store: &Store) -> CoreResult<Vec<Option<String>>> {
-    Ok(std::iter::once(None).chain(context_tables(store)?.into_iter().map(Some)).collect())
+    Ok(std::iter::once(None)
+        .chain(context_tables(store)?.into_iter().map(Some))
+        .collect())
 }
 
 /// The held order a context's cart was resumed from, if any.
@@ -521,6 +752,7 @@ pub(crate) fn forget_last_removed(store: &Store, ctx: Ctx<'_>) -> CoreResult<()>
 pub(crate) fn clear_all(store: &Store) -> CoreResult<()> {
     let tables = context_tables(store)?;
     for t in std::iter::once(None).chain(tables.iter().map(|t| Some(t.as_str()))) {
+        bump_epoch(store, t)?;
         store.kv_put(&key_for(t, K_CART), "[]")?;
         store.kv_put(&key_for(t, K_DISCOUNT), "")?;
         store.kv_put(&key_for(t, K_DISCOUNT_MANUAL), "")?;
@@ -530,6 +762,7 @@ pub(crate) fn clear_all(store: &Store) -> CoreResult<()> {
         store.kv_put(&key_for(t, K_META), "{}")?;
         store.kv_put(&key_for(t, K_KITCHEN_NOTES), "{}")?;
         store.kv_put(&key_for(t, K_KITCHEN_KEY), "")?;
+        store.kv_put(&key_for(t, K_KITCHEN_SENT), "{}")?;
         store.kv_put(&key_for(t, K_KITCHEN_NOTE), "")?;
         store.kv_put(&key_for(t, K_OWNER), "")?;
         store.kv_put(&key_for(t, crate::deals::K_APPS), "[]")?;
@@ -561,7 +794,17 @@ fn load(store: &Store, ctx: Ctx<'_>) -> CoreResult<Vec<StoredLine>> {
 
 fn save(store: &Store, ctx: Ctx<'_>, lines: &[StoredLine]) -> CoreResult<()> {
     track(store, ctx)?;
-    store.kv_put(&ctx_key(ctx, K_CART)?, &serde_json::to_string(lines)?)
+    let key = ctx_key(ctx, K_CART)?;
+    // A cart with lines emptied (charged, fired, parked, voided down to
+    // nothing): the next lines are another order.
+    if lines.is_empty()
+        && store
+            .kv_get(&key)?
+            .is_some_and(|v| !matches!(v.trim(), "" | "[]"))
+    {
+        bump_epoch(store, ctx)?;
+    }
+    store.kv_put(&key, &serde_json::to_string(lines)?)
 }
 
 // ── pricing helpers (the line-money rules, mirrored from cart.dart) ───────────
@@ -573,18 +816,26 @@ fn addons_of(addons: &[StoredAddon]) -> Vec<madar_money::line::Addon> {
     addons
         .iter()
         .map(|a| madar_money::line::Addon {
-            price_modifier: a.price_modifier_minor,
+            price_modifier: Minor::new(a.price_modifier_minor),
             quantity: a.qty,
         })
         .collect()
 }
 
-fn optionals_of(optionals: &[StoredOptional]) -> Vec<i64> {
-    optionals.iter().map(|o| o.price_minor).collect()
+fn optionals_of(optionals: &[StoredOptional]) -> Vec<Minor> {
+    optionals
+        .iter()
+        .map(|o| Minor::new(o.price_minor))
+        .collect()
+}
+
+/// A sum of whole-piastre figures, saturating (the cart's own totals).
+fn sum_minor(figures: impl Iterator<Item = i64>) -> i64 {
+    Minor::saturating_sum(figures.map(Minor::new)).get()
 }
 
 fn addon_optional_extras(addons: &[StoredAddon], optionals: &[StoredOptional]) -> i64 {
-    madar_money::line::extras_per_unit(&addons_of(addons), &optionals_of(optionals))
+    madar_money::line::extras_per_unit(&addons_of(addons), &optionals_of(optionals)).get()
 }
 
 fn line_extras(l: &StoredLine) -> i64 {
@@ -594,23 +845,26 @@ fn line_extras(l: &StoredLine) -> i64 {
 fn line_total(l: &StoredLine) -> i64 {
     // A combo: its parts' money (C6/C10), n × (P + surcharges + add-ons).
     if let Some(c) = &l.combo {
-        return c.picks.iter().map(|p| p.total(l.qty)).sum();
+        return sum_minor(c.picks.iter().map(|p| p.total(l.qty)));
     }
     madar_money::line::line_total(&madar_money::line::LineShape {
         quantity: l.qty,
-        unit_price: l.unit_price_minor,
+        unit_price: Minor::new(l.unit_price_minor),
         addons: addons_of(&l.addons),
         optionals: optionals_of(&l.optionals),
     })
+    .get()
 }
 
 /// What the staff pool takes off the WHOLE line: the per-unit comp times the
 /// quantity, never more than the line rings at.
 fn staff_comp(l: &StoredLine) -> i64 {
     match &l.staff_drink {
-        Some(m) => {
-            (m.free_per_unit_minor.max(0) * l.qty.max(0)).clamp(0, line_total(l).max(0))
-        }
+        Some(m) => Minor::new(m.free_per_unit_minor)
+            .max(Minor::ZERO)
+            .saturating_times(l.qty.max(0))
+            .clamp(Minor::ZERO, Minor::new(line_total(l)).max(Minor::ZERO))
+            .get(),
         _ => 0,
     }
 }
@@ -618,6 +872,16 @@ fn staff_comp(l: &StoredLine) -> i64 {
 /// The line key: a deterministic signature over the full selection. Option-less
 /// lines key by `item_id` so the basic add/qty/remove path stays stable.
 fn signature(l: &StoredLine) -> String {
+    let config = config_signature(l);
+    match l.dine_in {
+        Some(true) => format!("{config}#in"),
+        Some(false) => format!("{config}#out"),
+        None => config,
+    }
+}
+
+/// The line's key before its own dine-in / takeaway: what was picked.
+fn config_signature(l: &StoredLine) -> String {
     // A staff drink is its own line: it never merges with a paid twin, and two
     // marks are two drinks. The mark's id keeps the key stable across edits.
     match &l.staff_drink {
@@ -634,14 +898,13 @@ fn base_signature(l: &StoredLine) -> String {
             .picks
             .iter()
             .map(|p| {
-                let mut addons: Vec<String> = p
-                    .addons
-                    .iter()
-                    .map(|a| format!("{}:{}", a.addon_item_id, a.qty))
-                    .collect();
+                let mut addons: Vec<String> = p.addons.iter().map(StoredAddon::key).collect();
                 addons.sort();
-                let mut opts: Vec<String> =
-                    p.optionals.iter().map(|o| o.optional_field_id.clone()).collect();
+                let mut opts: Vec<String> = p
+                    .optionals
+                    .iter()
+                    .map(|o| o.optional_field_id.clone())
+                    .collect();
                 opts.sort();
                 format!(
                     "{}:{}:{}:{}:{}:{}:{}",
@@ -666,11 +929,7 @@ fn base_signature(l: &StoredLine) -> String {
     {
         return l.item_id.clone();
     }
-    let mut addons: Vec<String> = l
-        .addons
-        .iter()
-        .map(|a| format!("{}:{}", a.addon_item_id, a.qty))
-        .collect();
+    let mut addons: Vec<String> = l.addons.iter().map(StoredAddon::key).collect();
     addons.sort();
     let mut opts: Vec<String> = l
         .optionals
@@ -696,16 +955,7 @@ fn view(lines: &[StoredLine]) -> Vec<CartLineView> {
             item_id: l.item_id.clone(),
             name: l.name.clone(),
             size_label: l.size_label.clone(),
-            addons: l
-                .addons
-                .iter()
-                .map(|a| CartAddonView {
-                    addon_item_id: a.addon_item_id.clone(),
-                    name: a.name.clone(),
-                    qty: a.qty,
-                    price_modifier_minor: a.price_modifier_minor,
-                })
-                .collect(),
+            addons: addon_views(&l.addons),
             optionals: l
                 .optionals
                 .iter()
@@ -724,7 +974,9 @@ fn view(lines: &[StoredLine]) -> Vec<CartLineView> {
                 id: m.id.clone(),
                 note: m.note.clone(),
                 comp_minor: staff_comp(l),
-                charged_minor: line_total(l) - staff_comp(l),
+                charged_minor: Minor::new(line_total(l))
+                    .saturating_sub(Minor::new(staff_comp(l)))
+                    .get(),
             }),
             kind: if l.combo.is_some() {
                 menu::KIND_COMBO.to_string()
@@ -734,6 +986,7 @@ fn view(lines: &[StoredLine]) -> Vec<CartLineView> {
             parts: l.combo.as_ref().map(parts_view).unwrap_or_default(),
             deal_cut_minor: deal_cut(l),
             deal_name: l.deal_name.clone().filter(|_| deal_cut(l) > 0),
+            dine_in: l.dine_in,
         })
         .collect()
 }
@@ -747,15 +1000,7 @@ fn deal_cut(l: &StoredLine) -> i64 {
 }
 
 fn addon_views(addons: &[StoredAddon]) -> Vec<CartAddonView> {
-    addons
-        .iter()
-        .map(|a| CartAddonView {
-            addon_item_id: a.addon_item_id.clone(),
-            name: a.name.clone(),
-            qty: a.qty,
-            price_modifier_minor: a.price_modifier_minor,
-        })
-        .collect()
+    addons.iter().map(StoredAddon::view).collect()
 }
 
 fn optional_views(optionals: &[StoredOptional]) -> Vec<CartOptionalView> {
@@ -821,7 +1066,11 @@ pub(crate) fn bill_lines_of_view(l: &CartLineView) -> Vec<pricing::CartLine> {
     };
     let optionals_of = |optionals: &[CartOptionalView], times: i64| -> Vec<pricing::OptionalSel> {
         (0..times.max(0))
-            .flat_map(|_| optionals.iter().map(|o| pricing::OptionalSel { price: o.price_minor }))
+            .flat_map(|_| {
+                optionals.iter().map(|o| pricing::OptionalSel {
+                    price: o.price_minor,
+                })
+            })
             .collect()
     };
     if l.kind == menu::KIND_COMBO {
@@ -867,6 +1116,35 @@ pub(crate) fn resolve_line(
     qty: i64,
     notes: Option<String>,
 ) -> StoredLine {
+    resolve_line_dosed(
+        item,
+        addon_catalog,
+        pricing,
+        size_label,
+        addon_sels,
+        &[],
+        optional_ids,
+        qty,
+        notes,
+    )
+}
+
+/// [`resolve_line`] with the doses someone dialled (`crate::dose`). A dose
+/// group `doses` does not name is made at the size's own amount, as the
+/// server makes a line that says nothing; an item with no dose group ignores
+/// `doses` altogether.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resolve_line_dosed(
+    item: &menu::MenuItemView,
+    addon_catalog: &[menu::AddonItemView],
+    pricing: &PricingMirror,
+    size_label: Option<String>,
+    addon_sels: &[AddonSelection],
+    doses: &[DoseSelection],
+    optional_ids: &[String],
+    qty: i64,
+    notes: Option<String>,
+) -> StoredLine {
     let view = pricing.view_for(item, addon_catalog);
     let priced = price_selection(
         item,
@@ -874,6 +1152,7 @@ pub(crate) fn resolve_line(
         &view,
         size_label.as_deref(),
         addon_sels,
+        doses,
         optional_ids,
     );
     // An item with no active priced size cannot happen through the schema;
@@ -894,6 +1173,7 @@ pub(crate) fn resolve_line(
         combo: None,
         deal_cut: 0,
         deal_name: None,
+        dine_in: None,
     }
 }
 
@@ -929,7 +1209,15 @@ pub(crate) fn resolve_combo_line(
                 .iter()
                 .find(|i| i.id == part.menu_item_id)
                 .expect("rule_inputs found every pick's item");
-            let (addons, optionals) = stored_options(item, addon_catalog, &part.options);
+            let part_view = pricing.view_for(item, addon_catalog);
+            let (addons, optionals) = stored_options(
+                item,
+                addon_catalog,
+                &part_view,
+                input.size_label.as_deref(),
+                &part.options,
+                &[],
+            );
             StoredPick {
                 slot_id: part.slot_id.clone(),
                 slot_name: def
@@ -964,6 +1252,7 @@ pub(crate) fn resolve_combo_line(
         combo: Some(StoredCombo { picks: stored }),
         deal_cut: 0,
         deal_name: None,
+        dine_in: None,
     })
 }
 
@@ -977,13 +1266,22 @@ pub(crate) type ComboResubmit = (
     Option<String>,
 );
 
-pub(crate) fn combo_picks(store: &Store, ctx: Ctx<'_>, line_key: &str) -> CoreResult<Option<ComboResubmit>> {
+pub(crate) fn combo_picks(
+    store: &Store,
+    ctx: Ctx<'_>,
+    line_key: &str,
+) -> CoreResult<Option<ComboResubmit>> {
     Ok(load(store, ctx)?
         .into_iter()
         .find(|l| signature(l) == line_key)
         .and_then(|l| {
             let c = l.combo.as_ref()?;
-            Some((l.item_id.clone(), c.picks.iter().map(StoredPick::input).collect(), l.qty, l.notes.clone()))
+            Some((
+                l.item_id.clone(),
+                c.picks.iter().map(StoredPick::input).collect(),
+                l.qty,
+                l.notes.clone(),
+            ))
         }))
 }
 
@@ -997,13 +1295,89 @@ fn price_selection(
     view: &madar_catalog::CatalogView,
     size_label: Option<&str>,
     addon_sels: &[AddonSelection],
+    doses: &[DoseSelection],
     optional_ids: &[String],
 ) -> (Vec<StoredAddon>, Vec<StoredOptional>) {
-    let selection =
-        selection_for(item, addon_catalog, view, size_label, addon_sels, optional_ids);
+    let mut selection = selection_for(
+        item,
+        addon_catalog,
+        view,
+        size_label,
+        addon_sels,
+        optional_ids,
+    );
+    // What was dialled, in the rule's words: the dose option picked in the
+    // amount. The rule holds it to the range and the step, and settles every
+    // dose nobody named at the size's own amount.
+    let dosed = crate::dose::option_ids(view);
+    let dialled: Vec<&DoseSelection> = doses
+        .iter()
+        .filter(|d| dosed.contains(&d.option_id))
+        .collect();
+    selection
+        .options
+        .extend(dialled.iter().map(|d| madar_catalog::Pick {
+            id: d.option_id.clone(),
+            quantity: d.ticks,
+        }));
     // Every picked option is in the view, so the rule cannot refuse.
     let priced = madar_catalog::price_options(view, &selection).unwrap_or_default();
-    stored_options(item, addon_catalog, &priced)
+    let dialled: Vec<&str> = dialled.iter().map(|d| d.option_id.as_str()).collect();
+    let (mut addons, optionals) =
+        stored_options(item, addon_catalog, view, size_label, &priced, &dialled);
+    // A dose of nothing is an answer the rule leaves out of what it prices.
+    // The line keeps it, free: the order tells the server (so it is not made
+    // at the default) and the chit tells the barista.
+    // An optional dose nobody dialled is not on the line at all
+    // (`madar_catalog::dose::sold`): nothing is sent, nothing is sold.
+    for (_, rule, option) in madar_catalog::dose::doses(&view.item) {
+        let asked = selection
+            .options
+            .iter()
+            .rev()
+            .find(|p| p.id == option)
+            .map(|p| p.quantity);
+        if madar_catalog::dose::sold(rule, size_label, asked) != Some(0) {
+            continue;
+        }
+        // An optional dose's zero the rule already priced (a free line).
+        if addons.iter().any(|a| a.addon_item_id == option) {
+            continue;
+        }
+        addons.push(StoredAddon {
+            addon_item_id: option.to_string(),
+            name: crate::dose::named(
+                &option_name(addon_catalog, view, option),
+                rule,
+                size_label,
+                0,
+            ),
+            price_modifier_minor: 0,
+            qty: 1,
+            dose: Some(StoredDose {
+                ticks: 0,
+                decimals: rule.decimals,
+                dialled: asked.is_some(),
+                optional: rule.optional,
+            }),
+        });
+    }
+    (addons, optionals)
+}
+
+/// An option's name on this till: the add-on row's (already in the till's
+/// language), else the pricing view's.
+fn option_name(
+    addon_catalog: &[menu::AddonItemView],
+    view: &madar_catalog::CatalogView,
+    id: &str,
+) -> String {
+    addon_catalog
+        .iter()
+        .find(|a| a.id == id)
+        .map(|a| a.name.clone())
+        .or_else(|| view.option(id).map(|o| o.name.clone()))
+        .unwrap_or_default()
 }
 
 /// A selection in the rule's vocabulary, after the till's own normalisation:
@@ -1018,38 +1392,70 @@ pub(crate) fn selection_for(
     addon_sels: &[AddonSelection],
     optional_ids: &[String],
 ) -> madar_catalog::Selection {
+    // A dose option is sold in an AMOUNT, never ticked: named as an ordinary
+    // add-on (an older sheet, a remembered configuration) it says nothing
+    // about the dose, exactly as the server reads it.
+    let dosed = crate::dose::option_ids(view);
     madar_catalog::Selection {
         size_label: size_label.map(str::to_string),
         options: addon_sels
             .iter()
             .filter(|s| view.option(&s.addon_item_id).is_some())
+            .filter(|s| !dosed.contains(&s.addon_item_id))
             .map(|s| madar_catalog::Pick {
                 id: s.addon_item_id.clone(),
                 quantity: s.qty,
             })
             .collect(),
         optionals: optional_selection(item, addon_catalog, addon_sels, optional_ids),
+        // The till rings lines NOW: a dose is held to the rule. Only the server
+        // reads a queued sale as already made.
+        as_dialled: false,
     }
 }
 
 /// The rule's priced options as the cart stores them (with their names).
+///
+/// A dose comes back from the rule as ONE option whose price is the whole
+/// amount's; its name says the amount, and `dialled` (the dose options
+/// someone dialled) marks whether it follows the size.
 fn stored_options(
     item: &menu::MenuItemView,
     addon_catalog: &[menu::AddonItemView],
+    view: &madar_catalog::CatalogView,
+    size_label: Option<&str>,
     priced: &madar_catalog::PricedOptions,
+    dialled: &[&str],
 ) -> (Vec<StoredAddon>, Vec<StoredOptional>) {
     let addons = priced
         .options
         .iter()
-        .map(|o| StoredAddon {
-            addon_item_id: o.id.clone(),
-            name: addon_catalog
+        .map(|o| {
+            let name = addon_catalog
                 .iter()
                 .find(|a| a.id == o.id)
                 .map(|a| a.name.clone())
-                .unwrap_or_default(),
-            price_modifier_minor: o.unit_price,
-            qty: o.quantity,
+                .unwrap_or_default();
+            let rule = o.dose.and_then(|_| {
+                madar_catalog::dose::doses(&view.item)
+                    .find(|(_, _, option)| *option == o.id)
+                    .map(|(_, rule, _)| rule)
+            });
+            StoredAddon {
+                addon_item_id: o.id.clone(),
+                name: match (o.dose, rule) {
+                    (Some(d), Some(rule)) => crate::dose::named(&name, rule, size_label, d.ticks),
+                    _ => name,
+                },
+                price_modifier_minor: o.unit_price,
+                qty: o.quantity,
+                dose: o.dose.map(|d| StoredDose {
+                    ticks: d.ticks,
+                    decimals: d.decimals,
+                    dialled: dialled.contains(&o.id.as_str()),
+                    optional: rule.is_some_and(|r| r.optional),
+                }),
+            }
         })
         .collect();
     let optionals = priced
@@ -1102,9 +1508,13 @@ pub(crate) fn item_addons(
     pricing: &PricingMirror,
 ) -> Vec<ItemAddonView> {
     let view = pricing.view_for(item, addon_catalog);
+    // A dose option is dialled on its own wheel (`crate::dose::item_doses`),
+    // never offered as an add-on to tick.
+    let dosed = crate::dose::option_ids(&view);
     addon_catalog
         .iter()
         .filter(|a| a.is_active)
+        .filter(|a| !dosed.contains(&a.id))
         .map(|a| ItemAddonView {
             addon_item_id: a.id.clone(),
             name: a.name.clone(),
@@ -1371,13 +1781,19 @@ pub(crate) fn item_modifier_groups_unified(
             .map(|a| a.charged_price_minor)
             .unwrap_or(fallback)
     };
+    // A dose group is the wheel's (`crate::dose::item_doses`), and the option
+    // it sells is never a row to tick in any other group either.
+    let dose_groups = crate::dose::group_ids(&view);
+    let dosed = crate::dose::option_ids(&view);
     let mut groups: Vec<ModifierGroupView> = unified
         .into_iter()
+        .filter(|g| !dose_groups.contains(&g.group_id))
         .filter_map(|g| {
             let options: Vec<ModifierOptionView> = g
                 .options
                 .iter()
                 .filter(|o| o.is_available)
+                .filter(|o| !dosed.contains(&o.id))
                 // F17: the item-private "Options" group rides this wire too;
                 // its options already render once in the Optional group below
                 // (and must be submitted as optionals), so never as addons.
@@ -1612,16 +2028,59 @@ pub(crate) fn reject_if_negative(line: &StoredLine) -> CoreResult<()> {
     Ok(())
 }
 
+/// What the cart says when one line's quantity is over `LINE_QTY_MAX`. English
+/// so a log reads it; `coreDetailKeys` (rust_bridge `failure.dart`) maps it to
+/// `cart.line_qty_max` for the teller. Refused, never clamped.
+pub const LINE_QTY_OVER_CAP: &str = "At most 10,000 on one line.";
+/// The same for an add-on quantity per unit over `ADDON_QTY_MAX`
+/// (`cart.addon_qty_max`).
+pub const ADDON_QTY_OVER_CAP: &str = "At most 99 of one add-on per item.";
+
+/// Refuse a line whose quantity, or any add-on's quantity per unit, is over
+/// the shared caps (`madar_money::caps`, the same limits the server enforces).
+/// The cart stays as it was: the number is refused, never cut down.
+pub(crate) fn reject_over_cap(line: &StoredLine) -> CoreResult<()> {
+    check_line_qty(line.qty)?;
+    for a in &line.addons {
+        if madar_money::caps::addon_qty("addon_qty", a.qty).is_err() {
+            return Err(CoreError::Validation {
+                field: "addon_qty".into(),
+                detail: ADDON_QTY_OVER_CAP.into(),
+            });
+        }
+    }
+    Ok(())
+}
+
+fn check_line_qty(qty: i64) -> CoreResult<()> {
+    if madar_money::caps::line_qty("quantity", qty).is_err() {
+        return Err(CoreError::Validation {
+            field: "quantity".into(),
+            detail: LINE_QTY_OVER_CAP.into(),
+        });
+    }
+    Ok(())
+}
+
+/// Two lines that merge into one add their quantities; the sum is held to the
+/// same cap (saturating, so a stored absurd figure cannot overflow).
+fn merged_qty(a: i64, b: i64) -> CoreResult<i64> {
+    let sum = a.saturating_add(b);
+    check_line_qty(sum)?;
+    Ok(sum)
+}
+
 pub(crate) fn add_resolved(
     store: &Store,
     ctx: Ctx<'_>,
     line: StoredLine,
 ) -> CoreResult<Vec<CartLineView>> {
     reject_if_negative(&line)?;
+    reject_over_cap(&line)?;
     let mut lines = load(store, ctx)?;
     let sig = signature(&line);
     match lines.iter_mut().find(|l| signature(l) == sig) {
-        Some(l) => l.qty += line.qty,
+        Some(l) => l.qty = merged_qty(l.qty, line.qty)?,
         None => lines.push(line),
     }
     save(store, ctx, &lines)?;
@@ -1646,6 +2105,7 @@ pub(crate) fn replace_resolved(
     line: StoredLine,
 ) -> CoreResult<Vec<CartLineView>> {
     reject_if_negative(&line)?;
+    reject_over_cap(&line)?;
     let mut lines = load(store, ctx)?;
     let Some(at) = lines.iter().position(|l| signature(l) == line_key) else {
         return Err(CoreError::Validation {
@@ -1660,13 +2120,57 @@ pub(crate) fn replace_resolved(
     if line.item_id == old.item_id {
         line.staff_drink = old.staff_drink;
     }
+    // Where the line is going is not part of what was picked: an edit keeps it.
+    line.dine_in = old.dine_in;
     let sig = signature(&line);
     match lines.iter_mut().find(|l| signature(l) == sig) {
-        Some(l) => l.qty += line.qty,
+        Some(l) => l.qty = merged_qty(l.qty, line.qty)?,
         None => lines.insert(at.min(lines.len()), line),
     }
     save(store, ctx, &lines)?;
     Ok(view(&lines))
+}
+
+/// Say ONE line's own dine-in (true) / takeaway (false), or `None` to let it
+/// go the cart's way again. The line keeps its place; if that makes it the
+/// same as another line, the two merge (qty added), as an edit does.
+pub(crate) fn set_line_dine_in(
+    store: &Store,
+    ctx: Ctx<'_>,
+    line_key: &str,
+    dine_in: Option<bool>,
+) -> CoreResult<Vec<CartLineView>> {
+    let mut lines = load(store, ctx)?;
+    let Some(at) = lines.iter().position(|l| signature(l) == line_key) else {
+        return Err(CoreError::Validation {
+            field: "line".into(),
+            detail: "that line is no longer in the cart".into(),
+        });
+    };
+    let mut line = lines.remove(at);
+    line.dine_in = dine_in;
+    let sig = signature(&line);
+    match lines.iter_mut().find(|l| signature(l) == sig) {
+        Some(l) => l.qty = merged_qty(l.qty, line.qty)?,
+        None => lines.insert(at.min(lines.len()), line),
+    }
+    save(store, ctx, &lines)?;
+    Ok(view(&lines))
+}
+
+/// Every line goes the cart's way again (the cart's own switch was flipped).
+pub(crate) fn clear_line_modes(store: &Store, ctx: Ctx<'_>) -> CoreResult<Vec<CartLineView>> {
+    let mut merged: Vec<StoredLine> = Vec::new();
+    for mut line in load(store, ctx)? {
+        line.dine_in = None;
+        let sig = signature(&line);
+        match merged.iter_mut().find(|l| signature(l) == sig) {
+            Some(l) => l.qty += line.qty,
+            None => merged.push(line),
+        }
+    }
+    save(store, ctx, &merged)?;
+    Ok(view(&merged))
 }
 
 /// What a configured line WOULD cost, without adding it — the item sheet's
@@ -1788,7 +2292,9 @@ pub(crate) fn preview_line(line: &StoredLine, base_minor: i64) -> LinePreviewVie
         .iter()
         .map(|a| LinePriceRowView {
             text: addon_word(&a.name, a.qty),
-            amount_minor: a.price_modifier_minor * a.qty,
+            amount_minor: Minor::new(a.price_modifier_minor)
+                .saturating_times(a.qty)
+                .get(),
         })
         .chain(shown.optionals.iter().map(|o| LinePriceRowView {
             text: o.name.clone(),
@@ -1797,13 +2303,23 @@ pub(crate) fn preview_line(line: &StoredLine, base_minor: i64) -> LinePreviewVie
         .filter(|r| r.amount_minor != 0)
         .collect();
     LinePreviewView {
-        unit_total_minor: line.unit_price_minor + extras,
+        unit_total_minor: Minor::new(line.unit_price_minor)
+            .saturating_add(Minor::new(extras))
+            .get(),
         extras_minor: extras,
         line_total_minor: line_total(line),
         qty: line.qty,
         // No size named: the unit IS the from price, whatever the mirror says.
-        base_minor: if size_label.is_some() { base_minor } else { line.unit_price_minor },
-        size_delta_minor: if size_label.is_some() { line.unit_price_minor - base_minor } else { 0 },
+        base_minor: if size_label.is_some() {
+            base_minor
+        } else {
+            line.unit_price_minor
+        },
+        size_delta_minor: if size_label.is_some() {
+            line.unit_price_minor - base_minor
+        } else {
+            0
+        },
         size_label,
         paid,
         summary: line_words(&shown),
@@ -1819,15 +2335,17 @@ pub(crate) fn preview_configured(
     pricing: &PricingMirror,
     size_label: Option<String>,
     addon_sels: &[AddonSelection],
+    doses: &[DoseSelection],
     optional_ids: &[String],
     qty: i64,
 ) -> LinePreviewView {
-    let line = resolve_line(
+    let line = resolve_line_dosed(
         item,
         addon_catalog,
         pricing,
         size_label,
         addon_sels,
+        doses,
         optional_ids,
         qty,
         None,
@@ -1861,17 +2379,20 @@ pub(crate) fn add(
             combo: None,
             deal_cut: 0,
             deal_name: None,
+            dine_in: None,
         },
     )
 }
 
-/// Set the absolute quantity for a line (by its key); `qty <= 0` removes it.
+/// Set the absolute quantity for a line (by its key); `qty <= 0` removes it;
+/// `qty` over `LINE_QTY_MAX` is refused and the cart is left as it was.
 pub(crate) fn set_qty(
     store: &Store,
     ctx: Ctx<'_>,
     line_key: &str,
     qty: i64,
 ) -> CoreResult<Vec<CartLineView>> {
+    check_line_qty(qty)?;
     let mut lines = load(store, ctx)?;
     if qty <= 0 {
         lines.retain(|l| signature(l) != line_key);
@@ -1934,6 +2455,7 @@ pub(crate) fn clear(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
     store.kv_put(&key_for(ctx, K_META), "{}")?; // the spent cart forgets its name/draft/booking
     store.kv_put(&key_for(ctx, K_OWNER), "")?; // and whose it was
     store.kv_put(&key_for(ctx, K_KITCHEN_KEY), "")?; // the next cart is a new order
+    store.kv_put(&key_for(ctx, K_KITCHEN_SENT), "{}")?; // that the kitchen has had nothing of
     save(store, ctx, &[])
 }
 
@@ -1957,7 +2479,6 @@ pub(crate) enum StaffMarkDrop {
 impl StaffMarkDrop {
     pub fn key(self) -> &'static str {
         match self {
-
             Self::NotEligible => "staff_pool.dropped.not_eligible",
             Self::TableBill => "staff_pool.dropped.table",
         }
@@ -2000,8 +2521,12 @@ pub(crate) fn staff_summary(store: &Store, ctx: Ctx<'_>) -> CoreResult<Option<Ca
     let marked = staff_marked(store, ctx)?;
     Ok((!marked.is_empty()).then(|| CartStaffSummary {
         units: marked.iter().map(|m| m.qty).sum(),
-        comp_minor: marked.iter().map(|m| m.comp_minor).sum(),
-        charged_minor: marked.iter().map(|m| m.line_total_minor - m.comp_minor).sum(),
+        comp_minor: sum_minor(marked.iter().map(|m| m.comp_minor)),
+        charged_minor: sum_minor(marked.iter().map(|m| {
+            Minor::new(m.line_total_minor)
+                .saturating_sub(Minor::new(m.comp_minor))
+                .get()
+        })),
     }))
 }
 
@@ -2077,7 +2602,12 @@ fn rekey_kitchen_note(store: &Store, ctx: Ctx<'_>, old: &str, new: &str) -> Core
 }
 
 /// Change the note of a marked line. `false` when the line is not marked.
-pub(crate) fn set_staff_note(store: &Store, ctx: Ctx<'_>, line_key: &str, note: &str) -> CoreResult<bool> {
+pub(crate) fn set_staff_note(
+    store: &Store,
+    ctx: Ctx<'_>,
+    line_key: &str,
+    note: &str,
+) -> CoreResult<bool> {
     let mut lines = load(store, ctx)?;
     let Some(m) = lines
         .iter_mut()
@@ -2094,9 +2624,16 @@ pub(crate) fn set_staff_note(store: &Store, ctx: Ctx<'_>, line_key: &str, note: 
 /// Take the mark off a line: it rings at its normal price again. If an
 /// identical paid line already sits in the cart the two merge, as any two
 /// identical lines do.
-pub(crate) fn unmark_staff(store: &Store, ctx: Ctx<'_>, line_key: &str) -> CoreResult<Vec<CartLineView>> {
+pub(crate) fn unmark_staff(
+    store: &Store,
+    ctx: Ctx<'_>,
+    line_key: &str,
+) -> CoreResult<Vec<CartLineView>> {
     let mut lines = load(store, ctx)?;
-    if let Some(at) = lines.iter().position(|l| signature(l) == line_key && l.staff_drink.is_some()) {
+    if let Some(at) = lines
+        .iter()
+        .position(|l| signature(l) == line_key && l.staff_drink.is_some())
+    {
         let mut l = lines.remove(at);
         l.staff_drink = None;
         let sig = signature(&l);
@@ -2122,7 +2659,9 @@ pub(crate) fn set_staff_comps(
     let mut dropped = Vec::new();
     let mut changed = false;
     for l in lines.iter_mut() {
-        let Some(mark) = l.staff_drink.clone() else { continue };
+        let Some(mark) = l.staff_drink.clone() else {
+            continue;
+        };
         let verdict = decide(&StaffCompLine { line: l });
         match verdict {
             Ok(free) if free == mark.free_per_unit_minor => {}
@@ -2156,7 +2695,11 @@ pub(crate) fn set_staff_comps(
 
 /// Take every mark off the context's lines for one reason (a cart that became
 /// a table's bill). Returns the names of the lines that lost one.
-pub(crate) fn strip_staff_marks(store: &Store, ctx: Ctx<'_>, why: StaffMarkDrop) -> CoreResult<Vec<(String, StaffMarkDrop)>> {
+pub(crate) fn strip_staff_marks(
+    store: &Store,
+    ctx: Ctx<'_>,
+    why: StaffMarkDrop,
+) -> CoreResult<Vec<(String, StaffMarkDrop)>> {
     set_staff_comps(store, ctx, |_| Err(why))
 }
 
@@ -2202,6 +2745,9 @@ impl StaffCompLine<'_> {
             picks: l
                 .addons
                 .iter()
+                // A dose of nothing is not on the server's sale, unless an
+                // optional one was asked for (a free line there too).
+                .filter(|a| !a.is_unasked_zero_dose())
                 .map(|a| crate::staff_comp::CompPick {
                     option_id: a.addon_item_id.clone(),
                     unit_price: m(a.price_modifier_minor),
@@ -2231,7 +2777,10 @@ fn legacy_comp_groups(
     use madar_catalog::{GroupOption, GroupView};
     let flat = item_addons(item, addon_catalog, pricing);
     let rings_at = |id: &str, fallback: i64| {
-        flat.iter().find(|a| a.addon_item_id == id).map(|a| a.charged_price_minor).unwrap_or(fallback)
+        flat.iter()
+            .find(|a| a.addon_item_id == id)
+            .map(|a| a.charged_price_minor)
+            .unwrap_or(fallback)
     };
     let is_swap_option = |id: &str| catalog_pricing::is_swap(view, id);
     match unified.filter(|u| !u.is_empty()) {
@@ -2245,6 +2794,7 @@ fn legacy_comp_groups(
                 effect: g.effect.clone(),
                 legacy_type: g.legacy_addon_type.clone(),
                 included: None,
+                amount: None,
                 options: g
                     .options
                     .iter()
@@ -2270,6 +2820,7 @@ fn legacy_comp_groups(
                 effect: "adds".into(),
                 legacy_type: g.addon_type,
                 included: None,
+                amount: None,
                 options: g
                     .options
                     .into_iter()
@@ -2355,7 +2906,13 @@ pub(crate) fn set_deal_cuts(
 /// Snapshot the current cart (lines + discount) as the held-order payload.
 pub(crate) fn cart_payload(store: &Store, ctx: Ctx<'_>) -> CoreResult<serde_json::Value> {
     let lines = load(store, ctx)?;
+    let m = meta(store, ctx)?;
     Ok(serde_json::json!({
+        // Additive: who the order is for parks with it, so the resumed order
+        // still names them (and earns them their points). Always written, so
+        // a resume knows "nobody" from a payload that predates the key.
+        "customer_id": m.customer_id,
+        "customer_name": m.customer_name,
         "lines": serde_json::to_value(&lines)?,
         "discount_id": discount_id(store, ctx)?,
         // Additive: a hand-typed discount and its approval park with the cart.
@@ -2364,7 +2921,57 @@ pub(crate) fn cart_payload(store: &Store, ctx: Ctx<'_>) -> CoreResult<serde_json
         "note": note(store, ctx)?,
         // Additive: the deals applied on it park with it (`deals.rs`).
         "deals": crate::deals::apps_json(store, ctx),
+        // Additive: the guest, covers and booking, and the cook's notes,
+        // park with it. They lived only in the context's meta and
+        // kitchen-note rows, so a resumed order came back without them and
+        // the notes stayed behind on the next order rung there. (The
+        // customer is fix/a1-customer's: `customer_id` / `customer_name`.)
+        "meta": {
+            "guest_name": m.guest_name,
+            "covers": m.covers,
+            "booking_id": m.booking_id,
+        },
+        "kitchen_notes": kitchen_notes_map(store, ctx)?,
+        "kitchen_note": kitchen_note(store, ctx)?,
+        // Additive: a cart already sent to the kitchen parks with the key
+        // its kitchen ticket is under and what it sent, so the resumed
+        // order's sale takes that ticket over and never re-prints those chits.
+        "kitchen_key": kitchen_key(store, ctx)?.map(|k| k.to_string()),
+        "kitchen_sent": kitchen_sent_map(store, ctx)?,
     }))
+}
+
+/// The order's guest, covers and booking a held-order payload carries, onto
+/// the cart's meta it is resumed into. They belong to the table as much as
+/// the order: the payload's value when it has one, else the table's stays.
+pub(crate) fn apply_payload_meta(payload: &serde_json::Value, meta: &mut CartMeta) {
+    let m = payload.get("meta");
+    let text = |k: &str| {
+        m.and_then(|m| m.get(k))
+            .and_then(|v| v.as_str())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    };
+    if let Some(g) = text("guest_name") {
+        meta.guest_name = Some(g);
+    }
+    if let Some(b) = text("booking_id") {
+        meta.booking_id = Some(b);
+    }
+    if let Some(c) = m
+        .and_then(|m| m.get("covers"))
+        .and_then(|v| v.as_i64())
+        .and_then(|c| i32::try_from(c).ok())
+        .filter(|c| *c > 0)
+    {
+        meta.covers = Some(c);
+    }
+}
+
+/// Forget the context's kitchen-only notes (the order they belong to was
+/// parked and took them with it).
+pub(crate) fn forget_kitchen_notes(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
+    clear_all_kitchen_notes(store, ctx)
 }
 
 /// Replace the cart with a held-order payload (lines + discount). Malformed
@@ -2398,6 +3005,50 @@ pub(crate) fn set_cart_payload(
     }
     set_note(store, ctx, payload.get("note").and_then(|v| v.as_str()))?;
     crate::deals::restore_apps(store, ctx, payload.get("deals"))?;
+    // The customer the order was parked with — and only theirs: a resumed
+    // order never picks up whoever this context's empty cart was holding for
+    // the next sale. A payload that predates the key was parked by a build
+    // that never kept the customer (the spent cart dropped them), so it names
+    // nobody (review A.1, S3).
+    let s = |k: &str| payload.get(k).and_then(|v| v.as_str()).map(str::to_string);
+    let mut m = meta(store, ctx)?;
+    let customer_id = s("customer_id").filter(|c| !c.trim().is_empty());
+    let customer_name = s("customer_name").filter(|_| customer_id.is_some());
+    if (m.customer_id.as_ref(), m.customer_name.as_ref())
+        != (customer_id.as_ref(), customer_name.as_ref())
+    {
+        m.customer_id = customer_id;
+        m.customer_name = customer_name;
+        set_meta(store, ctx, &m)?;
+    }
+    // The cook's notes come back with the order (none, from a payload parked
+    // before it carried them — never the last order's left in this cart).
+    let kitchen: HashMap<String, String> = payload
+        .get("kitchen_notes")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    save_kitchen_notes_map(store, ctx, &kitchen)?;
+    set_kitchen_note(
+        store,
+        ctx,
+        payload.get("kitchen_note").and_then(|v| v.as_str()),
+    )?;
+    // Sent to the kitchen before it was parked: the same key and what went
+    // (none, from a payload that predates them: a new order for the kitchen).
+    let key = payload
+        .get("kitchen_key")
+        .and_then(|v| v.as_str())
+        .and_then(|k| uuid::Uuid::parse_str(k).ok())
+        .map(|k| k.to_string())
+        .unwrap_or_default();
+    store.kv_put(&key_for(ctx, K_KITCHEN_KEY), &key)?;
+    let sent: HashMap<String, i64> = payload
+        .get("kitchen_sent")
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .unwrap_or_default();
+    store.kv_put(&key_for(ctx, K_KITCHEN_SENT), &serde_json::to_string(&sent)?)?;
+    // A held order is in the cart now: another order than whatever it held.
+    bump_epoch(store, ctx)?;
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not leak across orders
     save(store, ctx, &lines)?;
     Ok(view(&lines))
@@ -2413,8 +3064,128 @@ pub(crate) fn payload_counts(payload: &serde_json::Value) -> (i64, i64) {
         .unwrap_or_default();
     (
         lines.iter().map(|l| l.qty).sum(),
-        lines.iter().map(line_total).sum(),
+        sum_minor(lines.iter().map(line_total)),
     )
+}
+
+/// What bringing a resumed order to today's menu found on one line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Repriced {
+    /// The line's price per unit moved since it was parked; it now rings at
+    /// today's.
+    Moved { name: String, was: i64, now: i64 },
+    /// The item, its size or one of its choices is no longer sold: the line
+    /// is kept exactly as parked (never dropped), for the teller to check.
+    Gone { name: String },
+}
+
+/// Bring a resumed cart's lines to today's catalogue.
+///
+/// A parked order can sit for hours, or across a till close into the next
+/// day, and its lines carried the prices of the moment they were added: a
+/// menu change in between was charged at the old price with nobody the
+/// wiser. Each plain line is resolved again from the catalogue with its own
+/// selection — size, add-ons, dialled doses, optional fields, quantity —
+/// exactly as adding it fresh would, and takes the new prices when its price
+/// per unit moved. A line the menu can no longer make as parked keeps its
+/// prices and is reported. Combo lines keep the figures they were quoted at
+/// (their quote is the combo's own contract).
+pub(crate) fn reprice_lines(
+    store: &Store,
+    ctx: Ctx<'_>,
+    items: &[menu::MenuItemView],
+    addon_catalog: &[menu::AddonItemView],
+    pricing: &PricingMirror,
+) -> CoreResult<Vec<Repriced>> {
+    let mut lines = load(store, ctx)?;
+    let mut found = Vec::new();
+    let mut rekeyed: Vec<(String, String)> = Vec::new();
+    for l in lines.iter_mut().filter(|l| l.combo.is_none()) {
+        let gone = || Repriced::Gone {
+            name: l.name.clone(),
+        };
+        let Some(item) = items.iter().find(|i| i.id == l.item_id) else {
+            found.push(gone());
+            continue;
+        };
+        let view = pricing.view_for(item, addon_catalog);
+        if madar_catalog::unit_price(&view.item, l.size_label.as_deref()).is_err() {
+            found.push(gone());
+            continue;
+        }
+        let picks: Vec<AddonSelection> = l
+            .addons
+            .iter()
+            .filter(|a| a.dose.is_none())
+            .map(|a| AddonSelection {
+                addon_item_id: a.addon_item_id.clone(),
+                qty: a.qty,
+            })
+            .collect();
+        let doses: Vec<DoseSelection> = l
+            .addons
+            .iter()
+            .filter_map(|a| {
+                a.dose.filter(|d| d.dialled).map(|d| DoseSelection {
+                    option_id: a.addon_item_id.clone(),
+                    ticks: d.ticks,
+                })
+            })
+            .collect();
+        let optional_ids: Vec<String> = l
+            .optionals
+            .iter()
+            .map(|o| o.optional_field_id.clone())
+            .collect();
+        let fresh = resolve_line_dosed(
+            item,
+            addon_catalog,
+            pricing,
+            l.size_label.clone(),
+            &picks,
+            &doses,
+            &optional_ids,
+            l.qty,
+            l.notes.clone(),
+        );
+        // A choice the menu no longer sells would vanish from the line: the
+        // order would change, not just its price. Kept as parked, and said.
+        let keys = |x: &StoredLine| {
+            let mut a: Vec<String> = x.addons.iter().map(|a| a.addon_item_id.clone()).collect();
+            a.extend(x.optionals.iter().map(|o| o.optional_field_id.clone()));
+            a.sort();
+            a
+        };
+        if keys(&fresh) != keys(l) {
+            found.push(gone());
+            continue;
+        }
+        let per_unit = |x: &StoredLine| x.unit_price_minor + line_extras(x);
+        let (was, now) = (per_unit(l), per_unit(&fresh));
+        if was == now {
+            continue;
+        }
+        let old_key = signature(l);
+        l.unit_price_minor = fresh.unit_price_minor;
+        l.addons = fresh.addons;
+        l.optionals = fresh.optionals;
+        let new_key = signature(l);
+        if new_key != old_key {
+            rekeyed.push((old_key, new_key));
+        }
+        found.push(Repriced::Moved {
+            name: l.name.clone(),
+            was,
+            now,
+        });
+    }
+    if found.iter().any(|f| matches!(f, Repriced::Moved { .. })) {
+        save(store, ctx, &lines)?;
+        for (old, new) in rekeyed {
+            rekey_kitchen_note(store, ctx, &old, &new)?;
+        }
+    }
+    Ok(found)
 }
 
 // ── drafts (parked / held carts) ─────────────────────────────────────────────
@@ -2481,6 +3252,11 @@ pub struct DraftSwitchView {
     /// A cart parked on the way asked for a table that was already taken; it
     /// parked without it.
     pub table_taken: bool,
+    /// What the till must tell the teller about the resumed order, already in
+    /// the till's language: prices that moved since it was parked (it now
+    /// rings at today's), lines the menu can no longer make as parked. Empty
+    /// when nothing changed.
+    pub notices: Vec<String>,
 }
 
 fn load_drafts(store: &Store) -> CoreResult<Vec<StoredDraft>> {
@@ -2530,7 +3306,7 @@ pub(crate) fn drafts(store: &Store) -> CoreResult<Vec<DraftView>> {
             id: d.id.clone(),
             name: d.name.clone(),
             item_count: d.lines.iter().map(|l| l.qty).sum(),
-            total_minor: d.lines.iter().map(line_total).sum(),
+            total_minor: sum_minor(d.lines.iter().map(line_total)),
             created_at: d.created_at.clone(),
             table_id: None,
             table_label: None,
@@ -2624,7 +3400,11 @@ pub(crate) struct ManualDiscount {
 
 /// Put a hand-typed discount on the cart (replacing any preset). Figures are
 /// clamped: an amount is never negative, a percentage never over 100%.
-pub(crate) fn set_manual_discount(store: &Store, ctx: Ctx<'_>, m: &ManualDiscount) -> CoreResult<()> {
+pub(crate) fn set_manual_discount(
+    store: &Store,
+    ctx: Ctx<'_>,
+    m: &ManualDiscount,
+) -> CoreResult<()> {
     let m = ManualDiscount {
         kind: m.kind.clone(),
         amount_minor: m.amount_minor.map(|a| a.max(0)),
@@ -2632,7 +3412,10 @@ pub(crate) fn set_manual_discount(store: &Store, ctx: Ctx<'_>, m: &ManualDiscoun
     };
     store.kv_put(&ctx_key(ctx, K_DISCOUNT)?, "")?;
     store.kv_put(&ctx_key(ctx, K_DISCOUNT_APPROVAL)?, "")?;
-    store.kv_put(&ctx_key(ctx, K_DISCOUNT_MANUAL)?, &serde_json::to_string(&m)?)
+    store.kv_put(
+        &ctx_key(ctx, K_DISCOUNT_MANUAL)?,
+        &serde_json::to_string(&m)?,
+    )
 }
 
 /// The cart's hand-typed discount, if any.
@@ -2726,7 +3509,9 @@ pub(crate) fn discount(store: &Store, ctx: Ctx<'_>) -> CoreResult<(DiscountKind,
     if let Some(m) = manual_discount(store, ctx)? {
         return Ok(match (m.kind.as_str(), m.amount_minor, m.percent_bps) {
             ("manual_amount", Some(a), _) if a > 0 => (DiscountKind::Fixed, a as f64),
-            ("manual_percent", _, Some(p)) if p > 0 => (DiscountKind::Percentage, p as f64 / 10_000.0),
+            ("manual_percent", _, Some(p)) if p > 0 => {
+                (DiscountKind::Percentage, p as f64 / 10_000.0)
+            }
             _ => (DiscountKind::None, 0.0),
         });
     }
@@ -2796,8 +3581,7 @@ pub(crate) fn totals_with_rewards(
                 let mut out = priced(l);
                 // A reward covers units of a plain line only: never a staff
                 // drink, a combo (C7) or a line in a deal.
-                let rewardable =
-                    l.staff_drink.is_none() && l.combo.is_none() && deal_cut(l) == 0;
+                let rewardable = l.staff_drink.is_none() && l.combo.is_none() && deal_cut(l) == 0;
                 if let (true, Some(line)) = (rewardable, out.first_mut()) {
                     if line.staff_comp_minor == 0 {
                         line.reward_units = reward_units.get(&i).copied().unwrap_or(0);
@@ -2843,6 +3627,203 @@ mod tests {
         Store::open("").unwrap()
     }
 
+    // ── Who the order is for (2026-12-13: a detach leaves nothing behind) ──
+
+    #[test]
+    fn taking_the_customer_off_leaves_nothing_of_them() {
+        let on = with_customer(
+            CartMeta::default(),
+            Some(" c1 ".into()),
+            Some(" Mona ".into()),
+            None,
+        );
+        assert_eq!(
+            (
+                on.customer_id.as_deref(),
+                on.customer_name.as_deref(),
+                on.name.as_str()
+            ),
+            (Some("c1"), Some("Mona"), "Mona")
+        );
+        // Off: the id, the snapshot and the name their pick gave the order.
+        let off = with_customer(on.clone(), None, None, None);
+        assert_eq!(
+            (off.customer_id, off.customer_name, off.name.as_str()),
+            (None, None, "")
+        );
+        // A name typed since is the teller's, and stays.
+        let typed = CartMeta {
+            name: "Table by the door".into(),
+            ..on.clone()
+        };
+        assert_eq!(
+            with_customer(typed, None, None, None).name,
+            "Table by the door"
+        );
+        // An order named before the snapshot was kept: the till's row says whose the name is.
+        let legacy = CartMeta {
+            name: "Omar".into(),
+            customer_id: Some("c2".into()),
+            ..CartMeta::default()
+        };
+        assert_eq!(
+            with_customer(legacy.clone(), None, None, Some("Omar".into())).name,
+            ""
+        );
+        assert_eq!(
+            with_customer(legacy, None, None, None).name,
+            "Omar",
+            "unknown whose: the name stays"
+        );
+        // Nobody on the order: taking nobody off touches nothing.
+        let named = CartMeta {
+            name: "Omar".into(),
+            ..CartMeta::default()
+        };
+        assert_eq!(
+            with_customer(named, None, None, Some("Omar".into())).name,
+            "Omar"
+        );
+        // Someone new replaces the old one, name and all; a nameless pick keeps the name.
+        let other = with_customer(on.clone(), Some("c3".into()), Some("Sara".into()), None);
+        assert_eq!(
+            (other.customer_id.as_deref(), other.name.as_str()),
+            (Some("c3"), "Sara")
+        );
+        let nameless = with_customer(on, Some("c4".into()), None, None);
+        assert_eq!(
+            (
+                nameless.customer_id.as_deref(),
+                nameless.customer_name,
+                nameless.name.as_str()
+            ),
+            (Some("c4"), None, "Mona")
+        );
+    }
+
+    /// A parked order keeps who it is for; resumed, it names them again and
+    /// never inherits whoever the empty cart held for the next sale.
+    #[test]
+    fn a_parked_order_keeps_its_customer() {
+        let s = store();
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        set_meta(
+            &s,
+            None,
+            &with_customer(
+                CartMeta::default(),
+                Some("c1".into()),
+                Some("Mona".into()),
+                None,
+            ),
+        )
+        .unwrap();
+        let parked = cart_payload(&s, None).unwrap();
+        assert_eq!(
+            (
+                parked["customer_id"].as_str(),
+                parked["customer_name"].as_str()
+            ),
+            (Some("c1"), Some("Mona"))
+        );
+        clear(&s, None).unwrap();
+        // The empty cart now holds someone else for the next sale (a tap).
+        set_meta(
+            &s,
+            None,
+            &with_customer(
+                CartMeta::default(),
+                Some("c9".into()),
+                Some("Tapped".into()),
+                None,
+            ),
+        )
+        .unwrap();
+        set_cart_payload(&s, None, &parked).unwrap();
+        let m = meta(&s, None).unwrap();
+        assert_eq!(
+            (m.customer_id.as_deref(), m.customer_name.as_deref()),
+            (Some("c1"), Some("Mona"))
+        );
+        // Parked with nobody: resumed with nobody.
+        clear(&s, None).unwrap();
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        let nobody = cart_payload(&s, None).unwrap();
+        set_meta(
+            &s,
+            None,
+            &with_customer(CartMeta::default(), Some("c9".into()), None, None),
+        )
+        .unwrap();
+        set_cart_payload(&s, None, &nobody).unwrap();
+        assert_eq!(meta(&s, None).unwrap().customer_id, None);
+        // A payload that predates the key was parked by a build that never
+        // kept the customer: it names nobody, never the one the cart held.
+        set_meta(
+            &s,
+            None,
+            &with_customer(CartMeta::default(), Some("c9".into()), None, None),
+        )
+        .unwrap();
+        set_cart_payload(&s, None, &serde_json::json!({"lines": []})).unwrap();
+        assert_eq!(meta(&s, None).unwrap().customer_id, None);
+    }
+
+    /// Which order a cart holds moves when the cart is spent or a held order
+    /// is put in it, and never with a pick or an edit: an Undo raised for one
+    /// order can tell it is still looking at that order (review A.1, S2).
+    #[test]
+    fn the_order_count_moves_only_when_the_order_does() {
+        let s = store();
+        let e = |s: &Store| meta(s, None).unwrap().order_epoch.unwrap();
+        let start = e(&s);
+        set_meta(
+            &s,
+            None,
+            &with_customer(
+                CartMeta::default(),
+                Some("c1".into()),
+                Some("Mona".into()),
+                None,
+            ),
+        )
+        .unwrap();
+        assert_eq!(
+            e(&s),
+            start,
+            "a customer on an empty cart is the same (next) order"
+        );
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        add(&s, None, "latte", "Latte", 500).unwrap();
+        assert_eq!(e(&s), start, "ringing is the same order");
+        set_meta(
+            &s,
+            None,
+            &CartMeta {
+                order_epoch: Some(99),
+                ..meta(&s, None).unwrap()
+            },
+        )
+        .unwrap();
+        assert_eq!(e(&s), start, "a host's copy never writes it");
+        clear(&s, None).unwrap();
+        let spent = e(&s);
+        assert!(spent > start, "a spent cart holds the next order");
+        clear(&s, None).unwrap();
+        assert_eq!(e(&s), spent, "emptying an empty cart is no new order");
+        let parked = serde_json::json!({"lines": [], "customer_id": null});
+        set_cart_payload(&s, None, &parked).unwrap();
+        assert!(
+            e(&s) > spent,
+            "a held order put in the cart is another order"
+        );
+        // Every context counts its own.
+        let t = e(&s);
+        add(&s, Some("t1"), "tea", "Tea", 300).unwrap();
+        clear(&s, Some("t1")).unwrap();
+        assert_eq!(e(&s), t);
+    }
+
     // ── A line may never come to less than nothing (owner, 2026-09-18) ──
 
     fn neg_line(unit: i64, addon_delta: i64, optional: i64, qty: i64) -> StoredLine {
@@ -2857,6 +3838,7 @@ mod tests {
                 name: "Odd".into(),
                 price_modifier_minor: addon_delta,
                 qty: 1,
+                dose: None,
             }],
             optionals: vec![StoredOptional {
                 optional_field_id: "o1".into(),
@@ -2868,6 +3850,7 @@ mod tests {
             combo: None,
             deal_cut: 0,
             deal_name: None,
+            dine_in: None,
         }
     }
 
@@ -3111,6 +4094,8 @@ mod tests {
                 started_at: Some("2026-09-13T10:00:00Z".into()),
                 covers: Some(4),
                 customer_id: Some("c1".into()),
+                customer_name: None,
+                order_epoch: None,
             };
             set_meta(&s, Some("t1"), &m).unwrap();
             set_meta(
@@ -3134,13 +4119,19 @@ mod tests {
             Some("d9")
         );
         assert_eq!(meta(&s, None).unwrap().name, "Walk-in");
-        assert_eq!(meta(&s, Some("t2")).unwrap(), CartMeta::default());
+        assert_eq!(
+            meta(&s, Some("t2")).unwrap().without_epoch(),
+            CartMeta::default()
+        );
         assert_eq!(
             table_contexts_with_lines(&s).unwrap(),
             vec!["t1".to_string()]
         );
         clear(&s, Some("t1")).unwrap();
-        assert_eq!(meta(&s, Some("t1")).unwrap(), CartMeta::default());
+        assert_eq!(
+            meta(&s, Some("t1")).unwrap().without_epoch(),
+            CartMeta::default()
+        );
         assert_eq!(meta(&s, None).unwrap().name, "Walk-in");
         let _ = std::fs::remove_file(&path);
     }
@@ -3163,7 +4154,10 @@ mod tests {
         clear_all(&s).unwrap();
         assert!(lines(&s, None).unwrap().is_empty());
         assert!(lines(&s, Some("t1")).unwrap().is_empty());
-        assert_eq!(meta(&s, Some("t1")).unwrap(), CartMeta::default());
+        assert_eq!(
+            meta(&s, Some("t1")).unwrap().without_epoch(),
+            CartMeta::default()
+        );
     }
     #[test]
     fn add_merges_and_appends() {
@@ -3425,6 +4419,58 @@ mod tests {
         assert!(!v.iter().any(|l| l.key == key), "the old line is gone");
     }
 
+    /// Dine in or takeaway per line: a line that says its own way keeps its
+    /// place and gets its own key, so the same drink rung again is a second
+    /// line going the cart's way; saying the same for both merges them; an
+    /// edit keeps the line's way; flipping the cart's switch clears them all.
+    #[test]
+    fn a_line_says_its_own_dine_in_and_the_same_drink_can_go_both_ways() {
+        let s = store();
+        add(&s, None, "tea", "Tea", 2000).unwrap();
+        let v = add(&s, None, "cake", "Cake", 3000).unwrap();
+        assert!(v.iter().all(|l| l.dine_in.is_none()));
+        let v = set_line_dine_in(&s, None, "tea", Some(true)).unwrap();
+        assert_eq!(names(&v), vec!["Teax1", "Cakex1"]);
+        assert_eq!((v[0].key.as_str(), v[0].dine_in), ("tea#in", Some(true)));
+        // The same tea again: a second line, going the cart's way.
+        let v = add(&s, None, "tea", "Tea", 2000).unwrap();
+        assert_eq!(names(&v), vec!["Teax1", "Cakex1", "Teax1"]);
+        assert_eq!(v[2].dine_in, None);
+        // The wire: only the line that said so carries a mode.
+        let wire = crate::checkout::lines_to_wire_items(&v).unwrap();
+        assert_eq!(wire[0].service_mode, Some(Some("dine_in".to_string())));
+        assert_eq!(wire[2].service_mode, None);
+        // It also going in: one line of two.
+        let v = set_line_dine_in(&s, None, "tea", Some(true)).unwrap();
+        assert_eq!(names(&v), vec!["Teax2", "Cakex1"]);
+        // "Takeaway" said outright is its own way too.
+        let v = set_line_dine_in(&s, None, "cake", Some(false)).unwrap();
+        assert_eq!((v[1].key.as_str(), v[1].dine_in), ("cake#out", Some(false)));
+        // A line that is gone refuses.
+        assert!(matches!(
+            set_line_dine_in(&s, None, "tea", None),
+            Err(CoreError::Validation { .. })
+        ));
+        // An edit keeps the line's way.
+        let v = add_resolved(&s, None, configured("almond", 1)).unwrap();
+        let key = v[2].key.clone();
+        let v = set_line_dine_in(&s, None, &key, Some(true)).unwrap();
+        let v = replace_resolved(&s, None, &v[2].key.clone(), configured("whole", 1)).unwrap();
+        assert_eq!(v[2].dine_in, Some(true));
+        assert!(v[2].key.ends_with("#in"), "{}", v[2].key);
+        // The cart's own switch flipped: every line goes its way again.
+        add(&s, None, "tea", "Tea", 2000).unwrap();
+        let v = clear_line_modes(&s, None).unwrap();
+        assert!(v.iter().all(|l| l.dine_in.is_none()));
+        assert_eq!(names(&v), vec!["Teax3", "Cakex1", "Lattex1"]);
+        // A stored cart from before this reads as before.
+        let old: StoredLine = serde_json::from_str(
+            r#"{"item_id":"tea","name":"Tea","unit_price_minor":2000,"qty":1}"#,
+        )
+        .unwrap();
+        assert_eq!((old.dine_in, signature(&old)), (None, "tea".to_string()));
+    }
+
     /// The bug: a failed edit used to delete the line. A key the cart no longer
     /// holds refuses and leaves every line exactly as it was.
     #[test]
@@ -3496,6 +4542,7 @@ mod tests {
                     qty: 2,
                 },
             ],
+            &[],
             &["van".into()],
             qty,
         )
@@ -3559,10 +4606,14 @@ mod tests {
         assert_eq!(p.base_minor, 5000); // the from price: Small
         assert_eq!(p.size_label.as_deref(), Some("Large"));
         assert_eq!(p.size_delta_minor, 1000);
-        let rows: Vec<(&str, i64)> =
-            p.paid.iter().map(|r| (r.text.as_str(), r.amount_minor)).collect();
+        let rows: Vec<(&str, i64)> = p
+            .paid
+            .iter()
+            .map(|r| (r.text.as_str(), r.amount_minor))
+            .collect();
         assert_eq!(rows, [("almond", 500), ("shot ×2", 1600), ("Vanilla", 300)]);
-        let sum = p.base_minor + p.size_delta_minor + p.paid.iter().map(|r| r.amount_minor).sum::<i64>();
+        let sum =
+            p.base_minor + p.size_delta_minor + p.paid.iter().map(|r| r.amount_minor).sum::<i64>();
         assert_eq!(sum, p.unit_total_minor);
         assert_eq!(p.unit_total_minor, 8400);
         assert_eq!(p.qty, 3);
@@ -3579,6 +4630,7 @@ mod tests {
                 addon_item_id: "whole".into(),
                 qty: 1,
             }],
+            &[],
             &[],
             1,
         );
@@ -4098,7 +5150,10 @@ mod tests {
         );
         assert!(line.addons.iter().all(|a| a.addon_item_id != "van"));
         assert_eq!(
-            line.optionals.iter().map(|o| o.optional_field_id.as_str()).collect::<Vec<_>>(),
+            line.optionals
+                .iter()
+                .map(|o| o.optional_field_id.as_str())
+                .collect::<Vec<_>>(),
             vec!["van"]
         );
     }
@@ -4188,14 +5243,29 @@ mod tests {
         seed_discounts(&s);
         add(&s, None, "a", "Latte", 1000).unwrap();
         set_discount(&s, None, "00000000-0000-0000-0000-0000000000d1").unwrap();
-        let amount = ManualDiscount { kind: "manual_amount".into(), amount_minor: Some(250), percent_bps: None };
+        let amount = ManualDiscount {
+            kind: "manual_amount".into(),
+            amount_minor: Some(250),
+            percent_bps: None,
+        };
         set_manual_discount(&s, None, &amount).unwrap();
-        assert_eq!(discount_id(&s, None).unwrap(), None, "a typed discount replaces the preset");
-        assert_eq!(discount_act(&s, None).unwrap().as_deref(), Some("manual_amount"));
+        assert_eq!(
+            discount_id(&s, None).unwrap(),
+            None,
+            "a typed discount replaces the preset"
+        );
+        assert_eq!(
+            discount_act(&s, None).unwrap().as_deref(),
+            Some("manual_amount")
+        );
         let t = totals(&s, None, &tax_policy_at(0.14)).unwrap();
         assert_eq!((t.discount_minor, t.total_minor), (250, 855));
 
-        let pct = ManualDiscount { kind: "manual_percent".into(), amount_minor: None, percent_bps: Some(1250) };
+        let pct = ManualDiscount {
+            kind: "manual_percent".into(),
+            amount_minor: None,
+            percent_bps: Some(1250),
+        };
         set_manual_discount(&s, None, &pct).unwrap();
         let t = totals(&s, None, &tax_policy_at(0.0)).unwrap();
         assert_eq!(t.discount_minor, 125, "12.5% of 10.00");
@@ -4399,6 +5469,79 @@ mod tests {
         let s = store();
         add(&s, None, "a", "Latte", 5000).unwrap();
         assert!(set_qty(&s, None, "a", -5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn set_qty_refuses_past_the_line_cap_and_accepts_the_cap() {
+        let s = store();
+        add(&s, None, "a", "Latte", 5000).unwrap();
+        let v = set_qty(&s, None, "a", 10_000).unwrap();
+        assert_eq!(v[0].qty, 10_000);
+        let err = set_qty(&s, None, "a", 10_001).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == LINE_QTY_OVER_CAP));
+        // Refused, never clamped: the cart is as it was.
+        assert_eq!(lines(&s, None).unwrap()[0].qty, 10_000);
+    }
+
+    #[test]
+    fn a_merge_past_the_line_cap_is_refused() {
+        let s = store();
+        add(&s, None, "a", "Latte", 5000).unwrap();
+        set_qty(&s, None, "a", 10_000).unwrap();
+        let err = add(&s, None, "a", "Latte", 5000).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == LINE_QTY_OVER_CAP));
+        assert_eq!(lines(&s, None).unwrap()[0].qty, 10_000);
+    }
+
+    #[test]
+    fn a_line_over_the_cap_never_enters_the_cart() {
+        let s = store();
+        let big = |qty: i64| {
+            resolve_line(
+                &item(),
+                &catalog(),
+                &crate::catalog_pricing::PricingMirror::default(),
+                None,
+                &[],
+                &[],
+                qty,
+                None,
+            )
+        };
+        let err = add_resolved(&s, None, big(10_001)).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == LINE_QTY_OVER_CAP));
+        assert!(lines(&s, None).unwrap().is_empty());
+        let v = add_resolved(&s, None, big(10_000)).unwrap();
+        assert_eq!(v[0].qty, 10_000);
+    }
+
+    #[test]
+    fn an_addon_over_the_cap_is_refused_and_the_cap_is_accepted() {
+        let s = store();
+        let with_shots = |qty: i64| {
+            resolve_line(
+                &item(),
+                &catalog(),
+                &crate::catalog_pricing::PricingMirror::default(),
+                None,
+                &[AddonSelection {
+                    addon_item_id: "shot".into(),
+                    qty,
+                }],
+                &[],
+                1,
+                None,
+            )
+        };
+        let err = add_resolved(&s, None, with_shots(100)).unwrap_err();
+        assert!(matches!(&err, CoreError::Validation { detail, .. }
+            if detail == ADDON_QTY_OVER_CAP));
+        assert!(lines(&s, None).unwrap().is_empty());
+        let v = add_resolved(&s, None, with_shots(99)).unwrap();
+        assert_eq!(v.len(), 1);
     }
 
     #[test]
@@ -5228,9 +6371,9 @@ mod tests {
     /// through `discount_rate`.
     #[test]
     fn a_discount_reads_its_rate_and_not_the_spelling_kept_for_old_tills() {
-        let now = chrono::Utc::now().fixed_offset();
+        let now = madar_time::ext::InstantExt::rfc3339_z(madar_time::OffsetDateTime::now_utc());
         let mut d = models::Discount::new(
-            now,
+            now.clone(),
             "percentage".into(),
             uuid::Uuid::nil(),
             true,
@@ -5350,7 +6493,9 @@ mod tests {
         use madar_catalog::staff::vectors::StaffInputVector;
         let vectors: Vec<StaffInputVector> =
             serde_json::from_str(madar_catalog::vectors::STAFF_INPUT).unwrap();
-        let template = madar_catalog::vectors::Vectors::load().items[0].menu_item.clone();
+        let template = madar_catalog::vectors::Vectors::load().items[0]
+            .menu_item
+            .clone();
         assert!(vectors.len() >= 50);
         for v in &vectors {
             let mut row = template.clone();

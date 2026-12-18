@@ -4,7 +4,7 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**addons** | **i64** | SUM(order_item_addons.quantity) across non-voided orders on this weekday. | 
+**addons** | **i64** | Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders on this weekday. | 
 **avg_orders_per_day** | **f64** | Orders averaged over how many times this weekday occurred (may be fractional). | 
 **avg_revenue_per_day** | **i64** | Revenue in piastres averaged over how many times this weekday occurred in the queried range. | 
 **day_of_week** | **i32** | Day of week per `EXTRACT(dow ...)`: 0 = Sunday .. 6 = Saturday. | 

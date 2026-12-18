@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DateSet {
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     /// The date is a day off by date change (it holds no shift).
     #[serde(rename = "day_off")]
     pub day_off: bool,
@@ -25,7 +25,7 @@ pub struct DateSet {
 
 impl DateSet {
     /// A person's date that holds its own set (a date change), not the pattern.
-    pub fn new(date: chrono::NaiveDate, day_off: bool, employee_id: uuid::Uuid) -> DateSet {
+    pub fn new(date: String, day_off: bool, employee_id: uuid::Uuid) -> DateSet {
         DateSet {
             date,
             day_off,

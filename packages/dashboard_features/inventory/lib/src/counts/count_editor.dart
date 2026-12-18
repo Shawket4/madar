@@ -76,6 +76,11 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   bool _hydrated = false;
 
+  /// Counting, finalizing and cancelling are stocktakes:update: without
+  /// inventory.counts.edit the open count is shown read-only and nothing is
+  /// sent (FDASH-W2-8). As of the last build.
+  bool _canCount = false;
+
   /// The person changed a figure or a reason: polls stop re-seeding.
   bool _edited = false;
   bool _dirty = false;
@@ -92,6 +97,11 @@ class _CountEditorState extends ConsumerState<CountEditor>
   /// Rows the server holds a figure for, as far as this screen has seeded
   /// or sent: clearing one un-counts it (B2).
   Set<String> _held = {};
+
+  /// Rows changed here since the last save that landed: the only ones a save
+  /// sends. Sending every row with a figure wrote this copy's stale figures
+  /// over another device's on the same count (sweep FDASH-U2).
+  final Set<String> _changedIds = {};
 
   /// The client of the last edit, for a save still due when the editor
   /// closes.
@@ -119,12 +129,13 @@ class _CountEditorState extends ConsumerState<CountEditor>
     });
   }
 
-  /// The server's figures and reasons when the count first loads. It
-  /// schedules one autosave, as the web's does (INV-CNT-064).
+  /// The server's figures and reasons when the count first loads. Nothing
+  /// is saved: they were never typed here (the web's cc48724e; saving them
+  /// back was a 403 toast on every open for a role without
+  /// inventory.counts.edit, FDASH-W2-8).
   void _hydrate(StocktakeFull d) {
     _seed(d);
     _hydrated = true;
-    _changed();
   }
 
   /// Copies the server's figures and reasons. After the first load only
@@ -146,7 +157,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   /// A figure or a reason changed: save 1.2 s after the last change.
   void _changed() {
-    if (!_hydrated) return;
+    if (!_hydrated || !_canCount) return;
     _dirty = true;
     _api = ref.read(apiProvider);
     _debounce?.cancel();
@@ -162,9 +173,21 @@ class _CountEditorState extends ConsumerState<CountEditor>
     while (_inFlight != null) {
       await _inFlight;
     }
+    // Read-only: nothing can be typed, nothing is sent.
+    if (!_canCount) return true;
     if (!_dirty) return true;
     _dirty = false;
-    final items = buildCountPayload(_rowIds, _counts, _reasons, _held);
+    final sending = {..._changedIds};
+    _changedIds.clear();
+    final items = buildCountPayload(
+      [
+        for (final id in _rowIds)
+          if (sending.contains(id)) id,
+      ],
+      _counts,
+      _reasons,
+      _held,
+    );
     if (items.isEmpty) return true;
     if (mounted) setState(() => _saving = true);
     final save = api.stocktakes
@@ -182,6 +205,8 @@ class _CountEditorState extends ConsumerState<CountEditor>
             return true;
           },
           onError: (Object e) {
+            // Still unsent: the next save carries them.
+            _changedIds.addAll(sending);
             _dirty = true;
             if (mounted) DashToast.error(context, errorMessage(e, t));
             return false;
@@ -196,12 +221,14 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
   void _setCount(String id, String v) {
     _edited = true;
+    _changedIds.add(id);
     setState(() => _counts = {..._counts, id: v});
     _changed();
   }
 
   void _setReason(String id, String v) {
     _edited = true;
+    _changedIds.add(id);
     setState(() => _reasons = {..._reasons, id: v});
     _changed();
   }
@@ -256,10 +283,18 @@ class _CountEditorState extends ConsumerState<CountEditor>
   @override
   void dispose() {
     _poll?.cancel();
-    // A save still due goes out (the web drops it on leaving the page).
+    // A save still due goes out (the web's does too since WEB-U10).
     if (_debounce?.isActive ?? false) {
       _debounce!.cancel();
-      final items = buildCountPayload(_rowIds, _counts, _reasons, _held);
+      final items = buildCountPayload(
+        [
+          for (final id in _rowIds)
+            if (_changedIds.contains(id)) id,
+        ],
+        _counts,
+        _reasons,
+        _held,
+      );
       if (_dirty && items.isNotEmpty) {
         _api?.stocktakes
             .upsertItems(
@@ -282,10 +317,16 @@ class _CountEditorState extends ConsumerState<CountEditor>
 
     final q = ref.watch(stocktakeProvider(widget.stocktakeId));
     final data = q.value;
+    final canCount = _canCount = ref.watch(
+      authzProvider.select((a) => a.can(Cap.inventoryCountsEdit)),
+    );
     final threshold = data?.varianceThresholdPct ?? 10;
     final scopeKind = stocktakeScopeKind(data?.scope);
     final orgId = ref.watch(orgIdProvider);
-    final catalog = orgId != null && scopeKind != 'full'
+    // A whole-branch count lists the catalog as it was when it opened: an
+    // ingredient added since is offered by "Add an item…" too (owner,
+    // 2026-12-05), so every open count reads the catalog (INV-CNT-031).
+    final catalog = orgId != null
         ? ref.watch(inventoryCatalogProvider(orgId)).value
         : null;
 
@@ -320,11 +361,8 @@ class _CountEditorState extends ConsumerState<CountEditor>
       for (final i in catalog ?? const <OrgIngredient>[])
         if (!present.contains(i.id) && isPickable(i)) i,
     ];
-    // The archived badge reads the catalog: a whole-branch count never
-    // fetches it for that alone (INV-CNT-031), but uses it once it is held.
-    _archivedIds =
-        orgId != null &&
-            (scopeKind != 'full' || ref.exists(inventoryCatalogProvider(orgId)))
+    // The archived badge reads the same catalog.
+    _archivedIds = orgId != null
         ? ref.watch(archivedIngredientIdsProvider(orgId))
         : const {};
 
@@ -460,7 +498,9 @@ class _CountEditorState extends ConsumerState<CountEditor>
                     ),
                   ],
                 ),
-                if (data != null && scopeKind != 'full')
+                if (canCount &&
+                    data != null &&
+                    (scopeKind != 'full' || addable.isNotEmpty))
                   SizedBox(
                     width: full ? box.maxWidth : DashMetrics.menu,
                     child: DashSelect<String>(
@@ -570,26 +610,27 @@ class _CountEditorState extends ConsumerState<CountEditor>
             ),
             key: const ValueKey('count-net'),
           ),
-          Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              DashButton(
-                key: const ValueKey('count-cancel'),
-                label: t('inventory.stocktakes.cancel'),
-                variant: DashButtonVariant.outline,
-                onPressed: _cancel,
-              ),
-              DashButton(
-                key: const ValueKey('count-finalize'),
-                label: t('inventory.stocktakes.reviewFinalize'),
-                loading: _finalizing,
-                onPressed: missing.isNotEmpty || rows.isEmpty
-                    ? null
-                    : () => _finalize(missing),
-              ),
-            ],
-          ),
+          if (canCount)
+            Wrap(
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: [
+                DashButton(
+                  key: const ValueKey('count-cancel'),
+                  label: t('inventory.stocktakes.cancel'),
+                  variant: DashButtonVariant.outline,
+                  onPressed: _cancel,
+                ),
+                DashButton(
+                  key: const ValueKey('count-finalize'),
+                  label: t('inventory.stocktakes.reviewFinalize'),
+                  loading: _finalizing,
+                  onPressed: missing.isNotEmpty || rows.isEmpty
+                      ? null
+                      : () => _finalize(missing),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -739,6 +780,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
         DashTextInput(
           key: ValueKey('count-input-$id'),
           value: _counts[id] ?? '',
+          enabled: _canCount,
           onChanged: (v) => _setCount(id, v),
           semanticLabel:
               '${t('inventory.stocktakes.counted')} ${r.ingredientName}',
@@ -746,7 +788,10 @@ class _CountEditorState extends ConsumerState<CountEditor>
             decimal: true,
             signed: true,
           ),
-          inputFormatters: [FilteringTextInputFormatter.allow(_numberChars)],
+          inputFormatters: [
+            dashLatinDigits,
+            FilteringTextInputFormatter.allow(_numberChars),
+          ],
           textDirection: TextDirection.ltr,
           mono: true,
         ),
@@ -767,6 +812,7 @@ class _CountEditorState extends ConsumerState<CountEditor>
                 semanticLabel: t('inventory.stocktakes.reason'),
                 value: _reasons[id],
                 invalid: needsReason,
+                enabled: _canCount,
                 onChanged: (v) => _setReason(id, v),
                 options: [
                   for (final reason in varianceReasons)

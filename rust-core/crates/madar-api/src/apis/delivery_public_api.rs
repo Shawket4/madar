@@ -65,6 +65,15 @@ pub struct PublicBranchesParams {
     pub browse: Option<bool>,
 }
 
+/// struct for passing parameters to the method [`public_geocode`]
+#[derive(Clone, Debug)]
+pub struct PublicGeocodeParams {
+    /// What the customer typed: 3 to 200 characters.
+    pub q: String,
+    /// `en` (default) or `ar`: the language the places are named in.
+    pub lang: Option<String>,
+}
+
 /// struct for passing parameters to the method [`public_menu`]
 #[derive(Clone, Debug)]
 pub struct PublicMenuParams {
@@ -169,6 +178,20 @@ pub enum PublicBranchesError {
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`public_geocode`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PublicGeocodeError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    Status503(),
     UnknownValue(serde_json::Value),
 }
 
@@ -290,7 +313,7 @@ pub async fn delivery_quote(
     }
 }
 
-/// Needs `phone` and the `device_token` from `/public/otp/verify`; a phone number alone unlocks nothing.
+/// Needs `phone` and the `device_token` from `/public/otp/verify`; a phone number alone unlocks nothing. Send the token in the `X-Phone-Token` header (a URL is logged); the `device_token` query parameter is still read.
 pub async fn guest_order_history(
     configuration: &configuration::Configuration,
     params: GuestOrderHistoryParams,
@@ -336,7 +359,7 @@ pub async fn guest_order_history(
     }
 }
 
-/// Needs `phone` and the `device_token` from `/public/otp/verify`.
+/// Needs `phone` and the `device_token` from `/public/otp/verify`, best in the `X-Phone-Token` header (the query parameter is still read).
 pub async fn guest_past_locations(
     configuration: &configuration::Configuration,
     params: GuestPastLocationsParams,
@@ -513,6 +536,50 @@ pub async fn public_branches(
     } else {
         let content = resp.text().await?;
         let entity: Option<PublicBranchesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn public_geocode(
+    configuration: &configuration::Configuration,
+    params: PublicGeocodeParams,
+) -> Result<Vec<models::Place>, Error<PublicGeocodeError>> {
+    let uri_str = format!("{}/public/geocode", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("q", &params.q.to_string())]);
+    if let Some(ref param_value) = params.lang {
+        req_builder = req_builder.query(&[("lang", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::Place&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::Place&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PublicGeocodeError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,

@@ -34,7 +34,7 @@ export function BoardScreen() {
   const sectionIds = device.sectionIds;
   const mine = parts.filter((p) => sectionIds.includes(p.sectionId));
   const shown = boardParts(parts, sectionIds, now, finishedAt);
-  const recent = recallable(parts, sectionIds);
+  const recent = recallable(parts, sectionIds, now);
   const open = mine.filter((p) => !p.done).length;
   const sectionName = (id: string) => sections.find((s) => s.id === id)?.name ?? "…";
   const title = sectionIds.map(sectionName).join(" · ");
@@ -127,7 +127,7 @@ function RecallSheet() {
   const sectionIds = useKitchen((s) => s.device.sectionIds);
   const setK = useKitchen((s) => s.set);
   const recall = useKitchen((s) => s.recall);
-  const list = recallable(parts, sectionIds);
+  const list = recallable(parts, sectionIds, Date.now());
 
   return (
     <Sheet open={open} onClose={() => setK("recallOpen", false)} title={t("recall.title")} subtitle={t("recall.subtitle")}>
@@ -135,8 +135,8 @@ function RecallSheet() {
       {list.map((p) => (
         <View key={p.id} style={{ flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.lg, borderWidth: 1, borderColor: c.border, backgroundColor: wash(c.success, 0.06) }}>
           <View style={{ flex: 1 }}>
-            <Txt size={20} mono weight="bold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>#{p.kitchenRef}</Txt>
-            <Txt size={14} muted numberOfLines={1}>
+            <Txt size={20} mono weight="bold" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5} revealOn="press">#{p.kitchenRef}</Txt>
+            <Txt size={14} muted numberOfLines={1} revealOn="press">
               {sourceLabel(t, p)} · {formatClock(p.createdAt)} · {p.items.map((l) => `${l.qty}× ${l.name}`).join(", ")}
             </Txt>
           </View>

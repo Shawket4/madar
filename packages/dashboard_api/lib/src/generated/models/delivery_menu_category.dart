@@ -10,6 +10,7 @@ class DeliveryMenuCategory {
     this.imageUrl,
     required this.name,
     required this.nameTranslations,
+    this.resolvedImage,
     this.explicitNulls = const {},
   });
 
@@ -29,6 +30,11 @@ class DeliveryMenuCategory {
           json['name_translations'],
           'DeliveryMenuCategory.name_translations',
         ),
+        resolvedImage: decObjectN(
+          json['resolved_image'],
+          'DeliveryMenuCategory.resolved_image',
+          CategoryImage.fromJson,
+        ),
       );
 
   /// The dashboard's drag-and-drop position (lower first). `categories`
@@ -45,6 +51,8 @@ class DeliveryMenuCategory {
 
   final Map<String, Object?> nameTranslations;
 
+  final CategoryImage? resolvedImage;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -56,6 +64,8 @@ class DeliveryMenuCategory {
       'image_url': imageUrl,
     'name': name,
     'name_translations': nameTranslations,
+    if (resolvedImage != null || explicitNulls.contains('resolved_image'))
+      'resolved_image': resolvedImage?.toJson(),
   };
 
   @override

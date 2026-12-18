@@ -657,11 +657,11 @@ pub async fn public_table_menu(
     }
 }
 
-/// Opens the bill if the table has none, adds a round if it does. Both answer with the bill as it now stands, so the page can show what the table has ordered so far — including the rounds somebody else at the table sent.
+/// Opens the bill if the table has none, adds a round if it does. Both answer with the bill as it now stands, so the page can show what the table has ordered so far — including the rounds somebody else at the table sent.  The answer is the table's public bill, the same one `GET /public/tables/{id}` shows.
 pub async fn public_table_order(
     configuration: &configuration::Configuration,
     params: PublicTableOrderParams,
-) -> Result<models::OpenTicketView, Error<PublicTableOrderError>> {
+) -> Result<models::PublicTableBill, Error<PublicTableOrderError>> {
     let uri_str = format!("{}/public/table-orders", configuration.base_path);
     let mut req_builder = configuration
         .client
@@ -687,8 +687,8 @@ pub async fn public_table_order(
         let content = resp.text().await?;
         match content_type {
             ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::OpenTicketView`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::OpenTicketView`")))),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::PublicTableBill`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::PublicTableBill`")))),
         }
     } else {
         let content = resp.text().await?;

@@ -8,6 +8,7 @@
 library;
 
 import 'package:design_system/src/controls.dart';
+import 'package:design_system/src/key_hints.dart';
 import 'package:design_system/src/responsive.dart';
 import 'package:design_system/src/scrim.dart';
 import 'package:design_system/src/tokens/colors.dart';
@@ -201,6 +202,12 @@ class MadarModalBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.madarColors;
+    // On a computer, Enter answers with the primary (Esc is the sheet's
+    // dismiss).
+    return MadarEnterKey(onEnter: primary.onTap, child: _body(colors));
+  }
+
+  Widget _body(MadarColors colors) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

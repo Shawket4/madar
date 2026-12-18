@@ -222,6 +222,8 @@ fn cash_checkout(core: &MadarCore) -> CheckoutInput {
         .find(|p| p.is_cash)
         .expect("a cash payment method");
     CheckoutInput {
+        sold_by: None,
+        serve_split: None,
         payment_method_id: pm.id,
         amount_tendered_minor: 4_000,
         tip_minor: 0,
@@ -230,8 +232,8 @@ fn cash_checkout(core: &MadarCore) -> CheckoutInput {
         notes: None,
         splits: vec![],
         loyalty_customer_id: None,
-    dine_in: false,
-    customer_id: None,
+        dine_in: false,
+        customer_id: None,
         loyalty_redemptions: vec![],
     }
 }
@@ -463,7 +465,10 @@ async fn offline_then_replay_lands_exactly_once() {
         status.pending_outbox, 0,
         "queue should be empty after replays (status={status:?})"
     );
-    assert_eq!(status.dead_outbox, 0, "no dead-letters from idempotent replays");
+    assert_eq!(
+        status.dead_outbox, 0,
+        "no dead-letters from idempotent replays"
+    );
 
     // The history should show this order exactly once (server-side dedup held).
     let history = core.list_till_orders().await.unwrap_or_default();
@@ -794,7 +799,10 @@ async fn another_teller_flushes_the_backlog_attributed_to_the_original() {
     b.sync_now().await.expect("B drains A's backlog");
     b.sync_now().await.expect("replay drain");
     let done = b.sync_status();
-    assert_eq!(done.pending_outbox, 0, "B must fully flush A's backlog ({done:?})");
+    assert_eq!(
+        done.pending_outbox, 0,
+        "B must fully flush A's backlog ({done:?})"
+    );
     assert_eq!(
         done.dead_outbox, 0,
         "nothing may dead-letter on the cross-teller replay ({done:?})"
@@ -920,7 +928,10 @@ async fn offline_teller_switch_close_open_syncs_on_reconnect() {
         .await
         .expect("t2 opens S2 offline");
     let q = off.sync_status();
-    assert!(q.pending_outbox >= 2, "close S1 + open S2 must be queued ({q:?})");
+    assert!(
+        q.pending_outbox >= 2,
+        "close S1 + open S2 must be queued ({q:?})"
+    );
 
     // 3) Teller 2 comes back ONLINE (login drains the backlog). Then read the
     //    server's authoritative shift.
@@ -1056,7 +1067,10 @@ async fn offline_orphaned_orders_recover_onto_the_real_shift() {
         q.dead_outbox, 0,
         "no dead/orphaned ops remain — offline sales recovered ({q:?})"
     );
-    assert_eq!(q.pending_outbox, 0, "everything synced after recovery ({q:?})");
+    assert_eq!(
+        q.pending_outbox, 0,
+        "everything synced after recovery ({q:?})"
+    );
     let cur = main
         .refresh_till()
         .await
@@ -1437,7 +1451,9 @@ async fn offline_closed_shift_shows_closed_not_active_in_past_shifts() {
     // must read CLOSED — overlaid from the queued close — not still-active.
     let off = core_at("http://127.0.0.1:1".into(), db_path.clone());
     off.restore_session(blob.clone());
-    off.close_till(11_000, None, vec![]).await.expect("close offline");
+    off.close_till(11_000, None, vec![])
+        .await
+        .expect("close offline");
     let past = off.list_tills().await.expect("shifts offline");
     let row = past
         .iter()
@@ -1525,7 +1541,9 @@ async fn offline_opened_and_closed_shift_is_complete_in_history() {
     off.checkout(None, cash_checkout(&off))
         .await
         .expect("order offline");
-    off.close_till(9_500, None, vec![]).await.expect("close B offline");
+    off.close_till(9_500, None, vec![])
+        .await
+        .expect("close B offline");
 
     // Past shifts OFFLINE: B must appear, CLOSED, with its cash.
     let past = off.list_tills().await.expect("shifts offline");

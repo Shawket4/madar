@@ -193,6 +193,40 @@ void main() {
     await _board(tester, catalogWidth: 360, name: 'narrow');
   });
 
+  // A 600-wide tablet sells across its 512 page in four compact columns: a
+  // tile's name has 83 points. "Cappuccino" measured to fit them (bare of
+  // the tracking Material's ambient style adds) and then broke as
+  // "Cappuccin / o".
+  testWidgets('a word within a point or two of its line steps down a size; '
+      'it is never split', (tester) async {
+    for (var width = 76.0; width <= 90; width += 1) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MadarTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: const SellTileName('Cappuccino', color: Colors.black),
+              ),
+            ),
+          ),
+        ),
+      );
+      final p = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byType(SellTileName),
+          matching: find.byType(RichText),
+        ),
+      );
+      expect(
+        _midWordBreaks(p, 'Cappuccino'),
+        isEmpty,
+        reason: 'in a line $width wide',
+      );
+    }
+  });
+
   testWidgets('a word too long for any line stays whole on one line', (
     tester,
   ) async {

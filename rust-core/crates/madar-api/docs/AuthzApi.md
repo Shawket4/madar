@@ -217,7 +217,7 @@ This endpoint does not need any parameter.
 
 ## list_flags
 
-> Vec<models::ReplayFlag> list_flags(include_reviewed, approval)
+> Vec<models::ReplayFlag> list_flags(include_reviewed, approval, x_madar_approval)
 
 
 ### Parameters
@@ -226,7 +226,8 @@ This endpoint does not need any parameter.
 Name | Type | Description  | Required | Notes
 ------------- | ------------- | ------------- | ------------- | -------------
 **include_reviewed** | Option<**bool**> | Include flags already reviewed. Default false: the queue is what is left to look at. |  |
-**approval** | Option<**String**> | Optional one-time manager approval, the ordinary `ReplayApproval` shape JSON-encoded (a GET has no body). A till signed in as a TELLER uses it to pull its own branch's flags with a manager's PIN; leaving it out is exactly the old behaviour, `approvals.review` on the bearer. |  |
+**approval** | Option<**String**> | Optional one-time manager approval, the ordinary `ReplayApproval` shape JSON-encoded (a GET has no body). A till signed in as a TELLER uses it to pull its own branch's flags with a manager's PIN; leaving it out is exactly the old behaviour, `approvals.review` on the bearer. Tills from review round 1 send it as the `X-Madar-Approval` header instead, which wins; this parameter stays for the tills before them. |  |
+**x_madar_approval** | Option<**String**> | A one-time manager approval (a `ReplayApproval` as JSON), preferred over the `approval` query parameter, which proxies log. |  |
 
 ### Return type
 

@@ -21,6 +21,8 @@ DeliveryOrderView _order(String id, String status) => DeliveryOrderView(
   subtotalMinor: 10000,
   discountMinor: 0,
   deliveryFeeMinor: 1500,
+  taxMinor: 0,
+  taxInclusive: false,
   totalMinor: 11500,
   itemCount: 1,
   lines: const [],

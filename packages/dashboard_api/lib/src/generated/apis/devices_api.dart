@@ -135,6 +135,34 @@ class DevicesApi {
     );
   }
 
+  /// A credential for a tablet bound the old way (`/devices/register`, which
+  /// never issued one), minted by a MANAGER signed in on it (sweep 2026-12-11,
+  /// AUTH-3: the offline bundle and a till's word on who signed in on it now
+  /// need the device's credential, never a bare id or a teller's token).
+  ///
+  /// The caller must hold `branches.edit` at the device's branch and work there;
+  /// the device must be live there and have no credential yet (409
+  /// `DEVICE_HAS_CREDENTIAL`: replacing one is re-activation, from the
+  /// dashboard). Tellers can never mint one.
+  ///
+  /// `POST /devices/me/credential` (mint_credential)
+  Future<DeviceCredential> mintCredential({
+    required String xMadarDevice,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/me/credential',
+        headers: {'X-Madar-Device': queryValue(xMadarDevice)},
+      ),
+    );
+    return decodeResponse(
+      response,
+      'mint_credential',
+      (json) => decObject(json, 'mint_credential', DeviceCredential.fromJson),
+    );
+  }
+
   /// `POST /devices/register` (register_device)
   Future<Device> registerDevice({required RegisterDeviceRequest body}) async {
     final response = await _transport.send(
@@ -167,6 +195,28 @@ class DevicesApi {
       response,
       'update_device',
       (json) => decObject(json, 'update_device', Device.fromJson),
+    );
+  }
+
+  /// The owner forgets that this till has shown its own key (T1b, R4-S2): a
+  /// till rolled back to an app that sends no key, or one that lost its key,
+  /// vouches for who signed in on it again ("rule 3c"). The till keeps its key;
+  /// the next time it shows it, the mark is set again. Owner only (403
+  /// `OWNER_ONLY`): the mark guards the owner's own trust rule. Who reset it
+  /// and when are kept on the device (`credential_seen_reset_by/_at`).
+  ///
+  /// `POST /devices/{id}/credential-seen/reset` (reset_credential_seen)
+  Future<Device> resetCredentialSeen({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/devices/${pathSegment(id)}/credential-seen/reset',
+      ),
+    );
+    return decodeResponse(
+      response,
+      'reset_credential_seen',
+      (json) => decObject(json, 'reset_credential_seen', Device.fromJson),
     );
   }
 }

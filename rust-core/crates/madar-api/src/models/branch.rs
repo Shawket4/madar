@@ -29,7 +29,7 @@ pub struct Branch {
     )]
     pub code: Option<Option<String>>,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     /// Radius in meters within which this branch is considered a match. Defaults to 200.
     #[serde(
         rename = "geo_radius_meters",
@@ -66,6 +66,23 @@ pub struct Branch {
     /// A bill left open longer than this many hours is flagged as OLD (till open notice, close warning, Z report). 1..168, default 3.
     #[serde(rename = "old_bill_hours")]
     pub old_bill_hours: u32,
+    /// The order flow (paid, preparing, ready, handed over) is on at this branch: sales and fired rounds are tracked until handed over. Off by default; while off the branch behaves exactly as before. Additive.
+    #[serde(rename = "order_flow_enabled", skip_serializing_if = "Option::is_none")]
+    pub order_flow_enabled: Option<bool>,
+    /// Minutes an order may wait before it shows as late. `null` = the default (10). Additive.
+    #[serde(
+        rename = "order_flow_late_minutes",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_late_minutes: Option<Option<u32>>,
+    /// Print the order's tracking QR on the receipt. Its own switch, read only while `order_flow_enabled` is on. Additive.
+    #[serde(
+        rename = "order_flow_receipt_qr",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub order_flow_receipt_qr: Option<bool>,
     #[serde(rename = "org_id")]
     pub org_id: uuid::Uuid,
     /// Convenience field — populated from the parent org's `logo_url`.
@@ -91,6 +108,12 @@ pub struct Branch {
         skip_serializing_if = "Option::is_none"
     )]
     pub phone: Option<Option<String>>,
+    /// Superseded by `serve_pick_effective`: true when a till here asks who is serving at all (at Charge or at the handover). Kept for clients older than `serve_pick`; a till that knows only this key asks at Charge.
+    #[serde(
+        rename = "pick_teller_at_checkout",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub pick_teller_at_checkout: Option<bool>,
     #[serde(
         rename = "printer_brand",
         default,
@@ -120,6 +143,20 @@ pub struct Branch {
         skip_serializing_if = "Option::is_none"
     )]
     pub require_table_for_orders: Option<Option<bool>>,
+    /// This branch's own rule for when to ask \"Who's serving?\". `null` inherits the organisation's (`Org::serve_pick`), which is not the same as `off`. Additive.
+    #[serde(
+        rename = "serve_pick",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_pick: Option<Option<models::ServePick>>,
+    /// The rule that applies here: the branch's own, else the organisation's. Additive.
+    #[serde(
+        rename = "serve_pick_effective",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_pick_effective: Option<models::ServePick>,
     #[serde(
         rename = "service_charge_rate",
         default,
@@ -160,13 +197,21 @@ pub struct Branch {
     /// Effective IANA timezone name for this branch, resolved as `branch.timezone → org.timezone → Africa/Cairo`. Always present; clients should format all of this branch's timestamps in this zone.
     #[serde(rename = "timezone")]
     pub timezone: String,
+    /// The branch's OWN zone: `null` when it follows the organisation's (then `timezone` is the org's). `timezone` alone cannot say which, so an editor that sent it back pinned the org's zone on an inheriting branch (sweep FDASH-U7). Added in the 2026-12 release: older servers omit it.
+    #[serde(
+        rename = "timezone_own",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub timezone_own: Option<Option<String>>,
     #[serde(rename = "updated_at")]
-    pub updated_at: chrono::DateTime<chrono::FixedOffset>,
+    pub updated_at: String,
 }
 
 impl Branch {
     pub fn new(
-        created_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
         id: uuid::Uuid,
         is_active: bool,
         kind: models::BranchKind,
@@ -174,7 +219,7 @@ impl Branch {
         old_bill_hours: u32,
         org_id: uuid::Uuid,
         timezone: String,
-        updated_at: chrono::DateTime<chrono::FixedOffset>,
+        updated_at: String,
     ) -> Branch {
         Branch {
             address: None,
@@ -188,20 +233,27 @@ impl Branch {
             longitude: None,
             name,
             old_bill_hours,
+            order_flow_enabled: None,
+            order_flow_late_minutes: None,
+            order_flow_receipt_qr: None,
             org_id,
             org_logo_url: None,
             org_receipt_footer: None,
             phone: None,
+            pick_teller_at_checkout: None,
             printer_brand: None,
             printer_ip: None,
             printer_port: None,
             require_table_for_orders: None,
+            serve_pick: None,
+            serve_pick_effective: None,
             service_charge_rate: None,
             service_charge_taxable: None,
             standard_float: None,
             tax_inclusive: None,
             tax_rate: None,
             timezone,
+            timezone_own: None,
             updated_at,
         }
     }

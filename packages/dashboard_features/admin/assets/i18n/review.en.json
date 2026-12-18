@@ -1,3 +1,5 @@
 {
-  "access.review.pendingNotOpen": "no such open flag in this org"
+  "access.review.pendingNotOpen": "no such open flag in this org",
+  "access.review.details.pos_sign_in.author_deleted": "Rung while they were on the till; their account was deleted before the till sent it",
+  "access.review.details.pos_sign_in.author_inactive": "Rung while they were on the till; their account was deactivated before the till sent it"
 }

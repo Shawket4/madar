@@ -8,6 +8,7 @@
 //! Hermetic — the DSN points at a dead loopback port, so nothing leaves the
 //! machine and every upload fails, which is precisely the path under test.
 
+use madar_time::ext::InstantExt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -64,7 +65,7 @@ fn captures_survive_on_disk_and_back_off_instead_of_being_lost() {
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
     let backed_off = loop {
         let due = store
-            .sentry_due(chrono::Utc::now().timestamp_millis(), 10)
+            .sentry_due(madar_time::OffsetDateTime::now_utc().unix_millis(), 10)
             .unwrap();
         if due.is_empty() {
             break true;

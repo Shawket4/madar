@@ -29,6 +29,9 @@ pub struct _DeliveryOrderView {
     pub subtotal_minor: i64,
     pub discount_minor: i64,
     pub delivery_fee_minor: i64,
+    /// The tax as priced at intake: added to the bill unless `tax_inclusive`.
+    pub tax_minor: i64,
+    pub tax_inclusive: bool,
     pub total_minor: i64,
     pub item_count: i64,
     /// The order's actual priced lines, projected from the frozen `cart.lines`
@@ -149,13 +152,19 @@ impl MadarBridge {
     /// Finalize a delivery order into a real completed sale on the current open
     /// shift — replays the frozen snapshot. `payment_method_id` resolves to the
     /// raw wire method. Returns the new order id/ref + any oversold warnings.
+    /// `sold_by`: who was picked as serving ("Who's serving?"); required on a
+    /// branch that asks, attribution only.
     pub async fn delivery_finalize(
         &self,
         id: String,
         payment_method_id: String,
+        sold_by: Option<String>,
+        // The order split across the people who served it ("Split by item"),
+        // over `serve_lines_delivery`. `None`: the order is `sold_by`'s.
+        serve_split: Option<crate::api::orders::ServeDraft>,
     ) -> Result<DeliveryFinalizeView, MadarError> {
         self.inner
-            .delivery_finalize(id, payment_method_id)
+            .delivery_finalize_split(id, payment_method_id, sold_by, serve_split)
             .await
             .map_err(MadarError::from)
     }

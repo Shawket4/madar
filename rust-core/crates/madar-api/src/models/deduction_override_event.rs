@@ -47,7 +47,7 @@ pub struct DeductionOverrideEvent {
     )]
     pub amount_before_piastres: Option<Option<i64>>,
     #[serde(rename = "at")]
-    pub at: chrono::DateTime<chrono::FixedOffset>,
+    pub at: String,
     #[serde(rename = "deduction_id")]
     pub deduction_id: uuid::Uuid,
     /// The line itself: its day, what made it (`absence`, `late_penalty`, …) and its rule's reason code. Null if the line is gone.
@@ -57,7 +57,7 @@ pub struct DeductionOverrideEvent {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub effective_date: Option<Option<chrono::NaiveDate>>,
+    pub effective_date: Option<Option<String>>,
     #[serde(
         rename = "employee_id",
         default,
@@ -97,11 +97,7 @@ pub struct DeductionOverrideEvent {
 
 impl DeductionOverrideEvent {
     /// One waive, unwaive or override of a payroll deduction, from the money audit log (D8).
-    pub fn new(
-        action: String,
-        at: chrono::DateTime<chrono::FixedOffset>,
-        deduction_id: uuid::Uuid,
-    ) -> DeductionOverrideEvent {
+    pub fn new(action: String, at: String, deduction_id: uuid::Uuid) -> DeductionOverrideEvent {
         DeductionOverrideEvent {
             action,
             actor_id: None,

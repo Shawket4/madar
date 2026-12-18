@@ -15,6 +15,7 @@ class TaxReport {
     required this.serviceChargeAmount,
     required this.subtotal,
     required this.taxCollected,
+    required this.taxableSalesNet,
     this.to,
     required this.voidedOrders,
     this.explicitNulls = const {},
@@ -37,6 +38,10 @@ class TaxReport {
     ),
     subtotal: decInt(json['subtotal'], 'TaxReport.subtotal'),
     taxCollected: decInt(json['tax_collected'], 'TaxReport.tax_collected'),
+    taxableSalesNet: decInt(
+      json['taxable_sales_net'],
+      'TaxReport.taxable_sales_net',
+    ),
     to: decDateTimeN(json['to'], 'TaxReport.to'),
     voidedOrders: decInt(json['voided_orders'], 'TaxReport.voided_orders'),
   );
@@ -70,6 +75,15 @@ class TaxReport {
   /// refunded in full included).
   final int taxCollected;
 
+  /// The base `tax_collected` was charged on, WITHOUT the VAT, in both tax
+  /// modes: an inclusive sale's figure excludes the tax inside its price.
+  /// `total_amount - tax_amount - delivery_fee`, less a service charge that
+  /// was not taxed, over the same sales as `tax_collected` (every non-voided
+  /// sale, before refunds), so `tax_collected / taxable_sales_net` reads the
+  /// rate. `subtotal - discount_amount` still contains an inclusive sale's
+  /// tax (sweep WEB-U17). Added in the 2026-12 release: older servers omit it.
+  final int taxableSalesNet;
+
   final DateTime? to;
 
   final int voidedOrders;
@@ -90,6 +104,7 @@ class TaxReport {
     'service_charge_amount': serviceChargeAmount,
     'subtotal': subtotal,
     'tax_collected': taxCollected,
+    'taxable_sales_net': taxableSalesNet,
     if (to != null || explicitNulls.contains('to')) 'to': encDateTimeN(to),
     'voided_orders': voidedOrders,
   };

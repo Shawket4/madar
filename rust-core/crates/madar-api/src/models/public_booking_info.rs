@@ -33,6 +33,9 @@ pub struct PublicBookingInfo {
     pub max_party: i32,
     #[serde(rename = "min_party")]
     pub min_party: i32,
+    /// The shop the branch belongs to: the booking page shows \"not found\" when it differs from the shop in its address, rather than one shop's branding over another's branch (sweep 2026-12-12, CUST-U20). Additive.
+    #[serde(rename = "org_id")]
+    pub org_id: uuid::Uuid,
     #[serde(rename = "org_name")]
     pub org_name: String,
     #[serde(rename = "require_otp")]
@@ -58,6 +61,7 @@ impl PublicBookingInfo {
         lead_time_minutes: i32,
         max_party: i32,
         min_party: i32,
+        org_id: uuid::Uuid,
         org_name: String,
         require_otp: bool,
         slot_minutes: i32,
@@ -75,6 +79,7 @@ impl PublicBookingInfo {
             lead_time_minutes,
             max_party,
             min_party,
+            org_id,
             org_name,
             require_otp,
             slot_minutes,

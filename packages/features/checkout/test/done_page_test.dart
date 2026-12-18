@@ -58,6 +58,9 @@ class _Fake implements MadarBridge {
   /// Every table the Done page cleared, in order.
   final List<String> cleared = [];
 
+  /// `(orderId, customerId)` for every award asked.
+  final awards = <(String?, String?)>[];
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     final can = fakeCanInvocation(invocation, () => currentSession()?.role);
@@ -81,6 +84,19 @@ class _Fake implements MadarBridge {
     }
     if (name == #humanMessage) return 'refused';
     if (name == #loyaltyAwardWindowOpen) return true;
+    if (name == #loyaltyAward) {
+      awards.add((a[#orderId] as String?, a[#customerId] as String?));
+      return Future.value(
+        const LoyaltyAwardOutcome(
+          queued: false,
+          alreadyCollected: false,
+          pointsAwarded: 1,
+          tracks: [],
+          headline: '+1 visit',
+          detail: '',
+        ),
+      );
+    }
     return null;
   }
 }
@@ -129,6 +145,32 @@ ChargeOutcome _counter({PrintState print = PrintState.printed}) =>
       loyaltyOffered: true,
       printState: print,
     );
+
+const _mona = CustomerView(
+  id: 'c-mona',
+  name: 'Mona Adel',
+  loyaltyCustomerId: 'c-mona',
+  pending: false,
+  isMember: true,
+);
+
+/// A counter sale that names a member (a tap, a scanned card).
+ChargeOutcome _counterFor(String member) => ChargeOutcome(
+  target: const ChargeTarget.cart(),
+  queued: false,
+  amountMinor: 15390,
+  methodLabel: 'Cash',
+  isCash: true,
+  currency: 'EGP',
+  createdAt: '2026-09-10T19:45:00Z',
+  receipt: _receipt(queued: false, number: 1043),
+  orderId: 'o-1043',
+  orderNumber: 1043,
+  changeMinor: 4610,
+  loyaltyCustomerId: member,
+  loyaltyOffered: true,
+  printState: PrintState.printed,
+);
 
 /// A table's bill, settled and printed: the floor waits for "cleared?".
 ChargeOutcome _table() => ChargeOutcome(
@@ -230,12 +272,16 @@ Future<void> _mount(
   WidgetTester tester, {
   required _Fake bridge,
   bool dark = false,
+  Size size = _ipad,
+  double textScale = 1,
 }) async {
   tester.view.devicePixelRatio = 1.0;
-  tester.view.physicalSize = _ipad;
+  tester.view.physicalSize = size;
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(() {
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
   });
   await tester.pumpWidget(
     RepaintBoundary(
@@ -499,6 +545,47 @@ void main() {
     });
   }
 
+  // Owner, 2026-12-04: a customer a tap put on the sale earns its points
+  // when it is paid, with nothing to press. Anyone else still has Add points.
+  testWidgets('a sale that names no member awards nothing, and is remembered '
+      'for a tap answered after it', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    final c = ProviderScope.containerOf(_hostContext(tester));
+    c.read(tapQueueProvider.notifier).add(_mona);
+    final sale = _counter();
+    unawaited(showDonePage(_hostContext(tester), sale));
+    await _settle(tester);
+    expect(bridge.awards, isEmpty, reason: 'this sale names no member');
+    expect(c.read(lastSaleProvider)?.orderId, 'o-1043');
+    expect(c.read(lastSaleProvider)?.hasMember, isFalse);
+  });
+
+  testWidgets('a tapped member on the sale: awarded at once, said on the '
+      'toast', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    final c = ProviderScope.containerOf(_hostContext(tester));
+    c.read(tapQueueProvider.notifier).add(_mona);
+    unawaited(showDonePage(_hostContext(tester), _counterFor('c-mona')));
+    await _settle(tester);
+    expect(bridge.awards, [('o-1043', 'c-mona')]);
+    expect(c.read(tapQueueProvider), isEmpty);
+    expect(c.read(appToastProvider)?.text, '+1 visit');
+    expect(_inPage(find.text(coreWord('loyalty.add_points'))), findsNothing);
+    expect(c.read(lastSaleProvider)?.hasMember, isTrue);
+  });
+
+  testWidgets('a member who was not tapped still has Add points, and nothing '
+      'is awarded unasked', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    unawaited(showDonePage(_hostContext(tester), _counterFor('c-mona')));
+    await _settle(tester);
+    expect(bridge.awards, isEmpty);
+    expect(_inPage(find.text(coreWord('loyalty.add_points'))), findsOneWidget);
+  });
+
   testWidgets('a counter sale steps back to the menu by itself, as the card '
       'does', (tester) async {
     await _mount(tester, bridge: _Fake());
@@ -521,6 +608,85 @@ void main() {
     await _settle(tester);
     expect(_page, findsOneWidget);
     expect(_inPage(find.text(coreWord('charge.not_printed'))), findsOneWidget);
+  });
+
+  // The page in a portrait tablet's panel: 355 wide on an iPad mini beside
+  // its 300 cart (here 354 beside the harness's 340). Beside the sale, the
+  // print state left "Sale #1043" and its amount 27 points, and a table's
+  // question shared 307 points with its two buttons.
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('a narrow panel (text ×$scale): the print state goes under '
+        "the sale, a table's answers under its question", (tester) async {
+      const narrow = Size(_cartWidth + 1 + 354, 1100);
+      final bridge = _Fake();
+      await _mount(tester, bridge: bridge, size: narrow, textScale: scale);
+      final pending = showDonePage(_hostContext(tester), _table());
+      await _settle(tester);
+      expect(tester.takeException(), isNull, reason: 'nothing overflowed');
+
+      final page = tester.getRect(_page);
+      final headline = tester.getRect(
+        find.byKey(const ValueKey('done-headline')),
+      );
+      expect(headline.width, greaterThan(100), reason: 'the sale has room');
+      final amount = tester.getRect(_money(17500));
+      expect(amount.left, greaterThanOrEqualTo(page.left));
+      expect(amount.right, lessThanOrEqualTo(page.right));
+
+      // The question, then Cleared and Not yet sharing the row under it.
+      final cleared = find.byKey(const ValueKey('done-cleared'));
+      final notYet = find.byKey(const ValueKey('done-not-yet'));
+      final question = tester.getRect(
+        _inPage(find.textContaining(coreWord('charge.cleared_q'))),
+      );
+      for (final answer in [cleared, notYet]) {
+        expect(answer.hitTestable(), findsOneWidget);
+        final rect = tester.getRect(answer);
+        expect(rect.top, greaterThanOrEqualTo(question.bottom));
+        expect(rect.height, Metrics.buttonHeight);
+        expect(rect.left, greaterThanOrEqualTo(page.left));
+        expect(rect.right, lessThanOrEqualTo(page.right));
+        final label = tester.renderObject<RenderParagraph>(
+          find.descendant(of: answer, matching: find.byType(RichText)).first,
+        );
+        expect(label.didExceedMaxLines, isFalse, reason: 'its word is whole');
+      }
+      // Side by side while each word fits its half; at larger text, one
+      // over the other.
+      if (scale == 1.0) {
+        expect(
+          tester.getCenter(cleared).dy,
+          closeTo(tester.getCenter(notYet).dy, 0.5),
+        );
+      } else {
+        expect(
+          tester.getRect(notYet).top,
+          greaterThanOrEqualTo(tester.getRect(cleared).bottom),
+        );
+      }
+      await _capture(tester, 'done-page-table-narrow-x${(scale * 10).round()}');
+
+      await tester.tap(notYet);
+      await _settle(tester);
+      expect(await pending, DoneCardResult.notYet);
+    });
+  }
+
+  testWidgets('an iPad: the print state stays beside the sale, the answers '
+      'beside the question', (tester) async {
+    final bridge = _Fake();
+    await _mount(tester, bridge: bridge);
+    final pending = showDonePage(_hostContext(tester), _table());
+    await _settle(tester);
+    final question = tester.getRect(
+      _inPage(find.textContaining(coreWord('charge.cleared_q'))),
+    );
+    final cleared = tester.getRect(find.byKey(const ValueKey('done-cleared')));
+    expect(cleared.left, greaterThanOrEqualTo(question.right));
+    expect(cleared.center.dy, closeTo(question.center.dy, 12));
+    await tester.tap(find.byKey(const ValueKey('done-not-yet')));
+    await _settle(tester);
+    expect(await pending, DoneCardResult.notYet);
   });
 
   testWidgets('dark: the table page lays out', (tester) async {

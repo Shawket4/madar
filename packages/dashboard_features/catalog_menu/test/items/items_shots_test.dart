@@ -1,15 +1,16 @@
 // The items unit's screenshot matrix: `/menu/items` at {phone, tablet,
 // desktop} x {en light, ar dark}, scrolled through; and the other states
 // (loading, failed, empty, the Add-ons and Categories tabs, reorder, the
-// branch toggles, every dialog and the confirm) at desktop-en-light and
-// phone-ar-light. Written only with FDASH_SHOTS set; the pages still render
-// (and must not overflow) without.
+// branch toggles, every dialog, a category's picture and the confirm) at
+// desktop-en-light and phone-ar-light. Written only with FDASH_SHOTS set;
+// the pages still render (and must not overflow) without.
 import 'dart:async';
 
 import 'package:dashboard_api/dashboard_api.dart' show MenuItem;
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_catalog_menu/src/area_seed.dart';
 import 'package:dashboard_catalog_menu/src/items/item_dialog.dart';
+import 'package:dashboard_core/dashboard_core.dart' show PickedFile;
 import 'package:dashboard_core/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -222,6 +223,80 @@ void main() {
       await h.tap(inPage(find.text(h.t('menu.newCategory'))));
       await h.tap(inSurface(find.text(h.t('common.save'))));
       await shootDialog(h, 'items/category-dialog');
+    });
+
+    testWidgets('category picture, $tag', (tester) async {
+      final s = itemsServer();
+      s.db[MenuTables.categories]
+        ..update(category('juice'), {
+          'image_url': 'https://cdn.madar.test/own.webp',
+        })
+        ..update(category('dessert'), {'image_catalog_key': 'cakes'})
+        ..update(category('breakfast'), {
+          'auto_image': {'source': 'none'},
+        });
+      final h = await pumpItems(
+        tester,
+        seeded: s,
+        size: size,
+        locale: lang,
+        dark: dark,
+      );
+      await openTab(h, 'categories');
+      String named(String key) {
+        final c = s.db[MenuTables.categories].get(category(key));
+        return lang == 'ar'
+            ? (c['name_translations']! as Map)['ar'] as String
+            : c['name']! as String;
+      }
+
+      Finder button(String key) => inSurface(find.text(h.t(key)));
+      final search = h.t('menu.categoryImage.search');
+
+      // An automatic picture; the library; a search in it; nothing found.
+      await openCardMenu(h, named('bakery'));
+      await pickMenu(h, h.t('common.edit'));
+      await shootDialog(h, 'items/category-picture');
+      await h.tap(button('menu.categoryImage.choose'));
+      await shootDialog(h, 'items/category-picture-library');
+      await h.enterText(
+        labelIn(surface, search),
+        lang == 'ar' ? 'قهوه' : 'ice',
+      );
+      await shootDialog(h, 'items/category-picture-search');
+      await h.enterText(labelIn(surface, search), 'zzz');
+      await shootDialog(h, 'items/category-picture-no-match');
+      await h.tap(button('menu.categoryImage.choose'));
+
+      // A file that is not a picture; then one being prepared.
+      h.files.imageQueue.add(
+        const PickedFile(
+          name: 'menu.pdf',
+          bytes: [1, 2, 3],
+          mimeType: 'application/pdf',
+        ),
+      );
+      await h.tap(button('menu.categoryImage.upload'));
+      await shootDialog(h, 'items/category-picture-refused');
+      h.files.imageQueue.add(
+        const PickedFile(
+          name: 'mine.png',
+          bytes: [0x89, 0x50, 0x4E, 0x47],
+          mimeType: 'image/png',
+        ),
+      );
+      await h.tap(button('menu.categoryImage.upload'));
+      await shootDialog(h, 'items/category-picture-processing');
+      await tester.pump(assetPollEvery);
+      await h.settle();
+      await h.tap(button('common.cancel'));
+
+      // One the owner picked, with the way back.
+      await openCardMenu(h, named('dessert'));
+      await pickMenu(h, h.t('common.edit'));
+      await shootDialog(h, 'items/category-picture-chosen');
+      await h.tap(button('common.cancel'));
+      await shootPage(h, 'items/categories-pictures');
     });
 
     testWidgets('paste dialog, $tag', (tester) async {

@@ -22,7 +22,7 @@ pub struct PublicBookingView {
     #[serde(rename = "can_modify")]
     pub can_modify: bool,
     #[serde(rename = "ends_at")]
-    pub ends_at: chrono::DateTime<chrono::FixedOffset>,
+    pub ends_at: String,
     #[serde(rename = "guest_name")]
     pub guest_name: String,
     #[serde(rename = "id")]
@@ -39,7 +39,7 @@ pub struct PublicBookingView {
     #[serde(rename = "party_size")]
     pub party_size: i32,
     #[serde(rename = "starts_at")]
-    pub starts_at: chrono::DateTime<chrono::FixedOffset>,
+    pub starts_at: String,
     #[serde(rename = "status")]
     pub status: String,
     #[serde(rename = "timezone")]
@@ -52,12 +52,12 @@ impl PublicBookingView {
         branch_id: uuid::Uuid,
         branch_name: String,
         can_modify: bool,
-        ends_at: chrono::DateTime<chrono::FixedOffset>,
+        ends_at: String,
         guest_name: String,
         id: uuid::Uuid,
         manage_token: String,
         party_size: i32,
-        starts_at: chrono::DateTime<chrono::FixedOffset>,
+        starts_at: String,
         status: String,
         timezone: String,
     ) -> PublicBookingView {

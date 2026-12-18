@@ -12,9 +12,6 @@ import 'package:rust_bridge_dashboard/rules.dart' as rules;
 
 import '../shared/menu_text.dart';
 
-/// Rows per page on both tabs (`PER_PAGE`).
-const int pricingPerPage = 24;
-
 /// The four delivery channels a `branch_channel` override can name.
 const List<String> pricingChannels = [
   'in_mall',

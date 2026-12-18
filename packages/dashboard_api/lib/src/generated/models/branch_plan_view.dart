@@ -9,11 +9,15 @@ class BranchPlanView {
     required this.categories,
     required this.devices,
     required this.itemOverrides,
+    this.kitchenChitPrint,
+    required this.kitchenChitPrintEffective,
     required this.openItems,
+    required this.orgKitchenChitPrint,
     required this.plan,
     required this.routingMode,
     required this.saved,
     required this.version,
+    this.explicitNulls = const {},
   });
 
   factory BranchPlanView.fromJson(Map<String, Object?> json) => BranchPlanView(
@@ -41,10 +45,25 @@ class BranchPlanView {
         SectionCount.fromJson,
       ),
     ),
+    kitchenChitPrint: decEnumN(
+      json['kitchen_chit_print'],
+      'BranchPlanView.kitchen_chit_print',
+      KitchenChitPrint.fromJson,
+    ),
+    kitchenChitPrintEffective: decEnum(
+      json['kitchen_chit_print_effective'],
+      'BranchPlanView.kitchen_chit_print_effective',
+      KitchenChitPrint.fromJson,
+    ),
     openItems: decList<SectionCount>(
       json['open_items'],
       'BranchPlanView.open_items',
       (e) => decObject(e, 'BranchPlanView.open_items[]', SectionCount.fromJson),
+    ),
+    orgKitchenChitPrint: decEnum(
+      json['org_kitchen_chit_print'],
+      'BranchPlanView.org_kitchen_chit_print',
+      KitchenChitPrint.fromJson,
     ),
     plan: decObject(json['plan'], 'BranchPlanView.plan', BranchPlan.fromJson),
     routingMode: decString(json['routing_mode'], 'BranchPlanView.routing_mode'),
@@ -61,9 +80,17 @@ class BranchPlanView {
   /// Items routed to a section one by one, bypassing their category.
   final List<SectionCount> itemOverrides;
 
+  final KitchenChitPrint? kitchenChitPrint;
+
+  /// What this branch's tills use: the override, else the business rule.
+  final KitchenChitPrint kitchenChitPrintEffective;
+
   /// Kitchen items not yet bumped, per section. A section with any can't be
   /// removed (spec KS-9, CH-4).
   final List<SectionCount> openItems;
+
+  /// The business rule, to label "Follow the business: ...".
+  final KitchenChitPrint orgKitchenChitPrint;
 
   final BranchPlan plan;
 
@@ -77,12 +104,21 @@ class BranchPlanView {
   /// Bumped by every save; send it back as `expected_version`.
   final int version;
 
+  /// Wire names of optional fields to send as an explicit `null` when unset
+  /// (a PATCH that clears a value). Unset optional fields are omitted.
+  final Set<String> explicitNulls;
+
   Map<String, Object?> toJson() => <String, Object?>{
     'branch_id': branchId,
     'categories': categories.map((e) => e.toJson()).toList(),
     'devices': devices.map((e) => e.toJson()).toList(),
     'item_overrides': itemOverrides.map((e) => e.toJson()).toList(),
+    if (kitchenChitPrint != null ||
+        explicitNulls.contains('kitchen_chit_print'))
+      'kitchen_chit_print': kitchenChitPrint?.toJson(),
+    'kitchen_chit_print_effective': kitchenChitPrintEffective.toJson(),
     'open_items': openItems.map((e) => e.toJson()).toList(),
+    'org_kitchen_chit_print': orgKitchenChitPrint.toJson(),
     'plan': plan.toJson(),
     'routing_mode': routingMode,
     'saved': saved,

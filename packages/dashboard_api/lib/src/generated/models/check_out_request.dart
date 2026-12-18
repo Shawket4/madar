@@ -6,10 +6,12 @@ part of '../models.dart';
 class CheckOutRequest {
   const CheckOutRequest({
     this.accuracyMeters,
+    this.clientRef,
     this.isMock,
     this.latitude,
     this.longitude,
     this.offline,
+    this.tappedAt,
     this.explicitNulls = const {},
   });
 
@@ -19,6 +21,7 @@ class CheckOutRequest {
           json['accuracy_meters'],
           'CheckOutRequest.accuracy_meters',
         ),
+        clientRef: decStringN(json['client_ref'], 'CheckOutRequest.client_ref'),
         isMock: decBoolN(json['is_mock'], 'CheckOutRequest.is_mock'),
         latitude: decDoubleN(json['latitude'], 'CheckOutRequest.latitude'),
         longitude: decDoubleN(json['longitude'], 'CheckOutRequest.longitude'),
@@ -27,10 +30,16 @@ class CheckOutRequest {
           'CheckOutRequest.offline',
           OfflineStamp.fromJson,
         ),
+        tappedAt: decDateTimeN(json['tapped_at'], 'CheckOutRequest.tapped_at'),
       );
 
   /// The fix's reported accuracy, metres (CL-9).
   final double? accuracyMeters;
+
+  /// The staff app's queued op id, its idempotency key (sweep T4): a
+  /// check-out sent again after its first try landed is answered with that
+  /// first answer.
+  final String? clientRef;
 
   /// The OS's mock-location marker for this fix (CL-9).
   final bool? isMock;
@@ -41,6 +50,11 @@ class CheckOutRequest {
 
   final OfflineStamp? offline;
 
+  /// The phone's own clock when the person tapped (review r3 S4). Never
+  /// dates the punch: only proposed to a manager when a queued check-out
+  /// after a reboot can't be placed by the server.
+  final DateTime? tappedAt;
+
   /// Wire names of optional fields to send as an explicit `null` when unset
   /// (a PATCH that clears a value). Unset optional fields are omitted.
   final Set<String> explicitNulls;
@@ -48,6 +62,8 @@ class CheckOutRequest {
   Map<String, Object?> toJson() => <String, Object?>{
     if (accuracyMeters != null || explicitNulls.contains('accuracy_meters'))
       'accuracy_meters': accuracyMeters,
+    if (clientRef != null || explicitNulls.contains('client_ref'))
+      'client_ref': clientRef,
     if (isMock != null || explicitNulls.contains('is_mock')) 'is_mock': isMock,
     if (latitude != null || explicitNulls.contains('latitude'))
       'latitude': latitude,
@@ -55,6 +71,8 @@ class CheckOutRequest {
       'longitude': longitude,
     if (offline != null || explicitNulls.contains('offline'))
       'offline': offline?.toJson(),
+    if (tappedAt != null || explicitNulls.contains('tapped_at'))
+      'tapped_at': encDateTimeN(tappedAt),
   };
 
   @override

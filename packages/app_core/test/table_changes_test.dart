@@ -30,6 +30,18 @@ void main() {
     );
   });
 
+  test('the waiting taps move the tap question and nothing else', () {
+    expect(CoreTables.taps, 'loyalty_taps');
+    expect(ticksForTables(['loyalty_taps']), [tapTickProvider]);
+    expect(ticksForTables(['orders']), isNot(contains(tapTickProvider)));
+  });
+
+  test('the customers move the Customers tab and nothing else', () {
+    expect(CoreTables.customers, 'customers');
+    expect(ticksForTables(['customers']), [customersTickProvider]);
+    expect(ticksForTables(['*']), contains(customersTickProvider));
+  });
+
   test('an unknown table bumps nothing', () {
     expect(ticksForTables(['nope']), isEmpty);
   });

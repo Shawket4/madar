@@ -39,7 +39,7 @@ pub struct TillBrief {
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "opened_at")]
-    pub opened_at: chrono::DateTime<chrono::FixedOffset>,
+    pub opened_at: String,
     #[serde(rename = "opened_while_another_open")]
     pub opened_while_another_open: bool,
     #[serde(rename = "status")]
@@ -56,7 +56,7 @@ impl TillBrief {
     pub fn new(
         branch_id: uuid::Uuid,
         id: uuid::Uuid,
-        opened_at: chrono::DateTime<chrono::FixedOffset>,
+        opened_at: String,
         opened_while_another_open: bool,
         status: models::TillStatus,
         teller_id: uuid::Uuid,

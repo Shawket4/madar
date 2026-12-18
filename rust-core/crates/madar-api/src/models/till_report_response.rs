@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TillReportResponse {
+    /// The till's sold sales by who served them: the person picked at checkout (`orders.sold_by`), else whoever was signed in. Largest first; the lines add up to `total_payments` and `total_tips` (the drawer is shared and is not split). OMITTED unless someone on this till was picked, so a till that never asked reports exactly as before. `madar_till::report::by_person`. Additive.
+    #[serde(rename = "by_person", skip_serializing_if = "Option::is_none")]
+    pub by_person: Option<Vec<models::TillPersonLine>>,
     #[serde(rename = "cash_adjustments")]
     pub cash_adjustments: i64,
     #[serde(
@@ -30,6 +33,9 @@ pub struct TillReportResponse {
     pub cash_movements_out: i64,
     #[serde(rename = "cash_tips")]
     pub cash_tips: i64,
+    /// Every press of the till's own \"Open drawer\" button (no sale behind it): who, when, which device. Oldest first. Additive (sweep 2026-12-11).
+    #[serde(rename = "drawer_opens", skip_serializing_if = "Option::is_none")]
+    pub drawer_opens: Option<Vec<models::TillDrawerOpen>>,
     #[serde(rename = "expected_cash")]
     pub expected_cash: i64,
     #[serde(rename = "net_payments")]
@@ -39,7 +45,7 @@ pub struct TillReportResponse {
     #[serde(rename = "payment_summary")]
     pub payment_summary: Vec<models::PaymentSummaryRow>,
     #[serde(rename = "printed_at")]
-    pub printed_at: chrono::DateTime<chrono::FixedOffset>,
+    pub printed_at: String,
     #[serde(
         rename = "refunds_issued_amount",
         skip_serializing_if = "Option::is_none"
@@ -88,15 +94,27 @@ pub struct TillReportResponse {
     )]
     pub staff_drinks_overspent_count: Option<i64>,
     /// `branches.standard_float`.
-    #[serde(rename = "standard_float", skip_serializing_if = "Option::is_none")]
-    pub standard_float: Option<i64>,
     #[serde(
-        rename = "suggested_safe_drop",
+        rename = "standard_float",
+        default,
+        with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub suggested_safe_drop: Option<i64>,
-    #[serde(rename = "timezone", skip_serializing_if = "Option::is_none")]
-    pub timezone: Option<String>,
+    pub standard_float: Option<Option<i64>>,
+    #[serde(
+        rename = "suggested_safe_drop",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub suggested_safe_drop: Option<Option<i64>>,
+    #[serde(
+        rename = "timezone",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub timezone: Option<Option<String>>,
     #[serde(rename = "total_payments")]
     pub total_payments: i64,
     /// Service charge on this till's sales, less what their refunds took back.
@@ -164,7 +182,7 @@ impl TillReportResponse {
         net_payments: i64,
         non_cash_tips: i64,
         payment_summary: Vec<models::PaymentSummaryRow>,
-        printed_at: chrono::DateTime<chrono::FixedOffset>,
+        printed_at: String,
         safe_drops: i64,
         total_payments: i64,
         total_tips: i64,
@@ -174,6 +192,7 @@ impl TillReportResponse {
         till: models::Till,
     ) -> TillReportResponse {
         TillReportResponse {
+            by_person: None,
             cash_adjustments,
             cash_in_refunded_sales: None,
             cash_movements,
@@ -181,6 +200,7 @@ impl TillReportResponse {
             cash_movements_net,
             cash_movements_out,
             cash_tips,
+            drawer_opens: None,
             expected_cash,
             net_payments,
             non_cash_tips,

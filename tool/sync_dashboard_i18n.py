@@ -13,6 +13,11 @@ keys -> strings, in the source's order:
 - null leaves are dropped (i18next treats a null as missing: `returnNull: false`);
 - plural forms keep i18next's suffixes (`_zero _one _two _few _many _other`).
 
+It also copies the web's refusal-code lists (`src/data/api/server-error-codes.json`,
+`error-codes-not-worded.json`) verbatim into packages/dashboard_core/test/fixtures/,
+where `refusal_codes_worded_test.dart` checks every code the server can send has
+words in the synced tables (sweep SEC-F9).
+
 `--check` writes nothing and exits 1 when the assets differ from what a sync
 would write (CI / the parity test use it). Standard library only. The web repo
 is read-only: this never writes there.
@@ -26,6 +31,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_WEB = "/Users/shawket/Desktop/Madar/MadarDashboard"
 OUT_DIR = os.path.join(ROOT, "packages", "dashboard_core", "assets", "i18n")
 LANGS = ("en", "ar")
+FIXTURES = os.path.join(ROOT, "packages", "dashboard_core", "test", "fixtures")
+# web path (under src/data/api/) -> fixture name
+CODE_LISTS = {
+    "server-error-codes.json": "server_error_codes.json",
+    "error-codes-not-worded.json": "error_codes_not_worded.json",
+}
 
 
 def flatten(node, prefix, out):
@@ -61,19 +72,21 @@ def main(argv):
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
     stale = []
-    for lang in LANGS:
-        text = render(lang, a.web)
-        path = os.path.join(OUT_DIR, f"{lang}.json")
+    outputs = [(os.path.join(OUT_DIR, f"{lang}.json"), render(lang, a.web)) for lang in LANGS]
+    for web_name, fixture in CODE_LISTS.items():
+        with open(os.path.join(a.web, "src", "data", "api", web_name), encoding="utf-8") as f:
+            outputs.append((os.path.join(FIXTURES, fixture), f.read()))
+    for path, text in outputs:
         current = open(path, encoding="utf-8").read() if os.path.exists(path) else None
         if current == text:
             continue
         if a.check:
             stale.append(path)
             continue
-        os.makedirs(OUT_DIR, exist_ok=True)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
-        print(f"wrote {os.path.relpath(path, ROOT)} ({len(json.loads(text))} keys)")
+        print(f"wrote {os.path.relpath(path, ROOT)}")
     if stale:
         print("stale (run tool/sync_dashboard_i18n.py):", *stale, sep="\n  ", file=sys.stderr)
         return 1

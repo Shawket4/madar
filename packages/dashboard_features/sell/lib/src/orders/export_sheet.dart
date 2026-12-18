@@ -2,6 +2,7 @@
 /// SELL-ORD-070 … SELL-ORD-080, SELL-ORD-089, SELL-ALL-013/018).
 library;
 
+import 'package:dashboard_api/dashboard_api.dart' show OrderExport;
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/shell.dart' show publicBrandProvider;
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -51,6 +52,9 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
   bool _busy = false;
   bool _customize = false;
 
+  /// The sheet a PDF or CSV is made of, by its index in the workbook.
+  int _sheet = 0;
+
   void _pick(ExportPreset p) => setState(() {
     _preset = p;
     _grains = p.grains.toSet();
@@ -67,6 +71,9 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       DashToast.error(context, t('ordersExport.noGrainsSelected'));
       return;
     }
+    // The list's own count stands for the file's.
+    final rows = ref.read(ordersListProvider(widget.listKey)).value?.total;
+    if (!await dashConfirmLargeExport(context, rows) || !mounted) return;
     setState(() => _busy = true);
     try {
       final m = f.merged(_preset);
@@ -74,18 +81,32 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
         ref.read(transportProvider),
         exportRequestHeaders,
       );
-      final res = await api.orders.exportOrders(
-        branchId: m.branchId,
-        tillId: m.till,
-        tellerName: m.teller,
-        waiterName: m.waiter,
-        paymentMethod: m.payment,
-        status: m.status,
-        from: m.from == null ? null : DateTime.parse(m.from!),
-        to: m.to == null ? null : DateTime.parse(m.to!),
+      // Walked by pages (progress, cancel, never one huge body), with the
+      // list's own type and channel. An order rung up mid-walk shifts the
+      // pages by one: the walk keeps each id once.
+      final orders = await fetchAllPages<OrderExport>(
+        idOf: (o) => o.id,
+        run: ref.read(exportRunProvider.notifier),
+        (offset, limit) async {
+          final res = await api.orders.exportOrders(
+            branchId: m.branchId,
+            tillId: m.till,
+            tellerName: m.teller,
+            waiterName: m.waiter,
+            paymentMethod: m.payment,
+            status: m.status,
+            orderType: widget.listKey.type,
+            channel: widget.listKey.channel,
+            from: m.from == null ? null : DateTime.parse(m.from!),
+            to: m.to == null ? null : DateTime.parse(m.to!),
+            limit: limit,
+            offset: offset,
+          );
+          return ExportPage(res.data, total: res.total);
+        },
       );
       if (!mounted) return;
-      if (res.data.isEmpty) {
+      if (orders.isEmpty) {
         DashToast.error(context, t('ordersExport.noOrders'));
         return;
       }
@@ -93,7 +114,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       final brand = await ref.read(publicBrandProvider.future);
       if (!mounted) return;
       final sheets = buildExportSheets(
-        orders: res.data,
+        orders: orders,
         grains: {
           for (final g in ExportGrain.values)
             if (_grains.contains(g)) g,
@@ -112,8 +133,15 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
           meta: exportMeta(t: t, fmt: fmt, branchName: branchName, f: m),
           logoUrl: exportLogoUrl(brand),
         ),
+        DashSheetPick(
+          [for (final n in orderSheetNames(_grains, t)) DashExportSheet(n)],
+          ref.read(exportFormatProvider),
+          _sheet,
+        ).pick,
       );
       if (mounted) Navigator.of(context).pop();
+    } on ExportCancelled catch (e) {
+      if (mounted) DashToast.info(context, e.message(t));
     } on Object catch (e) {
       if (mounted) DashToast.error(context, errorMessage(e, t));
     } finally {
@@ -127,6 +155,7 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
     final c = context.madarColors;
     final f = widget.filters;
     final branchId = f.branchId;
+    final walking = _busy && ref.watch(exportRunProvider) != null;
     final branch = watchIfOrders(
       ref,
       branchId != null,
@@ -140,6 +169,13 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
       from: m.from,
       to: m.to,
       now: ref.watch(clockProvider)(),
+    );
+    final kit = context.dashStrings;
+    final format = ref.watch(exportFormatProvider);
+    final sheet = DashSheetPick(
+      [for (final n in orderSheetNames(_grains, t)) DashExportSheet(n)],
+      format,
+      _sheet,
     );
     final phone = DashBreakpoints.isPhone(context);
     String or(String key, String raw) => t.exists(key) ? t(key) : raw;
@@ -343,6 +379,27 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
           ],
         ),
         snapshot,
+        // Format: the same choice, remembered, as every Export button's.
+        DashFormField<DashExportFormat>(
+          label: kit.exportFormatLabel,
+          value: format,
+          builder: (context, _) => DashExportFormatPicker(
+            key: const ValueKey('export-format'),
+            value: format,
+            onChanged: ref.read(exportFormatProvider.notifier).set,
+          ),
+        ),
+        if (sheet.asks)
+          DashFormField<int>(
+            label: kit.exportFormatSheet,
+            value: sheet.at!.index,
+            builder: (context, _) => DashSheetPicker(
+              key: const ValueKey('export-sheet'),
+              choices: sheet.choices,
+              at: sheet.at!.index,
+              onChanged: (i) => setState(() => _sheet = i),
+            ),
+          ),
         DashTextField(
           key: const ValueKey('export-filename'),
           label: t('ordersExport.filename'),
@@ -382,14 +439,25 @@ class _OrdersExportSheetState extends ConsumerState<OrdersExportSheet> {
                     0,
               },
             ),
+            // While the walk runs: its rows so far, and its cancel. Once
+            // the rows are in and the file is being built, nothing to stop.
             cancel: DashButton(
-              label: t('common.cancel'),
+              key: const ValueKey('export-cancel'),
+              label: walking ? kit.exportCancel : t('common.cancel'),
               variant: DashButtonVariant.outline,
-              onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
+              onPressed: walking
+                  ? ref.read(exportRunProvider.notifier).cancel
+                  : _busy
+                  ? null
+                  : () => Navigator.of(context).maybePop(),
             ),
             run: DashButton(
               key: const ValueKey('export-run'),
-              label: t('ordersExport.exportButton'),
+              label:
+                  (_busy ? DashExportRunScope.maybeOf(context)?.label : null) ??
+                  kit.exportFormatDownload(
+                    dashExportFormatName(kit, format).$2,
+                  ),
               loading: _busy,
               onPressed: _grains.isEmpty || branchId == null
                   ? null

@@ -22,7 +22,7 @@ pub struct RosterView {
     #[serde(rename = "elsewhere", skip_serializing_if = "Option::is_none")]
     pub elsewhere: Option<Vec<models::ElsewhereShift>>,
     #[serde(rename = "from")]
-    pub from: chrono::NaiveDate,
+    pub from: String,
     #[serde(rename = "holidays")]
     pub holidays: Vec<models::HolidayView>,
     /// The limits are not yet confirmed by a lawyer; say so beside them.
@@ -32,13 +32,13 @@ pub struct RosterView {
     pub open_shifts: Vec<models::OpenShift>,
     /// Saturdays of the published weeks in range.
     #[serde(rename = "published_weeks")]
-    pub published_weeks: Vec<chrono::NaiveDate>,
+    pub published_weeks: Vec<String>,
     #[serde(rename = "shifts")]
     pub shifts: Vec<models::RosterShift>,
     #[serde(rename = "staff")]
     pub staff: Vec<models::RosterPerson>,
     #[serde(rename = "to")]
-    pub to: chrono::NaiveDate,
+    pub to: String,
     /// Labour limits the roster (or, for `overtime_day`, the clock) goes past. Warnings, never blocks (RU-13).
     #[serde(rename = "warnings")]
     pub warnings: Vec<models::LabourWarning>,
@@ -49,14 +49,14 @@ pub struct RosterView {
 impl RosterView {
     pub fn new(
         branch_id: uuid::Uuid,
-        from: chrono::NaiveDate,
+        from: String,
         holidays: Vec<models::HolidayView>,
         limits_unconfirmed: bool,
         open_shifts: Vec<models::OpenShift>,
-        published_weeks: Vec<chrono::NaiveDate>,
+        published_weeks: Vec<String>,
         shifts: Vec<models::RosterShift>,
         staff: Vec<models::RosterPerson>,
-        to: chrono::NaiveDate,
+        to: String,
         warnings: Vec<models::LabourWarning>,
         work_shifts: Vec<models::WorkShiftBrief>,
     ) -> RosterView {

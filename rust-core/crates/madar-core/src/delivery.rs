@@ -10,6 +10,7 @@
 //! FFIs hit the network directly via the generated client rather than the
 //! offline outbox. Projection here is pure + unit-testable.
 
+use crate::time_compat::OwnOffset;
 use madar_api::models;
 
 /// One delivery order, projected for the queue list + detail. Money is minor
@@ -33,6 +34,14 @@ pub struct DeliveryOrderView {
     pub subtotal_minor: i64,
     pub discount_minor: i64,
     pub delivery_fee_minor: i64,
+    /// The tax as priced at intake (CUST-D8): on top of the subtotal when
+    /// `tax_inclusive` is false — the row that makes Subtotal, Discount,
+    /// Delivery fee and Tax add up to the Total the teller collects — inside
+    /// the prices when it is true.
+    #[serde(default)]
+    pub tax_minor: i64,
+    #[serde(default)]
+    pub tax_inclusive: bool,
     pub total_minor: i64,
     pub item_count: i64,
     /// The order's actual priced lines, projected from the frozen `cart.lines`
@@ -124,10 +133,12 @@ pub(crate) fn order_view(
         subtotal_minor: o.subtotal as i64,
         discount_minor: o.discount_amount.unwrap_or(0) as i64,
         delivery_fee_minor: o.delivery_fee as i64,
+        tax_minor: o.tax_amount.unwrap_or(0) as i64,
+        tax_inclusive: o.tax_inclusive.unwrap_or(false),
         total_minor: o.total as i64,
         item_count: lines.len() as i64,
         lines,
-        created_at: o.created_at.to_rfc3339(),
+        created_at: o.created_at.rfc3339_own(),
         confirmed_at: stamp(&o.confirmed_at),
         preparing_at: stamp(&o.preparing_at),
         ready_at: stamp(&o.ready_at),
@@ -148,9 +159,12 @@ pub(crate) fn order_view(
     }
 }
 
-/// Flatten a wire double-option timestamp into an RFC 3339 string.
-fn stamp(t: &Option<Option<chrono::DateTime<chrono::FixedOffset>>>) -> Option<String> {
-    t.as_ref().and_then(|i| i.as_ref()).map(|d| d.to_rfc3339())
+/// Flatten a wire double-option timestamp into an RFC 3339 string, written
+/// as the old typed field's `to_rfc3339()` wrote it (`+00:00`).
+fn stamp(t: &Option<Option<String>>) -> Option<String> {
+    t.as_ref()
+        .and_then(|i| i.as_deref())
+        .map(|d| d.rfc3339_own())
 }
 
 /// When the shop said it would be ready: the moment it was accepted, plus the
@@ -165,9 +179,9 @@ pub fn promised_ready_at(
     base_minutes: i64,
     extra_minutes: i64,
 ) -> Option<String> {
-    let at = chrono::DateTime::parse_from_rfc3339(confirmed_at?).ok()?;
+    let at = madar_time::wire::parse_rfc3339(confirmed_at?)?;
     let minutes = (base_minutes + extra_minutes).max(0);
-    Some((at + chrono::Duration::minutes(minutes)).to_rfc3339())
+    Some((at + madar_time::Duration::minutes(minutes)).rfc3339_own())
 }
 
 /// Project the frozen cart's priced `lines` into display lines, reusing the ticket
@@ -309,11 +323,22 @@ pub(crate) fn settings_view(s: &models::BranchDeliverySettings) -> DeliverySetti
 /// row: the server's defaults (channels off, overrides auto, 20 minutes).
 pub(crate) fn settings_view_from_value(v: Option<&serde_json::Value>) -> DeliverySettingsView {
     let v = v.filter(|v| v.is_object());
-    let b = |k: &str| v.and_then(|v| v.get(k)).and_then(serde_json::Value::as_bool).unwrap_or(false);
-    let st = |k: &str| {
-        v.and_then(|v| v.get(k)).and_then(serde_json::Value::as_str).unwrap_or("auto").to_string()
+    let b = |k: &str| {
+        v.and_then(|v| v.get(k))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
     };
-    let n = |k: &str, d: i64| v.and_then(|v| v.get(k)).and_then(serde_json::Value::as_i64).unwrap_or(d);
+    let st = |k: &str| {
+        v.and_then(|v| v.get(k))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("auto")
+            .to_string()
+    };
+    let n = |k: &str, d: i64| {
+        v.and_then(|v| v.get(k))
+            .and_then(serde_json::Value::as_i64)
+            .unwrap_or(d)
+    };
     DeliverySettingsView {
         in_mall_enabled: b("in_mall_enabled"),
         in_mall_override: st("in_mall_override"),
@@ -343,6 +368,7 @@ pub fn next_status(current: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use madar_time::ext::InstantExt;
 
     #[test]
     fn status_advances_through_the_lifecycle_then_stops() {
@@ -362,8 +388,8 @@ mod tests {
         uuid::Uuid::from_bytes(bytes)
     }
 
-    fn ts() -> chrono::DateTime<chrono::FixedOffset> {
-        chrono::DateTime::parse_from_rfc3339("2026-06-21T10:00:00+00:00").unwrap()
+    fn ts() -> madar_time::OffsetDateTime {
+        madar_time::wire::parse_rfc3339("2026-06-21T10:00:00+00:00").unwrap()
     }
 
     fn cart_with_lines(n: usize) -> serde_json::Value {
@@ -378,7 +404,7 @@ mod tests {
             uid(1), // branch_id
             cart,
             channel.into(),
-            ts(), // created_at
+            ts().rfc3339_z(), // created_at, as the server sends it
             "Carol".into(),
             "01000000000".into(),
             1500,   // delivery_fee
@@ -387,9 +413,9 @@ mod tests {
             uid(3), // org_id
             true,   // otp_verified
             status.into(),
-            10000, // subtotal
-            11500, // total
-            ts(),  // updated_at
+            10000,            // subtotal
+            11500,            // total
+            ts().rfc3339_z(), // updated_at
         )
     }
 
@@ -421,17 +447,29 @@ mod tests {
     fn order_view_carries_the_linked_customer_beside_the_snapshot() {
         let mut o = order("received", "outside", cart_with_lines(1));
         let old = order_view(&o, "en", 0);
-        assert_eq!((old.customer_id.clone(), old.contact_override), (None, false));
+        assert_eq!(
+            (old.customer_id.clone(), old.contact_override),
+            (None, false)
+        );
         o.customer_id = Some(Some(uid(7)));
         o.contact_override = Some(true);
         let v = order_view(&o, "en", 0);
         assert_eq!(v.customer_id, Some(uid(7).to_string()));
         assert!(v.contact_override);
-        assert_eq!((v.customer_name.as_str(), v.customer_phone.as_str()), ("Carol", "01000000000"));
+        assert_eq!(
+            (v.customer_name.as_str(), v.customer_phone.as_str()),
+            ("Carol", "01000000000")
+        );
         // A view cached before the fields existed still reads.
         let mut cached = serde_json::to_value(&old).unwrap();
-        cached.as_object_mut().unwrap().retain(|k, _| k != "customer_id" && k != "contact_override");
-        assert_eq!(serde_json::from_value::<DeliveryOrderView>(cached).unwrap(), old);
+        cached
+            .as_object_mut()
+            .unwrap()
+            .retain(|k, _| k != "customer_id" && k != "contact_override");
+        assert_eq!(
+            serde_json::from_value::<DeliveryOrderView>(cached).unwrap(),
+            old
+        );
     }
 
     #[test]
@@ -448,9 +486,29 @@ mod tests {
         assert_eq!(v.total_minor, 11500);
         assert_eq!(v.discount_minor, 0); // discount_amount None → 0
         assert_eq!(v.item_count, 3);
-        assert_eq!(v.created_at, ts().to_rfc3339());
+        assert_eq!(v.created_at, ts().rfc3339_own());
         assert_eq!(v.payment_hint, None); // no hint on the wire, none on the card
         assert!(!v.is_terminal);
+    }
+
+    /// CUST-D8: the till's online-order bill carries its tax, so under
+    /// exclusive tax its rows add up to the Total the teller collects.
+    #[test]
+    fn order_view_carries_the_tax_the_total_holds() {
+        let mut o = order("received", "outside", cart_with_lines(1));
+        o.subtotal = 10_000;
+        o.delivery_fee = 1_000;
+        o.tax_amount = Some(1_400);
+        o.tax_inclusive = Some(false);
+        o.total = 12_400;
+        let v = order_view(&o, "en", 0);
+        assert_eq!((v.tax_minor, v.tax_inclusive), (1_400, false));
+        assert_eq!(
+            v.subtotal_minor - v.discount_minor + v.delivery_fee_minor + v.tax_minor,
+            v.total_minor
+        );
+        o.tax_inclusive = Some(true);
+        assert!(order_view(&o, "en", 0).tax_inclusive);
     }
 
     #[test]
@@ -711,9 +769,7 @@ mod tests {
     #[test]
     fn a_ready_order_shows_the_fact_not_the_promise() {
         let mut o = order("confirmed", "outside", cart_with_lines(1));
-        o.confirmed_at = Some(Some(
-            chrono::DateTime::parse_from_rfc3339("2026-09-12T19:00:00+00:00").unwrap(),
-        ));
+        o.confirmed_at = Some(Some("2026-09-12T19:00:00+00:00".to_string()));
         o.extra_prep_minutes = 10;
         let waiting = order_view(&o, "en", 15);
         assert_eq!(
@@ -722,14 +778,42 @@ mod tests {
         );
         assert_eq!(waiting.extra_prep_minutes, 10);
 
-        o.ready_at = Some(Some(
-            chrono::DateTime::parse_from_rfc3339("2026-09-12T19:19:00+00:00").unwrap(),
-        ));
+        o.ready_at = Some(Some("2026-09-12T19:19:00+00:00".to_string()));
         let done = order_view(&o, "en", 15);
         assert_eq!(done.ready_at.as_deref(), Some("2026-09-12T19:19:00+00:00"));
         assert_eq!(
             done.promised_ready_at, None,
             "the fact replaces the promise"
         );
+    }
+
+    /// Customer sweep review F4: an order past preparing (409
+    /// DELIVERY_PAST_PREPARING) reaches the teller in the till's language, not
+    /// as the server's English.
+    #[tokio::test]
+    async fn prep_time_on_an_order_past_preparing_is_worded_by_the_core() {
+        use crate::testkit::{self, Stub, StubResponse};
+        let stub = Stub::start(|r| {
+            r.path.ends_with("/prep-time").then(|| {
+                StubResponse::json(
+                    409,
+                    serde_json::json!({ "error": "This order is past preparing; its time can no longer change.",
+                                         "code": "DELIVERY_PAST_PREPARING" }),
+                )
+            })
+        })
+        .await;
+        let core = testkit::online_core(&stub.base, "").await;
+        core.set_locale("ar".into());
+        match core
+            .delivery_set_prep_time("00000000-0000-0000-0000-000000000001".into(), 15)
+            .await
+        {
+            Err(crate::CoreError::Server { code, detail, .. }) => {
+                assert_eq!(code, "DELIVERY_PAST_PREPARING");
+                assert_eq!(detail, crate::i18n::tr("ar", "err.delivery_past_preparing"));
+            }
+            other => panic!("{other:?}"),
+        }
     }
 }

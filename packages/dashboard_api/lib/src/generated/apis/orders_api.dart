@@ -79,6 +79,10 @@ class OrdersApi {
     String? status,
     DateTime? from,
     DateTime? to,
+    String? orderType,
+    String? channel,
+    int? limit,
+    int? offset,
   }) async {
     final response = await _transport.send(
       ApiRequest(
@@ -94,6 +98,10 @@ class OrdersApi {
           if (status != null) 'status': [queryValue(status)],
           if (from != null) 'from': [queryValue(from)],
           if (to != null) 'to': [queryValue(to)],
+          if (orderType != null) 'order_type': [queryValue(orderType)],
+          if (channel != null) 'channel': [queryValue(channel)],
+          if (limit != null) 'limit': [queryValue(limit)],
+          if (offset != null) 'offset': [queryValue(offset)],
         },
       ),
     );

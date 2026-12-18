@@ -13,7 +13,8 @@
 ///   person (409 `TILL_OPEN_AT_OTHER_BRANCH`, resume at this branch), the
 ///   carryover rule (400 without an `edit_reason` when the float differs
 ///   from the last declared close);
-/// - `GET /tills/{tillId}/report`, `GET /reports/tills/{tillId}/summary`,
+/// - `GET /tills/{tillId}/report` (with `by_person` once someone on the till
+///   was picked at checkout), `GET /reports/tills/{tillId}/summary`,
 ///   `GET /reports/tills/{tillId}/deductions` (`inventory.read`),
 ///   `GET /tills/{tillId}/spot-views`;
 /// - `GET /tills/{tillId}/close-preview` and `POST /tills/{tillId}/close`
@@ -50,12 +51,14 @@ import 'package:dashboard_api/dashboard_api.dart'
         OpenTillRequest,
         OrderNumberRange,
         PaymentSummaryRow,
+        PayoutType,
         ReconciliationInput,
         ShiftSummary,
         Till,
         TillBrief,
         TillPreFill,
         TillReconciliationLine,
+        TillPersonLine,
         TillReportResponse,
         TillSpotView,
         TillStatus,
@@ -63,6 +66,7 @@ import 'package:dashboard_api/dashboard_api.dart'
 import 'package:dashboard_api/mock.dart';
 
 import '../area_seed.dart' show SellTables;
+import 'orders_mock.dart' show OrderSeedIds, catalogItemName;
 
 /// The [MockDb] tables this unit reads and writes.
 abstract final class TillTables {
@@ -150,8 +154,11 @@ void loadTillsScenario(MockDb db) {
     String kind,
     String note,
     String byKey,
-    DateTime at,
-  ) {
+    DateTime at, {
+    String? payoutType,
+    String? itemKey,
+    String? itemName,
+  }) {
     final n = db[TillTables.movements].length + 1;
     db[TillTables.movements].insert(
       CashMovement(
@@ -164,6 +171,9 @@ void loadTillsScenario(MockDb db) {
         movedBy: SeedIds.user(byKey),
         movedByName: _staffName(byKey),
         createdAt: at,
+        payoutType: payoutType,
+        payoutItemId: itemKey == null ? null : OrderSeedIds.ingredient(itemKey),
+        payoutItemName: itemName,
       ).toJson(),
       timestamps: false,
     );
@@ -218,6 +228,9 @@ void loadTillsScenario(MockDb db) {
     'Milk top-up from the corner shop',
     'ali',
     _at(0, 8, 40),
+    payoutType: 'stock_purchase',
+    itemKey: 'full_milk',
+    itemName: 'Full cream milk',
   );
   spot(TillIds.helioMorning, 'rana', _at(0, 8, 30), printed: true);
   spot(TillIds.helioMorning, 'ali', _at(0, 9, 40), approverKey: 'rana');
@@ -857,6 +870,48 @@ List<DeductionLogRow> _deductions(MockDb db, String tillId) {
   return out;
 }
 
+/// `madar_till::report::by_person`: the till's sold sales by who served them
+/// (the person picked at checkout, `sold_by`, else whoever was signed in),
+/// largest first; ties put a named person before nobody, then go by id. Null
+/// (the key left out) unless a sale on the till has a `sold_by`, so a till
+/// that never asked reports as before. A person's name is their
+/// `sold_by_name` / `teller_name` (null when the sale carries none).
+List<TillPersonLine>? _byPerson(List<MockRow> orders) {
+  if (orders.every((o) => o['sold_by'] == null)) return null;
+  final people = <String?, ({String? name, int n, int total, int tips})>{};
+  for (final o in orders.where(_sold)) {
+    final picked = o['sold_by'] as String?;
+    final who = picked ?? o['teller_id'] as String?;
+    final name =
+        (picked != null ? o['sold_by_name'] : o['teller_name']) as String?;
+    final cur = people[who];
+    people[who] = (
+      name: cur?.name ?? name,
+      n: (cur?.n ?? 0) + 1,
+      total: (cur?.total ?? 0) + _legs(o).fold<int>(0, (s, l) => s + l.amount),
+      tips: (cur?.tips ?? 0) + ((o['tip_amount'] as int?) ?? 0),
+    );
+  }
+  return [
+    for (final MapEntry(key: who, value: p) in people.entries)
+      TillPersonLine(
+        personId: who,
+        name: p.name,
+        orderCount: p.n,
+        total: p.total,
+        tips: p.tips,
+      ),
+  ]..sort((a, b) {
+    final byTotal = b.total.compareTo(a.total);
+    if (byTotal != 0) return byTotal;
+    final nobody = (a.personId == null ? 1 : 0).compareTo(
+      b.personId == null ? 1 : 0,
+    );
+    if (nobody != 0) return nobody;
+    return (a.personId ?? '').compareTo(b.personId ?? '');
+  });
+}
+
 TillReportResponse _report(MockDb db, MockRow till, DateTime now) {
   final id = till['id']! as String;
   final orders = _ordersOf(db, id);
@@ -937,6 +992,9 @@ TillReportResponse _report(MockDb db, MockRow till, DateTime now) {
           movedByName: m['moved_by_name']! as String,
           createdAt: DateTime.parse(m['created_at']! as String),
           correctsId: m['corrects_id'] as String?,
+          payoutType: m['payout_type'] as String?,
+          payoutItemId: m['payout_item_id'] as String?,
+          payoutItemName: m['payout_item_name'] as String?,
         ),
     ],
     cashMovementsIn: bucket('pay_in'),
@@ -964,6 +1022,7 @@ TillReportResponse _report(MockDb db, MockRow till, DateTime now) {
     heldOrdersLeftOpen: till['held_orders_left_open'] as int?,
     heldOrdersLeftOpenTotal: till['held_orders_left_open_total'] as int?,
     reconciliation: _linesOf(db, id),
+    byPerson: _byPerson(orders),
   );
 }
 
@@ -1332,6 +1391,14 @@ void registerTillsMocks(MockServer server, MockDb db) {
     final t = tillOf(req);
     requireOwn(req, t, 'You can only add cash movements to your own till');
     final body = req.bodyAs(CashMovementRequest.fromJson);
+    // A `client_ref` already recorded in the org answers that movement
+    // (`fetch_cash_movement_by_client_ref`): a retry is never a second one.
+    final seen = body.clientRef == null
+        ? null
+        : db[TillTables.movements].rows
+              .where((m) => m['client_ref'] == body.clientRef)
+              .firstOrNull;
+    if (seen != null) return MockResponse.ok(seen);
     if (body.amount == 0) req.badRequest('Amount cannot be zero');
     if (body.note.trim().isEmpty) {
       req.badRequest('Note is required for cash movements');
@@ -1358,6 +1425,25 @@ void registerTillsMocks(MockServer server, MockDb db) {
         ),
       );
     }
+    // The pay-out's type and item (labels only; MadarRust's live checks,
+    // plain messages, no codes: no dashboard can send these combinations).
+    final type = body.payoutType;
+    final itemId = body.payoutItemId;
+    if (type != null && !type.isKnown) {
+      req.badRequest('Unknown pay-out type');
+    }
+    if (type != null && kind != 'pay_out') {
+      req.badRequest('Only a pay-out has a type');
+    }
+    if (itemId != null && type != PayoutType.stockPurchase) {
+      req.badRequest('Only a stock purchase names an item');
+    }
+    final itemName = itemId == null
+        ? null
+        : catalogItemName(db, req.persona.orgId ?? '', itemId);
+    if (itemId != null && itemName == null) {
+      req.notFound('Inventory item not found');
+    }
     final id = t['id']! as String;
     final movement = CashMovement(
       id: db.newId(TillTables.movements),
@@ -1372,6 +1458,9 @@ void registerTillsMocks(MockServer server, MockDb db) {
       deviceId: body.deviceId,
       clientRef: body.clientRef,
       correctsId: body.correctsId,
+      payoutType: type?.value,
+      payoutItemId: itemId,
+      payoutItemName: itemName,
     ).toJson();
     db[TillTables.movements].insert(movement, timestamps: false);
     return MockResponse.created(movement);

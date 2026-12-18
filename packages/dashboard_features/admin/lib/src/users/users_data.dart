@@ -100,6 +100,56 @@ List<UserRole> roleOptionsFor(String? viewerRole) => switch (viewerRole) {
   ],
 };
 
+/// How high a role stands (`RANK`, the server's `may_give_kind`): the till
+/// roles share the bottom rung.
+int roleRank(String role) => switch (role) {
+  'super_admin' => 4,
+  'org_admin' => 3,
+  'branch_manager' => 2,
+  _ => 1,
+};
+
+/// What the signed-in person ([viewerId], [viewerRole]) may do to [target]'s
+/// account (the web's `accountReach`). It mirrors the server's guards, so the
+/// page never offers a click that ends in a 403: nobody deletes themselves
+/// (their own row offers Edit only); Madar and an owner manage everyone up to
+/// their own rank; anyone else manages only people strictly below them (a
+/// branch manager: the till roles). The page adds the capabilities
+/// (`staff.users.edit` / `staff.users.delete`) on top.
+({bool edit, bool delete}) accountReach({
+  required String? viewerId,
+  required String? viewerRole,
+  required UserPublic target,
+}) {
+  if (viewerId == null || viewerRole == null) {
+    return (edit: false, delete: false);
+  }
+  if (viewerId == target.id) return (edit: true, delete: false);
+  final mine = roleRank(viewerRole);
+  final theirs = roleRank(target.role.toJson());
+  final owner = viewerRole == 'super_admin' || viewerRole == 'org_admin';
+  final may = owner ? theirs <= mine : theirs < mine;
+  return (edit: may, delete: may);
+}
+
+/// The Role field's options (the web's `roleChoices`): what the viewer may
+/// give, plus the person's own [current] role, so the field always shows what
+/// they are (a branch manager's own row used to show an empty Role, their
+/// role not being one they may give). In the [allUserRoles] order.
+List<UserRole> roleChoices(List<UserRole> offered, UserRole? current) =>
+    current == null || offered.contains(current)
+    ? offered
+    : [
+        for (final r in allUserRoles)
+          if (r == current || offered.contains(r)) r,
+        // A role this build does not know yet still shows.
+        if (!allUserRoles.contains(current)) current,
+      ];
+
+/// The shortest password the server takes (`PASSWORD_TOO_SHORT`), as signup
+/// already had it.
+const int passwordMinLength = 8;
+
 /// Whether the Assign branches row action shows for [user] (ADM-USR-013):
 /// by the row's role only.
 bool assignableRole(UserRole role) =>

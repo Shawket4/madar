@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "If the business or branch turns it on in the dashboard, the till asks who served an order when it's handed over instead of at Charge. Pick a person, split by item, or tap the button for whoever charged; a table's bill is credited round by round.",
+    "ar": "لو الشركة أو الفرع شغّلوها من لوحة التحكم، الكاشير بيسأل مين خدم الطلب وقت التسليم بدل وقت الدفع. اختار الشخص، أو قسّم بالصنف، أو دوس على زرار اللي حصّل الفلوس، وحساب الترابيزة بيتحسب جولة بجولة."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

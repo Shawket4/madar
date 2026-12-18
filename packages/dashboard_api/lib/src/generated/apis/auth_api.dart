@@ -26,6 +26,37 @@ class AuthApi {
     );
   }
 
+  /// Whose PIN is this? For a manager's approval on a till.
+  ///
+  /// A till checks an approver's PIN against the list it caches for working
+  /// offline. When that list does not know the PIN (the manager has never signed
+  /// in on a till, or changed their PIN since the list was fetched) the till,
+  /// if it is online, asks here instead of refusing.
+  ///
+  /// Without `capability` it IDENTIFIES and nothing more (an old till): no
+  /// session is made, and whether that person may approve is the till's
+  /// decision, and the server's again when the act arrives (flagged as an
+  /// approval the server did not check). With `capability` it is the approval
+  /// (sweep 2026-12-11, AUTH-8): the server decides whether this person may
+  /// approve this act at this branch and answers with a signed token bound to
+  /// it (`authz::approval`), which is what a live route and a clean replay now
+  /// require. Only a signed-in till of the branch may ask, and a wrong PIN counts
+  /// against the same delay as a wrong PIN sign-in, so this is no easier to
+  /// grind than the sign-in screen. A correct PIN also writes the person's
+  /// offline verifier, so the till's own list knows them from its next refresh.
+  ///
+  /// `POST /auth/approver` (auth_approver)
+  Future<ApproverResponse> authApprover({required ApproverRequest body}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'POST', path: '/auth/approver', body: body.toJson()),
+    );
+    return decodeResponse(
+      response,
+      'auth_approver',
+      (json) => decObject(json, 'auth_approver', ApproverResponse.fromJson),
+    );
+  }
+
   /// A kitchen screen's sign-in: no person, no account (owner, 2026-10-11). The
   /// screen was activated once with a code from the dashboard's branch plan and
   /// keeps the credential activation handed it; with it, this mints the
@@ -120,5 +151,37 @@ class AuthApi {
       (json) =>
           decObject(json, 'resolve_branch', ResolveBranchResponse.fromJson),
     );
+  }
+
+  /// Sign this browser out of every first-party app: the session behind the
+  /// cookie, and behind the bearer token when one is sent, end on the server.
+  ///
+  /// `DELETE /auth/session` (end)
+  Future<void> end() async {
+    await _transport.send(ApiRequest(method: 'DELETE', path: '/auth/session'));
+  }
+
+  /// The browser's shared session, for an app that has none of its own.
+  ///
+  /// 401 `SESSION_NONE` when there is nothing live to share (the app shows its
+  /// sign-in); a dead cookie is forgotten on the way.
+  ///
+  /// `GET /auth/session` (adopt)
+  Future<SessionTokenResponse> adopt() async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/auth/session'),
+    );
+    return decodeResponse(
+      response,
+      'adopt',
+      (json) => decObject(json, 'adopt', SessionTokenResponse.fromJson),
+    );
+  }
+
+  /// Share the caller's session with the other first-party apps.
+  ///
+  /// `POST /auth/session` (share)
+  Future<void> share() async {
+    await _transport.send(ApiRequest(method: 'POST', path: '/auth/session'));
   }
 }

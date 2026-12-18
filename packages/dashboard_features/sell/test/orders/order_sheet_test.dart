@@ -2,7 +2,8 @@
 import 'package:dashboard_api/mock.dart';
 import 'package:dashboard_core/dashboard_core.dart';
 import 'package:dashboard_core/testing.dart';
-import 'package:dashboard_kit/dashboard_kit.dart' show dashFigure;
+import 'package:dashboard_kit/dashboard_kit.dart'
+    show DashSummaryLine, dashFigure;
 import 'package:dashboard_sell/src/customers/customer_sheet.dart';
 import 'package:dashboard_sell/src/orders/order_sheet.dart';
 import 'package:dashboard_sell/src/orders/orders_page.dart';
@@ -143,6 +144,43 @@ void main() {
       expect(total.style!.decoration, TextDecoration.lineThrough);
     },
   );
+
+  // The web's ADMW-W2-9: the service charge is inside the total, so the
+  // lines above Total only add up to it with its own line.
+  testWidgets('the service charge has its own line above Total; none when '
+      'there is none', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('voided');
+    s.db['orders'].find(id)!['service_charge_amount'] = 1200;
+    final h = await _open(tester, id, server: s.server, db: s.db);
+    final fmt = h.container.read(formatProvider);
+    final line = find.byWidgetPredicate(
+      (w) =>
+          w is DashSummaryLine &&
+          w.label == h.t('orders.serviceCharge') &&
+          w.value == fmt.fmtMoney(1200),
+    );
+    expect(line, findsOneWidget);
+    expect(
+      tester.getTopLeft(line).dy,
+      lessThan(
+        tester.getTopLeft(find.byKey(const ValueKey('order-sheet-total'))).dy,
+      ),
+    );
+  });
+
+  testWidgets('no service charge line on a sale without one', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('voided');
+    s.db['orders'].find(id)!['service_charge_amount'] = 0;
+    final h = await _open(tester, id, server: s.server, db: s.db);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is DashSummaryLine && w.label == h.t('orders.serviceCharge'),
+      ),
+      findsNothing,
+    );
+  });
 
   testWidgets('SELL-ORD-039 an unknown void reason shows raw', (tester) async {
     final s = ordersServer();
@@ -305,6 +343,192 @@ void main() {
     expect(inSheet(find.text('Started by')), findsNothing);
     expect(inSheet(find.text('Waiter')), findsNothing);
     expect(h.server.callsTo(deliveryOrderRoute), isEmpty);
+  });
+
+  testWidgets('teller pick: the Teller row names who was picked; "Signed in" '
+      'names who was signed in', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('offline');
+    final o = s.db['orders'].find(id)!;
+    final signedIn = o['teller_name']! as String;
+    o
+      ..['sold_by'] = SeedIds.user('mona')
+      ..['sold_by_name'] = 'Mona Adel';
+    await _open(tester, id, server: s.server, db: s.db);
+    expect(inKey('order-sheet-teller', find.text('Teller')), findsOneWidget);
+    expect(inKey('order-sheet-teller', find.text('Mona Adel')), findsOneWidget);
+    expect(
+      inKey('order-sheet-signed-in', find.text('Signed in')),
+      findsOneWidget,
+    );
+    expect(inKey('order-sheet-signed-in', find.text(signedIn)), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('order-sheet-signed-in'))).dy,
+      greaterThan(
+        tester.getTopLeft(find.byKey(const ValueKey('order-sheet-teller'))).dy,
+      ),
+    );
+  });
+
+  testWidgets('teller pick: the signed-in person picked themself: no '
+      '"Signed in" row', (tester) async {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('offline');
+    final o = s.db['orders'].find(id)!;
+    o
+      ..['sold_by'] = o['teller_id']
+      ..['sold_by_name'] = o['teller_name'];
+    await _open(tester, id, server: s.server, db: s.db);
+    expect(
+      inKey('order-sheet-teller', find.text(o['teller_name']! as String)),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('order-sheet-signed-in')), findsNothing);
+    expect(inSheet(find.text('Signed in')), findsNothing);
+  });
+
+  testWidgets('teller pick: nobody picked: the Teller row is the signed-in '
+      'person, as before; no "Signed in" row', (tester) async {
+    final h = await _open(tester, OrderSeedIds.showcase('offline'));
+    final o = h.db!['orders'].find(OrderSeedIds.showcase('offline'))!;
+    expect(o['sold_by'], isNull);
+    expect(
+      inKey('order-sheet-teller', find.text(o['teller_name']! as String)),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('order-sheet-signed-in')), findsNothing);
+    expect(inSheet(find.text('Signed in')), findsNothing);
+  });
+
+  // A sale split across the people who served it (`serve_shares`, each
+  // line's `served_by`): the flat whites divided one each, the cheesecake
+  // Mona's, the orange juice Karim's, a 20.00 tip stated 12.00 / 8.00.
+  ({MockServer server, MockDb db, String id}) splitSale() {
+    final s = ordersServer();
+    final id = OrderSeedIds.showcase('split');
+    final mona = SeedIds.user('mona');
+    final karim = SeedIds.user('karim');
+    Map<String, Object?> share(
+      String person,
+      String name,
+      int units,
+      int tip,
+    ) => {
+      'person': person,
+      'name': name,
+      'units': units,
+      'subtotal': 0,
+      'discount': 0,
+      'tax': 0,
+      'service_charge': 0,
+      'delivery_fee': 0,
+      'total': 0,
+      'tip': tip,
+      'refunded': 0,
+    };
+    Map<String, Object?> by(String person, String name, int units) => {
+      'person': person,
+      'name': name,
+      'units': units,
+    };
+    s.db['orders'].find(id)!
+      ..['sold_by'] = mona
+      ..['sold_by_name'] = 'Mona Adel'
+      ..['serve_shares'] = [
+        share(mona, 'Mona Adel', 2, 1200),
+        share(karim, 'Karim Nabil', 2, 800),
+      ];
+    final lines = (s.db['order_details'].find(id)!['items']! as List)
+        .cast<Map<String, Object?>>();
+    lines[0]['served_by'] = [
+      by(mona, 'Mona Adel', 1),
+      by(karim, 'Karim Nabil', 1),
+    ];
+    lines[1]['served_by'] = [by(mona, 'Mona Adel', 1)];
+    lines[2]['served_by'] = [by(karim, 'Karim Nabil', 1)];
+    return (server: s.server, db: s.db, id: id);
+  }
+
+  testWidgets('serve split: the Teller row names everyone, each line says who '
+      'served it (units where divided), the tip shows by person', (
+    tester,
+  ) async {
+    final s = splitSale();
+    final h = await _open(tester, s.id, server: s.server, db: s.db);
+    final fmt = h.container.read(formatProvider);
+    expect(
+      inKey('order-sheet-teller', find.text('Mona Adel, Karim Nabil')),
+      findsOneWidget,
+    );
+    final items = find.byKey(const ValueKey('order-sheet-items'));
+    Finder line(String text) =>
+        find.descendant(of: items, matching: find.text(text));
+    expect(line('Served by Mona Adel 1 · Karim Nabil 1'), findsOneWidget);
+    expect(line('Served by Mona Adel'), findsOneWidget);
+    expect(line('Served by Karim Nabil'), findsOneWidget);
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('order-sheet-tip-split')))
+          .data,
+      'Mona Adel ${fmt.fmtMoney(1200)} · Karim Nabil ${fmt.fmtMoney(800)}',
+    );
+  });
+
+  // W2WEB-F3: the tip is never inside total_amount (madar-money), so a Tip
+  // line above Total reads as one of the figures that add up to it.
+  testWidgets('the tip and its split read under the total, which they are '
+      'not part of', (tester) async {
+    final s = splitSale();
+    final h = await _open(tester, s.id, server: s.server, db: s.db);
+    final total = tester.getTopLeft(
+      find.byKey(const ValueKey('order-sheet-total')),
+    );
+    final tip = tester.getTopLeft(
+      find.byWidgetPredicate(
+        (w) => w is DashSummaryLine && w.label == h.t('orders.tip'),
+      ),
+    );
+    final split = tester.getTopLeft(
+      find.byKey(const ValueKey('order-sheet-tip-split')),
+    );
+    expect(tip.dy, greaterThan(total.dy));
+    expect(split.dy, greaterThan(tip.dy));
+  });
+
+  testWidgets('a line that went its own way says Dine in; the others say '
+      'nothing', (tester) async {
+    final s = splitSale();
+    final lines = (s.db['order_details'].find(s.id)!['items']! as List)
+        .cast<Map<String, Object?>>();
+    lines[1]['service_mode'] = 'dine_in';
+    await _open(tester, s.id, server: s.server, db: s.db);
+    final marks = find.byWidgetPredicate(
+      (w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('order-line-mode-'),
+    );
+    expect(marks, findsOneWidget);
+    expect(tester.widget<Text>(marks).data, 'Dine in');
+  });
+
+  testWidgets('serve split in Arabic: "Served by" is said in Arabic', (
+    tester,
+  ) async {
+    final s = splitSale();
+    await _open(tester, s.id, server: s.server, db: s.db, locale: 'ar');
+    final items = find.byKey(const ValueKey('order-sheet-items'));
+    expect(
+      find.descendant(of: items, matching: find.text('قدّمها Mona Adel')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('orders.servedBy'), findsNothing);
+  });
+
+  testWidgets('a sale one person served has no "Served by" lines and no tip '
+      'by person', (tester) async {
+    await _open(tester, OrderSeedIds.showcase('split'));
+    expect(inSheet(find.textContaining('Served by')), findsNothing);
+    expect(find.byKey(const ValueKey('order-sheet-tip-split')), findsNothing);
   });
 
   testWidgets('SELL-ORD-043/044/045 an outside delivery: the card, the note, '
@@ -629,51 +853,63 @@ void main() {
     await h.shot('orders/sheet-staff');
   });
 
-  testWidgets('SELL-ORD-047/056/059 cost per line, the ingredients list, COGS', (
-    tester,
-  ) async {
-    final h = await _open(tester, OrderSeedIds.showcase('combo'));
-    final fmt = h.container.read(formatProvider);
-    final latte = OrderSeedIds.line(OrderSeedIds.showcase('combo'), 1);
-    // 18 g blend × 0.95 + 160 ml milk × 0.042 + cup 1.80 + lid 0.60.
-    expect(find.text('Cost: ${fmt.fmtMoney(2622)}'), findsNWidgets(2));
-    final toggle = find.byKey(ValueKey('ingredients-$latte'));
-    expect(
-      find.descendant(of: toggle, matching: find.text('Ingredients Used (4)')),
-      findsOneWidget,
-    );
-    expect(
-      find.textContaining('House espresso blend'),
-      findsNothing,
-      reason: 'closed',
-    );
-    await h.tap(toggle);
-    expect(find.text('House espresso blend: ${ltr('18 g')}'), findsOneWidget);
-    expect(find.text(fmt.fmtMoney(1710)), findsOneWidget);
-    // Packaging carries no snapshot cost: priced from the catalogue.
-    expect(find.text('12oz paper cup: ${ltr('1 pcs')}'), findsOneWidget);
-    expect(find.text(fmt.fmtMoney(180)), findsWidgets);
-    expect(
-      h.server.callsTo(catalogRoute).single.path,
-      '/inventory/orgs/${SeedIds.sabahOrg}/catalog',
-    );
-    // COGS 26.22 + 18.00 + 26.22; profit on 300.00.
-    final cogs = find.byKey(const ValueKey('order-sheet-cogs'));
-    String all() => [
-      for (final e
-          in find
-              .descendant(of: cogs, matching: find.byType(RichText))
-              .evaluate())
-        (e.widget as RichText).text.toPlainText(),
-    ].join(' | ');
-    expect(all(), contains('COGS: ${fmt.fmtMoney(7044)}'));
-    expect(
-      all(),
-      contains(
-        'Gross profit: ${fmt.fmtMoney(22956)} (${fmt.fmtPercent(22956 / 30000)})',
-      ),
-    );
-  });
+  testWidgets(
+    'SELL-ORD-047/056/059 cost per line, the ingredients list, COGS',
+    (tester) async {
+      final h = await _open(tester, OrderSeedIds.showcase('combo'));
+      final fmt = h.container.read(formatProvider);
+      final latte = OrderSeedIds.line(OrderSeedIds.showcase('combo'), 1);
+      // 18 g blend × 0.95 + 160 ml milk × 0.042 + cup 1.80 + lid 0.60.
+      expect(find.text('Cost: ${fmt.fmtMoney(2622)}'), findsNWidgets(2));
+      final toggle = find.byKey(ValueKey('ingredients-$latte'));
+      expect(
+        find.descendant(
+          of: toggle,
+          matching: find.text('Ingredients Used (4)'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('House espresso blend'),
+        findsNothing,
+        reason: 'closed',
+      );
+      await h.tap(toggle);
+      expect(find.text('House espresso blend: ${ltr('18 g')}'), findsOneWidget);
+      expect(find.text(fmt.fmtMoney(1710)), findsOneWidget);
+      // Packaging carries no snapshot cost: priced from the catalogue.
+      expect(find.text('12oz paper cup: ${ltr('1 pcs')}'), findsOneWidget);
+      expect(find.text(fmt.fmtMoney(180)), findsWidgets);
+      expect(
+        h.server.callsTo(catalogRoute).single.path,
+        '/inventory/orgs/${SeedIds.sabahOrg}/catalog',
+      );
+      // COGS 26.22 + 18.00 + 26.22; profit on the net revenue: 300.00 less
+      // its 14 % tax (36.84), as the reports measure it (FDASH-W2-7).
+      final order = h.db!['orders'].find(OrderSeedIds.showcase('combo'))!;
+      final net =
+          (order['total_amount']! as int) -
+          (order['tax_amount']! as int) -
+          (order['delivery_fee']! as int);
+      expect(net, 26316);
+      final cogs = find.byKey(const ValueKey('order-sheet-cogs'));
+      String all() => [
+        for (final e
+            in find
+                .descendant(of: cogs, matching: find.byType(RichText))
+                .evaluate())
+          (e.widget as RichText).text.toPlainText(),
+      ].join(' | ');
+      expect(all(), contains('COGS: ${fmt.fmtMoney(7044)}'));
+      expect(
+        all(),
+        contains(
+          'Gross profit: ${fmt.fmtMoney(net - 7044)} '
+          '(${fmt.fmtPercent((net - 7044) / net)})',
+        ),
+      );
+    },
+  );
 
   testWidgets(
     'SELL-ORD-047/059 a line without a cost: "Cost unknown", ≥ and ≤',

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PeakDayPoint {
-    /// SUM(order_item_addons.quantity) across non-voided orders on this weekday.
+    /// Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders on this weekday.
     #[serde(rename = "addons")]
     pub addons: i64,
     /// Orders averaged over how many times this weekday occurred (may be fractional).

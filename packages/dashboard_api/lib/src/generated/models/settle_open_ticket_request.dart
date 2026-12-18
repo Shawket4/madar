@@ -17,11 +17,15 @@ class SettleOpenTicketRequest {
     this.discountType,
     this.discountValue,
     this.liveApproval,
+    this.loyaltyBirthdayGift,
     this.loyaltyCustomerId,
     this.loyaltyRedemptions,
     required this.paymentMethod,
     this.paymentSplits,
+    this.serveAtHandover,
+    this.serveSplit,
     this.settledAt,
+    this.soldBy,
     required this.tillId,
     this.tipAmount,
     this.tipPaymentMethod,
@@ -81,6 +85,11 @@ class SettleOpenTicketRequest {
           'SettleOpenTicketRequest.live_approval',
           ReplayApproval.fromJson,
         ),
+        loyaltyBirthdayGift: decObjectN(
+          json['loyalty_birthday_gift'],
+          'SettleOpenTicketRequest.loyalty_birthday_gift',
+          LoyaltyGiftInput.fromJson,
+        ),
         loyaltyCustomerId: decStringN(
           json['loyalty_customer_id'],
           'SettleOpenTicketRequest.loyalty_customer_id',
@@ -107,10 +116,20 @@ class SettleOpenTicketRequest {
             PaymentSplitInput.fromJson,
           ),
         ),
+        serveAtHandover: decBoolN(
+          json['serve_at_handover'],
+          'SettleOpenTicketRequest.serve_at_handover',
+        ),
+        serveSplit: decObjectN(
+          json['serve_split'],
+          'SettleOpenTicketRequest.serve_split',
+          ServeSplitInput.fromJson,
+        ),
         settledAt: decDateTimeN(
           json['settled_at'],
           'SettleOpenTicketRequest.settled_at',
         ),
+        soldBy: decStringN(json['sold_by'], 'SettleOpenTicketRequest.sold_by'),
         tillId: decString(json['till_id'], 'SettleOpenTicketRequest.till_id'),
         tipAmount: decIntN(
           json['tip_amount'],
@@ -180,6 +199,8 @@ class SettleOpenTicketRequest {
 
   final ReplayApproval? liveApproval;
 
+  final LoyaltyGiftInput? loyaltyBirthdayGift;
+
   /// The member spending a balance on this settle, when rewards are applied.
   final String? loyaltyCustomerId;
 
@@ -193,11 +214,26 @@ class SettleOpenTicketRequest {
   /// order's payment legs like a counter sale's; they must sum to the total.
   final List<PaymentSplitInput>? paymentSplits;
 
+  /// The branch asks "Who's serving?" when each round is handed over, not
+  /// at Charge: the till took the money with nobody named. The bill is
+  /// credited round by round from the handovers' picks, now and as later
+  /// rounds are handed over (`orders::serve_pick`); `sold_by` and
+  /// `serve_split` are then ignored. Additive.
+  final bool? serveAtHandover;
+
+  final ServeSplitInput? serveSplit;
+
   /// When the bill was paid, as the till says. An offline settle replayed
   /// later keeps its real time — it becomes the order's `created_at` and the
-  /// ticket's `settled_at`, one instant on both rows. Absent means now; a
-  /// future clock is refused.
+  /// ticket's `settled_at`, one instant on both rows. Absent means now, and
+  /// so does a stamp past the clock-skew tolerance into the future (a fast
+  /// till clock): a paid bill is never refused over its clock.
   final DateTime? settledAt;
+
+  /// Who was picked as serving at checkout, on a branch that asks
+  /// (`branches.serve_pick`: at Charge). Same rule as `sold_by` on an
+  /// order: attribution only, never a reason to refuse the settle. Additive.
+  final String? soldBy;
 
   final String tillId;
 
@@ -252,6 +288,9 @@ class SettleOpenTicketRequest {
       'discount_value': discountValue,
     if (liveApproval != null || explicitNulls.contains('live_approval'))
       'live_approval': liveApproval?.toJson(),
+    if (loyaltyBirthdayGift != null ||
+        explicitNulls.contains('loyalty_birthday_gift'))
+      'loyalty_birthday_gift': loyaltyBirthdayGift?.toJson(),
     if (loyaltyCustomerId != null ||
         explicitNulls.contains('loyalty_customer_id'))
       'loyalty_customer_id': loyaltyCustomerId,
@@ -263,8 +302,13 @@ class SettleOpenTicketRequest {
     'payment_method': paymentMethod,
     if (paymentSplits != null || explicitNulls.contains('payment_splits'))
       'payment_splits': paymentSplits?.map((e) => e.toJson()).toList(),
+    if (serveAtHandover != null || explicitNulls.contains('serve_at_handover'))
+      'serve_at_handover': serveAtHandover,
+    if (serveSplit != null || explicitNulls.contains('serve_split'))
+      'serve_split': serveSplit?.toJson(),
     if (settledAt != null || explicitNulls.contains('settled_at'))
       'settled_at': encDateTimeN(settledAt),
+    if (soldBy != null || explicitNulls.contains('sold_by')) 'sold_by': soldBy,
     'till_id': tillId,
     if (tipAmount != null || explicitNulls.contains('tip_amount'))
       'tip_amount': tipAmount,

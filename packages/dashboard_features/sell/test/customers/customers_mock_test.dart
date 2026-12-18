@@ -336,6 +336,30 @@ void main() {
     expect(await _status(s.api.loyalty.deleteLoyaltyMember(id: nadaId)), 200);
   });
 
+  test(
+    'sort=created walks oldest first, an order activity never changes',
+    () async {
+      final s = _setup();
+      final recent = await s.api.customers.listCustomers(limit: 500);
+      final created = await s.api.customers.listCustomers(
+        sort: 'created',
+        limit: 500,
+      );
+      expect(created.map((c) => c.id).toSet(), recent.map((c) => c.id).toSet());
+      for (var i = 1; i < created.length; i++) {
+        expect(
+          created[i - 1].createdAt.isAfter(created[i].createdAt),
+          isFalse,
+          reason: 'oldest first (FDASH-U4)',
+        );
+      }
+      expect(
+        await _status(s.api.customers.listCustomers(sort: 'sideways')),
+        400,
+      );
+    },
+  );
+
   test('the export throttle: ten export reads a minute, then 429', () async {
     final s = _setup();
     final api = DashboardApi(_Headers(s.server, const {'X-Madar-Export': '1'}));

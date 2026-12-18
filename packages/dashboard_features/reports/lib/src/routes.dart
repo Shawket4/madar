@@ -1,8 +1,8 @@
 /// The reports area's pages (`/reports/operations`, `/reports/financial`,
 /// `/reports/inventory`, `/reports/legal`, `/reports/loyalty`,
 /// `/reports/bundles`, `/reports/staff`, `/reports/staff-pool`,
-/// `/reports/tills`, `/basira`) with the web's page gate (any-of; the cap
-/// each page's `<Restricted>` checks) and module.
+/// `/reports/tills`, `/reports/payouts`, `/basira`) with the web's page gate
+/// (any-of; the cap each page's `<Restricted>` checks) and module.
 ///
 /// The title key is the page's own title, the words `Restricted` shows
 /// (REP-OPS-001, REP-FIN-002, REP-INV-001, …); the sidebar labels come from
@@ -28,6 +28,8 @@ import 'loyalty_inventory_staff/staff_discipline_page.dart';
 import 'operations/operations_page.dart';
 import 'staff_pool_bundles/bundles_report_page.dart';
 import 'staff_pool_bundles/staff_pool_report_page.dart';
+import 'order_flow/speed_report_page.dart';
+import 'payouts/payouts_page.dart';
 import 'tills_report/tills_report_page.dart';
 
 const List<DashRoute> reportsRoutes = [
@@ -120,6 +122,16 @@ const List<DashRoute> reportsRoutes = [
   // checked by the page's own `<Restricted>` with the reports' words; the
   // web's route has no guard, so the page renders while rights load
   // (REP-ALL-030).
+  // The order flow's speed report (web `/reports/order-flow`): `reports.read`,
+  // checked by the page's own `<Restricted>` with the reports' words.
+  DashRoute(
+    path: '/reports/order-flow',
+    builder: flowSpeedReportPageBuilder,
+    titleKey: 'orderFlow.speed.title',
+    titleFallback: 'Order speed',
+    module: OrgModule.pos,
+    prefetch: prefetchFlowSpeedReport,
+  ),
   DashRoute(
     path: '/reports/tills',
     builder: tillsReportPageBuilder,
@@ -128,6 +140,16 @@ const List<DashRoute> reportsRoutes = [
     module: OrgModule.pos,
     tabs: tillsReportTabs,
     prefetch: prefetchTillsReport,
+  ),
+  // Pay-outs (owner, 2026-12-12): `till.read.branch` like the Tills report,
+  // checked by the page's own `<Restricted>` with the reports' words.
+  DashRoute(
+    path: '/reports/payouts',
+    builder: payoutsPageBuilder,
+    titleKey: 'nav.reportsPayouts',
+    titleFallback: 'Pay-outs',
+    module: OrgModule.pos,
+    prefetch: prefetchPayouts,
   ),
   // REP-BAS-001: no page gate. The nav leaf needs `reports.read`, but the
   // web renders the page for whoever opens the URL; refusals come back from

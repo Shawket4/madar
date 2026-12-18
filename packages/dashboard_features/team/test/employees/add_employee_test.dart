@@ -249,7 +249,8 @@ void main() {
     await branch(h, 'Zamalek');
     await h.tap(field<EmployeeDateField>('Hire date'));
     expect(find.text('Clear').hitTestable(), findsNothing);
-    await h.tap(find.byType(DashSelect<int>));
+    // The calendar's year select (the list's pager behind holds one too).
+    await h.tap(find.byType(DashSelect<int>).hitTestable());
     await tester.scrollUntilVisible(
       find.text('2019'),
       100,
@@ -335,6 +336,8 @@ void main() {
       'hire_date': null,
       'gender': null,
       'base_salary_piastres': 900000,
+      // One key per new person across retries (sweep T4).
+      'client_ref': isA<String>(),
     });
     await h.expectToast(h.t('dawam.employeeAdded'));
     expect(find.byType(AddEmployeeDialog), findsNothing);
@@ -464,6 +467,21 @@ void main() {
     await h.tapText('Cancel');
     h = await pumpEmployees(tester);
     await h.tap(inPage(find.text('Adham Reda')));
+    expect(textHas('First pay'), findsNothing);
+  });
+
+  testWidgets('FDASH-U6 "while that period is open" is the shop\'s day: at '
+      '00:30 on 1 November in Cairo, October is over though UTC still reads '
+      'the 31st', (tester) async {
+    final h = await pumpEmployees(
+      tester,
+      edit: (db) {
+        db.clock.set(DateTime.utc(2026, 10, 31, 22, 30));
+        empRow(db, 'adham')['hire_date'] = '2026-10-01';
+      },
+    );
+    await h.tap(inPage(find.text('Adham Reda')));
+    expect(find.byType(EmployeeDialog), findsOneWidget);
     expect(textHas('First pay'), findsNothing);
   });
 

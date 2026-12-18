@@ -32,21 +32,18 @@ pub struct OfflineStamp {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub gps_time: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub gps_time: Option<Option<String>>,
     /// The phone restarted after `server_time`, so `elapsed_ms` means nothing.
     #[serde(rename = "rebooted", skip_serializing_if = "Option::is_none")]
     pub rebooted: Option<bool>,
     /// The last server time the phone saw. Only a guide: a valid `anchor` replaces it, and without one the punch is marked unverified.
     #[serde(rename = "server_time")]
-    pub server_time: chrono::DateTime<chrono::FixedOffset>,
+    pub server_time: String,
 }
 
 impl OfflineStamp {
     /// What a punch or ping recorded offline carries, so the server can date it without trusting the phone's wall clock.
-    pub fn new(
-        elapsed_ms: i64,
-        server_time: chrono::DateTime<chrono::FixedOffset>,
-    ) -> OfflineStamp {
+    pub fn new(elapsed_ms: i64, server_time: String) -> OfflineStamp {
         OfflineStamp {
             anchor: None,
             elapsed_ms,

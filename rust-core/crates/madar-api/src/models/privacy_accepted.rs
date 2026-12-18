@@ -14,11 +14,11 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PrivacyAccepted {
     #[serde(rename = "accepted_at")]
-    pub accepted_at: chrono::DateTime<chrono::FixedOffset>,
+    pub accepted_at: String,
 }
 
 impl PrivacyAccepted {
-    pub fn new(accepted_at: chrono::DateTime<chrono::FixedOffset>) -> PrivacyAccepted {
+    pub fn new(accepted_at: String) -> PrivacyAccepted {
         PrivacyAccepted { accepted_at }
     }
 }

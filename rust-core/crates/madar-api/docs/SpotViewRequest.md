@@ -10,8 +10,8 @@ Name | Type | Description | Notes
 **device_id** | Option<**uuid::Uuid**> |  | [optional]
 **id** | Option<**uuid::Uuid**> | Client-minted id; a retry, a replay or the print of the same view is one row. | [optional]
 **printed** | Option<**bool**> | The spot report was printed. | [optional]
-**printed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
-**viewed_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**printed_at** | Option<**String**> |  | [optional]
+**viewed_at** | Option<**String**> |  | [optional]
 
 [[Back to Model list]](../README.md#documentation-for-models) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to README]](../README.md)
 

@@ -18,7 +18,7 @@ pub struct LoyaltyAnalytics {
     #[serde(rename = "earned_points")]
     pub earned_points: i64,
     #[serde(rename = "from")]
-    pub from: chrono::DateTime<chrono::FixedOffset>,
+    pub from: String,
     #[serde(rename = "liability")]
     pub liability: Box<models::PointsLiability>,
     /// Balance spent, net of reversals written in the range.
@@ -37,7 +37,7 @@ pub struct LoyaltyAnalytics {
     #[serde(rename = "refused_redemptions")]
     pub refused_redemptions: i64,
     #[serde(rename = "to")]
-    pub to: chrono::DateTime<chrono::FixedOffset>,
+    pub to: String,
     #[serde(rename = "top_rewards")]
     pub top_rewards: Vec<models::TopReward>,
 }
@@ -46,14 +46,14 @@ impl LoyaltyAnalytics {
     /// The redemption report, computed in the database so a dashboard never loads every member to draw it.
     pub fn new(
         earned_points: i64,
-        from: chrono::DateTime<chrono::FixedOffset>,
+        from: String,
         liability: models::PointsLiability,
         redeemed_points: i64,
         redeemed_units: i64,
         redeemed_value_minor: i64,
         redemptions: i64,
         refused_redemptions: i64,
-        to: chrono::DateTime<chrono::FixedOffset>,
+        to: String,
         top_rewards: Vec<models::TopReward>,
     ) -> LoyaltyAnalytics {
         LoyaltyAnalytics {

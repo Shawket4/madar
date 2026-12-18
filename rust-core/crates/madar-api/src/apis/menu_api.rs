@@ -13,6 +13,14 @@ use crate::{apis::ResponseContent, models};
 use reqwest;
 use serde::{de::Error as _, Deserialize, Serialize};
 
+/// struct for passing parameters to the method [`bulk_menu`]
+#[derive(Clone, Debug)]
+pub struct BulkMenuParams {
+    pub bulk_menu_request: models::BulkMenuRequest,
+    /// Check and write, then roll back: nothing is kept.
+    pub dry_run: Option<bool>,
+}
+
 /// struct for passing parameters to the method [`catalog_sync`]
 #[derive(Clone, Debug)]
 pub struct CatalogSyncParams {
@@ -22,6 +30,13 @@ pub struct CatalogSyncParams {
     pub channel: Option<String>,
     /// Device's cached catalog_revision; == current ⇒ changed:false, no payload
     pub since: Option<i64>,
+}
+
+/// struct for passing parameters to the method [`clear_category_image`]
+#[derive(Clone, Debug)]
+pub struct ClearCategoryImageParams {
+    /// Category ID
+    pub id: String,
 }
 
 /// struct for passing parameters to the method [`combo_economics`]
@@ -54,6 +69,18 @@ pub struct CreateBaseParams {
 #[derive(Clone, Debug)]
 pub struct CreateCategoryParams {
     pub create_category_request: models::CreateCategoryRequest,
+}
+
+/// struct for passing parameters to the method [`create_choice`]
+#[derive(Clone, Debug)]
+pub struct CreateChoiceParams {
+    pub create_choice_request: models::CreateChoiceRequest,
+}
+
+/// struct for passing parameters to the method [`create_combined_category`]
+#[derive(Clone, Debug)]
+pub struct CreateCombinedCategoryParams {
+    pub create_combined_category_request: models::CreateCombinedCategoryRequest,
 }
 
 /// struct for passing parameters to the method [`create_combo`]
@@ -148,6 +175,15 @@ pub struct DeleteBranchChannelsParams {
     pub branch_id: String,
 }
 
+/// struct for passing parameters to the method [`delete_branch_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct DeleteBranchDoseStopsParams {
+    /// Branch id
+    pub bid: String,
+    /// Dose group id
+    pub gid: String,
+}
+
 /// struct for passing parameters to the method [`delete_branch_menu_override`]
 #[derive(Clone, Debug)]
 pub struct DeleteBranchMenuOverrideParams {
@@ -159,6 +195,20 @@ pub struct DeleteBranchMenuOverrideParams {
 #[derive(Clone, Debug)]
 pub struct DeleteCategoryParams {
     /// Category ID
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`delete_choice`]
+#[derive(Clone, Debug)]
+pub struct DeleteChoiceParams {
+    /// Choice (modifier group) id
+    pub id: String,
+}
+
+/// struct for passing parameters to the method [`delete_combined_category`]
+#[derive(Clone, Debug)]
+pub struct DeleteCombinedCategoryParams {
+    /// Combined category ID
     pub id: String,
 }
 
@@ -190,6 +240,22 @@ pub struct DeleteGroupParams {
 pub struct DeleteMenuItemParams {
     /// Menu item ID
     pub id: String,
+}
+
+/// struct for passing parameters to the method [`delete_menu_item_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct DeleteMenuItemDoseStopsParams {
+    /// Menu item id
+    pub id: String,
+    /// Dose group id
+    pub gid: String,
+}
+
+/// struct for passing parameters to the method [`delete_modifier_group_amount`]
+#[derive(Clone, Debug)]
+pub struct DeleteModifierGroupAmountParams {
+    /// Modifier group id
+    pub gid: String,
 }
 
 /// struct for passing parameters to the method [`delete_option`]
@@ -258,6 +324,20 @@ pub struct GetBaseUsageParams {
     pub id: String,
 }
 
+/// struct for passing parameters to the method [`get_category_image_art`]
+#[derive(Clone, Debug)]
+pub struct GetCategoryImageArtParams {
+    /// `<key>.svg`, a kind of the catalogue
+    pub file: String,
+}
+
+/// struct for passing parameters to the method [`get_choice`]
+#[derive(Clone, Debug)]
+pub struct GetChoiceParams {
+    /// Choice (modifier group) id
+    pub id: String,
+}
+
 /// struct for passing parameters to the method [`get_combo`]
 #[derive(Clone, Debug)]
 pub struct GetComboParams {
@@ -288,6 +368,13 @@ pub struct GetMenuItemParams {
     pub id: String,
 }
 
+/// struct for passing parameters to the method [`get_menu_item_doses`]
+#[derive(Clone, Debug)]
+pub struct GetMenuItemDosesParams {
+    /// Menu item id
+    pub id: String,
+}
+
 /// struct for passing parameters to the method [`get_menu_lint`]
 #[derive(Clone, Debug)]
 pub struct GetMenuLintParams {
@@ -309,6 +396,15 @@ pub struct GetRecipeLinkParams {
 pub struct GetStudioParams {
     /// Menu item ID
     pub id: String,
+}
+
+/// struct for passing parameters to the method [`hide_combined_category`]
+#[derive(Clone, Debug)]
+pub struct HideCombinedCategoryParams {
+    /// Combined category ID (one of the organization's)
+    pub id: String,
+    /// The branch whose tills stop showing it
+    pub branch_id: String,
 }
 
 /// struct for passing parameters to the method [`list_addon_catalog`]
@@ -362,6 +458,12 @@ pub struct ListBranchAddonOverridesParams {
     pub branch_id: String,
 }
 
+/// struct for passing parameters to the method [`list_branch_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct ListBranchDoseStopsParams {
+    pub branch_id: String,
+}
+
 /// struct for passing parameters to the method [`list_branch_menu_overrides`]
 #[derive(Clone, Debug)]
 pub struct ListBranchMenuOverridesParams {
@@ -371,6 +473,28 @@ pub struct ListBranchMenuOverridesParams {
 /// struct for passing parameters to the method [`list_categories`]
 #[derive(Clone, Debug)]
 pub struct ListCategoriesParams {
+    pub org_id: String,
+}
+
+/// struct for passing parameters to the method [`list_choice_templates`]
+#[derive(Clone, Debug)]
+pub struct ListChoiceTemplatesParams {
+    /// The drink the editor was opened from (Studio), if any.
+    pub item_id: Option<String>,
+}
+
+/// struct for passing parameters to the method [`list_choices`]
+#[derive(Clone, Debug)]
+pub struct ListChoicesParams {
+    /// Required of a super admin; an org user's own org is read from the token.
+    pub org_id: Option<String>,
+    /// Also list this drink's private choices.
+    pub item_id: Option<String>,
+}
+
+/// struct for passing parameters to the method [`list_combined_categories`]
+#[derive(Clone, Debug)]
+pub struct ListCombinedCategoriesParams {
     pub org_id: String,
 }
 
@@ -430,6 +554,8 @@ pub struct ListMenuItemsParams {
     pub full: Option<bool>,
     /// When set, prices are branch-effective (branch override replaces base_price) and items disabled at this branch are excluded — the per-branch menu the POS consumes. Omitted → the plain org catalog (legacy behaviour).
     pub branch_id: Option<String>,
+    /// OPT-IN, with `full=true` only: `compact` answers an OBJECT `{shape: \"compact-1\", items, group_options}` instead of the array — every attached choice group's options once in `group_options` (keyed by group id) rather than copied into each item's `pricing.groups`, and without the fields no client reads (`org_id`, `image`, `created_at`, `updated_at`). See `menu::compact`. Any other value, or none, is the default array, unchanged.
+    pub shape: Option<String>,
 }
 
 /// struct for passing parameters to the method [`list_optional_fields`]
@@ -471,6 +597,14 @@ pub struct PatchRuleParams {
     pub patch_packaging_rule_request: models::PatchPackagingRuleRequest,
 }
 
+/// struct for passing parameters to the method [`preview_choice`]
+#[derive(Clone, Debug)]
+pub struct PreviewChoiceParams {
+    pub choice_doc: models::ChoiceDoc,
+    /// `en` (default) or `ar`.
+    pub lang: Option<String>,
+}
+
 /// struct for passing parameters to the method [`preview_menu_item`]
 #[derive(Clone, Debug)]
 pub struct PreviewMenuItemParams {
@@ -503,6 +637,24 @@ pub struct PutBranchChannelsParams {
     pub channel_override: models::ChannelOverride,
 }
 
+/// struct for passing parameters to the method [`put_branch_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct PutBranchDoseStopsParams {
+    /// Branch id
+    pub bid: String,
+    /// Dose group id
+    pub gid: String,
+    pub dose_stops_input: models::DoseStopsInput,
+}
+
+/// struct for passing parameters to the method [`put_choice`]
+#[derive(Clone, Debug)]
+pub struct PutChoiceParams {
+    /// Choice (modifier group) id
+    pub id: String,
+    pub choice_doc: models::ChoiceDoc,
+}
+
 /// struct for passing parameters to the method [`put_deal_branch`]
 #[derive(Clone, Debug)]
 pub struct PutDealBranchParams {
@@ -527,6 +679,34 @@ pub struct PutMealParams {
     /// A kind=item menu item
     pub id: String,
     pub meal_link_write: models::MealLinkWrite,
+}
+
+/// struct for passing parameters to the method [`put_menu_item_dose`]
+#[derive(Clone, Debug)]
+pub struct PutMenuItemDoseParams {
+    /// Menu item id
+    pub id: String,
+    /// Dose group id
+    pub gid: String,
+    pub item_dose_input: models::ItemDoseInput,
+}
+
+/// struct for passing parameters to the method [`put_menu_item_dose_stops`]
+#[derive(Clone, Debug)]
+pub struct PutMenuItemDoseStopsParams {
+    /// Menu item id
+    pub id: String,
+    /// Dose group id
+    pub gid: String,
+    pub dose_stops_input: models::DoseStopsInput,
+}
+
+/// struct for passing parameters to the method [`put_modifier_group_amount`]
+#[derive(Clone, Debug)]
+pub struct PutModifierGroupAmountParams {
+    /// Modifier group id
+    pub gid: String,
+    pub group_amount: models::GroupAmount,
 }
 
 /// struct for passing parameters to the method [`put_modifier_groups`]
@@ -587,6 +767,29 @@ pub struct ReorderCategoriesParams {
     pub reorder_categories_request: models::ReorderCategoriesRequest,
 }
 
+/// struct for passing parameters to the method [`reorder_combined_categories`]
+#[derive(Clone, Debug)]
+pub struct ReorderCombinedCategoriesParams {
+    pub reorder_combined_categories_request: models::ReorderCombinedCategoriesRequest,
+}
+
+/// struct for passing parameters to the method [`set_category_image`]
+#[derive(Clone, Debug)]
+pub struct SetCategoryImageParams {
+    /// Category ID
+    pub id: String,
+    pub set_category_image_request: models::SetCategoryImageRequest,
+}
+
+/// struct for passing parameters to the method [`show_combined_category`]
+#[derive(Clone, Debug)]
+pub struct ShowCombinedCategoryParams {
+    /// Combined category ID (one of the organization's)
+    pub id: String,
+    /// The branch whose tills show it again
+    pub branch_id: String,
+}
+
 /// struct for passing parameters to the method [`update_addon_item`]
 #[derive(Clone, Debug)]
 pub struct UpdateAddonItemParams {
@@ -611,6 +814,14 @@ pub struct UpdateCategoryParams {
     /// Category ID
     pub id: String,
     pub update_category_request: models::UpdateCategoryRequest,
+}
+
+/// struct for passing parameters to the method [`update_combined_category`]
+#[derive(Clone, Debug)]
+pub struct UpdateCombinedCategoryParams {
+    /// Combined category ID
+    pub id: String,
+    pub update_combined_category_request: models::UpdateCombinedCategoryRequest,
 }
 
 /// struct for passing parameters to the method [`update_combo`]
@@ -688,10 +899,38 @@ pub enum ApplyRulesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`bulk_menu`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum BulkMenuError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status422(),
+    Status429(),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`catalog_sync`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CatalogSyncError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`clear_category_image`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ClearCategoryImageError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -723,6 +962,7 @@ pub enum CreateAddonItemError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -736,6 +976,7 @@ pub enum CreateAddonSlotError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -757,6 +998,27 @@ pub enum CreateBaseError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum CreateCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`create_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateChoiceError {
+    Status422(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`create_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum CreateCombinedCategoryError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -840,6 +1102,7 @@ pub enum CreateOptionalFieldError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -866,6 +1129,7 @@ pub enum DeleteAddonItemError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -879,6 +1143,7 @@ pub enum DeleteAddonOverrideError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -892,6 +1157,7 @@ pub enum DeleteAddonSlotError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -918,6 +1184,7 @@ pub enum DeleteBranchAddonOverrideError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -926,6 +1193,19 @@ pub enum DeleteBranchAddonOverrideError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteBranchChannelsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_branch_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteBranchDoseStopsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -944,6 +1224,7 @@ pub enum DeleteBranchMenuOverrideError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -952,6 +1233,32 @@ pub enum DeleteBranchMenuOverrideError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum DeleteCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteChoiceError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteCombinedCategoryError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1013,6 +1320,32 @@ pub enum DeleteMenuItemError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`delete_menu_item_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteMenuItemDoseStopsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`delete_modifier_group_amount`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum DeleteModifierGroupAmountError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`delete_option`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1035,6 +1368,7 @@ pub enum DeleteOptionalFieldError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1130,6 +1464,32 @@ pub enum GetBaseUsageError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`get_category_image_art`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetCategoryImageArtError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetChoiceError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`get_combo`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1173,6 +1533,19 @@ pub enum GetItemCostError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum GetMenuItemError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`get_menu_item_doses`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GetMenuItemDosesError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1234,6 +1607,19 @@ pub enum GetStudioError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`hide_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum HideCombinedCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_addon_catalog`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1269,6 +1655,7 @@ pub enum ListAddonOverridesError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1312,6 +1699,19 @@ pub enum ListBranchAddonOverridesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`list_branch_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListBranchDoseStopsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_branch_menu_overrides`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1338,6 +1738,58 @@ pub enum ListCategoriesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`list_category_images`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListCategoryImagesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_choice_templates`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListChoiceTemplatesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_choices`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListChoicesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_combined_categories`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListCombinedCategoriesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`list_combos`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1355,6 +1807,19 @@ pub enum ListCombosError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum ListDealsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`list_dose_presets`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ListDosePresetsError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1481,6 +1946,19 @@ pub enum PatchRuleError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`preview_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PreviewChoiceError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`preview_menu_item`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1503,6 +1981,7 @@ pub enum PutAllowedAddonsError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1530,6 +2009,28 @@ pub enum PutBranchChannelsError {
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
     Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_branch_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutBranchDoseStopsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_choice`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutChoiceError {
+    Status409(models::ErrorBody),
+    Status422(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
 
@@ -1563,6 +2064,45 @@ pub enum PutItemOptionsError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum PutMealError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_menu_item_dose`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutMenuItemDoseError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_menu_item_dose_stops`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutMenuItemDoseStopsError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`put_modifier_group_amount`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PutModifierGroupAmountError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1676,6 +2216,45 @@ pub enum ReorderCategoriesError {
     UnknownValue(serde_json::Value),
 }
 
+/// struct for typed errors of method [`reorder_combined_categories`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ReorderCombinedCategoriesError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`set_category_image`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SetCategoryImageError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`show_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ShowCombinedCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
 /// struct for typed errors of method [`update_addon_item`]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1685,6 +2264,7 @@ pub enum UpdateAddonItemError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1698,6 +2278,7 @@ pub enum UpdateAddonSlotError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1706,6 +2287,19 @@ pub enum UpdateAddonSlotError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum UpdateCategoryError {
+    Status400(models::ErrorBody),
+    Status401(models::ErrorBody),
+    Status403(models::ErrorBody),
+    Status404(models::ErrorBody),
+    Status409(models::ErrorBody),
+    Status500(models::ErrorBody),
+    UnknownValue(serde_json::Value),
+}
+
+/// struct for typed errors of method [`update_combined_category`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum UpdateCombinedCategoryError {
     Status400(models::ErrorBody),
     Status401(models::ErrorBody),
     Status403(models::ErrorBody),
@@ -1763,6 +2357,7 @@ pub enum UpdateOptionalFieldError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1776,6 +2371,7 @@ pub enum UpsertAddonOverrideError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1789,6 +2385,7 @@ pub enum UpsertBranchAddonOverrideError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1802,6 +2399,7 @@ pub enum UpsertBranchMenuOverrideError {
     Status403(models::ErrorBody),
     Status404(models::ErrorBody),
     Status409(models::ErrorBody),
+    Status410(models::ErrorBody),
     Status500(models::ErrorBody),
     UnknownValue(serde_json::Value),
 }
@@ -1863,6 +2461,55 @@ pub async fn apply_rules(
     }
 }
 
+pub async fn bulk_menu(
+    configuration: &configuration::Configuration,
+    params: BulkMenuParams,
+) -> Result<models::BulkMenuResponse, Error<BulkMenuError>> {
+    let uri_str = format!("{}/menu/bulk", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref param_value) = params.dry_run {
+        req_builder = req_builder.query(&[("dry_run", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.bulk_menu_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BulkMenuResponse`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BulkMenuResponse`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<BulkMenuError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn catalog_sync(
     configuration: &configuration::Configuration,
     params: CatalogSyncParams,
@@ -1905,6 +2552,55 @@ pub async fn catalog_sync(
     } else {
         let content = resp.text().await?;
         let entity: Option<CatalogSyncError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn clear_category_image(
+    configuration: &configuration::Configuration,
+    params: ClearCategoryImageParams,
+) -> Result<models::Category, Error<ClearCategoryImageError>> {
+    let uri_str = format!(
+        "{}/categories/{id}/image",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Category`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Category`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ClearCategoryImageError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -1962,7 +2658,7 @@ pub async fn combo_economics(
 pub async fn create_addon_item(
     configuration: &configuration::Configuration,
     params: CreateAddonItemParams,
-) -> Result<models::AddonItem, Error<CreateAddonItemError>> {
+) -> Result<(), Error<CreateAddonItemError>> {
     let uri_str = format!("{}/addon-items", configuration.base_path);
     let mut req_builder = configuration
         .client
@@ -1980,20 +2676,9 @@ pub async fn create_addon_item(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AddonItem`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AddonItem`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateAddonItemError> = serde_json::from_str(&content).ok();
@@ -2008,7 +2693,7 @@ pub async fn create_addon_item(
 pub async fn create_addon_slot(
     configuration: &configuration::Configuration,
     params: CreateAddonSlotParams,
-) -> Result<models::AddonSlot, Error<CreateAddonSlotError>> {
+) -> Result<(), Error<CreateAddonSlotError>> {
     let uri_str = format!(
         "{}/menu-items/{id}/addon-slots",
         configuration.base_path,
@@ -2030,20 +2715,9 @@ pub async fn create_addon_slot(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AddonSlot`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AddonSlot`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateAddonSlotError> = serde_json::from_str(&content).ok();
@@ -2139,6 +2813,98 @@ pub async fn create_category(
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn create_choice(
+    configuration: &configuration::Configuration,
+    params: CreateChoiceParams,
+) -> Result<models::ChoiceDoc, Error<CreateChoiceError>> {
+    let uri_str = format!("{}/choices", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.create_choice_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoiceDoc`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoiceDoc`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreateChoiceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn create_combined_category(
+    configuration: &configuration::Configuration,
+    params: CreateCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<CreateCombinedCategoryError>> {
+    let uri_str = format!("{}/combined-categories", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.create_combined_category_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<CreateCombinedCategoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -2384,7 +3150,7 @@ pub async fn create_option(
 pub async fn create_optional_field(
     configuration: &configuration::Configuration,
     params: CreateOptionalFieldParams,
-) -> Result<models::OptionalField, Error<CreateOptionalFieldError>> {
+) -> Result<(), Error<CreateOptionalFieldError>> {
     let uri_str = format!(
         "{}/menu-items/{id}/optionals",
         configuration.base_path,
@@ -2406,20 +3172,9 @@ pub async fn create_optional_field(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::OptionalField`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::OptionalField`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateOptionalFieldError> = serde_json::from_str(&content).ok();
@@ -2705,6 +3460,56 @@ pub async fn delete_branch_channels(
     }
 }
 
+pub async fn delete_branch_dose_stops(
+    configuration: &configuration::Configuration,
+    params: DeleteBranchDoseStopsParams,
+) -> Result<Vec<models::BranchDoseStops>, Error<DeleteBranchDoseStopsError>> {
+    let uri_str = format!(
+        "{}/branch-dose-stops/{bid}/{gid}",
+        configuration.base_path,
+        bid = crate::apis::urlencode(params.bid),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteBranchDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn delete_branch_menu_override(
     configuration: &configuration::Configuration,
     params: DeleteBranchMenuOverrideParams,
@@ -2771,6 +3576,82 @@ pub async fn delete_category(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_choice(
+    configuration: &configuration::Configuration,
+    params: DeleteChoiceParams,
+) -> Result<(), Error<DeleteChoiceError>> {
+    let uri_str = format!(
+        "{}/choices/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteChoiceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_combined_category(
+    configuration: &configuration::Configuration,
+    params: DeleteCombinedCategoryParams,
+) -> Result<(), Error<DeleteCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteCombinedCategoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -2924,6 +3805,94 @@ pub async fn delete_menu_item(
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteMenuItemError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_menu_item_dose_stops(
+    configuration: &configuration::Configuration,
+    params: DeleteMenuItemDoseStopsParams,
+) -> Result<Vec<models::ItemDose>, Error<DeleteMenuItemDoseStopsError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses/{gid}/stops",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteMenuItemDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn delete_modifier_group_amount(
+    configuration: &configuration::Configuration,
+    params: DeleteModifierGroupAmountParams,
+) -> Result<(), Error<DeleteModifierGroupAmountError>> {
+    let uri_str = format!(
+        "{}/modifier-groups/{gid}/amount",
+        configuration.base_path,
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+
+    if !status.is_client_error() && !status.is_server_error() {
+        Ok(())
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<DeleteModifierGroupAmountError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -3313,6 +4282,97 @@ pub async fn get_base_usage(
     }
 }
 
+pub async fn get_category_image_art(
+    configuration: &configuration::Configuration,
+    params: GetCategoryImageArtParams,
+) -> Result<String, Error<GetCategoryImageArtError>> {
+    let uri_str = format!(
+        "{}/category-images/{file}",
+        configuration.base_path,
+        file = crate::apis::urlencode(params.file)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `String`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `String`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetCategoryImageArtError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn get_choice(
+    configuration: &configuration::Configuration,
+    params: GetChoiceParams,
+) -> Result<models::ChoiceDoc, Error<GetChoiceError>> {
+    let uri_str = format!(
+        "{}/choices/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoiceDoc`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoiceDoc`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetChoiceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn get_combo(
     configuration: &configuration::Configuration,
     params: GetComboParams,
@@ -3504,6 +4564,53 @@ pub async fn get_menu_item(
     }
 }
 
+pub async fn get_menu_item_doses(
+    configuration: &configuration::Configuration,
+    params: GetMenuItemDosesParams,
+) -> Result<Vec<models::ItemDose>, Error<GetMenuItemDosesError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<GetMenuItemDosesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn get_menu_lint(
     configuration: &configuration::Configuration,
     params: GetMenuLintParams,
@@ -3687,6 +4794,54 @@ pub async fn get_studio(
     }
 }
 
+pub async fn hide_combined_category(
+    configuration: &configuration::Configuration,
+    params: HideCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<HideCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}/hidden-branches/{branch_id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<HideCombinedCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn list_addon_catalog(
     configuration: &configuration::Configuration,
     params: ListAddonCatalogParams,
@@ -3814,7 +4969,7 @@ pub async fn list_addon_items(
 pub async fn list_addon_overrides(
     configuration: &configuration::Configuration,
     params: ListAddonOverridesParams,
-) -> Result<Vec<models::AddonOverride>, Error<ListAddonOverridesError>> {
+) -> Result<(), Error<ListAddonOverridesError>> {
     let uri_str = format!(
         "{}/menu-items/{id}/overrides",
         configuration.base_path,
@@ -3833,20 +4988,9 @@ pub async fn list_addon_overrides(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::AddonOverride&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::AddonOverride&gt;`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<ListAddonOverridesError> = serde_json::from_str(&content).ok();
@@ -3991,6 +5135,50 @@ pub async fn list_branch_addon_overrides(
     }
 }
 
+pub async fn list_branch_dose_stops(
+    configuration: &configuration::Configuration,
+    params: ListBranchDoseStopsParams,
+) -> Result<Vec<models::BranchDoseStops>, Error<ListBranchDoseStopsError>> {
+    let uri_str = format!("{}/branch-dose-stops", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("branch_id", &params.branch_id.to_string())]);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListBranchDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn list_branch_menu_overrides(
     configuration: &configuration::Configuration,
     params: ListBranchMenuOverridesParams,
@@ -4071,6 +5259,187 @@ pub async fn list_categories(
     } else {
         let content = resp.text().await?;
         let entity: Option<ListCategoriesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_category_images(
+    configuration: &configuration::Configuration,
+) -> Result<models::CategoryImageCatalog, Error<ListCategoryImagesError>> {
+    let uri_str = format!("{}/category-images", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CategoryImageCatalog`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CategoryImageCatalog`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListCategoryImagesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_choice_templates(
+    configuration: &configuration::Configuration,
+    params: ListChoiceTemplatesParams,
+) -> Result<Vec<models::TemplateOffer>, Error<ListChoiceTemplatesError>> {
+    let uri_str = format!("{}/choice-templates", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.item_id {
+        req_builder = req_builder.query(&[("item_id", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::TemplateOffer&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::TemplateOffer&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListChoiceTemplatesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_choices(
+    configuration: &configuration::Configuration,
+    params: ListChoicesParams,
+) -> Result<Vec<models::ChoiceSummary>, Error<ListChoicesError>> {
+    let uri_str = format!("{}/choices", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref param_value) = params.org_id {
+        req_builder = req_builder.query(&[("org_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.item_id {
+        req_builder = req_builder.query(&[("item_id", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ChoiceSummary&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ChoiceSummary&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListChoicesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_combined_categories(
+    configuration: &configuration::Configuration,
+    params: ListCombinedCategoriesParams,
+) -> Result<Vec<models::CombinedCategory>, Error<ListCombinedCategoriesError>> {
+    let uri_str = format!("{}/combined-categories", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    req_builder = req_builder.query(&[("org_id", &params.org_id.to_string())]);
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListCombinedCategoriesError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -4175,6 +5544,48 @@ pub async fn list_deals(
     } else {
         let content = resp.text().await?;
         let entity: Option<ListDealsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn list_dose_presets(
+    configuration: &configuration::Configuration,
+) -> Result<Vec<models::DosePreset>, Error<ListDosePresetsError>> {
+    let uri_str = format!("{}/dose-presets", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::DosePreset&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::DosePreset&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ListDosePresetsError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -4314,6 +5725,9 @@ pub async fn list_menu_items(
     }
     if let Some(ref param_value) = params.branch_id {
         req_builder = req_builder.query(&[("branch_id", &param_value.to_string())]);
+    }
+    if let Some(ref param_value) = params.shape {
+        req_builder = req_builder.query(&[("shape", &param_value.to_string())]);
     }
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -4640,6 +6054,55 @@ pub async fn patch_rule(
     }
 }
 
+pub async fn preview_choice(
+    configuration: &configuration::Configuration,
+    params: PreviewChoiceParams,
+) -> Result<models::ChoicePreview, Error<PreviewChoiceError>> {
+    let uri_str = format!("{}/choices/preview", configuration.base_path);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
+
+    if let Some(ref param_value) = params.lang {
+        req_builder = req_builder.query(&[("lang", &param_value.to_string())]);
+    }
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.choice_doc);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoicePreview`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoicePreview`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PreviewChoiceError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn preview_menu_item(
     configuration: &configuration::Configuration,
     params: PreviewMenuItemParams,
@@ -4693,7 +6156,7 @@ pub async fn preview_menu_item(
 pub async fn put_allowed_addons(
     configuration: &configuration::Configuration,
     params: PutAllowedAddonsParams,
-) -> Result<Vec<String>, Error<PutAllowedAddonsError>> {
+) -> Result<(), Error<PutAllowedAddonsError>> {
     let uri_str = format!(
         "{}/menu-items/{id}/allowed-addons",
         configuration.base_path,
@@ -4713,20 +6176,9 @@ pub async fn put_allowed_addons(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;String&gt;`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;String&gt;`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<PutAllowedAddonsError> = serde_json::from_str(&content).ok();
@@ -4815,6 +6267,103 @@ pub async fn put_branch_channels(
     } else {
         let content = resp.text().await?;
         let entity: Option<PutBranchChannelsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_branch_dose_stops(
+    configuration: &configuration::Configuration,
+    params: PutBranchDoseStopsParams,
+) -> Result<Vec<models::BranchDoseStops>, Error<PutBranchDoseStopsError>> {
+    let uri_str = format!(
+        "{}/branch-dose-stops/{bid}/{gid}",
+        configuration.base_path,
+        bid = crate::apis::urlencode(params.bid),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.dose_stops_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::BranchDoseStops&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutBranchDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_choice(
+    configuration: &configuration::Configuration,
+    params: PutChoiceParams,
+) -> Result<models::ChoiceDoc, Error<PutChoiceError>> {
+    let uri_str = format!(
+        "{}/choices/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.choice_doc);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::ChoiceDoc`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::ChoiceDoc`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutChoiceError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -4938,6 +6487,153 @@ pub async fn put_meal(
     } else {
         let content = resp.text().await?;
         let entity: Option<PutMealError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_menu_item_dose(
+    configuration: &configuration::Configuration,
+    params: PutMenuItemDoseParams,
+) -> Result<Vec<models::ItemDose>, Error<PutMenuItemDoseError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses/{gid}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.item_dose_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutMenuItemDoseError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn put_menu_item_dose_stops(
+    configuration: &configuration::Configuration,
+    params: PutMenuItemDoseStopsParams,
+) -> Result<Vec<models::ItemDose>, Error<PutMenuItemDoseStopsError>> {
+    let uri_str = format!(
+        "{}/menu-items/{id}/doses/{gid}/stops",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.dose_stops_input);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::ItemDose&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutMenuItemDoseStopsError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+/// The group becomes additive (a dose deducts its option's recipe times the amount). 409 `DOSE_GROUP_SWAPS` for a swap group.
+pub async fn put_modifier_group_amount(
+    configuration: &configuration::Configuration,
+    params: PutModifierGroupAmountParams,
+) -> Result<models::GroupAmount, Error<PutModifierGroupAmountError>> {
+    let uri_str = format!(
+        "{}/modifier-groups/{gid}/amount",
+        configuration.base_path,
+        gid = crate::apis::urlencode(params.gid)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.group_amount);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::GroupAmount`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::GroupAmount`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<PutModifierGroupAmountError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -5318,10 +7014,152 @@ pub async fn reorder_categories(
     }
 }
 
+pub async fn reorder_combined_categories(
+    configuration: &configuration::Configuration,
+    params: ReorderCombinedCategoriesParams,
+) -> Result<Vec<models::CombinedCategory>, Error<ReorderCombinedCategoriesError>> {
+    let uri_str = format!("{}/combined-categories/order", configuration.base_path);
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.reorder_combined_categories_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `Vec&lt;models::CombinedCategory&gt;`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ReorderCombinedCategoriesError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn set_category_image(
+    configuration: &configuration::Configuration,
+    params: SetCategoryImageParams,
+) -> Result<models::Category, Error<SetCategoryImageError>> {
+    let uri_str = format!(
+        "{}/categories/{id}/image",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.set_category_image_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::Category`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::Category`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<SetCategoryImageError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn show_combined_category(
+    configuration: &configuration::Configuration,
+    params: ShowCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<ShowCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}/hidden-branches/{branch_id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id),
+        branch_id = crate::apis::urlencode(params.branch_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<ShowCombinedCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
 pub async fn update_addon_item(
     configuration: &configuration::Configuration,
     params: UpdateAddonItemParams,
-) -> Result<models::AddonItem, Error<UpdateAddonItemError>> {
+) -> Result<(), Error<UpdateAddonItemError>> {
     let uri_str = format!(
         "{}/addon-items/{id}",
         configuration.base_path,
@@ -5343,20 +7181,9 @@ pub async fn update_addon_item(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AddonItem`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AddonItem`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateAddonItemError> = serde_json::from_str(&content).ok();
@@ -5371,7 +7198,7 @@ pub async fn update_addon_item(
 pub async fn update_addon_slot(
     configuration: &configuration::Configuration,
     params: UpdateAddonSlotParams,
-) -> Result<models::AddonSlot, Error<UpdateAddonSlotError>> {
+) -> Result<(), Error<UpdateAddonSlotError>> {
     let uri_str = format!(
         "{}/menu-items/{id}/addon-slots/{slot_id}",
         configuration.base_path,
@@ -5394,20 +7221,9 @@ pub async fn update_addon_slot(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AddonSlot`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AddonSlot`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateAddonSlotError> = serde_json::from_str(&content).ok();
@@ -5461,6 +7277,56 @@ pub async fn update_category(
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateCategoryError> = serde_json::from_str(&content).ok();
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
+    }
+}
+
+pub async fn update_combined_category(
+    configuration: &configuration::Configuration,
+    params: UpdateCombinedCategoryParams,
+) -> Result<models::CombinedCategory, Error<UpdateCombinedCategoryError>> {
+    let uri_str = format!(
+        "{}/combined-categories/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(params.id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
+
+    if let Some(ref user_agent) = configuration.user_agent {
+        req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
+    }
+    if let Some(ref token) = configuration.bearer_access_token {
+        req_builder = req_builder.bearer_auth(token.to_owned());
+    };
+    req_builder = req_builder.json(&params.update_combined_category_request);
+
+    let req = req_builder.build()?;
+    let resp = configuration.client.execute(req).await?;
+
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream");
+    let content_type = super::ContentType::from(content_type);
+
+    if !status.is_client_error() && !status.is_server_error() {
+        let content = resp.text().await?;
+        match content_type {
+            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
+            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::CombinedCategory`"))),
+            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::CombinedCategory`")))),
+        }
+    } else {
+        let content = resp.text().await?;
+        let entity: Option<UpdateCombinedCategoryError> = serde_json::from_str(&content).ok();
         Err(Error::ResponseError(ResponseContent {
             status,
             content,
@@ -5618,7 +7484,7 @@ pub async fn update_menu_item(
 pub async fn update_optional_field(
     configuration: &configuration::Configuration,
     params: UpdateOptionalFieldParams,
-) -> Result<models::OptionalField, Error<UpdateOptionalFieldError>> {
+) -> Result<(), Error<UpdateOptionalFieldError>> {
     let uri_str = format!(
         "{}/menu-items/{id}/optionals/{field_id}",
         configuration.base_path,
@@ -5641,20 +7507,9 @@ pub async fn update_optional_field(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::OptionalField`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::OptionalField`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateOptionalFieldError> = serde_json::from_str(&content).ok();
@@ -5669,7 +7524,7 @@ pub async fn update_optional_field(
 pub async fn upsert_addon_override(
     configuration: &configuration::Configuration,
     params: UpsertAddonOverrideParams,
-) -> Result<models::AddonOverride, Error<UpsertAddonOverrideError>> {
+) -> Result<(), Error<UpsertAddonOverrideError>> {
     let uri_str = format!(
         "{}/menu-items/{id}/overrides",
         configuration.base_path,
@@ -5691,20 +7546,9 @@ pub async fn upsert_addon_override(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::AddonOverride`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::AddonOverride`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpsertAddonOverrideError> = serde_json::from_str(&content).ok();
@@ -5719,7 +7563,7 @@ pub async fn upsert_addon_override(
 pub async fn upsert_branch_addon_override(
     configuration: &configuration::Configuration,
     params: UpsertBranchAddonOverrideParams,
-) -> Result<models::BranchAddonOverride, Error<UpsertBranchAddonOverrideError>> {
+) -> Result<(), Error<UpsertBranchAddonOverrideError>> {
     let uri_str = format!("{}/branch-addon-overrides", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
 
@@ -5735,20 +7579,9 @@ pub async fn upsert_branch_addon_override(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BranchAddonOverride`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BranchAddonOverride`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpsertBranchAddonOverrideError> = serde_json::from_str(&content).ok();
@@ -5763,7 +7596,7 @@ pub async fn upsert_branch_addon_override(
 pub async fn upsert_branch_menu_override(
     configuration: &configuration::Configuration,
     params: UpsertBranchMenuOverrideParams,
-) -> Result<models::BranchMenuOverride, Error<UpsertBranchMenuOverrideError>> {
+) -> Result<(), Error<UpsertBranchMenuOverrideError>> {
     let uri_str = format!("{}/branch-menu-overrides", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
 
@@ -5779,20 +7612,9 @@ pub async fn upsert_branch_menu_override(
     let resp = configuration.client.execute(req).await?;
 
     let status = resp.status();
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("application/octet-stream");
-    let content_type = super::ContentType::from(content_type);
 
     if !status.is_client_error() && !status.is_server_error() {
-        let content = resp.text().await?;
-        match content_type {
-            ContentType::Json => serde_json::from_str(&content).map_err(Error::from),
-            ContentType::Text => return Err(Error::from(serde_json::Error::custom("Received `text/plain` content type response that cannot be converted to `models::BranchMenuOverride`"))),
-            ContentType::Unsupported(unknown_type) => return Err(Error::from(serde_json::Error::custom(format!("Received `{unknown_type}` content type response that cannot be converted to `models::BranchMenuOverride`")))),
-        }
+        Ok(())
     } else {
         let content = resp.text().await?;
         let entity: Option<UpsertBranchMenuOverrideError> = serde_json::from_str(&content).ok();

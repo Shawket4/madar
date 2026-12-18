@@ -9,18 +9,21 @@
 //! views cross as their own JSON (the shape the backend serves), and its
 //! answers come back as JSON: `{"Ok": …}` or `{"Err": …}`.
 
-use chrono::{DateTime, NaiveDate, Utc};
 use flutter_rust_bridge::frb;
+use madar_time::ext::{DateExt, InstantExt};
+use madar_time::{wire, Date};
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{de::DeserializeOwned, Serialize};
 
-fn ymd(s: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
+fn ymd(s: &str) -> Option<Date> {
+    wire::parse_date_ymd(s)
 }
 
-fn zone(name: &str) -> Option<chrono_tz::Tz> {
-    name.parse().ok()
+/// An IANA zone name as a zone (madar-time's `parse_zone`): an offset such as
+/// `+03:00` is not one, so it reads as unknown.
+fn zone(name: &str) -> Option<madar_time::Tz> {
+    madar_time::parse_zone(name)
 }
 
 /// `x` as the decimal it prints as; `None` for NaN or an infinity.
@@ -58,8 +61,8 @@ fn parse_err(e: serde_json::Error) -> String {
 /// zone or instant.
 #[frb(sync)]
 pub fn business_date(tz_name: String, at_ms: i64) -> Option<String> {
-    let at = DateTime::<Utc>::from_timestamp_millis(at_ms)?;
-    Some(madar_time::business_date_of(zone(&tz_name)?, at).to_string())
+    let at = wire::from_unix_millis(at_ms)?;
+    Some(madar_time::business_date_of(zone(&tz_name)?, at).ymd())
 }
 
 /// A branch-local calendar day as an instant range: start inclusive, end
@@ -73,15 +76,15 @@ pub struct DayBounds {
 pub fn day_bounds(tz_name: String, date: String) -> Option<DayBounds> {
     let (start, end) = madar_time::day_bounds(zone(&tz_name)?, ymd(&date)?);
     Some(DayBounds {
-        start_ms: start.timestamp_millis(),
-        end_ms: end.timestamp_millis(),
+        start_ms: start.unix_millis(),
+        end_ms: end.unix_millis(),
     })
 }
 
 /// The first day of `date`'s week (weeks start on Saturday), `YYYY-MM-DD`.
 #[frb(sync)]
 pub fn week_start(date: String) -> Option<String> {
-    Some(madar_time::week_start(ymd(&date)?).to_string())
+    Some(madar_time::week_start(ymd(&date)?).ymd())
 }
 
 /// An instant on a zone's wall clock: its date (`YYYY-MM-DD`), hour (0–23)
@@ -95,10 +98,10 @@ pub struct LocalParts {
 /// `None` for an unknown zone or instant.
 #[frb(sync)]
 pub fn local_parts(tz_name: String, at_ms: i64) -> Option<LocalParts> {
-    let at = DateTime::<Utc>::from_timestamp_millis(at_ms)?;
+    let at = wire::from_unix_millis(at_ms)?;
     let p = madar_time::local_parts(zone(&tz_name)?, at);
     Some(LocalParts {
-        date: p.date.to_string(),
+        date: p.date.ymd(),
         hour: p.hour,
         minute: p.minute,
     })
@@ -109,7 +112,7 @@ pub fn local_parts(tz_name: String, at_ms: i64) -> Option<LocalParts> {
 /// skipped one moves forward by the gap); `None` for an unknown zone or date.
 #[frb(sync)]
 pub fn local_instant(tz_name: String, date: String, hour: u32, minute: u32) -> Option<i64> {
-    Some(madar_time::local_instant(zone(&tz_name)?, ymd(&date)?, hour, minute).timestamp_millis())
+    Some(madar_time::local_instant(zone(&tz_name)?, ymd(&date)?, hour, minute).unix_millis())
 }
 
 // ── Pay period (madar-dawam) ──────────────────────────────────────────
@@ -124,8 +127,8 @@ pub struct PayPeriod {
 pub fn pay_period(day: String, start_day: i64) -> Option<PayPeriod> {
     let (from, to) = madar_dawam::pay::period_window(ymd(&day)?, start_day);
     Some(PayPeriod {
-        from: from.to_string(),
-        to: to.to_string(),
+        from: from.ymd(),
+        to: to.ymd(),
     })
 }
 
@@ -178,8 +181,8 @@ pub struct FirstPay {
 pub fn first_pay(monthly: i64, hire_date: String, start_day: i64) -> Option<FirstPay> {
     let p = madar_dawam::salary::first_pay(monthly, ymd(&hire_date)?, start_day);
     Some(FirstPay {
-        from: p.from.to_string(),
-        to: p.to.to_string(),
+        from: p.from.ymd(),
+        to: p.to.ymd(),
         days: p.days,
         period_days: p.period_days,
         piastres: p.piastres,
@@ -384,18 +387,20 @@ pub fn extras_per_unit(addons: Vec<LineAddon>, optionals: Vec<i64>) -> i64 {
     let addons: Vec<madar_money::line::Addon> = addons
         .into_iter()
         .map(|a| madar_money::line::Addon {
-            price_modifier: a.price_modifier,
+            price_modifier: madar_money::Minor::new(a.price_modifier),
             quantity: a.quantity,
         })
         .collect();
-    madar_money::line::extras_per_unit(&addons, &optionals)
+    let optionals: Vec<madar_money::Minor> =
+        optionals.into_iter().map(madar_money::Minor::new).collect();
+    madar_money::line::extras_per_unit(&addons, &optionals).get()
 }
 
 /// A line as charged, before any reward: one unit's charged price ×
 /// quantity.
 #[frb(sync)]
 pub fn charged_subtotal(charged_per_unit: i64, quantity: i64) -> i64 {
-    madar_money::line::charged_subtotal(charged_per_unit, quantity)
+    madar_money::line::charged_subtotal(madar_money::Minor::new(charged_per_unit), quantity).get()
 }
 
 // ── Recipe cost (madar-money `cost`) ──────────────────────────────────
@@ -761,6 +766,32 @@ pub fn price_options(view_json: String, selection_json: String) -> String {
     json(&madar_catalog::price_options(&view, &selection))
 }
 
+// ── The menu's order (madar-catalog `order`) ──────────────────────────
+
+/// The positions of `items` in the order a reader in `locale` sees the menu
+/// (madar-catalog's `order::item_order`; owner, 2026-12-04): by category in
+/// the manager's order, then A to Z by the name they read, then the id; an
+/// item with no category, or whose category is not in `categories` or is
+/// switched off there, after the rest. Both lists cross as the API's own rows
+/// (`/menu-items`, `/categories`; other fields are ignored, deleted
+/// categories left out): `order[0]` is the index of the first item shown.
+/// Empty for a list that does not parse, so the caller keeps the order it has.
+#[frb(sync)]
+pub fn item_order(items_json: String, categories_json: String, locale: String) -> Vec<u32> {
+    let Ok(items) = serde_json::from_str::<Vec<madar_catalog::order::Item>>(&items_json) else {
+        return Vec::new();
+    };
+    let Ok(categories) =
+        serde_json::from_str::<Vec<madar_catalog::order::Category>>(&categories_json)
+    else {
+        return Vec::new();
+    };
+    madar_catalog::order::item_order(&items, &categories, &locale)
+        .into_iter()
+        .map(|i| i as u32)
+        .collect()
+}
+
 /// The ids of the combo's slots that take the item (madar-catalog's
 /// `combo::choice_for`: its own item choice, else its category's), in order;
 /// none for a combo that does not parse.
@@ -798,6 +829,62 @@ pub fn combo_quote(combo_json: String, picks_json: String, n: i64) -> String {
     json(&madar_catalog::combo::quote(&combo, &picks, n))
 }
 
+// ── Combined categories (madar-catalog `combined`) ────────────────────
+// A POS-only selling shortcut: one entry of the till's category row that
+// opens the items of several categories. The dashboard lists them and
+// previews what a till shows with the same rule the till runs.
+
+/// The combined categories a manager lists, in order, as JSON
+/// `[{"index": n, "hidden": bool}]` (`index` is the position in
+/// `combined_json`, the `/combined-categories` array). No `branch`: the
+/// organization's own. A branch: the organization's (each flagged when that
+/// branch hides it), then the branch's own. `[]` for input that does not parse.
+#[frb(sync)]
+pub fn combined_listed(combined_json: String, branch: Option<String>, locale: String) -> String {
+    let Ok(all) = serde_json::from_str::<Vec<madar_catalog::combined::Combined>>(&combined_json)
+    else {
+        return "[]".into();
+    };
+    serde_json::to_string(&madar_catalog::combined::listed(
+        &all,
+        branch.as_deref(),
+        &locale,
+    ))
+    .unwrap_or_else(|_| "[]".into())
+}
+
+/// What the tills of `branch` (none: a branch with no setup of its own) show
+/// for these combined categories, in order, as JSON `[CombinedShown]`: each
+/// with its name for a reader in `locale`, its member categories as headed
+/// sections and its picture; one with nothing to sell is left out. The
+/// categories and the items are the API's arrays as they are. `[]` for input
+/// that does not parse.
+#[frb(sync)]
+pub fn combined_shown(
+    combined_json: String,
+    branch: Option<String>,
+    categories_json: String,
+    items_json: String,
+    locale: String,
+) -> String {
+    use madar_catalog::combined::{Combined, MenuCategory, MenuItem};
+    let (Ok(all), Ok(categories), Ok(items)) = (
+        serde_json::from_str::<Vec<Combined>>(&combined_json),
+        serde_json::from_str::<Vec<MenuCategory>>(&categories_json),
+        serde_json::from_str::<Vec<MenuItem>>(&items_json),
+    ) else {
+        return "[]".into();
+    };
+    serde_json::to_string(&madar_catalog::combined::shown(
+        &all,
+        branch.as_deref(),
+        &categories,
+        &items,
+        &locale,
+    ))
+    .unwrap_or_else(|_| "[]".into())
+}
+
 // ── The menu import (madar-menu) ──────────────────────────────────────
 
 /// A Foodics console export read into a bulk menu: each file's text, in any
@@ -829,4 +916,108 @@ pub fn replace_sentence(org_name: String, lang: String) -> String {
 #[frb(sync)]
 pub fn confirms_replace(org_name: String, typed: String) -> bool {
     madar_menu::confirms_replace(&org_name, &typed)
+}
+
+// ── Paged lists (madar-paging) ────────────────────────────────────────
+
+/// The rows-per-page choices, the same on every list.
+#[frb(sync)]
+pub fn paging_sizes() -> Vec<u32> {
+    madar_paging::SIZES.to_vec()
+}
+
+/// Rows per page where nobody chose: 25.
+#[frb(sync)]
+pub fn paging_default_size() -> u32 {
+    madar_paging::DEFAULT_SIZE
+}
+
+/// A stored or requested size as an allowed one (anything else is the
+/// default).
+#[frb(sync)]
+pub fn paging_normalize_size(requested: i64) -> u32 {
+    madar_paging::normalize_size(requested)
+}
+
+/// The page (1-based) that keeps the first visible row on screen when the
+/// size changes.
+#[frb(sync)]
+pub fn paging_resize(page: i64, old_size: i64, new_size: i64) -> u32 {
+    madar_paging::page_after_resize(page, old_size, new_size)
+}
+
+/// What was typed into "Go to page", clamped into `1..=last_page`; `None`
+/// when it is not a whole number (rejected: the list stays where it is).
+#[frb(sync)]
+pub fn paging_go_to(typed: String, last_page: u32) -> Option<u32> {
+    madar_paging::go_to(&typed, last_page)
+}
+
+/// Everything a pager draws (madar-paging `View`). Pages are 1-based;
+/// `window` holds page numbers, and `0` for a gap.
+pub struct PagingView {
+    pub page: u32,
+    pub size: u32,
+    /// `None` when the total is unknown.
+    pub page_count: Option<u32>,
+    /// The last page "Go to page" may reach.
+    pub last_page: u32,
+    /// The first and last row shown, counted from 1; both 0 on an empty page.
+    pub from: u64,
+    pub to: u64,
+    /// `None` when unknown.
+    pub total: Option<u64>,
+    pub has_prev: bool,
+    pub has_next: bool,
+    pub window: Vec<u32>,
+}
+
+/// The pager for a list. `total` is the row count of the whole filtered
+/// list, or `None` when the list cannot know it (then `shown`, the rows on
+/// this page, and `has_more`, rows exist past it, stand in); with `has_more`
+/// a `total` is only the rows loaded so far. `slots` is how many cells the
+/// numbered window may use.
+#[frb(sync)]
+pub fn paging_view(
+    page: i64,
+    size: i64,
+    total: Option<i64>,
+    shown: u32,
+    has_more: bool,
+    slots: u32,
+) -> PagingView {
+    let v = madar_paging::view(&madar_paging::Query {
+        page,
+        size,
+        total: total.map(|t| u64::try_from(t).unwrap_or(0)),
+        shown,
+        has_more,
+        slots,
+    });
+    PagingView {
+        page: v.page,
+        size: v.size,
+        page_count: v.page_count,
+        last_page: v.last_page,
+        from: v.from,
+        to: v.to,
+        total: v.total,
+        has_prev: v.has_prev,
+        has_next: v.has_next,
+        window: v.window.into_iter().map(u32::from).collect(),
+    }
+}
+
+/// The row count from which an export is large (the dashboards ask before
+/// starting it).
+#[frb(sync)]
+pub fn large_export_rows() -> u32 {
+    u32::try_from(madar_paging::LARGE_EXPORT_ROWS).unwrap_or(u32::MAX)
+}
+
+/// Whether an export of `rows` rows is large: confirmed first, never
+/// refused.
+#[frb(sync)]
+pub fn is_large_export(rows: i64) -> bool {
+    madar_paging::is_large_export(u64::try_from(rows).unwrap_or(0))
 }

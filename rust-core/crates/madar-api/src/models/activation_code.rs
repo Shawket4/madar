@@ -19,9 +19,9 @@ pub struct ActivationCode {
     #[serde(rename = "code")]
     pub code: String,
     #[serde(rename = "created_at")]
-    pub created_at: chrono::DateTime<chrono::FixedOffset>,
+    pub created_at: String,
     #[serde(rename = "expires_at")]
-    pub expires_at: chrono::DateTime<chrono::FixedOffset>,
+    pub expires_at: String,
     #[serde(rename = "id")]
     pub id: uuid::Uuid,
     #[serde(rename = "kind")]
@@ -39,7 +39,7 @@ pub struct ActivationCode {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub revoked_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub revoked_at: Option<Option<String>>,
     /// The branch-plan slot this code fills, when it was made from the branch builder. The device that uses it takes the slot.
     #[serde(
         rename = "slot_id",
@@ -56,7 +56,7 @@ pub struct ActivationCode {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub used_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub used_at: Option<Option<String>>,
     #[serde(
         rename = "used_by_device",
         default,
@@ -70,8 +70,8 @@ impl ActivationCode {
     pub fn new(
         branch_id: uuid::Uuid,
         code: String,
-        created_at: chrono::DateTime<chrono::FixedOffset>,
-        expires_at: chrono::DateTime<chrono::FixedOffset>,
+        created_at: String,
+        expires_at: String,
         id: uuid::Uuid,
         kind: models::DeviceKind,
         state: models::ActivationCodeState,

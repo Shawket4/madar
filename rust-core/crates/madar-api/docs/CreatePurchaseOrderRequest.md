@@ -4,7 +4,8 @@
 
 Name | Type | Description | Notes
 ------------ | ------------- | ------------- | -------------
-**expected_at** | Option<**chrono::DateTime<chrono::FixedOffset>**> |  | [optional]
+**client_ref** | Option<**uuid::Uuid**> | Client-minted idempotency key (sweep T4): the same save sent again with it is answered with the first answer, never recorded twice. | [optional]
+**expected_at** | Option<**String**> |  | [optional]
 **lines** | [**Vec<models::PoLineInput>**](POLineInput.md) |  | 
 **note** | Option<**String**> |  | [optional]
 **reference** | Option<**String**> |  | [optional]

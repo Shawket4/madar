@@ -16,7 +16,7 @@ pub struct LabourDay {
     #[serde(rename = "branch_id")]
     pub branch_id: uuid::Uuid,
     #[serde(rename = "date")]
-    pub date: chrono::NaiveDate,
+    pub date: String,
     /// From the clock: worked minutes at each person's minute rate, plus the overtime premium. The payslip stays the final word.
     #[serde(rename = "labour_piastres")]
     pub labour_piastres: i64,
@@ -36,7 +36,7 @@ pub struct LabourDay {
 impl LabourDay {
     pub fn new(
         branch_id: uuid::Uuid,
-        date: chrono::NaiveDate,
+        date: String,
         labour_piastres: i64,
         sales_piastres: i64,
     ) -> LabourDay {

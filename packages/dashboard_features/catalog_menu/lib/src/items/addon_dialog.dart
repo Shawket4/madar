@@ -43,6 +43,9 @@ class AddonDialog extends ConsumerStatefulWidget {
 }
 
 class _AddonDialogState extends ConsumerState<AddonDialog> {
+  /// One `client_ref` per new add-on across tries (sweep T4): never a
+  /// second copy after an answer that never came.
+  final _keys = AttemptKeys();
   late String _name = widget.addon?.name ?? '';
   late String _nameAr = arOf(widget.addon?.nameTranslations);
   String? _groupId;
@@ -136,6 +139,13 @@ class _AddonDialogState extends ConsumerState<AddonDialog> {
           ),
         );
       } else {
+        final act = {
+          'group': groupId,
+          'name': _name,
+          'ar': _nameAr,
+          'price': price,
+          'active': _active,
+        };
         await api.createOption(
           gid: groupId!,
           body: CreateOptionRequest(
@@ -143,8 +153,10 @@ class _AddonDialogState extends ConsumerState<AddonDialog> {
             nameTranslations: translations,
             price: price,
             isActive: _active,
+            clientRef: _keys.keyFor(act),
           ),
         );
+        _keys.settle(act);
       }
       invalidate.catalog();
       if (!mounted) return;
@@ -168,9 +180,12 @@ class _AddonDialogState extends ConsumerState<AddonDialog> {
     final groups =
         ref.watch(modifierGroupsProvider(_groupsKey)).value ??
         const <GroupOut>[];
+    // Every shared group is offered, an untyped one too (its options show on
+    // the till; the old filter hid them here). Another item's own "Options"
+    // set is not a reusable group.
     final choices = [
       for (final g in groups)
-        if (g.legacyAddonType != null) g,
+        if (g.isItemOptions != true) g,
     ];
     final groupField = DashSelectField<String>(
       label: t('menu.groups.addonGroup'),

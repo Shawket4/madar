@@ -1,0 +1,8 @@
+{
+  "notes": {
+    "en": "New Customers tab: every customer with search, their usual and favourites, works offline and stays in sync across tills. Pay-outs now say what they were for. An optional sugar dial with Sada, Ala el-riha, Mazboot and Ziyada. Signing in works even when a name has extra spaces, a removed staff member no longer blocks the till, and typing a PIN on a keyboard always works.",
+    "ar": "تاب جديد للعملاء: كل العملاء بالبحث، طلبهم المعتاد واختياراتهم المفضلة، شغال من غير نت ومتزامن بين الكاشيرات. المصروفات بقت بتقول اتصرفت على إيه. اختيار السكر: سادة، ع الريحة، مظبوط، زيادة. تسجيل الدخول بقى شغال حتى لو في الاسم مسافات زيادة، الموظف اللي اتشال مش هيوقف الكاشير، وكتابة الرقم السري من الكيبورد بقت شغالة دايمًا."
+  },
+  "min_supported_version": null,
+  "mandatory": false
+}

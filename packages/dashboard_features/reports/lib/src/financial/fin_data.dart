@@ -294,8 +294,23 @@ DashTone finSignalTone(String kind) => switch (kind) {
   _ => DashTone.neutral,
 };
 
+/// A recipe priced only in part (`recipe_incomplete` with `params.partial`,
+/// servers since the 2026-12 sweep): its cost is unknown, it is not missing a
+/// recipe. An older server never sends the key.
+bool finPartlyCosted(String kind, Map<String, Object?>? params) =>
+    kind == 'recipe_incomplete' && params?['partial'] == true;
+
 /// REP-FIN-034 a signal's chip label; an unknown kind shows its code.
-String finSignalLabel(Translator t, String kind) {
+/// [params] (the signal's, or a decision's `detail`) picks the "partly
+/// costed" wording of an incomplete recipe.
+String finSignalLabel(
+  Translator t,
+  String kind, {
+  Map<String, Object?>? params,
+}) {
+  if (finPartlyCosted(kind, params)) {
+    return t('insights.signals.label.recipe_partial');
+  }
   final key = 'insights.signals.label.$kind';
   return t.exists(key) ? t(key) : kind;
 }
@@ -361,7 +376,11 @@ String finSignalReason(Translator t, DashFormat f, Signal s) {
     case 'removal_candidate':
       return t('insights.signals.reason.removal_candidate');
     case 'recipe_incomplete':
-      return t('insights.signals.reason.recipe_incomplete');
+      return t(
+        finPartlyCosted(s.kind, p)
+            ? 'insights.signals.reason.recipe_partial'
+            : 'insights.signals.reason.recipe_incomplete',
+      );
     default:
       return s.kind;
   }

@@ -298,16 +298,70 @@ class DashTextAreaField extends StatelessWidget {
 }
 
 /// Read a number the way it gets typed in Egypt (the web's `parseNumber`):
-/// Latin or Arabic digits, `,`/`٬` thousands, `.`/`٫` decimal. Null when it
-/// is not a number.
-double? dashParseNumber(String raw) {
-  final s = DashTime.latinDigits(raw)
+/// Latin or Arabic digits, `٬` thousands, `.`/`٫` decimal, and a `,` by
+/// [dashNumberText]'s rule. Null when it is not a number.
+/// A number as typed (Latin or Arabic digits) in plain `-123.45` form, or
+/// null when it is not one. `٬` is always thousands and `٫` always the
+/// decimal point. A `,` (review N1, the same rule on the web):
+/// - with a `.`: thousands, which must be well formed (`1,250.00`);
+/// - alone and only possibly a decimal point (`0,5`, `0,004`, `12,5`,
+///   `1,2345`): the decimal point;
+/// - well-formed thousands (`1,250,000`), or a lone comma before exactly
+///   three digits after 1-999 (`1,250`): thousands, unless
+///   [refuseAmbiguousComma] (a cost per unit, where `1,250` may be 1.25):
+///   then that lone `1,250` is not a number;
+/// - anything else: not a number.
+String? dashNumberText(String raw, {bool refuseAmbiguousComma = false}) {
+  var s = DashTime.latinDigits(raw)
       .trim()
-      .replaceAll(RegExp('[\\s,٬]'), '')
+      .replaceAll(RegExp(r'\s'), '')
+      .replaceAll('٬', ',')
       .replaceAll('٫', '.')
       .replaceFirst(RegExp('^−'), '-');
-  if (s.isEmpty || !RegExp(r'^-?(\d+\.?\d*|\.\d+)$').hasMatch(s)) return null;
-  return double.tryParse(s);
+  final sign = s.startsWith('-') ? '-' : '';
+  if (sign.isNotEmpty) s = s.substring(1);
+  final grouped = RegExp(r'^[1-9]\d{0,2}(,\d{3})+$');
+  if (s.contains(',')) {
+    final dot = s.indexOf('.');
+    if (dot >= 0) {
+      final whole = s.substring(0, dot);
+      if (!grouped.hasMatch(whole)) return null;
+      s = whole.replaceAll(',', '') + s.substring(dot);
+    } else {
+      final parts = s.split(',');
+      final lone = parts.length == 2;
+      final thousands = grouped.hasMatch(s);
+      if (thousands && !(lone && refuseAmbiguousComma)) {
+        s = s.replaceAll(',', '');
+      } else if (lone && !thousands && parts[1].isNotEmpty) {
+        s = '${parts[0]}.${parts[1]}';
+      } else {
+        return null;
+      }
+    }
+  }
+  if (!RegExp(r'^(\d+\.?\d*|\.\d+)$').hasMatch(s)) return null;
+  return '$sign$s';
+}
+
+/// Arabic-Indic (٠-٩) and Persian (۰-۹) digits typed as Latin ones, and
+/// `٫` `٬` as `.` `,`, one character for one so the cursor stays put. Put it
+/// first in a box's formatters, before a filter that keeps "digits only":
+/// `\d` and `[0-9]` are ASCII, and an Arabic keyboard's digits were dropped
+/// (the field stayed empty: sweep WEB-U8 / FDASH-U5).
+final TextInputFormatter dashLatinDigits = TextInputFormatter.withFunction((
+  old,
+  next,
+) {
+  final text = DashTime.latinDigits(
+    next.text,
+  ).replaceAll('٫', '.').replaceAll('٬', ',');
+  return text == next.text ? next : next.copyWith(text: text);
+});
+
+double? dashParseNumber(String raw) {
+  final s = dashNumberText(raw);
+  return s == null ? null : double.tryParse(s);
 }
 
 /// A negative figure isolated: "-5" in Arabic text reads "5-" otherwise.
@@ -1461,8 +1515,16 @@ class DashTimezoneSelect extends StatelessWidget {
     this.label,
     this.errorText,
     this.enabled = true,
+    this.inheritLabel,
     super.key,
   });
+
+  /// The value of the "follow the business's zone" choice ([inheritLabel]).
+  static const String inheritValue = '__inherit__';
+
+  /// Offers "follow the business's zone" first, under this label; picking it
+  /// reports [inheritValue] (a branch with no zone of its own).
+  final String? inheritLabel;
 
   /// From `GET /timezones`.
   final List<String> zones;
@@ -1476,7 +1538,16 @@ class DashTimezoneSelect extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.dashStrings;
     final opts = [
-      if (value != null && value!.isNotEmpty && !zones.contains(value))
+      if (inheritLabel != null)
+        DashOption(
+          value: inheritValue,
+          label: inheritLabel!,
+          keywords: inheritLabel!,
+        ),
+      if (value != null &&
+          value!.isNotEmpty &&
+          value != inheritValue &&
+          !zones.contains(value))
         DashOption(
           value: value!,
           label: value!,

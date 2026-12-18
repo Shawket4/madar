@@ -35,6 +35,14 @@ pub struct UpdateOrgRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub is_active: Option<Option<bool>>,
+    /// When kitchen chits print (see [`Org`]); absent keeps it. Same path and permission as `serve_pick`.
+    #[serde(
+        rename = "kitchen_chit_print",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub kitchen_chit_print: Option<Option<models::KitchenChitPrint>>,
     /// `null` clears the logo; absent leaves it unchanged. To set a new logo, use `PUT /orgs/{id}/logo` (multipart) instead — JSON updates only accept the clear-to-null case here.
     #[serde(
         rename = "logo_url",
@@ -88,6 +96,14 @@ pub struct UpdateOrgRequest {
         skip_serializing_if = "Option::is_none"
     )]
     pub require_table_for_orders: Option<Option<bool>>,
+    /// When a till asks \"Who's serving?\" (see [`Org`]). The shop's own owner may set it (`org.settings.edit`).
+    #[serde(
+        rename = "serve_pick",
+        default,
+        with = "::serde_with::rust::double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub serve_pick: Option<Option<models::ServePick>>,
     #[serde(
         rename = "service_charge_rate",
         default,
@@ -147,6 +163,7 @@ impl UpdateOrgRequest {
             currency_code: None,
             custom_branding: None,
             is_active: None,
+            kitchen_chit_print: None,
             logo_url: None,
             max_warehouses: None,
             modules: None,
@@ -154,6 +171,7 @@ impl UpdateOrgRequest {
             plan: None,
             receipt_footer: None,
             require_table_for_orders: None,
+            serve_pick: None,
             service_charge_rate: None,
             service_charge_taxable: None,
             slug: None,

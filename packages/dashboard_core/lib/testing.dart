@@ -10,6 +10,8 @@ export 'package:dashboard_kit/testing.dart'
     show
         DashSize,
         captureShot,
+        dashPagerLabel,
+        dashPagerPage,
         dashPopoverCard,
         dashShotsDir,
         dashSurfaceCard,

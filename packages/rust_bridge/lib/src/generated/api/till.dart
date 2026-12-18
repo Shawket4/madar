@@ -86,6 +86,14 @@ class CashMovementView {
   final String movedByName;
   final String createdAt;
 
+  /// What a pay-out was for (`expense` | `stock_purchase` |
+  /// `owner_withdrawal` | `staff_payment` | `bank_deposit`); none when not
+  /// said. A label: no figure reads it.
+  final String? payoutType;
+
+  /// A stock purchase's inventory item, by name.
+  final String? payoutItemName;
+
   const CashMovementView({
     required this.id,
     required this.kind,
@@ -93,6 +101,8 @@ class CashMovementView {
     required this.note,
     required this.movedByName,
     required this.createdAt,
+    this.payoutType,
+    this.payoutItemName,
   });
 
   @override
@@ -102,7 +112,9 @@ class CashMovementView {
       amountMinor.hashCode ^
       note.hashCode ^
       movedByName.hashCode ^
-      createdAt.hashCode;
+      createdAt.hashCode ^
+      payoutType.hashCode ^
+      payoutItemName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -114,7 +126,9 @@ class CashMovementView {
           amountMinor == other.amountMinor &&
           note == other.note &&
           movedByName == other.movedByName &&
-          createdAt == other.createdAt;
+          createdAt == other.createdAt &&
+          payoutType == other.payoutType &&
+          payoutItemName == other.payoutItemName;
 }
 
 /// What a till close warns about before it counts anything.
@@ -396,6 +410,50 @@ class OpenTillOutcome {
           alreadyOpen == other.alreadyOpen;
 }
 
+/// An inventory item a stock purchase may name (a label: no stock moves).
+class PayoutItemView {
+  final String id;
+  final String name;
+  final String unit;
+
+  const PayoutItemView({
+    required this.id,
+    required this.name,
+    required this.unit,
+  });
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode ^ unit.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutItemView &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          unit == other.unit;
+}
+
+/// A pay-out type the cash sheet offers, worded.
+class PayoutTypeView {
+  final String key;
+  final String label;
+
+  const PayoutTypeView({required this.key, required this.label});
+
+  @override
+  int get hashCode => key.hashCode ^ label.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PayoutTypeView &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          label == other.label;
+}
+
 class ReconciliationInput {
   final String method;
 
@@ -560,6 +618,45 @@ class TillLockView {
           elsewhere == other.elsewhere;
 }
 
+/// One person's share of a till's sold sales on the Z report.
+class TillPersonLineView {
+  /// `None` for sales with nobody on them (an old row).
+  final String? personId;
+
+  /// From the teller rows (or the server's report); "—" when unknown.
+  final String name;
+  final PlatformInt64 orderCount;
+  final PlatformInt64 totalMinor;
+  final PlatformInt64 tipsMinor;
+
+  const TillPersonLineView({
+    this.personId,
+    required this.name,
+    required this.orderCount,
+    required this.totalMinor,
+    required this.tipsMinor,
+  });
+
+  @override
+  int get hashCode =>
+      personId.hashCode ^
+      name.hashCode ^
+      orderCount.hashCode ^
+      totalMinor.hashCode ^
+      tipsMinor.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TillPersonLineView &&
+          runtimeType == other.runtimeType &&
+          personId == other.personId &&
+          name == other.name &&
+          orderCount == other.orderCount &&
+          totalMinor == other.totalMinor &&
+          tipsMinor == other.tipsMinor;
+}
+
 /// What a till PIN punch did, worded by the core.
 class TillPunchView {
   final String name;
@@ -592,12 +689,16 @@ class TillReportCashLine {
   final String note;
   final String movedByName;
   final String createdAt;
+  final String? payoutType;
+  final String? payoutItemName;
 
   const TillReportCashLine({
     required this.amountMinor,
     required this.note,
     required this.movedByName,
     required this.createdAt,
+    this.payoutType,
+    this.payoutItemName,
   });
 
   @override
@@ -605,7 +706,9 @@ class TillReportCashLine {
       amountMinor.hashCode ^
       note.hashCode ^
       movedByName.hashCode ^
-      createdAt.hashCode;
+      createdAt.hashCode ^
+      payoutType.hashCode ^
+      payoutItemName.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -615,7 +718,9 @@ class TillReportCashLine {
           amountMinor == other.amountMinor &&
           note == other.note &&
           movedByName == other.movedByName &&
-          createdAt == other.createdAt;
+          createdAt == other.createdAt &&
+          payoutType == other.payoutType &&
+          payoutItemName == other.payoutItemName;
 }
 
 class TillReportPaymentLine {
@@ -695,6 +800,10 @@ class TillReportView {
   final String verification;
   final List<SpotViewLineView> spotViews;
 
+  /// The till's sales by who served them ("Sales by person"); empty unless
+  /// someone on this till was picked at checkout.
+  final List<TillPersonLineView> byPerson;
+
   const TillReportView({
     required this.tellerName,
     required this.openedAt,
@@ -735,6 +844,7 @@ class TillReportView {
     required this.openedWhileAnotherOpen,
     required this.verification,
     required this.spotViews,
+    required this.byPerson,
   });
 
   @override
@@ -777,7 +887,8 @@ class TillReportView {
       heldOrdersLeftOpenTotalMinor.hashCode ^
       openedWhileAnotherOpen.hashCode ^
       verification.hashCode ^
-      spotViews.hashCode;
+      spotViews.hashCode ^
+      byPerson.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -822,7 +933,8 @@ class TillReportView {
           heldOrdersLeftOpenTotalMinor == other.heldOrdersLeftOpenTotalMinor &&
           openedWhileAnotherOpen == other.openedWhileAnotherOpen &&
           verification == other.verification &&
-          spotViews == other.spotViews;
+          spotViews == other.spotViews &&
+          byPerson == other.byPerson;
 }
 
 class TillStatsView {

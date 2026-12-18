@@ -45,7 +45,7 @@ pub struct VoidOrderRequest {
         with = "::serde_with::rust::double_option",
         skip_serializing_if = "Option::is_none"
     )]
-    pub voided_at: Option<Option<chrono::DateTime<chrono::FixedOffset>>>,
+    pub voided_at: Option<Option<String>>,
 }
 
 impl VoidOrderRequest {

@@ -12,6 +12,9 @@ class _Bridge implements MadarBridge {
   bool refuseHub = false;
   String? scanCamera;
 
+  /// This till's say on automatic kitchen chits, as the core holds it.
+  String chitOverride = 'follow';
+
   /// The plan the core answers, and the device's stored footer choice (off).
   String plan = 'paid';
   int stubWrites = 0;
@@ -54,6 +57,20 @@ class _Bridge implements MadarBridge {
       return (t?.isOpen ?? false) ? t : null;
     }
     if (name == #currentTill) return Future<TillView?>.value(till);
+    if (name == #kitchenChitOverride) return chitOverride;
+    if (name == #setKitchenChitOverride) {
+      final v = args[#value] as String;
+      if (!const ['follow', 'always', 'never'].contains(v)) {
+        return Future<void>.error(
+          const MadarError.validation(
+            field: 'kitchen_chit_override',
+            detail: 'bad',
+          ),
+        );
+      }
+      chitOverride = v;
+      return Future<void>.value();
+    }
     if (name == #setDeviceScanCamera) {
       scanCamera = args[#facing] as String?;
       return Future<void>.value();
@@ -129,4 +146,18 @@ void main() {
       expect(bridge.scanCamera, 'front');
     },
   );
+
+  test('the kitchen chits choice is saved on the till and read back', () async {
+    final notifier = container.read(kitchenChitOverrideProvider.notifier);
+    expect(container.read(kitchenChitOverrideProvider), 'follow');
+    await notifier.set('always');
+    expect(bridge.chitOverride, 'always');
+    expect(container.read(kitchenChitOverrideProvider), 'always');
+    await notifier.set('never');
+    expect(container.read(kitchenChitOverrideProvider), 'never');
+    // A value the core refuses leaves the choice where the core holds it.
+    await notifier.set('sometimes');
+    expect(bridge.chitOverride, 'never');
+    expect(container.read(kitchenChitOverrideProvider), 'never');
+  });
 }

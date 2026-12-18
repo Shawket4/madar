@@ -29,11 +29,14 @@ import 'package:feature_checkout/feature_checkout.dart'
         printCartKitchenChit,
         sayChitPrint;
 import 'package:feature_order/src/cart_anchor.dart';
+import 'package:feature_order/src/customer_picks.dart';
+import 'package:feature_order/src/disposes_controller.dart';
 import 'package:feature_order/src/floor_list.dart';
 import 'package:feature_order/src/held_orders_strip.dart' show HeldChipStyle;
 import 'package:feature_order/src/order_providers.dart';
 import 'package:feature_order/src/sell_open_till.dart';
 import 'package:feature_order/src/staff_drink_sheet.dart';
+import 'package:feature_order/src/tap_queue.dart';
 import 'package:feature_order/src/teller_held_strip.dart';
 import 'package:feature_order/src/words.dart';
 import 'package:flutter/material.dart';
@@ -214,43 +217,54 @@ class SellCart extends ConsumerWidget {
     // ⋯. Pickup / Dine in, the note and the kitchen print moved to the
     // toolbar over Charge, in the thumb zone; the lines get the height.
     List<Widget> headFor(CartDensity density) => [
-      _CartHeader(
-        // As a COLUMN the page header above already says where this sale
-        // is going ("T2 · Round 3"); saying it again here was the owner's
-        // "Takeaway twice". The phone's sheet has no page header over it,
-        // so there the cart carries the context itself.
-        title: onClose == null
-            ? orderWord(bridge, 'sell.order_title')
-            : _title(bridge, state, cart, ticket, tableLabel),
-        itemCount: cart.totals.itemCount,
-        onMore: () => unawaited(_moreSheet(context, ref, cart)),
-        onClose: onClose,
-        moreLabel: orderWord(bridge, 'chrome.more'),
-        density: density,
-        // The parked-orders strip: what is already parked, and the pencil
-        // to rename the order in hand. Without it parking reads as a dead
-        // end. Full chips only where the strip itself has the room (a
-        // phone's sheet also carries its close tile).
-        parked: isCounterFlow && (state.drafts.isNotEmpty || lines.isNotEmpty)
-            ? LayoutBuilder(
-                builder: (context, box) => TellerHeldStrip(
-                  tableId: tableId,
-                  inline: true,
-                  style:
-                      density == CartDensity.full &&
-                          box.maxWidth >= kHeldFullChipsMinWidth
-                      ? HeldChipStyle.full
-                      : HeldChipStyle.number,
-                  // Folded under 320 (Option D), and wherever the strip is
-                  // too short to show even the order in hand.
-                  fold:
-                      density == CartDensity.icons ||
-                      box.maxWidth < kHeldStripFoldBelow,
-                ),
-              )
-            : null,
+      // The cart's keys, on its header while the legend is on. Only as a
+      // column do the page's keys reach it (behind the bar it is a sheet);
+      // there the legend shows nothing extra.
+      MadarKeyHint(
+        keys: onClose == null ? '↑ ↓  + −  Del' : '',
+        alignment: AlignmentDirectional.bottomEnd,
+        child: _CartHeader(
+          // As a COLUMN the page header above already says where this sale
+          // is going ("T2 · Round 3"); saying it again here was the owner's
+          // "Takeaway twice". The phone's sheet has no page header over it,
+          // so there the cart carries the context itself.
+          title: onClose == null
+              ? orderWord(bridge, 'sell.order_title')
+              : _title(bridge, state, cart, ticket, tableLabel),
+          itemCount: cart.totals.itemCount,
+          onMore: () => unawaited(_moreSheet(context, ref, cart)),
+          onClose: onClose,
+          moreLabel: orderWord(bridge, 'chrome.more'),
+          density: density,
+          // The parked-orders strip: what is already parked, and the pencil
+          // to rename the order in hand. Without it parking reads as a dead
+          // end. Full chips only where the strip itself has the room (a
+          // phone's sheet also carries its close tile).
+          parked: isCounterFlow && (state.drafts.isNotEmpty || lines.isNotEmpty)
+              ? LayoutBuilder(
+                  builder: (context, box) => TellerHeldStrip(
+                    tableId: tableId,
+                    inline: true,
+                    style:
+                        density == CartDensity.full &&
+                            box.maxWidth >= kHeldFullChipsMinWidth
+                        ? HeldChipStyle.full
+                        : HeldChipStyle.number,
+                    // Folded under 320 (Option D), and wherever the strip is
+                    // too short to show even the order in hand.
+                    fold:
+                        density == CartDensity.icons ||
+                        box.maxWidth < kHeldStripFoldBelow,
+                  ),
+                )
+              : null,
+        ),
       ),
       const MadarHairline(light: true),
+      // The customers who tapped and wait their turn (tap_queue.dart).
+      TapQueueBar(tableId: tableId),
+      // Who the order is for and their usual, one tap away (customer_picks.dart).
+      CustomerPicksBar(tableId: tableId),
     ];
     final rows = <Widget>[
       if (ticket != null) ...[
@@ -483,7 +497,7 @@ class SellCart extends ConsumerWidget {
       context,
       size: SheetSize.hug,
       maxWidth: Responsive.sheetCompactMaxWidth,
-      builder: (sheetContext) => Padding(
+      builder: (sheetContext) => SingleChildScrollView(
         padding: const EdgeInsetsDirectional.all(Space.xl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -742,6 +756,10 @@ class SelectedCartLine extends Notifier<String?> {
     state = state == key ? null : key;
     return state == key;
   }
+
+  /// The selected line (null: none); set as the arrow keys do.
+  String? get selected => state;
+  set selected(String? key) => state = key;
 }
 
 /// How much the cart's controls say, from the cart COLUMN's width (never the
@@ -815,8 +833,11 @@ class CartModeToggle extends ConsumerWidget {
         ),
       ],
       value: ref.watch(dineInProvider(tableId)),
-      onChanged: (dineIn) =>
-          ref.read(dineInProvider(tableId).notifier).set(dineIn: dineIn),
+      onChanged: (dineIn) {
+        ref.read(dineInProvider(tableId).notifier).set(dineIn: dineIn);
+        // The cart's switch speaks for every line: a line's own way is let go.
+        unawaited(ref.read(cartProvider(tableId).notifier).clearLineModes());
+      },
     );
   }
 }
@@ -1103,6 +1124,24 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
     ];
     final notes = line.notes?.trim();
     final bridge = ref.read(bridgeProvider);
+    // This line's own dine in / pickup (counter carts: a table's bill is dine
+    // in as a whole). The open line shows "This item: Pickup | Dine in", the
+    // same switch as the cart's, on what the line is now; choosing the cart's
+    // way lets it follow the cart again. It used to be one button naming the
+    // line's state, which read as what a tap would do (owner, 2026-12-05:
+    // "the line level pickup is pretty confusing").
+    final cartDineIn = ref.watch(dineInProvider(tableId));
+    final ownWay = line.dineIn != null && line.dineIn != cartDineIn;
+    final lineDineIn = line.dineIn ?? cartDineIn;
+    final modeWord = bridge.tr(
+      key: lineDineIn ? 'charge.dine_in' : 'charge.pickup',
+    );
+    void setMode({required bool dineIn}) => unawaited(
+      notifier.setLineDineIn(
+        line.key,
+        dineIn: dineIn == cartDineIn ? null : dineIn,
+      ),
+    );
 
     // The name owns the row's whole width and may take two lines: the
     // stepper and the tiles sit on their own row under it. Beside the name
@@ -1168,6 +1207,28 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: MadarType.bodySm.copyWith(color: colors.success),
+          ),
+        // Closed, a line going its own way says so, with the same glyph the
+        // switch uses (open: the switch itself).
+        if (ownWay && !open)
+          Row(
+            spacing: Space.xs,
+            children: [
+              MadarGlyphIcon(
+                lineDineIn ? MadarGlyph.table : MadarGlyph.bag,
+                size: IconSize.xs,
+                color: colors.accent,
+              ),
+              Flexible(
+                child: MadarClippedText(
+                  modeWord,
+                  key: ValueKey('line-mode-${line.key}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: MadarType.bodySm.copyWith(color: colors.accent),
+                ),
+              ),
+            ],
           ),
         if (line.kitchenNote case final k? when k.trim().isNotEmpty)
           MadarClippedText(
@@ -1429,7 +1490,47 @@ class _RoundLineState extends ConsumerState<_RoundLine> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: Space.sm,
-          children: [head, if (open) controls],
+          children: [
+            head,
+            if (open) controls,
+            // Its own full row under the tools: one more tile among them
+            // broke their one-row fit, and a chip in the line's body sat
+            // under the tap that folds the line.
+            if (open && counterSale)
+              Row(
+                spacing: Space.sm,
+                children: [
+                  Text(
+                    orderWord(bridge, 'sell.line_mode'),
+                    style: MadarType.bodySm.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  Expanded(
+                    child: MadarSegmented<bool>(
+                      key: ValueKey('mode-${line.key}'),
+                      style: MadarSegmentStyle.track,
+                      items: [
+                        MadarSegmentItem(
+                          false,
+                          bridge.tr(key: 'charge.pickup'),
+                          glyph: MadarGlyph.bag,
+                          key: ValueKey('mode-${line.key}-pickup'),
+                        ),
+                        MadarSegmentItem(
+                          true,
+                          bridge.tr(key: 'charge.dine_in'),
+                          glyph: MadarGlyph.table,
+                          key: ValueKey('mode-${line.key}-dine-in'),
+                        ),
+                      ],
+                      value: lineDineIn,
+                      onChanged: (dineIn) => setMode(dineIn: dineIn),
+                    ),
+                  ),
+                ],
+              ),
+          ],
         ),
       ),
     );
@@ -1551,7 +1652,7 @@ class _RowKitchenSheet extends ConsumerWidget {
         ) ??
         this.line;
     final note = line.kitchenNote?.trim();
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsetsDirectional.all(Space.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1868,14 +1969,17 @@ class _CartFooter extends ConsumerWidget {
                       currency: currency,
                       muted: true,
                     ),
-                  MadarButton(
-                    key: const ValueKey('cart-fire'),
-                    label: '${cta.label} · ${cta.itemCount} $itemsWord',
-                    glyph: MadarGlyph.flame,
-                    size: MadarButtonSize.bar,
-                    loading: isBusy,
-                    enabled: cta.enabled,
-                    onTap: onTerminal,
+                  MadarKeyHint(
+                    keys: 'Enter',
+                    child: MadarButton(
+                      key: const ValueKey('cart-fire'),
+                      label: '${cta.label} · ${cta.itemCount} $itemsWord',
+                      glyph: MadarGlyph.flame,
+                      size: MadarButtonSize.bar,
+                      loading: isBusy,
+                      enabled: cta.enabled,
+                      onTap: onTerminal,
+                    ),
                   ),
                 ] else ...[
                   if (cta.needsTill) SellNoTillNotice(text: cta.reason!),
@@ -1924,17 +2028,20 @@ class _CartFooter extends ConsumerWidget {
                           onTap: onHold,
                         ),
                       Expanded(
-                        child: MadarMoneyBar(
-                          key: const ValueKey('cart-charge'),
-                          label: cta.label,
-                          amountMinor: cta.amountMinor,
-                          currency: currency,
-                          size: MadarButtonSize.bar,
-                          enabled: cta.enabled,
-                          // The notice above says it, with its action.
-                          reason: cta.needsTill ? null : cta.reason,
-                          loading: isBusy,
-                          onTap: onTerminal,
+                        child: MadarKeyHint(
+                          keys: 'Enter',
+                          child: MadarMoneyBar(
+                            key: const ValueKey('cart-charge'),
+                            label: cta.label,
+                            amountMinor: cta.amountMinor,
+                            currency: currency,
+                            size: MadarButtonSize.bar,
+                            enabled: cta.enabled,
+                            // The notice above says it, with its action.
+                            reason: cta.needsTill ? null : cta.reason,
+                            loading: isBusy,
+                            onTap: onTerminal,
+                          ),
                         ),
                       ),
                     ],
@@ -2121,8 +2228,17 @@ class SellBar extends ConsumerWidget {
                         MadarHaptics.selection();
                         onOpen();
                       },
-                      child: SizedBox(
-                        height: Metrics.buttonHeight,
+                      // At least a button's height. The count is never
+                      // cut: beside it the figure scales down a touch if it
+                      // must (on a 390 phone it was 3 points short, and the
+                      // count read "3 ite…"), and where that is not enough
+                      // (a 360 phone, larger text: "3 items" was left 10
+                      // points, a four-figure total overflowed) the figure
+                      // goes under the count.
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minHeight: Metrics.buttonHeight,
+                        ),
                         child: Row(
                           spacing: Space.sm,
                           children: [
@@ -2130,25 +2246,82 @@ class SellBar extends ConsumerWidget {
                               MadarGlyph.chevronUp,
                               color: colors.textSecondary,
                             ),
-                            Flexible(
-                              // Pops as the count rises — the bar's bump.
-                              child: Nudge(
-                                trigger: cta.itemCount,
-                                child: MadarClippedText(
-                                  '${cta.itemCount} ${bridge.tr(key: 'waiter.items')}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: MadarType.title.copyWith(
+                            Expanded(
+                              child: LayoutBuilder(
+                                builder: (context, box) {
+                                  final words =
+                                      '${cta.itemCount} '
+                                      '${bridge.tr(key: 'waiter.items')}';
+                                  final wordsStyle = MadarType.title.copyWith(
                                     color: colors.textPrimary,
-                                  ),
-                                ),
+                                  );
+                                  double wide(String text, TextStyle style) {
+                                    final painter = TextPainter(
+                                      text: TextSpan(
+                                        text: text,
+                                        style: DefaultTextStyle.of(
+                                          context,
+                                        ).style.merge(style),
+                                      ),
+                                      textDirection: Directionality.of(context),
+                                      textScaler: MediaQuery.textScalerOf(
+                                        context,
+                                      ),
+                                      maxLines: 1,
+                                    )..layout();
+                                    final width = painter.width;
+                                    painter.dispose();
+                                    return width;
+                                  }
+
+                                  // Pops as the count rises: the bar's bump.
+                                  final count = Nudge(
+                                    trigger: cta.itemCount,
+                                    child: MadarClippedText(
+                                      words,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: wordsStyle,
+                                    ),
+                                  );
+                                  final money = FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: AnimatedMoneyText(
+                                      figure,
+                                      currency: state.currency,
+                                      style: MadarType.money,
+                                      color: colors.textSecondary,
+                                    ),
+                                  );
+                                  // One line while the figure keeps at least
+                                  // ~85% of its size beside the whole count.
+                                  final left =
+                                      box.maxWidth -
+                                      wide(words, wordsStyle) -
+                                      Space.sm;
+                                  final figureWidth = wide(
+                                    '${state.currency} '
+                                    '${Money.format(figure)}',
+                                    MadarType.money,
+                                  );
+                                  if (left >= figureWidth * 0.85) {
+                                    return Row(
+                                      spacing: Space.sm,
+                                      children: [
+                                        count,
+                                        Flexible(child: money),
+                                      ],
+                                    );
+                                  }
+                                  return Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [count, money],
+                                  );
+                                },
                               ),
-                            ),
-                            AnimatedMoneyText(
-                              figure,
-                              currency: state.currency,
-                              style: MadarType.money,
-                              color: colors.textSecondary,
                             ),
                           ],
                         ),
@@ -2217,30 +2390,35 @@ Future<void> editCartNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(orderWord(bridge, 'sell.note_title'), style: MadarType.h2),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      // It scrolls (as every form this cart opens does): with the keyboard
+      // up on a 600-tall till the panel's page is 147 points, shorter than
+      // a title, a field and Save.
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(orderWord(bridge, 'sell.note_title'), style: MadarType.h2),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  controller.dispose();
   if (saved == null) return;
   await bridge.cartSetNote(
     tableId: tableId,
@@ -2250,9 +2428,12 @@ Future<void> editCartNote(
 }
 
 /// Print the WHOLE cart to the kitchen right now (short press): every line's
-/// chit, one after another, plus the cart-level kitchen note. An EXTRA copy
-/// for the kitchen — checkout/fire printing is unchanged, nothing is marked
-/// sent. On success, clears the cart-level note and every line's own note.
+/// chit, one after another, plus the cart-level kitchen note, and put it on
+/// the kitchen screens where the branch has them (from madar #21). What went
+/// is marked sent, so the automatic chits after the receipt leave it out and
+/// no line reaches the kitchen twice; a line added or changed afterwards
+/// still prints. On success, clears the cart-level note and every line's own
+/// note.
 Future<void> _printWholeCartToKitchen(
   BuildContext context,
   WidgetRef ref, {
@@ -2279,6 +2460,7 @@ Future<void> _printWholeCartToKitchen(
     );
     result = await printCartKitchenChit(ref.read(printerServiceProvider), chit);
     if (result == PrintState.printed) {
+      await bridge.cartMarkKitchenSent(tableId: tableId);
       await bridge.cartClearAllKitchenNotes(tableId: tableId);
       ref.invalidate(_cartKitchenNoteProvider);
       await ref.read(cartProvider(tableId).notifier).load();
@@ -2287,6 +2469,7 @@ Future<void> _printWholeCartToKitchen(
     result = PrintState.failed;
   }
   if (!context.mounted) return;
+  // On the kitchen screen with no printer here: that is a send, not a failure.
   if (onScreen && result == PrintState.noPrinter) {
     ref
         .read(appToastProvider.notifier)
@@ -2364,37 +2547,39 @@ Future<void> editCartKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(
-            orderWord(bridge, 'sell.cart_kitchen_note_title'),
-            style: MadarType.h2,
-          ),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.cart_kitchen_note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(
+              orderWord(bridge, 'sell.cart_kitchen_note_title'),
+              style: MadarType.h2,
+            ),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.cart_kitchen_note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  // NOT disposed here: `Navigator.pop` completes this future before the
-  // sheet's own close animation is done, and that animation still rebuilds
-  // the field for a few more frames — disposing now throws "used after
-  // being disposed" mid-close. The controller is short-lived and ownerless
-  // once the sheet is gone, so it is left for the GC rather than raced.
+  // The controller goes with the sheet's own subtree (DisposesController):
+  // disposing it here raced the sheet's close animation, which still
+  // rebuilds the field for a few frames after this future completes, and
+  // leaving it for the GC (what this did before) never disposed it at all.
   if (saved == null) return;
   await bridge.cartSetKitchenNote(
     tableId: tableId,
@@ -2417,33 +2602,36 @@ Future<void> editLineKitchenNote(
     context,
     size: SheetSize.hug,
     maxWidth: Responsive.sheetCompactMaxWidth,
-    builder: (sheetContext) => Padding(
-      padding: const EdgeInsetsDirectional.all(Space.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: Space.lg,
-        children: [
-          Text(
-            orderWord(bridge, 'sell.kitchen_note_title'),
-            style: MadarType.h2,
-          ),
-          MadarField(
-            controller: controller,
-            placeholder: orderWord(bridge, 'sell.kitchen_note_hint'),
-            kind: MadarFieldKind.note,
-            icon: 'text.bubble',
-            autofocus: true,
-          ),
-          MadarButton(
-            label: bridge.tr(key: 'common.save'),
-            onTap: () => Navigator.of(sheetContext).pop(controller.text),
-          ),
-        ],
+    builder: (sheetContext) => DisposesController(
+      controller: controller,
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.all(Space.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: Space.lg,
+          children: [
+            Text(
+              orderWord(bridge, 'sell.kitchen_note_title'),
+              style: MadarType.h2,
+            ),
+            MadarField(
+              controller: controller,
+              placeholder: orderWord(bridge, 'sell.kitchen_note_hint'),
+              kind: MadarFieldKind.note,
+              icon: 'text.bubble',
+              autofocus: true,
+            ),
+            MadarButton(
+              label: bridge.tr(key: 'common.save'),
+              onTap: () => Navigator.of(sheetContext).pop(controller.text),
+            ),
+          ],
+        ),
       ),
     ),
   );
-  // See `editCartKitchenNote`'s note: not disposed here on purpose.
+  // The controller goes with the sheet (see `editCartKitchenNote`).
   if (saved == null) return;
   await bridge.cartSetLineKitchenNote(
     tableId: tableId,

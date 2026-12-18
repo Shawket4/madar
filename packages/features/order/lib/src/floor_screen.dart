@@ -34,6 +34,7 @@ import 'package:feature_order/src/tables_screen.dart'
         tableHasBooking,
         tableIsMoveTarget,
         tableIsReserved;
+import 'package:feature_order/src/ticket_void_gate.dart';
 import 'package:feature_order/src/waiter_sheets.dart';
 import 'package:feature_order/src/words.dart';
 import 'package:feature_settings/feature_settings.dart';
@@ -303,6 +304,8 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
 
   /// Void the whole bill, with the reason the bill screen asks for.
   Future<void> _voidBill(TicketView ticket) async {
+    final gate = await gateTicketVoid(context, ref, ticketId: ticket.id);
+    if (gate == null || !mounted) return;
     final result = await showMadarSheet<VoidTicketResult>(
       context,
       size: SheetSize.hug,
@@ -310,7 +313,11 @@ class _FloorScreenState extends ConsumerState<FloorScreen> {
       builder: (_) => WaiterVoidSheet(ticket: ticket),
     );
     if (result == null || !mounted) return;
-    await _notifier.voidTicket(ticket.id, result.reason);
+    await _notifier.voidTicket(
+      ticket.id,
+      result.reason,
+      approval: gate.approval,
+    );
   }
 
   Future<void> _openBill(String ticketId, {bool charge = false}) async {
