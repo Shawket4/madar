@@ -21,16 +21,23 @@ import 'choice_wire.dart';
 
 /// Whether this backend has the choice API: `GET /choice-templates` answers
 /// (200 or any refusal that is not a missing route). A 404 / 405 = an older
-/// backend, and the old editor stays. Kept for the session.
-final choicesApiAvailableProvider = FutureProvider<bool>((ref) async {
-  ref.keepAlive();
+/// backend, and the old editor stays. Kept for the session only when the API
+/// answered; a missing route or an error (a backend mid-deploy) is not kept
+/// and is asked again the next time the page opens.
+final choicesApiAvailableProvider = FutureProvider.autoDispose<bool>((
+  ref,
+) async {
   try {
     await ref.watch(apiProvider).menu.listChoiceTemplates();
+    ref.keepAlive();
     return true;
   } on ApiException catch (e) {
     if (isRouteMissing(e)) return false;
     // The route exists (401, 403, 422…): the new editor.
-    if (e.status < 500 && e.status != 0) return true;
+    if (e.status < 500 && e.status != 0) {
+      ref.keepAlive();
+      return true;
+    }
     rethrow;
   }
 });

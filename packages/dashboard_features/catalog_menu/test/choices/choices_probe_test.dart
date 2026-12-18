@@ -2,7 +2,9 @@
 // opens the choice editor, a 404 (a backend from before the choice API)
 // leaves the old group editor, from the groups page and from Studio.
 import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
+import 'package:dashboard_catalog_menu/src/mock/choices_mock.dart';
 import 'package:dashboard_catalog_menu/src/groups/group_editor_dialog.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../studio/support.dart' as studio;
@@ -36,6 +38,52 @@ void main() {
       final probe = h.server.callsTo('/choice-templates').first;
       expect(probe.method, 'GET');
       expect(find.byType(GroupEditorDialog), findsOneWidget);
+    });
+
+    testWidgets('a missing route is asked again the next time the page opens', (
+      tester,
+    ) async {
+      final h = await pumpChoices(
+        tester,
+        seeded: choicesServer(choiceApi: false),
+      );
+      expect(find.byType(GroupEditorDialog), findsOneWidget);
+      expect(h.server.callsTo('/choice-templates'), hasLength(1));
+
+      // The backend finishes deploying; the page is left and opened again.
+      registerChoicesMocks(h.server, h.db!);
+      Navigator.of(tester.element(find.byType(GroupEditorDialog))).pop();
+      await h.settle();
+      await h.go('/menu/groups');
+      await h.go('/menu/groups?edit=new');
+
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      expect(find.byType(GroupEditorDialog), findsNothing);
+      expect(h.server.callsTo('/choice-templates'), hasLength(2));
+      await previewSettles(h);
+    });
+
+    testWidgets('a positive probe is kept: opening again does not ask', (
+      tester,
+    ) async {
+      final h = await pumpChoices(tester);
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      expect(h.server.callsTo('/choice-templates'), hasLength(1));
+      await previewSettles(h);
+
+      Navigator.of(tester.element(find.byType(ChoiceEditorDialog))).pop();
+      await h.settle();
+      await h.go('/menu/groups');
+      await h.go('/menu/groups?edit=new');
+
+      expect(find.byType(ChoiceEditorDialog), findsOneWidget);
+      expect(
+        h.server
+            .callsTo('/choice-templates')
+            .where((c) => c.query['item_id'] == null),
+        hasLength(1),
+      );
+      await previewSettles(h);
     });
   });
 

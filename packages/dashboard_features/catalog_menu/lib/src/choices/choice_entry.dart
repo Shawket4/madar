@@ -12,10 +12,15 @@ import 'choices_providers.dart';
 /// Whether to open the choice editor (the probe answered); any failure to ask
 /// reads as "no": the old editor stays.
 Future<bool> choicesApiAvailable(WidgetRef ref) async {
+  // Listened to while the probe runs: the provider is auto-disposed, and a
+  // positive answer keeps itself alive for the session.
+  final sub = ref.listenManual(choicesApiAvailableProvider, (_, _) {});
   try {
     return await ref.read(choicesApiAvailableProvider.future);
   } on Object {
     return false;
+  } finally {
+    sub.close();
   }
 }
 
