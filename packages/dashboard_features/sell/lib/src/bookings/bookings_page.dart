@@ -387,6 +387,9 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
       ),
     ];
 
+    final authz = ref.watch(authzProvider);
+    final canEditRules =
+        authz.can(Cap.bookingsEdit) && authz.can(Cap.deliverySettingsEdit);
     return DashPageScaffold(
       title: t('bookings.title'),
       subtitle: t('bookings.description'),
@@ -397,15 +400,18 @@ class _BookingsPageState extends ConsumerState<BookingsPage>
           loading: _exporting,
           enabled: all.isNotEmpty,
         ),
-        DashButton(
-          key: const ValueKey('bookings-settings'),
-          label: t('bookings.settings'),
-          icon: 'settings-2',
-          variant: DashButtonVariant.outline,
-          onPressed: () =>
-              showBookingSettingsDialog(context, branchId: branchId),
-          onIntent: () => ref.warm(bookingSettingsProvider(branchId)),
-        ),
+        // The booking rules are guarded like the branch's delivery settings
+        // (sweep CUST-B8): `bookings.edit` AND `delivery.settings.edit`.
+        if (canEditRules)
+          DashButton(
+            key: const ValueKey('bookings-settings'),
+            label: t('bookings.settings'),
+            icon: 'settings-2',
+            variant: DashButtonVariant.outline,
+            onPressed: () =>
+                showBookingSettingsDialog(context, branchId: branchId),
+            onIntent: () => ref.warm(bookingSettingsProvider(branchId)),
+          ),
         DashButton(
           key: const ValueKey('bookings-new'),
           label: t('bookings.new'),

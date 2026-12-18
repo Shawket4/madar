@@ -15,6 +15,7 @@ class PublicBookingInfo {
     required this.leadTimeMinutes,
     required this.maxParty,
     required this.minParty,
+    required this.orgId,
     required this.orgName,
     required this.requireOtp,
     required this.slotMinutes,
@@ -49,6 +50,7 @@ class PublicBookingInfo {
     ),
     maxParty: decInt(json['max_party'], 'PublicBookingInfo.max_party'),
     minParty: decInt(json['min_party'], 'PublicBookingInfo.min_party'),
+    orgId: decString(json['org_id'], 'PublicBookingInfo.org_id'),
     orgName: decString(json['org_name'], 'PublicBookingInfo.org_name'),
     requireOtp: decBool(json['require_otp'], 'PublicBookingInfo.require_otp'),
     slotMinutes: decInt(json['slot_minutes'], 'PublicBookingInfo.slot_minutes'),
@@ -76,6 +78,11 @@ class PublicBookingInfo {
 
   final int minParty;
 
+  /// The shop the branch belongs to: the booking page shows "not found"
+  /// when it differs from the shop in its address, rather than one shop's
+  /// branding over another's branch (sweep 2026-12-12, CUST-U20). Additive.
+  final String orgId;
+
   final String orgName;
 
   final bool requireOtp;
@@ -98,6 +105,7 @@ class PublicBookingInfo {
     'lead_time_minutes': leadTimeMinutes,
     'max_party': maxParty,
     'min_party': minParty,
+    'org_id': orgId,
     'org_name': orgName,
     'require_otp': requireOtp,
     'slot_minutes': slotMinutes,

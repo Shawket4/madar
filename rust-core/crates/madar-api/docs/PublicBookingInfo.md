@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **lead_time_minutes** | **i32** |  | 
 **max_party** | **i32** |  | 
 **min_party** | **i32** |  | 
+**org_id** | **uuid::Uuid** | The shop the branch belongs to: the booking page shows \"not found\" when it differs from the shop in its address, rather than one shop's branding over another's branch (sweep 2026-12-12, CUST-U20). Additive. | 
 **org_name** | **String** |  | 
 **require_otp** | **bool** |  | 
 **slot_minutes** | **i32** |  | 

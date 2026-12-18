@@ -99,6 +99,7 @@ class SettingsNavLeaf {
     required this.icon,
     required this.lucide,
     this.caps,
+    this.allCaps,
     this.module,
     this.superAdminOnly = false,
   });
@@ -110,7 +111,13 @@ class SettingsNavLeaf {
   final String desc;
   final String icon;
   final String lucide;
+
+  /// Visible when ANY is held.
   final List<String>? caps;
+
+  /// Visible only when EVERY one is held (`allCaps`; the booking rules need
+  /// bookings.edit and delivery.settings.edit, sweep CUST-B8).
+  final List<String>? allCaps;
   final String? module;
   final bool superAdminOnly;
 }
@@ -301,6 +308,8 @@ bool _settingVisible(
   final module = i.module;
   if (module != null && !modules.contains(module)) return false;
   if (i.superAdminOnly) return authz.platform;
+  final all = i.allCaps;
+  if (all != null && !all.every(authz.can)) return false;
   final caps = i.caps;
   if (caps != null) return authz.canAny(caps);
   return true;

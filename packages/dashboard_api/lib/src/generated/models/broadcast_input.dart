@@ -6,6 +6,7 @@ part of '../models.dart';
 class BroadcastInput {
   const BroadcastInput({
     this.audience,
+    this.idempotencyKey,
     required this.message,
     this.scheduledFor,
     this.whatsappFallback,
@@ -17,6 +18,10 @@ class BroadcastInput {
       json['audience'],
       'BroadcastInput.audience',
       Audience.fromJson,
+    ),
+    idempotencyKey: decStringN(
+      json['idempotency_key'],
+      'BroadcastInput.idempotency_key',
     ),
     message: decObject(
       json['message'],
@@ -35,6 +40,11 @@ class BroadcastInput {
 
   final Audience? audience;
 
+  /// One per message the composer sends (8 to 64 letters, digits or dashes),
+  /// kept across its retries: a key already used in this shop answers the
+  /// broadcast it created and sends nothing again.
+  final String? idempotencyKey;
+
   final Message message;
 
   /// Absent = now. Otherwise 5 minutes to 30 days ahead.
@@ -50,6 +60,8 @@ class BroadcastInput {
   Map<String, Object?> toJson() => <String, Object?>{
     if (audience != null || explicitNulls.contains('audience'))
       'audience': audience?.toJson(),
+    if (idempotencyKey != null || explicitNulls.contains('idempotency_key'))
+      'idempotency_key': idempotencyKey,
     'message': message.toJson(),
     if (scheduledFor != null || explicitNulls.contains('scheduled_for'))
       'scheduled_for': encDateTimeN(scheduledFor),
