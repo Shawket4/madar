@@ -132,6 +132,7 @@ const Map<String, Map<String, DashTone>> _details = {
     'note_required': DashTone.warning,
   },
   'orders.dose': {'outside_range': DashTone.warning},
+  'orders.create': {'amount_over_cap': DashTone.warning},
   'pos.sign_in': {
     'author_deleted': DashTone.warning,
     'author_inactive': DashTone.warning,

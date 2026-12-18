@@ -142,6 +142,14 @@ void main() {
       expect(readFlagCapability('orders.dose:new').known, isNull);
     });
 
+    test('ADM-REV-008 a sale rung over the amount limits: a warning', () {
+      final r = readFlagCapability('orders.create:amount_over_cap');
+      expect(r.capability, 'orders.create');
+      expect(r.known?.tone, DashTone.warning);
+      expect(r.known?.key, 'access.review.details.orders_create.amount_over_cap');
+      expect(readFlagCapability('orders.create:new').known, isNull);
+    });
+
     test('ADM-REV-008 a sale queued by someone since deleted or switched '
         'off: a warning that names it', () {
       for (final d in ['author_deleted', 'author_inactive']) {
