@@ -1603,6 +1603,8 @@ pub(crate) fn enqueue_on(conn: &Connection, op: &NewOutboxOp) -> CoreResult<i64>
 pub(crate) struct KvWrites(BTreeMap<String, Option<String>>);
 
 impl KvWrites {
+    /// Tests only: production code applies whatever was captured.
+    #[cfg(test)]
     pub(crate) fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
