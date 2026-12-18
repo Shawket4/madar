@@ -463,6 +463,19 @@ void registerBranchSetupMocks(MockServer server, MockDb db) {
         'Json deserialize error: UUID parsing failed: invalid character',
       );
     }
+    // `kitchen_chit_print` sits beside `plan`: absent keeps, null follows the
+    // business, a value is the branch's own rule.
+    final chitRule = (
+      present: req.json.containsKey('kitchen_chit_print'),
+      value: req.json['kitchen_chit_print'],
+    );
+    final rule = chitRule.value;
+    if (rule != null && rule != 'auto_after_receipt' && rule != 'on_tap') {
+      req.badRequest(
+        'Json deserialize error: unknown variant `$rule`, expected '
+        '`auto_after_receipt` or `on_tap`',
+      );
+    }
     allowed(req, 'update');
     branchAccess(req, branchId);
     final problems = serverCheck(plan);
@@ -556,6 +569,7 @@ void registerBranchSetupMocks(MockServer server, MockDb db) {
     _writePieces(db, orgId, branchId, plan);
     _writeSections(db, orgId, branchId, plan, now);
     _writeBranch(db, branch, plan);
+    if (chitRule.present) branch['kitchen_chit_print'] = chitRule.value;
     final saved = body.plan.toJson();
     t(BranchPlanTables.versions).insert({
       'id': db.newId(BranchPlanTables.versions),
@@ -834,6 +848,8 @@ BranchPlanView planView(MockDb db, String branchId) {
   final plan = version > 0
       ? _loadSaved(db, branchId, b)
       : _assemble(db, branchId, b);
+  final orgChit =
+      db['orgs'].find(orgId)?['kitchen_chit_print'] ?? 'auto_after_receipt';
   final open = openItemsAt(db, branchId);
   final overrides = <Object?, int>{};
   for (final r in db[BranchPlanTables.itemRoutes].rows) {
@@ -848,6 +864,11 @@ BranchPlanView planView(MockDb db, String branchId) {
     // As read: a label or IP typed with spaces comes back with them.
     'plan': plan.toJson(),
     'routing_mode': effectiveRoutingMode(db, branchId),
+    // The branch's own rule (null follows), what its tills use, and the
+    // business's.
+    'kitchen_chit_print': b['kitchen_chit_print'],
+    'kitchen_chit_print_effective': b['kitchen_chit_print'] ?? orgChit,
+    'org_kitchen_chit_print': orgChit,
     'devices': [
       for (final d in _registered(db, branchId))
         {

@@ -26,6 +26,9 @@ class PlanDraft extends ChangeNotifier {
   /// The version the draft was started from; what a save must match.
   int? get baseVersion => _base?.version;
 
+  /// The plan the draft was started from (what the server held then).
+  BuilderPlan? get basePlan => _base?.plan;
+
   bool get dirty {
     final d = _draft, b = _base;
     return d != null && b != null && !samePlan(d, b.plan);

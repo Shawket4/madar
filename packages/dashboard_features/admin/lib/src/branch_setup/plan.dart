@@ -10,7 +10,8 @@ library;
 import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
-import 'package:dashboard_api/dashboard_api.dart' show BranchPlan;
+import 'package:dashboard_api/dashboard_api.dart'
+    show BranchPlan, BranchPlanView, SavePlanRequest;
 
 typedef Nullable<T> = T? Function();
 
@@ -237,6 +238,8 @@ class BuilderPlan {
     this.printers = const [],
     this.sections = const [],
     this.tillPrintsKitchen = false,
+    this.kitchenChitPrint,
+    this.orgKitchenChitPrint = kitchenChitAuto,
   });
 
   factory BuilderPlan.fromJson(Map<String, Object?> j) => BuilderPlan(
@@ -253,6 +256,9 @@ class BuilderPlan {
         BuilderSection.fromJson((s as Map).cast()),
     ],
     tillPrintsKitchen: (j['till_prints_kitchen'] as bool?) ?? false,
+    kitchenChitPrint: _chitRule(j['kitchen_chit_print']),
+    orgKitchenChitPrint:
+        _chitRule(j['org_kitchen_chit_print']) ?? kitchenChitAuto,
   );
 
   static const BuilderPlan empty = BuilderPlan();
@@ -263,6 +269,21 @@ class BuilderPlan {
 
   /// Case 1: the till's receipt printer also prints kitchen chits.
   final bool tillPrintsKitchen;
+
+  /// This branch's own "when chits print" rule: `auto_after_receipt`,
+  /// `on_tap`, or null = follows the business. Not part of the plan on the
+  /// wire: it travels at the top level of the save (`kitchen_chit_print`),
+  /// and a server that predates it never sends it (null).
+  final String? kitchenChitPrint;
+
+  /// The business's rule (`org_kitchen_chit_print`), read-only here; labels
+  /// "Follow the business: ...". `auto_after_receipt` when the server sends
+  /// none.
+  final String orgKitchenChitPrint;
+
+  /// What this branch's tills use (`kitchen_chit_print_effective`).
+  String get kitchenChitPrintEffective =>
+      kitchenChitPrint ?? orgKitchenChitPrint;
 
   bool get isEmpty => devices.isEmpty && printers.isEmpty && sections.isEmpty;
 
@@ -278,11 +299,17 @@ class BuilderPlan {
     List<BuilderPrinter>? printers,
     List<BuilderSection>? sections,
     bool? tillPrintsKitchen,
+    String? Function()? kitchenChitPrint,
+    String? orgKitchenChitPrint,
   }) => BuilderPlan(
     devices: devices ?? this.devices,
     printers: printers ?? this.printers,
     sections: sections ?? this.sections,
     tillPrintsKitchen: tillPrintsKitchen ?? this.tillPrintsKitchen,
+    kitchenChitPrint: kitchenChitPrint == null
+        ? this.kitchenChitPrint
+        : kitchenChitPrint(),
+    orgKitchenChitPrint: orgKitchenChitPrint ?? this.orgKitchenChitPrint,
   );
 
   BuilderPlan mapDevices(BuilderDevice Function(BuilderDevice d) f) =>
@@ -304,11 +331,57 @@ const _eq = DeepCollectionEquality();
 
 /// `samePlan`: equal in everything, a moved card included.
 bool samePlan(BuilderPlan a, BuilderPlan b) =>
-    identical(a, b) || _eq.equals(a.toJson(), b.toJson());
+    identical(a, b) ||
+    (a.kitchenChitPrint == b.kitchenChitPrint &&
+        _eq.equals(a.toJson(), b.toJson()));
+
+/// The two rules the server knows; anything else reads as "not set".
+const String kitchenChitAuto = 'auto_after_receipt';
+const String kitchenChitOnTap = 'on_tap';
+
+String? _chitRule(Object? v) =>
+    v == kitchenChitAuto || v == kitchenChitOnTap ? v as String : null;
 
 // ── Wire ──────────────────────────────────────────────────────────────────
 
 BuilderPlan fromWire(BranchPlan p) => BuilderPlan.fromJson(p.toJson());
+
+/// The plan with the branch's chit rule: `kitchen_chit_print` (null follows)
+/// and `org_kitchen_chit_print` sit on the view beside the plan, not in it.
+/// Read from the view's JSON so a server (or client build) without the
+/// fields gives null and `auto_after_receipt`.
+BuilderPlan fromView(BranchPlanView v) {
+  final j = v.toJson();
+  return BuilderPlan.fromJson({
+    ...v.plan.toJson(),
+    'kitchen_chit_print': j['kitchen_chit_print'],
+    'org_kitchen_chit_print': j['org_kitchen_chit_print'],
+  });
+}
+
+/// The save body: the plan, and `kitchen_chit_print` at the TOP level beside
+/// it (null = follow the business). [sendRule] false leaves the key out, so
+/// the server keeps the branch's rule: the builder sends it only when the
+/// person changed it, so a build whose generated `BranchPlanView` cannot read
+/// the rule (it reads as null) never clears an override set elsewhere.
+class SavePlanBody extends SavePlanRequest {
+  const SavePlanBody({
+    required super.branchId,
+    required super.expectedVersion,
+    required super.plan,
+    required this.kitchenChitPrint,
+    this.sendRule = true,
+  });
+
+  final String? kitchenChitPrint;
+  final bool sendRule;
+
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    if (sendRule) 'kitchen_chit_print': kitchenChitPrint,
+  };
+}
 
 /// The wire shape is the plan itself; names are trimmed on the way out, a
 /// network printer sends its trimmed IP (or none) and its port (9100 when
@@ -635,6 +708,8 @@ BuilderPlan removePieces(BuilderPlan plan, Set<String> keys) {
   }
   return BuilderPlan(
     tillPrintsKitchen: plan.tillPrintsKitchen,
+    kitchenChitPrint: plan.kitchenChitPrint,
+    orgKitchenChitPrint: plan.orgKitchenChitPrint,
     devices: [
       for (final d in plan.devices)
         if (!gone(PieceKind.device, d.id))

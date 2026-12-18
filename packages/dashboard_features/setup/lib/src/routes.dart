@@ -2,7 +2,7 @@
 /// `/settings/links-qr`, `/settings/delivery`, `/settings/delivery-zones`,
 /// `/settings/bookings`, `/settings/loyalty`, `/settings/combos`,
 /// `/settings/payment-methods`, `/settings/staff-pool`,
-/// `/settings/who-serving`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
+/// `/settings/who-serving`, `/settings/printing`, `/settings/kitchen-stations`, `/settings/kitchen-routing`,
 /// `/settings/integrations`, `/settings/whatsapp`), each inside the settings
 /// shell (the web's `routes/_app/settings/route.tsx` layout).
 ///
@@ -45,6 +45,7 @@ import 'loyalty/loyalty_page.dart';
 import 'loyalty/tap_data.dart' show tapSettingsWarmProvider;
 import 'payment_methods/payment_methods_page.dart';
 import 'payment_methods/pm_data.dart' show paymentMethodsProvider;
+import 'printing/printing_page.dart';
 import 'qr/qr_output.dart' show qrOutputProvider;
 import 'qr/qr_output_panel.dart' show qrLinksHasAddress, qrSampleKey;
 import 'qr/qr_providers.dart' show qrCodeProvider, qrTablesProvider;
@@ -140,6 +141,14 @@ const List<DashRoute> setupRoutes = [
     prefetch: prefetchWhoServing,
   ),
   DashRoute(
+    path: PrintingPage.path,
+    builder: _printing,
+    titleKey: 'settings.printing',
+    titleFallback: 'Printing',
+    module: OrgModule.pos,
+    prefetch: prefetchPrinting,
+  ),
+  DashRoute(
     path: '/settings/kitchen-stations',
     builder: _kitchenStations,
     titleKey: 'nav.kitchenStations',
@@ -214,6 +223,9 @@ Widget _staffPool(BuildContext c, GoRouterState s) =>
 
 Widget _whoServing(BuildContext c, GoRouterState s) =>
     _shell(s, const WhoServingPage());
+
+Widget _printing(BuildContext c, GoRouterState s) =>
+    _shell(s, const PrintingPage());
 
 Widget _kitchenStations(BuildContext c, GoRouterState s) =>
     _shell(s, const KitchenStationsPage());
