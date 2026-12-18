@@ -182,9 +182,12 @@ class NamePair extends StatelessWidget {
     this.enKey,
     this.arKey,
     this.autofocus = false,
+    this.maxLength,
     super.key,
   });
 
+  /// The most letters either box takes (the server's own limit).
+  final int? maxLength;
   final String label;
   final String labelAr;
   final String en;
@@ -204,6 +207,7 @@ class NamePair extends StatelessWidget {
       value: en,
       errorText: enError,
       autofocus: autofocus,
+      maxLength: maxLength,
       textDirection: TextDirection.ltr,
       onChanged: onEn,
     );
@@ -211,6 +215,7 @@ class NamePair extends StatelessWidget {
       key: arKey,
       label: labelAr,
       value: ar,
+      maxLength: maxLength,
       textDirection: TextDirection.rtl,
       onChanged: onAr,
     );

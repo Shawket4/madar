@@ -396,9 +396,13 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
           saveError: ref.read(tProvider)('choices.errors.CHOICE_CHANGED'),
         );
       } else {
+        // Any other refusal (a 400 with the server's words, a network
+        // error): the generic line, plus what the server said.
+        final words = ref.read(tProvider)('choices.errors.saveFailed');
+        final said = e is ApiException && e.status == 400 ? e.message : '';
         state = state.copyWith(
           saving: false,
-          saveError: ref.read(tProvider)('choices.errors.saveFailed'),
+          saveError: said.isEmpty ? words : '$words $said',
         );
       }
       return false;

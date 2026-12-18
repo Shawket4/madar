@@ -980,6 +980,34 @@ class ChoiceDraft {
     );
   }
 
+  /// Without option [optionId]: its row, its different prices and its place in
+  /// every drink's allow-list go too (a left-over id would be refused as
+  /// `used_on_offers_unknown` / `prices_option_unknown`). A drink whose
+  /// allow-list becomes empty offers everything again.
+  ChoiceDraft withoutOption(String optionId) => copyWith(
+    options: [
+      for (final o in options)
+        if (o.id != optionId) o,
+    ],
+    prices: [
+      for (final p in prices)
+        if (p.optionId != optionId) p,
+    ],
+    usedOn: [
+      for (final u in usedOn)
+        if (!u.offeredOptionIds.contains(optionId))
+          u
+        else
+          u.copyWith(
+            offeredOptionIds: [
+              for (final id in u.offeredOptionIds)
+                if (id != optionId) id,
+            ],
+            offersAll: u.offeredOptionIds.length <= 1 ? true : u.offersAll,
+          ),
+    ],
+  );
+
   // ── Steps ──
 
   /// The steps this document walks, in order. A list has "the choices", an

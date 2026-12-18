@@ -105,6 +105,7 @@ class StepOptions extends ConsumerWidget {
                             labelAr: t('choices.options.nameAr'),
                             en: o.name,
                             ar: o.nameAr ?? '',
+                            maxLength: 80,
                             enKey: ValueKey('choice-option-name-$i'),
                             arKey: ValueKey('choice-option-name-ar-$i'),
                             onEn: (v) => setOption(i, (x) => x.copyWith(name: v)),
@@ -134,14 +135,7 @@ class StepOptions extends ConsumerWidget {
                             key: ValueKey('choice-option-delete-$i'),
                             icon: 'trash-2',
                             semanticLabel: t('choices.options.delete'),
-                            onPressed: () => ctl.edit(
-                              (x) => x.copyWith(
-                                options: [
-                                  for (final (j, y) in x.options.indexed)
-                                    if (j != i) y,
-                                ],
-                              ),
-                            ),
+                            onPressed: () => ctl.edit((x) => x.withoutOption(o.id)),
                           ),
                         ),
                       ],

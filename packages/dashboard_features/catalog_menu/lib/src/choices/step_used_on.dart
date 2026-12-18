@@ -654,6 +654,7 @@ class LevelsEditor extends ConsumerWidget {
                 width: 150,
                 child: DashTextInput(
                   value: l.label,
+                  maxLength: 40,
                   semanticLabel: t('choices.amount.levelLabel'),
                   placeholder: t('choices.amount.levelLabel'),
                   onChanged: (v) => setAt(i, (x) => x.copyWith(label: v)),
@@ -663,6 +664,7 @@ class LevelsEditor extends ConsumerWidget {
                 width: 150,
                 child: DashTextInput(
                   value: l.labelAr ?? '',
+                  maxLength: 40,
                   semanticLabel: t('choices.amount.levelLabelAr'),
                   placeholder: t('choices.amount.levelLabelAr'),
                   textDirection: TextDirection.rtl,

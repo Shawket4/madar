@@ -69,6 +69,7 @@ class StepAmount extends ConsumerWidget {
           labelAr: t('choices.amount.unitAr'),
           en: unit,
           ar: a.unitAr ?? '',
+          maxLength: 12,
           enKey: const ValueKey('choice-unit'),
           arKey: const ValueKey('choice-unit-ar'),
           onEn: (v) => set((x) => x.copyWith(unit: v.trim().isEmpty ? null : v)),
@@ -167,6 +168,7 @@ class StepAmount extends ConsumerWidget {
                           labelAr: t('choices.amount.levelLabelAr'),
                           en: l.label,
                           ar: l.labelAr ?? '',
+                          maxLength: 40,
                           enKey: ValueKey('choice-level-label-$i'),
                           onEn: (v) => setLevel(i, (x) => x.copyWith(label: v)),
                           onAr: (v) => setLevel(

@@ -113,6 +113,7 @@ class StepKind extends ConsumerWidget {
           enKey: const ValueKey('choice-name'),
           arKey: const ValueKey('choice-name-ar'),
           autofocus: d.isNew,
+          maxLength: 80,
           onEn: (v) => ctl.edit((x) => x.copyWith(name: v)),
           onAr: (v) => ctl.edit(
             (x) => x.copyWith(nameAr: v.trim().isEmpty ? null : v),
