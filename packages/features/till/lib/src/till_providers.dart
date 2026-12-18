@@ -55,7 +55,6 @@ class TillState {
     this.stats,
     this.queuedOrders = 0,
     this.movements = const [],
-    this.online = true,
     this.isManager = false,
     this.canForceClose = false,
     this.drawers = const [],
@@ -93,9 +92,6 @@ class TillState {
   /// The open till's cash movements, newest first.
   final List<CashMovementView> movements;
 
-  /// The device is online (the honest-figures flag on the stat cards).
-  final bool online;
-
   /// The signed-in person sees every drawer at the branch
   /// (`till.read.branch`).
   final bool isManager;
@@ -124,7 +120,6 @@ class TillState {
     Object? stats = _unset,
     int? queuedOrders,
     List<CashMovementView>? movements,
-    bool? online,
     bool? isManager,
     bool? canForceClose,
     List<TillSummaryView>? drawers,
@@ -143,7 +138,6 @@ class TillState {
       stats: stats == _unset ? this.stats : stats as TillStatsView?,
       queuedOrders: queuedOrders ?? this.queuedOrders,
       movements: movements ?? this.movements,
-      online: online ?? this.online,
       isManager: isManager ?? this.isManager,
       canForceClose: canForceClose ?? this.canForceClose,
       drawers: drawers ?? this.drawers,
@@ -176,7 +170,6 @@ class TillNotifier extends Notifier<TillState> {
       // call (open, close, sign-in). Each of those changes what this tab
       // shows, so it is the one signal to reload on.
       ..listen(shellProvider, (_, _) => unawaited(refresh()))
-      ..listen(connectivityPulseProvider, (_, _) => unawaited(refresh()))
       // The drawer moved (a pay in/out, a sale, refund, void) without the
       // route or session changing — the shell listener above never fires
       // for it, which left expected cash stale until a screen change.
@@ -197,15 +190,7 @@ class TillNotifier extends Notifier<TillState> {
     await ref.read(shellProvider.notifier).reconcileTill();
     if (_disposed) return;
     final open = ref.read(shellProvider).tillOpen;
-    final (
-      branchTills,
-      report,
-      orders,
-      movements,
-      drawers,
-      sync,
-      notice,
-    ) = await (
+    final (branchTills, report, orders, movements, drawers, notice) = await (
       _quiet(_bridge.branchOpenTills),
       open ? _quiet(_bridge.tillReport) : Future<TillReportView?>.value(),
       open
@@ -217,7 +202,6 @@ class TillNotifier extends Notifier<TillState> {
       isManager
           ? _quiet(_bridge.listTills)
           : Future<List<TillSummaryView>?>.value(),
-      _quiet(() async => _bridge.syncStatus()),
       _quiet(_bridge.openBillsNotice),
     ).wait;
     if (_disposed) return;
@@ -239,7 +223,6 @@ class TillNotifier extends Notifier<TillState> {
       stats: stats,
       queuedOrders: orders?.where((o) => o.queued).length ?? 0,
       movements: movements ?? const [],
-      online: sync?.online ?? state.online,
       isManager: isManager,
       canForceClose: _bridge.can(cap: Cap.tillForceClose),
       // Open drawers first — the manager is here to see who is on a till
@@ -446,8 +429,6 @@ class OpenTillState {
     this.carryoverUnknown = false,
     this.busy = false,
     this.error,
-    this.online = true,
-    this.authPaused = false,
     this.elsewhere,
     this.notice,
     this.isManager = false,
@@ -492,12 +473,6 @@ class OpenTillState {
   /// The last submit error (human message), or null.
   final UiText? error;
 
-  /// Connectivity chrome: the device is online.
-  final bool online;
-
-  /// Connectivity chrome: sync paused on a genuine session expiry.
-  final bool authPaused;
-
   /// The count deviates from the drawer's last declared close (0 included)
   /// → a reason is required, exactly when the server records it as edited.
   /// A float-only suggestion never asks: the server has nothing to compare.
@@ -513,8 +488,6 @@ class OpenTillState {
     bool? carryoverUnknown,
     bool? busy,
     Object? error = _unset,
-    bool? online,
-    bool? authPaused,
     Object? elsewhere = _unset,
     Object? notice = _unset,
     bool? isManager,
@@ -535,16 +508,14 @@ class OpenTillState {
       carryoverUnknown: carryoverUnknown ?? this.carryoverUnknown,
       busy: busy ?? this.busy,
       error: error == _unset ? this.error : error as UiText?,
-      online: online ?? this.online,
-      authPaused: authPaused ?? this.authPaused,
     );
   }
 }
 
 /// The open-till surface controller. On entry it reconciles the device's
 /// till (adopting an already-open one — hand-off to the shell) and primes the
-/// carried-over prefill. Connectivity is reflected app-wide via the
-/// ConnectivityService pulse — no screen-local polling.
+/// carried-over prefill. Connectivity comes from the one connection state — no
+/// screen-local copy or polling.
 class OpenTillNotifier extends Notifier<OpenTillState> {
   bool _disposed = false;
   late MadarBridge _bridge;
@@ -554,21 +525,20 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     _bridge = ref.read(bridgeProvider);
     ref
       ..onDispose(() => _disposed = true)
-      // Reflect the core's online/sync state whenever the app-wide
-      // ConnectivityService re-checks (OS network change / resume / a failed
-      // request) and pulses — without a screen-local poll. A teller who landed
-      // here offline re-adopts their active till on the offline→online edge.
-      ..listen(connectivityPulseProvider, (_, _) {
-        unawaited(_reflectStatus());
+      // A teller who landed here offline re-adopts their active till on the
+      // offline→online edge (the connection state counts every one).
+      ..listen(tillConnectionProvider.select((c) => c.reconnects), (_, _) {
+        unawaited(_onReconnect());
       });
     // Prime the prefill on entry (reconcile FIRST — it adopts an already-open
     // till so a teller who lands here never opens a SECOND till on top of a
-    // live one), plus a one-time connectivity refresh so freshly-entered state
-    // is accurate. Kicked off a microtask late so build() finishes first.
+    // live one), plus one forced reachability check (the old code pinged on
+    // entry). Kicked off a microtask late so build() finishes first.
     unawaited(
       Future<void>.microtask(() {
+        if (_disposed) return;
         unawaited(_prime());
-        unawaited(refreshConnectivity());
+        ref.read(tillConnectionProvider.notifier).requestCheck(force: true);
       }),
     );
     return OpenTillState(
@@ -577,25 +547,12 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     );
   }
 
-  /// Reflect the core's CURRENT online/sync state into the chrome WITHOUT
-  /// pinging — the app-level ConnectivityService already refreshed the core
-  /// and pulsed us. Reconciles the till on an offline→online edge.
-  Future<void> _reflectStatus() async {
+  /// Back online: re-adopt the server's till, then look for one elsewhere.
+  Future<void> _onReconnect() async {
     if (_bridge.currentSession() == null) return;
-    final wasOnline = state.online;
-    SyncStatusView? status;
-    try {
-      status = _bridge.syncStatus();
-    } on Exception catch (_) {}
-    if (_disposed || status == null) return;
-    state = state.copyWith(
-      online: status.online,
-      authPaused: status.authPaused,
-    );
-    if (!wasOnline && status.online) {
-      await _reconcileTill();
-      await _checkElsewhere();
-    }
+    await _reconcileTill();
+    if (_disposed) return;
+    await _checkElsewhere();
   }
 
   /// The teller edited the count.
@@ -674,7 +631,7 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
     var carryover = await _readCarryover();
     if (_disposed) return;
     _applySuggested(suggested, carryover);
-    if (_bridge.currentSession()?.online ?? false) {
+    if (ref.read(tillConnectionProvider).isOnline) {
       // The reconcile also refreshes the carried-over figure in the core.
       await _reconcileTill();
       if (_disposed) return;
@@ -712,29 +669,6 @@ class OpenTillNotifier extends Notifier<OpenTillState> {
           ? suggested
           : state.openingMinor,
     );
-  }
-
-  /// Connectivity heartbeat — ping (updates online + drains), then re-read
-  /// the sync chrome. On an offline→online transition, re-adopt the server's
-  /// authoritative till (the core drained the backlog during the ping).
-  Future<void> refreshConnectivity() async {
-    if (_bridge.currentSession() == null) return;
-    final wasOnline = state.online;
-    try {
-      await _bridge.refreshConnectivity();
-    } on Exception catch (_) {}
-    SyncStatusView? status;
-    try {
-      status = _bridge.syncStatus();
-    } on Exception catch (_) {}
-    if (_disposed) return;
-    if (status != null) {
-      state = state.copyWith(
-        online: status.online,
-        authPaused: status.authPaused,
-      );
-    }
-    if (!wasOnline && state.online) await _reconcileTill();
   }
 
   /// Open the till with the current count (+ [reason] when the count

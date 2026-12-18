@@ -28,7 +28,10 @@ class ManagerActionsNotifier extends Notifier<ManagerActionsView> {
     ref
       ..onDispose(() => _disposed = true)
       ..listen(shellProvider, (_, _) => unawaited(refresh()))
-      ..listen(connectivityPulseProvider, (_, _) => unawaited(refresh()))
+      ..listen(
+        tillConnectionProvider.select((c) => c.isOnline),
+        (_, _) => unawaited(refresh()),
+      )
       ..listen(drawerTickProvider, (_, _) => unawaited(refresh()));
     unawaited(Future<void>.microtask(refresh));
     return _bridge.pendingManagerActions();
@@ -38,7 +41,7 @@ class ManagerActionsNotifier extends Notifier<ManagerActionsView> {
   /// pull stands otherwise, so the list is never empty just because the
   /// network is.
   Future<void> refresh() async {
-    if (_bridge.currentSession()?.online ?? false) {
+    if (ref.read(tillConnectionProvider).isOnline) {
       try {
         await _bridge.refreshReviewFlags();
       } on Exception catch (_) {

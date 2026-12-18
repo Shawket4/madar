@@ -211,6 +211,9 @@ class _Expected extends ConsumerWidget {
     String t(String key) => bridge.tr(key: key);
     final currency = bridge.currentSession()?.currencyCode ?? '';
     final r = ref.watch(closeTillProvider.select((s) => s.report));
+    final offline = ref.watch(
+      tillConnectionProvider.select((c) => c.isOffline),
+    );
     final loadError = ref.watch(closeTillProvider.select((s) => s.loadError));
     final notifier = ref.read(closeTillProvider.notifier);
 
@@ -349,7 +352,10 @@ class _Expected extends ConsumerWidget {
           text: t('till.expected_cash'),
           trailing: r != null && !r.fromServer
               ? MadarStatusPill(
-                  MadarStatus(t('chrome.offline'), tone: MadarTone.warning),
+                  MadarStatus(
+                    t(offline ? 'chrome.offline' : 'till.unconfirmed'),
+                    tone: MadarTone.warning,
+                  ),
                 )
               : null,
         ),
