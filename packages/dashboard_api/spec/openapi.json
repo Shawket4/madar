@@ -77575,6 +77575,58 @@
           "addon_type": {
             "type": "string"
           },
+          "dose_decimals": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "DOSE rows only: the group's decimals (a tick is 10^-decimals of the unit)."
+          },
+          "dose_ticks": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "DOSE rows only: the total amount dialled over every unit sold, in the\ngroup's ticks (amount x 10^`dose_decimals`). Every amount of one dose\noption merges into one row."
+          },
+          "dose_unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "DOSE rows only: the group's unit word (\"g\", \"ml\")."
+          },
+          "dose_unit_ar": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "DOSE rows only: the unit's Arabic word, when the group sets one."
+          },
+          "group_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The choice (modifier group) the row was sold under: the group recorded\non the sale, else the option's current group. Null for an option\ndeleted before choices were recorded: the row stays name-only."
+          },
+          "group_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That group's current name."
+          },
+          "group_name_translations": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "That group's current name in each language."
+          },
           "quantity_sold": {
             "type": "integer",
             "format": "int64",
@@ -103528,6 +103580,10 @@
             ],
             "description": "True when the logo is a shape on transparency, so a card may repaint it\nfor contrast (`branding::is_mark`). NULL until it has been looked at."
           },
+          "charge_channel_prices": {
+            "type": "boolean",
+            "description": "Charge the prices set per channel online (D7): branch_channel > branch\n> channel > catalogue. Off by default. Tills never read it. Additive."
+          },
           "currency_code": {
             "type": "string",
             "example": "EGP"
@@ -122636,6 +122692,13 @@
       "UpdateOrgRequest": {
         "type": "object",
         "properties": {
+          "charge_channel_prices": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Charge channel prices online (see [`Org`]); absent keeps it. Same path\nand permission as `serve_pick`."
+          },
           "currency_code": {
             "type": [
               "string",

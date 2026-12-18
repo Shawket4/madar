@@ -5,6 +5,7 @@ part of '../models.dart';
 @immutable
 class UpdateOrgRequest {
   const UpdateOrgRequest({
+    this.chargeChannelPrices,
     this.currencyCode,
     this.customBranding,
     this.isActive,
@@ -29,6 +30,10 @@ class UpdateOrgRequest {
 
   factory UpdateOrgRequest.fromJson(Map<String, Object?> json) =>
       UpdateOrgRequest(
+        chargeChannelPrices: decBoolN(
+          json['charge_channel_prices'],
+          'UpdateOrgRequest.charge_channel_prices',
+        ),
         currencyCode: decStringN(
           json['currency_code'],
           'UpdateOrgRequest.currency_code',
@@ -88,6 +93,10 @@ class UpdateOrgRequest {
         taxRate: decDoubleN(json['tax_rate'], 'UpdateOrgRequest.tax_rate'),
         timezone: decStringN(json['timezone'], 'UpdateOrgRequest.timezone'),
       );
+
+  /// Charge channel prices online (see [`Org`]); absent keeps it. Same path
+  /// and permission as `serve_pick`.
+  final bool? chargeChannelPrices;
 
   final String? currencyCode;
 
@@ -153,6 +162,9 @@ class UpdateOrgRequest {
   final Set<String> explicitNulls;
 
   Map<String, Object?> toJson() => <String, Object?>{
+    if (chargeChannelPrices != null ||
+        explicitNulls.contains('charge_channel_prices'))
+      'charge_channel_prices': chargeChannelPrices,
     if (currencyCode != null || explicitNulls.contains('currency_code'))
       'currency_code': currencyCode,
     if (customBranding != null || explicitNulls.contains('custom_branding'))
