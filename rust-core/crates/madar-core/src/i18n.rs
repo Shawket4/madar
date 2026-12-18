@@ -5502,6 +5502,7 @@ fn ar(key: &str) -> Option<&'static str> {
         "customers.rewards_ready_one" => "مكافأة جاهزة",
         "customers.rewards_ready_two" => "مكافأتان جاهزتان",
         "customers.rewards_ready_few" => "{n} مكافآت جاهزة",
+        "customers.rewards_ready_many" => "{n} مكافأة جاهزة",
         "customers.balance_as_of" => "آخر تحديث {time}",
         "customers.balance_check" => "استخدام مكافأة يتحقق من أحدث رصيد أولًا.",
         "sync.op_lan_mirror" => "مرآة الشبكة المحلية",
