@@ -24,6 +24,7 @@ import 'package:go_router/go_router.dart';
 
 import '../shared/scope.dart';
 import '../shared/setup_note.dart';
+import 'channel_prices_card.dart';
 
 /// The web's `prefetchRoute('/settings/who-serving')`: the org and its
 /// branches, for whoever may read the org's settings.
@@ -291,6 +292,12 @@ class _WhoServingFormState extends ConsumerState<WhoServingForm> {
               ),
             ],
           ),
+        // D7: the org-wide "charge channel prices online" switch.
+        ChannelPricesCard(
+          orgId: orgId,
+          saved: org.chargeChannelPrices == true,
+          canEdit: canEdit,
+        ),
       ],
     );
   }

@@ -192,6 +192,54 @@ void main() {
     expect(_text('Branches with their own rule'), findsNothing);
   });
 
+  testWidgets('Charge channel prices online: off by default; a flip sends '
+      'charge_channel_prices alone and says so', (tester) async {
+    final m = setupMockServer();
+    final h = await _pump(tester, backend: m);
+    DashSwitch sw() => tester.widget<DashSwitch>(
+      find.descendant(
+        of: _key('ccp-switch'),
+        matching: find.byType(DashSwitch),
+      ),
+    );
+    expect(_text('Charge channel prices online'), findsOneWidget);
+    expect(sw().value, isFalse);
+    await h.tap(
+      find.descendant(
+        of: _key('ccp-switch'),
+        matching: find.byType(DashSwitch),
+      ),
+    );
+    await h.expectToast('Saved');
+    final patches = m.server.callsTo(_org, method: 'PATCH');
+    expect(patches, hasLength(1));
+    expect(patches.single.body, {'charge_channel_prices': true});
+    expect(m.db['orgs'].get(SeedIds.sabahOrg)['charge_channel_prices'], isTrue);
+    expect(sw().value, isTrue);
+  });
+
+  testWidgets('Charge channel prices online: a reader sees it disabled and '
+      'sends nothing', (tester) async {
+    final m = setupMockServer();
+    m.db['orgs'].get(SeedIds.sabahOrg)['charge_channel_prices'] = true;
+    grantOnly(m.server, const ['org.settings.read', 'branches.read']);
+    await _pump(tester, backend: m);
+    final sw = tester.widget<DashSwitch>(
+      find.descendant(
+        of: _key('ccp-switch'),
+        matching: find.byType(DashSwitch),
+      ),
+    );
+    expect(sw.value, isTrue);
+    expect(sw.enabled, isFalse);
+    expect(m.server.callsTo(_org, method: 'PATCH'), isEmpty);
+  });
+
+  testWidgets('Charge channel prices online: its Arabic label', (tester) async {
+    await _pump(tester, locale: 'ar');
+    expect(find.text('تحصيل أسعار القنوات أونلاين'), findsOneWidget);
+  });
+
   testWidgets('a failed read: its words, and Retry asks again', (tester) async {
     final m = setupMockServer();
     m.server.fail(
