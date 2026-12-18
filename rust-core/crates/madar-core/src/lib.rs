@@ -2229,19 +2229,37 @@ impl MadarCore {
                 // When the bill was paid (SYNC-1), re-based for clock skew like
                 // a sale's `created_at`, never across the branch day it was
                 // paid on (unless that stamp is in the server's future, which
-                // the server would refuse). A settle queued by an older build
-                // carries none and is stamped at the drain, as before: adding
-                // one here would change the envelope shape madar-shared pins.
+                // the server would refuse).
+                //
+                // A settle queued by an older build (before SYNC-1) carries no
+                // stamp, and the drain's moment used to land a bill paid
+                // offline on the wrong day. Its outbox `event_at` is that
+                // moment: every build since 0.19 stamped it with
+                // `corrected_now()` at the settle tap, the instant a new build
+                // puts in `settled_at` (SETTLE-F2). It is re-based and guarded
+                // the same way.
+                let backfilled = cmd.request.settled_at.clone().flatten().is_none();
+                if backfilled {
+                    cmd.request.settled_at =
+                        time_compat::api_instant(&item.event_at).map(|at| Some(time_compat::serde_text(at)));
+                }
+                let in_servers_future = |f: &Option<Option<String>>| {
+                    f.clone()
+                        .flatten()
+                        .and_then(|s| time_compat::api_instant(&s))
+                        .is_some_and(|dt| dt > self.corrected_now() + madar_time::Duration::minutes(4))
+                };
                 let original = cmd.request.settled_at.clone();
                 rebase_dopt(&mut cmd.request.settled_at, delta);
-                let original_is_future = original
-                    .clone()
-                    .flatten()
-                    .and_then(|s| time_compat::api_instant(&s))
-                    .map(|dt| dt > self.corrected_now() + madar_time::Duration::minutes(4))
-                    .unwrap_or(false);
+                let original_is_future = in_servers_future(&original);
                 if !original_is_future && self.crosses_branch_day(&original, &cmd.request.settled_at) {
                     cmd.request.settled_at = original;
+                }
+                // A back-filled stamp the server would refuse as from the
+                // future is dropped: that settle is stamped at the drain, as
+                // it always was, never newly dead-lettered.
+                if backfilled && in_servers_future(&cmd.request.settled_at) {
+                    cmd.request.settled_at = None;
                 }
                 let mut envelope = serde_json::json!({ "op": "settle_open_ticket", "teller_id": teller_id, "ticket_id": self.server_ticket_id(&cmd.ticket_id), "request": cmd.request });
                 if let (Some(a), Some(obj)) = (&cmd.approval, envelope.as_object_mut()) {
@@ -16826,7 +16844,11 @@ mod lifecycle_tests {
         cash.created_at = when();
         let fire = models::CreateOpenTicketRequest::new(uu(2), vec![]);
         let round = models::AddRoundRequest::new(vec![]);
-        let settle = models::SettleOpenTicketRequest::new("Cash".into(), uu(4));
+        // As the till settles a bill today: when it was paid (SYNC-1) and
+        // the change the drawer handed back (TILL-7).
+        let mut settle = models::SettleOpenTicketRequest::new("Cash".into(), uu(4));
+        settle.settled_at = when();
+        settle.change_given = Some(Some(500));
         let void_ticket = models::VoidOpenTicketRequest::new();
 
         let ops: Vec<(&str, String)> = vec![
@@ -16875,6 +16897,13 @@ mod lifecycle_tests {
                 json(
                     serde_json::json!({ "id": u(12), "name": "Mona", "phone": "201001234567", "branch_id": branch }),
                 ),
+            ),
+            // A customer edited at the till (`update_customer`, the Customers
+            // tab): the payload `customers::update_customer` queues.
+            (
+                "update_customer",
+                json(serde_json::json!({ "customer_id": u(12), "edit_id": u(45), "branch_id": branch,
+                "edited_at": at, "request": { "name": "Mona Adel", "phone": "201001234568" } })),
             ),
             (
                 "attach_customer",
@@ -16975,7 +17004,8 @@ mod lifecycle_tests {
             (
                 "swap_tables",
                 ser(&held::SwapCommand {
-                    request: serde_json::json!({ "branch_id": branch, "table_a": u(22), "table_b": u(23) }),
+                    // The swap's own id rides the request (SYNC-2).
+                    request: serde_json::json!({ "branch_id": branch, "table_a": u(22), "table_b": u(23), "id": u(26) }),
                 }),
             ),
             (
@@ -17030,6 +17060,20 @@ mod lifecycle_tests {
             (
                 "no_show_booking",
                 ser(&bookings::NoShowBookingCommand { booking_id: u(25) }),
+            ),
+            // The till's "Open drawer" record (`record_drawer_open`) and the
+            // record of a refused sale thrown away (`discard_record`).
+            (
+                "drawer_opened",
+                json(serde_json::json!({ "till_id": till, "device_id": device,
+                "request": { "id": u(43), "opened_at": at, "device_id": device } })),
+            ),
+            (
+                "record_discard",
+                json(serde_json::json!({ "branch_id": branch, "approval": null, "request": {
+                "id": u(44), "op_type": "create_order", "capability": "orders.create",
+                "amount_minor": 1000, "last_error": "refused", "envelope": null,
+                "till_id": till, "subject_id": null, "discarded_at": at } })),
             ),
         ];
 
@@ -17112,25 +17156,11 @@ mod lifecycle_tests {
                 .collect()
         };
         // Additive fields this release sends that madar-shared's committed
-        // fixture does not have yet (follow-up: regenerate it with
-        // MADAR_WRITE_REPLAY_FIXTURE and tag madar-shared): the till's own
-        // device on the approval-carrying envelopes (MadarRust review round 3,
-        // R3-S3; T1b R4-S1: a bill's void, a refund, and a staff drink queued
-        // by an older build). Every other difference still fails.
-        const NOT_YET_SHARED: &[(&str, &str)] = &[
-            // When a fire or round was done (kitchen review round 2, S4).
-            ("fire_open_ticket", "occurred_at"),
-            ("add_ticket_round", "occurred_at"),
-            ("void_order", "device_id"),
-            ("settle_open_ticket", "device_id"),
-            ("void_open_ticket", "device_id"),
-            ("void_ticket_line", "device_id"),
-            ("refund_order", "request.device_id"),
-            ("record_staff_drink", "request.device_id"),
-            // When a customer was added, for a LAN peer (review U1, S3); the
-            // server ignores it.
-            ("create_customer", "created_at"),
-        ];
+        // fixture does not have yet, as `(op, path)` (follow-up: regenerate it
+        // with MADAR_WRITE_REPLAY_FIXTURE before the next madar-shared tag).
+        // Empty since the sweep's regeneration (T9, 2026-12-12). Every other
+        // difference fails.
+        const NOT_YET_SHARED: &[(&str, &str)] = &[];
         let committed_shapes = by_op(&committed);
         let mut ours = by_op(&doc);
         for (op, path) in NOT_YET_SHARED {
@@ -17524,6 +17554,36 @@ mod lifecycle_tests {
         let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
         let sent = env["request"]["settled_at"].as_str().and_then(time_compat::api_instant);
         assert_eq!(sent, Some(paid), "no skew to re-base: the same instant");
+    }
+
+    /// SETTLE-F2: a settle an older build queued (no `settled_at`, before
+    /// SYNC-1) and a newer build drains says when the bill was paid: its
+    /// outbox `event_at`, the same `corrected_now()` instant. A stamp the
+    /// server would refuse as from the future is left off: stamped at the
+    /// drain, as it always was.
+    #[tokio::test]
+    async fn an_older_builds_queued_settle_says_when_the_bill_was_paid() {
+        let core = signed_in_offline_core().await;
+        seed_priced_bill(&core, 20_000);
+        settle_cash(&core, Some(20_000), None).await;
+        let (mut item, mut cmd) = queued_settle(&core);
+        // What a 0.19–0.23 till queued: the same command, no `settled_at`.
+        cmd.request.settled_at = None;
+        item.payload = serde_json::to_string(&cmd).unwrap();
+        item.clock_offset_ms = None;
+        let paid = core.corrected_now() - madar_time::Duration::hours(2);
+        item.event_at = paid.rfc3339();
+        let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
+        let sent = env["request"]["settled_at"].as_str().and_then(time_compat::api_instant);
+        assert_eq!(sent, Some(paid), "the bill was paid two hours ago, not at the drain");
+
+        // A till clock an hour fast with no skew known: left off, as before.
+        item.event_at = (core.corrected_now() + madar_time::Duration::hours(1)).rfc3339();
+        let (env, _) = core.replay_envelope(&item).unwrap_or_else(|_| panic!("envelope"));
+        assert!(
+            env["request"].get("settled_at").is_none_or(serde_json::Value::is_null),
+            "a future stamp would be refused: {env}"
+        );
     }
 
     /// SYNC-5: a settle waits for its own bill's rounds and line voids still
