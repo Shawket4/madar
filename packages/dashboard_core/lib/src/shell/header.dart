@@ -212,7 +212,7 @@ class PaletteButton extends ConsumerWidget {
           children: [
             DashIcon('search', size: IconSize.sm, color: c.textSecondary),
             Expanded(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -763,7 +763,7 @@ class _MenuRow extends StatelessWidget {
               color: destructive ? fg : c.textSecondary,
             ),
             Expanded(
-              child: Text(
+              child: MadarClippedText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

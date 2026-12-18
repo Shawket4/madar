@@ -539,7 +539,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
     key: 'name',
     label: _t('common.name'),
     getValue: raw,
-    display: (context, r) => Text(
+    display: (context, r) => MadarClippedText(
       shown(r),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
@@ -574,7 +574,7 @@ class _MenuItemsPageState extends ConsumerState<MenuItemsPage>
         key: 'name',
         label: t('common.name'),
         getValue: (m) => m.name,
-        display: (context, m) => Text(
+        display: (context, m) => MadarClippedText(
           _name(m.name, m.nameTranslations),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,

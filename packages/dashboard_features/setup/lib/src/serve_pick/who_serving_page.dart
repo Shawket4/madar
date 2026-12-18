@@ -256,7 +256,7 @@ class _WhoServingFormState extends ConsumerState<WhoServingForm> {
                           spacing: Space.md,
                           children: [
                             Expanded(
-                              child: Text(
+                              child: MadarClippedText(
                                 b.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

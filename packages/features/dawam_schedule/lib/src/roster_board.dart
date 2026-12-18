@@ -392,7 +392,7 @@ class _DayHead extends StatelessWidget {
                     color: c.warning,
                   ),
                 Flexible(
-                  child: Text(
+                  child: MadarClippedText(
                     weekday(day.date.weekday),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -539,7 +539,7 @@ class _NameCell extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 2,
               children: [
-                Text(
+                MadarClippedText(
                   row.name,
                   maxLines: compact ? 2 : 1,
                   overflow: TextOverflow.ellipsis,
@@ -789,7 +789,7 @@ class ShiftCard extends StatelessWidget {
               spacing: 3,
               children: [
                 Expanded(
-                  child: Text(
+                  child: MadarClippedText(
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -813,7 +813,7 @@ class ShiftCard extends StatelessWidget {
                   ),
               ],
             ),
-            Text(
+            MadarClippedText(
               sub,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -875,7 +875,7 @@ class RosterDayList extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: 2,
                         children: [
-                          Text(
+                          MadarClippedText(
                             r.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

@@ -106,7 +106,7 @@ class DashCalendar extends StatelessWidget {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: Space.xs),
-                  child: Text(
+                  child: MadarClippedText(
                     n,
                     textAlign: TextAlign.center,
                     maxLines: 1,
