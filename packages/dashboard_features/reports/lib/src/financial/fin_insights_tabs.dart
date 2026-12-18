@@ -265,11 +265,11 @@ class FinDecisionsTab extends ConsumerWidget {
           id: 'signal',
           label: t('insights.columns.signal'),
           minWidth: 130,
-          text: (r) => finSignalLabel(t, r.signalKind),
+          text: (r) => finSignalLabel(t, r.signalKind, params: r.detail),
           cell: (context, r) => Align(
             alignment: AlignmentDirectional.centerStart,
             child: DashStatusPill(
-              label: finSignalLabel(t, r.signalKind),
+              label: finSignalLabel(t, r.signalKind, params: r.detail),
               tone: finSignalTone(r.signalKind),
               small: true,
             ),

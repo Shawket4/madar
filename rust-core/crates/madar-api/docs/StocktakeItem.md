@@ -18,7 +18,8 @@ Name | Type | Description | Notes
 **org_ingredient_id** | **uuid::Uuid** |  | 
 **stocktake_id** | **uuid::Uuid** |  | 
 **unit** | **String** |  | 
-**unit_cost** | Option<**i64**> | Piastres per unit snapshot; `null` ⟺ unknown. | [optional]
+**unit_cost** | Option<**i64**> | Piastres per unit snapshot, whole; `null` ⟺ unknown. | [optional]
+**unit_cost_exact** | Option<**f64**> | Piastres per unit snapshot at full precision; prefer it over `unit_cost` when present (a gram of flour costs 0.4, which the whole figure reads as 0). `null` on counts opened before it was kept. | [optional]
 **variance** | Option<**f64**> | counted − book; `null` until counted. | [optional]
 **variance_reason** | Option<**String**> | theft | spoilage | breakage | miscount | supplier_short | transfer_error | other. | [optional]
 

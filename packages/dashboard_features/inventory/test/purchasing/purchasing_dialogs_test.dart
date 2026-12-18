@@ -1152,12 +1152,35 @@ void main() {
       r['received_by_name'] = null;
       ((r['lines']! as List).first as Map)['line_cost'] = null;
       ((r['lines']! as List).first as Map)['unit_cost_exact'] = null;
+      // No cost at all: the whole figure too (the exact one is preferred, the
+      // whole one shown when only it is known).
+      ((r['lines']! as List).first as Map)['unit_cost'] = null;
       final h = await openReceive(tester, _po1041, server: s.server, db: s.db);
       await receiveTab(h, 'Delivery history');
       final card = byKey('receipt-${InvIds.receipt('r-1041-a')}');
       Finder inCard(Finder f) => find.descendant(of: card, matching: f);
       expect(inCard(find.text(r['received_by']! as String)), findsOneWidget);
       expect(inCard(textHas('—')), findsNWidgets(2));
+    });
+
+    // Catalog review round 2, N5: a receipt line kept only as whole piastres
+    // (before exact costs) shows that figure, not "—".
+    testWidgets('a receipt line with only the whole cost shows it', (
+      tester,
+    ) async {
+      final s = purchasingServer();
+      final r = s.db[InvTables.receipts].find(InvIds.receipt('r-1041-a'))!;
+      final line = (r['lines']! as List).first as Map;
+      line['unit_cost_exact'] = null;
+      line['unit_cost'] = 600;
+      final h = await openReceive(tester, _po1041, server: s.server, db: s.db);
+      await receiveTab(h, 'Delivery history');
+      final f = h.container.read(formatProvider);
+      final card = byKey('receipt-${InvIds.receipt('r-1041-a')}');
+      expect(
+        find.descendant(of: card, matching: textHas(formatUnitCost(f, 600))),
+        findsOneWidget,
+      );
     });
 
     testWidgets('INV-PUR-048 loading: two skeleton cards; empty: "No '

@@ -224,6 +224,16 @@ void main() {
     );
     expect(reason('removal_candidate', {}), 'No sales this period');
     expect(reason('recipe_incomplete', {}), 'Recipe incomplete — cost unknown');
+    // Priced in part (servers since the 2026-12 sweep, CAT-6): its own words.
+    expect(
+      reason('recipe_incomplete', {'partial': true}),
+      'Some ingredients have no cost yet, so the margin is unknown',
+    );
+    expect(finSignalLabel(t, 'recipe_incomplete'), 'No recipe');
+    expect(
+      finSignalLabel(t, 'recipe_incomplete', params: {'partial': true}),
+      'Partly costed',
+    );
     expect(reason('mystery', {}), 'mystery');
 
     expect(finTargetText(t, f, 72, 'branch'), 'Branch target 72%');

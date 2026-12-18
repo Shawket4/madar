@@ -32,7 +32,7 @@ class TimeseriesPoint {
         voided: decInt(json['voided'], 'TimeseriesPoint.voided'),
       );
 
-  /// SUM(order_item_addons.quantity) across non-voided orders in this period.
+  /// Add-ons sold, per unit (each add-on row × its line's quantity), across non-voided orders in this period.
   final int addons;
 
   final int discount;
