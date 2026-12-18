@@ -21,10 +21,16 @@ on Windows. Tags are cut by the tagging agent; push to main only.
    - **gates** it: on a windows-2025 runner the PREVIOUS stable build updates
      itself to this one through its own shipped code (`tool/ota/gate.ps1`,
      `e2e.ps1`). If that fails the update is not published (the zip still is);
-   - uploads the zip, `.sha256`, `.release.json`, `.sig` to downloads.madar-pos.cloud
-     (`.github/scripts/publish-downloads.sh`; a published version is never
-     overwritten) and runs the box's rebuild, which writes the channels
-     `/updates/<pos|dashboard>/windows/{stable,beta,history}.json`.
+   - attaches `downloads.json` to the GitHub release (`.github/scripts/stage-downloads.sh`,
+     `attach-downloads.sh`): every file's downloads name, size and SHA-256, the
+     gate's verdict and, only when the gate let it through, the signed
+     `.release.json` + `.sig`. The box PULLS it (`tool/downloads/madar-downloads-pull`,
+     a timer every 5 minutes): it checks each file, puts it under
+     `files/<product>/<version>/` (a published version is never overwritten) and
+     runs its rebuild, which writes the channels
+     `/updates/<pos|dashboard>/windows/{stable,beta,history}.json`. The box never
+     signs; it places a signed update only when `downloads.json` says the gate
+     passed and the update names the published zip's bytes.
 4. Tills check at launch and every 6 h, download in the background, offer
    "Restart now" (POS: only with no sale open and no till open) and otherwise
    install when the app is closed. They never restart on their own.

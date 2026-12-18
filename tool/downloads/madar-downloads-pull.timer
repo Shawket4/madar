@@ -1,0 +1,11 @@
+# /etc/systemd/system/madar-downloads-pull.timer
+[Unit]
+Description=Check GitHub for new Madar app releases every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+RandomizedDelaySec=20
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,34 @@
+# /etc/systemd/system/madar-downloads-pull.service
+# Pull new Shawket4/madar releases into downloads.madar-pos.cloud (tool/downloads/madar-downloads-pull).
+# Started by madar-downloads-pull.timer; force a run: systemctl start madar-downloads-pull.service
+[Unit]
+Description=Pull new Madar app releases from GitHub into downloads.madar-pos.cloud
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=madar-deploy
+Group=madar-deploy
+# As the SSH gate's sessions: the rebuild's manifest and links stay group-writable.
+UMask=0002
+StateDirectory=madar-downloads-pull
+LogsDirectory=madar-downloads-pull
+ExecStart=/usr/local/bin/madar-downloads-pull
+TimeoutStartSec=45min
+Nice=10
+IOSchedulingClass=idle
+# Sandbox: it writes only the downloads tree, its state and log, and the rebuild lock.
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# One mount for files/ and .pull-staging/: a rename across two bind mounts fails (EXDEV).
+ReadWritePaths=/var/www/madar-downloads /home/madar-deploy/.rebuild.lock
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
