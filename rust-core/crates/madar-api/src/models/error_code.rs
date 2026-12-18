@@ -47,10 +47,14 @@ pub enum ErrorCode {
     AlreadyEmployee,
     #[serde(rename = "ALREADY_ROSTERED")]
     AlreadyRostered,
+    #[serde(rename = "ALREADY_SAVED")]
+    AlreadySaved,
     #[serde(rename = "AMOUNT_NOT_POSITIVE")]
     AmountNotPositive,
     #[serde(rename = "AMOUNT_OR_PERCENT_REQUIRED")]
     AmountOrPercentRequired,
+    #[serde(rename = "AMOUNT_OUT_OF_RANGE")]
+    AmountOutOfRange,
     #[serde(rename = "AMOUNT_REQUIRED")]
     AmountRequired,
     #[serde(rename = "APPROVAL_ACT_REQUIRED")]
@@ -73,6 +77,8 @@ pub enum ErrorCode {
     BookingLimit,
     #[serde(rename = "BOOKING_NOT_ACTIVE")]
     BookingNotActive,
+    #[serde(rename = "BOOKING_NOT_CHANGEABLE")]
+    BookingNotChangeable,
     #[serde(rename = "BOOKING_OTHER_BRANCH")]
     BookingOtherBranch,
     #[serde(rename = "BOOKING_OVERLAP")]
@@ -81,6 +87,10 @@ pub enum ErrorCode {
     BookingSeated,
     #[serde(rename = "BOOKING_SEATED_ELSEWHERE")]
     BookingSeatedElsewhere,
+    #[serde(rename = "BOOKING_SEATED_TABLE_TAKEN")]
+    BookingSeatedTableTaken,
+    #[serde(rename = "BOOKING_SEATED_TOO_SMALL")]
+    BookingSeatedTooSmall,
     #[serde(rename = "BRANCHES_REQUIRED")]
     BranchesRequired,
     #[serde(rename = "BRANCH_NOT_FOUND")]
@@ -107,8 +117,12 @@ pub enum ErrorCode {
     CheckOutBeforeCheckIn,
     #[serde(rename = "CHECK_OUT_BEFORE_SHIFT")]
     CheckOutBeforeShift,
+    #[serde(rename = "CHOICE_CHANGED")]
+    ChoiceChanged,
     #[serde(rename = "CHOICE_INACTIVE")]
     ChoiceInactive,
+    #[serde(rename = "CHOICE_INVALID")]
+    ChoiceInvalid,
     #[serde(rename = "CLAIM_ALREADY_DECIDED")]
     ClaimAlreadyDecided,
     #[serde(rename = "CLIENT_UPGRADE_REQUIRED")]
@@ -185,6 +199,10 @@ pub enum ErrorCode {
     DealUnitsOverlap,
     #[serde(rename = "DEDUCTION_IS_AN_AMOUNT")]
     DeductionIsAnAmount,
+    #[serde(rename = "DELIVERY_FEE_CHANGED")]
+    DeliveryFeeChanged,
+    #[serde(rename = "DELIVERY_PAST_PREPARING")]
+    DeliveryPastPreparing,
     #[serde(rename = "DEVICE_CODE_TAKEN")]
     DeviceCodeTaken,
     #[serde(rename = "DEVICE_CREDENTIAL_REQUIRED")]
@@ -267,12 +285,16 @@ pub enum ErrorCode {
     HalfDayWhichHalf,
     #[serde(rename = "HALF_ONLY_FOR_HALF_DAY")]
     HalfOnlyForHalfDay,
+    #[serde(rename = "IDEMPOTENCY_KEY_REUSED")]
+    IdempotencyKeyReused,
     #[serde(rename = "IDENTITY_CHOICE_REQUIRED")]
     IdentityChoiceRequired,
     #[serde(rename = "IDENTITY_LOCKED_AFTER_MERGE")]
     IdentityLockedAfterMerge,
     #[serde(rename = "IDENTITY_REPLACE_LIMIT")]
     IdentityReplaceLimit,
+    #[serde(rename = "INGREDIENT_IN_USE")]
+    IngredientInUse,
     #[serde(rename = "INGREDIENT_NAME_ARCHIVED")]
     IngredientNameArchived,
     #[serde(rename = "LAST_BRANCH")]
@@ -355,6 +377,8 @@ pub enum ErrorCode {
     ManagerRequestAbove,
     #[serde(rename = "MARGIN_BELOW_MIN")]
     MarginBelowMin,
+    #[serde(rename = "MARGIN_TARGET_ORG_ONLY")]
+    MarginTargetOrgOnly,
     #[serde(rename = "MEAL_TARGET_INVALID")]
     MealTargetInvalid,
     #[serde(rename = "MENU_IMPORT_LIMIT")]
@@ -529,6 +553,8 @@ pub enum ErrorCode {
     PunchTooOld,
     #[serde(rename = "PURPOSE_REQUIRED")]
     PurposeRequired,
+    #[serde(rename = "PUSH_TOKEN_MOVED")]
+    PushTokenMoved,
     #[serde(rename = "RANGE_BACKWARDS")]
     RangeBackwards,
     #[serde(rename = "RANGE_REQUIRED")]
@@ -561,6 +587,8 @@ pub enum ErrorCode {
     RequestKindUnknown,
     #[serde(rename = "REQUEST_NOT_FOUND")]
     RequestNotFound,
+    #[serde(rename = "RETURN_ORDER_NOT_HERE")]
+    ReturnOrderNotHere,
     #[serde(rename = "REWARD_IN_COMBO")]
     RewardInCombo,
     #[serde(rename = "RULES_NOT_SET")]
@@ -659,6 +687,10 @@ pub enum ErrorCode {
     SwapStarted,
     #[serde(rename = "TABLE_DIRTY")]
     TableDirty,
+    #[serde(rename = "TABLE_HAS_OPEN_TICKET")]
+    TableHasOpenTicket,
+    #[serde(rename = "TABLE_HAS_SEATED_PARTY")]
+    TableHasSeatedParty,
     #[serde(rename = "TABLE_HELD")]
     TableHeld,
     #[serde(rename = "TABLE_OCCUPIED")]
@@ -699,8 +731,18 @@ pub enum ErrorCode {
     TransferInsufficientStock,
     #[serde(rename = "TRANSFER_STEP_NOT_OPEN")]
     TransferStepNotOpen,
+    #[serde(rename = "TRY_AGAIN")]
+    TryAgain,
     #[serde(rename = "TYPES_REQUIRE_FULL")]
     TypesRequireFull,
+    #[serde(rename = "UNIT_CHANGE_LOSES_PRECISION")]
+    UnitChangeLosesPrecision,
+    #[serde(rename = "UNIT_CHANGE_OPEN_DOCUMENTS")]
+    UnitChangeOpenDocuments,
+    #[serde(rename = "UNIT_CHANGE_STALE_LINES")]
+    UnitChangeStaleLines,
+    #[serde(rename = "UNIT_CHANGE_TOO_LARGE")]
+    UnitChangeTooLarge,
     #[serde(rename = "UNKNOWN_SYNC_TYPE")]
     UnknownSyncType,
     #[serde(rename = "WAIVER_FINAL")]
@@ -715,6 +757,8 @@ pub enum ErrorCode {
     WeekNotPublished,
     #[serde(rename = "WINDOW_EMPTY")]
     WindowEmpty,
+    #[serde(rename = "YIELD_CHANGE_ROUNDS_TO_ZERO")]
+    YieldChangeRoundsToZero,
     #[serde(rename = "plan_branch_limit")]
     PlanBranchLimit,
     #[serde(rename = "plan_device_limit")]
@@ -746,8 +790,10 @@ impl std::fmt::Display for ErrorCode {
             Self::AlreadyDecided => write!(f, "ALREADY_DECIDED"),
             Self::AlreadyEmployee => write!(f, "ALREADY_EMPLOYEE"),
             Self::AlreadyRostered => write!(f, "ALREADY_ROSTERED"),
+            Self::AlreadySaved => write!(f, "ALREADY_SAVED"),
             Self::AmountNotPositive => write!(f, "AMOUNT_NOT_POSITIVE"),
             Self::AmountOrPercentRequired => write!(f, "AMOUNT_OR_PERCENT_REQUIRED"),
+            Self::AmountOutOfRange => write!(f, "AMOUNT_OUT_OF_RANGE"),
             Self::AmountRequired => write!(f, "AMOUNT_REQUIRED"),
             Self::ApprovalActRequired => write!(f, "APPROVAL_ACT_REQUIRED"),
             Self::ApprovalNotVerified => write!(f, "APPROVAL_NOT_VERIFIED"),
@@ -759,10 +805,13 @@ impl std::fmt::Display for ErrorCode {
             Self::BatchTooLarge => write!(f, "BATCH_TOO_LARGE"),
             Self::BookingLimit => write!(f, "BOOKING_LIMIT"),
             Self::BookingNotActive => write!(f, "BOOKING_NOT_ACTIVE"),
+            Self::BookingNotChangeable => write!(f, "BOOKING_NOT_CHANGEABLE"),
             Self::BookingOtherBranch => write!(f, "BOOKING_OTHER_BRANCH"),
             Self::BookingOverlap => write!(f, "BOOKING_OVERLAP"),
             Self::BookingSeated => write!(f, "BOOKING_SEATED"),
             Self::BookingSeatedElsewhere => write!(f, "BOOKING_SEATED_ELSEWHERE"),
+            Self::BookingSeatedTableTaken => write!(f, "BOOKING_SEATED_TABLE_TAKEN"),
+            Self::BookingSeatedTooSmall => write!(f, "BOOKING_SEATED_TOO_SMALL"),
             Self::BranchesRequired => write!(f, "BRANCHES_REQUIRED"),
             Self::BranchNotFound => write!(f, "BRANCH_NOT_FOUND"),
             Self::BranchNoLocation => write!(f, "BRANCH_NO_LOCATION"),
@@ -776,7 +825,9 @@ impl std::fmt::Display for ErrorCode {
             Self::CheckinTooEarly => write!(f, "CHECKIN_TOO_EARLY"),
             Self::CheckOutBeforeCheckIn => write!(f, "CHECK_OUT_BEFORE_CHECK_IN"),
             Self::CheckOutBeforeShift => write!(f, "CHECK_OUT_BEFORE_SHIFT"),
+            Self::ChoiceChanged => write!(f, "CHOICE_CHANGED"),
             Self::ChoiceInactive => write!(f, "CHOICE_INACTIVE"),
+            Self::ChoiceInvalid => write!(f, "CHOICE_INVALID"),
             Self::ClaimAlreadyDecided => write!(f, "CLAIM_ALREADY_DECIDED"),
             Self::ClientUpgradeRequired => write!(f, "CLIENT_UPGRADE_REQUIRED"),
             Self::ClockOutFirst => write!(f, "CLOCK_OUT_FIRST"),
@@ -817,6 +868,8 @@ impl std::fmt::Display for ErrorCode {
             Self::DealNotEligible => write!(f, "DEAL_NOT_ELIGIBLE"),
             Self::DealUnitsOverlap => write!(f, "DEAL_UNITS_OVERLAP"),
             Self::DeductionIsAnAmount => write!(f, "DEDUCTION_IS_AN_AMOUNT"),
+            Self::DeliveryFeeChanged => write!(f, "DELIVERY_FEE_CHANGED"),
+            Self::DeliveryPastPreparing => write!(f, "DELIVERY_PAST_PREPARING"),
             Self::DeviceCodeTaken => write!(f, "DEVICE_CODE_TAKEN"),
             Self::DeviceCredentialRequired => write!(f, "DEVICE_CREDENTIAL_REQUIRED"),
             Self::DeviceHasCredential => write!(f, "DEVICE_HAS_CREDENTIAL"),
@@ -858,9 +911,11 @@ impl std::fmt::Display for ErrorCode {
             Self::HalfDayOneDate => write!(f, "HALF_DAY_ONE_DATE"),
             Self::HalfDayWhichHalf => write!(f, "HALF_DAY_WHICH_HALF"),
             Self::HalfOnlyForHalfDay => write!(f, "HALF_ONLY_FOR_HALF_DAY"),
+            Self::IdempotencyKeyReused => write!(f, "IDEMPOTENCY_KEY_REUSED"),
             Self::IdentityChoiceRequired => write!(f, "IDENTITY_CHOICE_REQUIRED"),
             Self::IdentityLockedAfterMerge => write!(f, "IDENTITY_LOCKED_AFTER_MERGE"),
             Self::IdentityReplaceLimit => write!(f, "IDENTITY_REPLACE_LIMIT"),
+            Self::IngredientInUse => write!(f, "INGREDIENT_IN_USE"),
             Self::IngredientNameArchived => write!(f, "INGREDIENT_NAME_ARCHIVED"),
             Self::LastBranch => write!(f, "LAST_BRANCH"),
             Self::LaterPeriodApproved => write!(f, "LATER_PERIOD_APPROVED"),
@@ -902,6 +957,7 @@ impl std::fmt::Display for ErrorCode {
             Self::ManagerAccountNeeded => write!(f, "MANAGER_ACCOUNT_NEEDED"),
             Self::ManagerRequestAbove => write!(f, "MANAGER_REQUEST_ABOVE"),
             Self::MarginBelowMin => write!(f, "MARGIN_BELOW_MIN"),
+            Self::MarginTargetOrgOnly => write!(f, "MARGIN_TARGET_ORG_ONLY"),
             Self::MealTargetInvalid => write!(f, "MEAL_TARGET_INVALID"),
             Self::MenuImportLimit => write!(f, "MENU_IMPORT_LIMIT"),
             Self::MenuNotEmpty => write!(f, "MENU_NOT_EMPTY"),
@@ -989,6 +1045,7 @@ impl std::fmt::Display for ErrorCode {
             Self::PunchInFuture => write!(f, "PUNCH_IN_FUTURE"),
             Self::PunchTooOld => write!(f, "PUNCH_TOO_OLD"),
             Self::PurposeRequired => write!(f, "PURPOSE_REQUIRED"),
+            Self::PushTokenMoved => write!(f, "PUSH_TOKEN_MOVED"),
             Self::RangeBackwards => write!(f, "RANGE_BACKWARDS"),
             Self::RangeRequired => write!(f, "RANGE_REQUIRED"),
             Self::RangeTooWide => write!(f, "RANGE_TOO_WIDE"),
@@ -1005,6 +1062,7 @@ impl std::fmt::Display for ErrorCode {
             Self::RequestAlreadyDecided => write!(f, "REQUEST_ALREADY_DECIDED"),
             Self::RequestKindUnknown => write!(f, "REQUEST_KIND_UNKNOWN"),
             Self::RequestNotFound => write!(f, "REQUEST_NOT_FOUND"),
+            Self::ReturnOrderNotHere => write!(f, "RETURN_ORDER_NOT_HERE"),
             Self::RewardInCombo => write!(f, "REWARD_IN_COMBO"),
             Self::RulesNotSet => write!(f, "RULES_NOT_SET"),
             Self::RuleLineNotDeleted => write!(f, "RULE_LINE_NOT_DELETED"),
@@ -1054,6 +1112,8 @@ impl std::fmt::Display for ErrorCode {
             Self::SwapStale => write!(f, "SWAP_STALE"),
             Self::SwapStarted => write!(f, "SWAP_STARTED"),
             Self::TableDirty => write!(f, "TABLE_DIRTY"),
+            Self::TableHasOpenTicket => write!(f, "TABLE_HAS_OPEN_TICKET"),
+            Self::TableHasSeatedParty => write!(f, "TABLE_HAS_SEATED_PARTY"),
             Self::TableHeld => write!(f, "TABLE_HELD"),
             Self::TableOccupied => write!(f, "TABLE_OCCUPIED"),
             Self::TicketNotLive => write!(f, "TICKET_NOT_LIVE"),
@@ -1074,7 +1134,12 @@ impl std::fmt::Display for ErrorCode {
             Self::TransferFulfilled => write!(f, "TRANSFER_FULFILLED"),
             Self::TransferInsufficientStock => write!(f, "TRANSFER_INSUFFICIENT_STOCK"),
             Self::TransferStepNotOpen => write!(f, "TRANSFER_STEP_NOT_OPEN"),
+            Self::TryAgain => write!(f, "TRY_AGAIN"),
             Self::TypesRequireFull => write!(f, "TYPES_REQUIRE_FULL"),
+            Self::UnitChangeLosesPrecision => write!(f, "UNIT_CHANGE_LOSES_PRECISION"),
+            Self::UnitChangeOpenDocuments => write!(f, "UNIT_CHANGE_OPEN_DOCUMENTS"),
+            Self::UnitChangeStaleLines => write!(f, "UNIT_CHANGE_STALE_LINES"),
+            Self::UnitChangeTooLarge => write!(f, "UNIT_CHANGE_TOO_LARGE"),
             Self::UnknownSyncType => write!(f, "UNKNOWN_SYNC_TYPE"),
             Self::WaiverFinal => write!(f, "WAIVER_FINAL"),
             Self::WarehouseCannotSell => write!(f, "WAREHOUSE_CANNOT_SELL"),
@@ -1082,6 +1147,7 @@ impl std::fmt::Display for ErrorCode {
             Self::WasteValueUnknown => write!(f, "WASTE_VALUE_UNKNOWN"),
             Self::WeekNotPublished => write!(f, "WEEK_NOT_PUBLISHED"),
             Self::WindowEmpty => write!(f, "WINDOW_EMPTY"),
+            Self::YieldChangeRoundsToZero => write!(f, "YIELD_CHANGE_ROUNDS_TO_ZERO"),
             Self::PlanBranchLimit => write!(f, "plan_branch_limit"),
             Self::PlanDeviceLimit => write!(f, "plan_device_limit"),
             Self::PlanFeature => write!(f, "plan_feature"),

@@ -31,10 +31,12 @@ final class ErrorCode {
   static const aLREADYDECIDED = ErrorCode._('ALREADY_DECIDED');
   static const aLREADYEMPLOYEE = ErrorCode._('ALREADY_EMPLOYEE');
   static const aLREADYROSTERED = ErrorCode._('ALREADY_ROSTERED');
+  static const aLREADYSAVED = ErrorCode._('ALREADY_SAVED');
   static const aMOUNTNOTPOSITIVE = ErrorCode._('AMOUNT_NOT_POSITIVE');
   static const aMOUNTORPERCENTREQUIRED = ErrorCode._(
     'AMOUNT_OR_PERCENT_REQUIRED',
   );
+  static const aMOUNTOUTOFRANGE = ErrorCode._('AMOUNT_OUT_OF_RANGE');
   static const aMOUNTREQUIRED = ErrorCode._('AMOUNT_REQUIRED');
   static const aPPROVALACTREQUIRED = ErrorCode._('APPROVAL_ACT_REQUIRED');
   static const aPPROVALNOTVERIFIED = ErrorCode._('APPROVAL_NOT_VERIFIED');
@@ -48,10 +50,15 @@ final class ErrorCode {
   static const bATCHTOOLARGE = ErrorCode._('BATCH_TOO_LARGE');
   static const bOOKINGLIMIT = ErrorCode._('BOOKING_LIMIT');
   static const bOOKINGNOTACTIVE = ErrorCode._('BOOKING_NOT_ACTIVE');
+  static const bOOKINGNOTCHANGEABLE = ErrorCode._('BOOKING_NOT_CHANGEABLE');
   static const bOOKINGOTHERBRANCH = ErrorCode._('BOOKING_OTHER_BRANCH');
   static const bOOKINGOVERLAP = ErrorCode._('BOOKING_OVERLAP');
   static const bOOKINGSEATED = ErrorCode._('BOOKING_SEATED');
   static const bOOKINGSEATEDELSEWHERE = ErrorCode._('BOOKING_SEATED_ELSEWHERE');
+  static const bOOKINGSEATEDTABLETAKEN = ErrorCode._(
+    'BOOKING_SEATED_TABLE_TAKEN',
+  );
+  static const bOOKINGSEATEDTOOSMALL = ErrorCode._('BOOKING_SEATED_TOO_SMALL');
   static const bRANCHESREQUIRED = ErrorCode._('BRANCHES_REQUIRED');
   static const bRANCHNOTFOUND = ErrorCode._('BRANCH_NOT_FOUND');
   static const bRANCHNOLOCATION = ErrorCode._('BRANCH_NO_LOCATION');
@@ -69,7 +76,9 @@ final class ErrorCode {
   static const cHECKINTOOEARLY = ErrorCode._('CHECKIN_TOO_EARLY');
   static const cHECKOUTBEFORECHECKIN = ErrorCode._('CHECK_OUT_BEFORE_CHECK_IN');
   static const cHECKOUTBEFORESHIFT = ErrorCode._('CHECK_OUT_BEFORE_SHIFT');
+  static const cHOICECHANGED = ErrorCode._('CHOICE_CHANGED');
   static const cHOICEINACTIVE = ErrorCode._('CHOICE_INACTIVE');
+  static const cHOICEINVALID = ErrorCode._('CHOICE_INVALID');
   static const cLAIMALREADYDECIDED = ErrorCode._('CLAIM_ALREADY_DECIDED');
   static const cLIENTUPGRADEREQUIRED = ErrorCode._('CLIENT_UPGRADE_REQUIRED');
   static const cLOCKOUTFIRST = ErrorCode._('CLOCK_OUT_FIRST');
@@ -120,6 +129,8 @@ final class ErrorCode {
   static const dEALNOTELIGIBLE = ErrorCode._('DEAL_NOT_ELIGIBLE');
   static const dEALUNITSOVERLAP = ErrorCode._('DEAL_UNITS_OVERLAP');
   static const dEDUCTIONISANAMOUNT = ErrorCode._('DEDUCTION_IS_AN_AMOUNT');
+  static const dELIVERYFEECHANGED = ErrorCode._('DELIVERY_FEE_CHANGED');
+  static const dELIVERYPASTPREPARING = ErrorCode._('DELIVERY_PAST_PREPARING');
   static const dEVICECODETAKEN = ErrorCode._('DEVICE_CODE_TAKEN');
   static const dEVICECREDENTIALREQUIRED = ErrorCode._(
     'DEVICE_CREDENTIAL_REQUIRED',
@@ -167,11 +178,13 @@ final class ErrorCode {
   static const hALFDAYONEDATE = ErrorCode._('HALF_DAY_ONE_DATE');
   static const hALFDAYWHICHHALF = ErrorCode._('HALF_DAY_WHICH_HALF');
   static const hALFONLYFORHALFDAY = ErrorCode._('HALF_ONLY_FOR_HALF_DAY');
+  static const iDEMPOTENCYKEYREUSED = ErrorCode._('IDEMPOTENCY_KEY_REUSED');
   static const iDENTITYCHOICEREQUIRED = ErrorCode._('IDENTITY_CHOICE_REQUIRED');
   static const iDENTITYLOCKEDAFTERMERGE = ErrorCode._(
     'IDENTITY_LOCKED_AFTER_MERGE',
   );
   static const iDENTITYREPLACELIMIT = ErrorCode._('IDENTITY_REPLACE_LIMIT');
+  static const iNGREDIENTINUSE = ErrorCode._('INGREDIENT_IN_USE');
   static const iNGREDIENTNAMEARCHIVED = ErrorCode._('INGREDIENT_NAME_ARCHIVED');
   static const lASTBRANCH = ErrorCode._('LAST_BRANCH');
   static const lATERPERIODAPPROVED = ErrorCode._('LATER_PERIOD_APPROVED');
@@ -229,6 +242,7 @@ final class ErrorCode {
   static const mANAGERACCOUNTNEEDED = ErrorCode._('MANAGER_ACCOUNT_NEEDED');
   static const mANAGERREQUESTABOVE = ErrorCode._('MANAGER_REQUEST_ABOVE');
   static const mARGINBELOWMIN = ErrorCode._('MARGIN_BELOW_MIN');
+  static const mARGINTARGETORGONLY = ErrorCode._('MARGIN_TARGET_ORG_ONLY');
   static const mEALTARGETINVALID = ErrorCode._('MEAL_TARGET_INVALID');
   static const mENUIMPORTLIMIT = ErrorCode._('MENU_IMPORT_LIMIT');
   static const mENUNOTEMPTY = ErrorCode._('MENU_NOT_EMPTY');
@@ -320,6 +334,7 @@ final class ErrorCode {
   static const pUNCHINFUTURE = ErrorCode._('PUNCH_IN_FUTURE');
   static const pUNCHTOOOLD = ErrorCode._('PUNCH_TOO_OLD');
   static const pURPOSEREQUIRED = ErrorCode._('PURPOSE_REQUIRED');
+  static const pUSHTOKENMOVED = ErrorCode._('PUSH_TOKEN_MOVED');
   static const rANGEBACKWARDS = ErrorCode._('RANGE_BACKWARDS');
   static const rANGEREQUIRED = ErrorCode._('RANGE_REQUIRED');
   static const rANGETOOWIDE = ErrorCode._('RANGE_TOO_WIDE');
@@ -340,6 +355,7 @@ final class ErrorCode {
   static const rEQUESTALREADYDECIDED = ErrorCode._('REQUEST_ALREADY_DECIDED');
   static const rEQUESTKINDUNKNOWN = ErrorCode._('REQUEST_KIND_UNKNOWN');
   static const rEQUESTNOTFOUND = ErrorCode._('REQUEST_NOT_FOUND');
+  static const rETURNORDERNOTHERE = ErrorCode._('RETURN_ORDER_NOT_HERE');
   static const rEWARDINCOMBO = ErrorCode._('REWARD_IN_COMBO');
   static const rULESNOTSET = ErrorCode._('RULES_NOT_SET');
   static const rULELINENOTDELETED = ErrorCode._('RULE_LINE_NOT_DELETED');
@@ -389,6 +405,8 @@ final class ErrorCode {
   static const sWAPSTALE = ErrorCode._('SWAP_STALE');
   static const sWAPSTARTED = ErrorCode._('SWAP_STARTED');
   static const tABLEDIRTY = ErrorCode._('TABLE_DIRTY');
+  static const tABLEHASOPENTICKET = ErrorCode._('TABLE_HAS_OPEN_TICKET');
+  static const tABLEHASSEATEDPARTY = ErrorCode._('TABLE_HAS_SEATED_PARTY');
   static const tABLEHELD = ErrorCode._('TABLE_HELD');
   static const tABLEOCCUPIED = ErrorCode._('TABLE_OCCUPIED');
   static const tICKETNOTLIVE = ErrorCode._('TICKET_NOT_LIVE');
@@ -413,7 +431,16 @@ final class ErrorCode {
     'TRANSFER_INSUFFICIENT_STOCK',
   );
   static const tRANSFERSTEPNOTOPEN = ErrorCode._('TRANSFER_STEP_NOT_OPEN');
+  static const tRYAGAIN = ErrorCode._('TRY_AGAIN');
   static const tYPESREQUIREFULL = ErrorCode._('TYPES_REQUIRE_FULL');
+  static const uNITCHANGELOSESPRECISION = ErrorCode._(
+    'UNIT_CHANGE_LOSES_PRECISION',
+  );
+  static const uNITCHANGEOPENDOCUMENTS = ErrorCode._(
+    'UNIT_CHANGE_OPEN_DOCUMENTS',
+  );
+  static const uNITCHANGESTALELINES = ErrorCode._('UNIT_CHANGE_STALE_LINES');
+  static const uNITCHANGETOOLARGE = ErrorCode._('UNIT_CHANGE_TOO_LARGE');
   static const uNKNOWNSYNCTYPE = ErrorCode._('UNKNOWN_SYNC_TYPE');
   static const wAIVERFINAL = ErrorCode._('WAIVER_FINAL');
   static const wAREHOUSECANNOTSELL = ErrorCode._('WAREHOUSE_CANNOT_SELL');
@@ -421,6 +448,9 @@ final class ErrorCode {
   static const wASTEVALUEUNKNOWN = ErrorCode._('WASTE_VALUE_UNKNOWN');
   static const wEEKNOTPUBLISHED = ErrorCode._('WEEK_NOT_PUBLISHED');
   static const wINDOWEMPTY = ErrorCode._('WINDOW_EMPTY');
+  static const yIELDCHANGEROUNDSTOZERO = ErrorCode._(
+    'YIELD_CHANGE_ROUNDS_TO_ZERO',
+  );
   static const planBranchLimit = ErrorCode._('plan_branch_limit');
   static const planDeviceLimit = ErrorCode._('plan_device_limit');
   static const planFeature = ErrorCode._('plan_feature');
@@ -444,8 +474,10 @@ final class ErrorCode {
     aLREADYDECIDED,
     aLREADYEMPLOYEE,
     aLREADYROSTERED,
+    aLREADYSAVED,
     aMOUNTNOTPOSITIVE,
     aMOUNTORPERCENTREQUIRED,
+    aMOUNTOUTOFRANGE,
     aMOUNTREQUIRED,
     aPPROVALACTREQUIRED,
     aPPROVALNOTVERIFIED,
@@ -457,10 +489,13 @@ final class ErrorCode {
     bATCHTOOLARGE,
     bOOKINGLIMIT,
     bOOKINGNOTACTIVE,
+    bOOKINGNOTCHANGEABLE,
     bOOKINGOTHERBRANCH,
     bOOKINGOVERLAP,
     bOOKINGSEATED,
     bOOKINGSEATEDELSEWHERE,
+    bOOKINGSEATEDTABLETAKEN,
+    bOOKINGSEATEDTOOSMALL,
     bRANCHESREQUIRED,
     bRANCHNOTFOUND,
     bRANCHNOLOCATION,
@@ -474,7 +509,9 @@ final class ErrorCode {
     cHECKINTOOEARLY,
     cHECKOUTBEFORECHECKIN,
     cHECKOUTBEFORESHIFT,
+    cHOICECHANGED,
     cHOICEINACTIVE,
+    cHOICEINVALID,
     cLAIMALREADYDECIDED,
     cLIENTUPGRADEREQUIRED,
     cLOCKOUTFIRST,
@@ -513,6 +550,8 @@ final class ErrorCode {
     dEALNOTELIGIBLE,
     dEALUNITSOVERLAP,
     dEDUCTIONISANAMOUNT,
+    dELIVERYFEECHANGED,
+    dELIVERYPASTPREPARING,
     dEVICECODETAKEN,
     dEVICECREDENTIALREQUIRED,
     dEVICEHASCREDENTIAL,
@@ -554,9 +593,11 @@ final class ErrorCode {
     hALFDAYONEDATE,
     hALFDAYWHICHHALF,
     hALFONLYFORHALFDAY,
+    iDEMPOTENCYKEYREUSED,
     iDENTITYCHOICEREQUIRED,
     iDENTITYLOCKEDAFTERMERGE,
     iDENTITYREPLACELIMIT,
+    iNGREDIENTINUSE,
     iNGREDIENTNAMEARCHIVED,
     lASTBRANCH,
     lATERPERIODAPPROVED,
@@ -598,6 +639,7 @@ final class ErrorCode {
     mANAGERACCOUNTNEEDED,
     mANAGERREQUESTABOVE,
     mARGINBELOWMIN,
+    mARGINTARGETORGONLY,
     mEALTARGETINVALID,
     mENUIMPORTLIMIT,
     mENUNOTEMPTY,
@@ -685,6 +727,7 @@ final class ErrorCode {
     pUNCHINFUTURE,
     pUNCHTOOOLD,
     pURPOSEREQUIRED,
+    pUSHTOKENMOVED,
     rANGEBACKWARDS,
     rANGEREQUIRED,
     rANGETOOWIDE,
@@ -701,6 +744,7 @@ final class ErrorCode {
     rEQUESTALREADYDECIDED,
     rEQUESTKINDUNKNOWN,
     rEQUESTNOTFOUND,
+    rETURNORDERNOTHERE,
     rEWARDINCOMBO,
     rULESNOTSET,
     rULELINENOTDELETED,
@@ -750,6 +794,8 @@ final class ErrorCode {
     sWAPSTALE,
     sWAPSTARTED,
     tABLEDIRTY,
+    tABLEHASOPENTICKET,
+    tABLEHASSEATEDPARTY,
     tABLEHELD,
     tABLEOCCUPIED,
     tICKETNOTLIVE,
@@ -770,7 +816,12 @@ final class ErrorCode {
     tRANSFERFULFILLED,
     tRANSFERINSUFFICIENTSTOCK,
     tRANSFERSTEPNOTOPEN,
+    tRYAGAIN,
     tYPESREQUIREFULL,
+    uNITCHANGELOSESPRECISION,
+    uNITCHANGEOPENDOCUMENTS,
+    uNITCHANGESTALELINES,
+    uNITCHANGETOOLARGE,
     uNKNOWNSYNCTYPE,
     wAIVERFINAL,
     wAREHOUSECANNOTSELL,
@@ -778,6 +829,7 @@ final class ErrorCode {
     wASTEVALUEUNKNOWN,
     wEEKNOTPUBLISHED,
     wINDOWEMPTY,
+    yIELDCHANGEROUNDSTOZERO,
     planBranchLimit,
     planDeviceLimit,
     planFeature,

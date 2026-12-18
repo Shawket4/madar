@@ -300,6 +300,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**create_addon_slot**](docs/MenuApi.md#create_addon_slot) | **POST** /menu-items/{id}/addon-slots | 
 *MenuApi* | [**create_base**](docs/MenuApi.md#create_base) | **POST** /recipe-bases | 
 *MenuApi* | [**create_category**](docs/MenuApi.md#create_category) | **POST** /categories | 
+*MenuApi* | [**create_choice**](docs/MenuApi.md#create_choice) | **POST** /choices | 
 *MenuApi* | [**create_combined_category**](docs/MenuApi.md#create_combined_category) | **POST** /combined-categories | 
 *MenuApi* | [**create_combo**](docs/MenuApi.md#create_combo) | **POST** /combos | 
 *MenuApi* | [**create_deal**](docs/MenuApi.md#create_deal) | **POST** /deals | 
@@ -317,6 +318,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**delete_branch_dose_stops**](docs/MenuApi.md#delete_branch_dose_stops) | **DELETE** /branch-dose-stops/{bid}/{gid} | The branch goes back to the organisation's named stops for a dose group. Answers the branch's dose groups.
 *MenuApi* | [**delete_branch_menu_override**](docs/MenuApi.md#delete_branch_menu_override) | **DELETE** /branch-menu-overrides | 
 *MenuApi* | [**delete_category**](docs/MenuApi.md#delete_category) | **DELETE** /categories/{id} | 
+*MenuApi* | [**delete_choice**](docs/MenuApi.md#delete_choice) | **DELETE** /choices/{id} | 
 *MenuApi* | [**delete_combined_category**](docs/MenuApi.md#delete_combined_category) | **DELETE** /combined-categories/{id} | 
 *MenuApi* | [**delete_deal**](docs/MenuApi.md#delete_deal) | **DELETE** /deals/{id} | 
 *MenuApi* | [**delete_deal_branch**](docs/MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
@@ -334,6 +336,7 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**get_base**](docs/MenuApi.md#get_base) | **GET** /recipe-bases/{id} | 
 *MenuApi* | [**get_base_usage**](docs/MenuApi.md#get_base_usage) | **GET** /recipe-bases/{id}/usage | 
 *MenuApi* | [**get_category_image_art**](docs/MenuApi.md#get_category_image_art) | **GET** /category-images/{file} | 
+*MenuApi* | [**get_choice**](docs/MenuApi.md#get_choice) | **GET** /choices/{id} | 
 *MenuApi* | [**get_combo**](docs/MenuApi.md#get_combo) | **GET** /combos/{id} | 
 *MenuApi* | [**get_group_usage**](docs/MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 *MenuApi* | [**get_item_cost**](docs/MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
@@ -354,6 +357,8 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**list_branch_menu_overrides**](docs/MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 *MenuApi* | [**list_categories**](docs/MenuApi.md#list_categories) | **GET** /categories | 
 *MenuApi* | [**list_category_images**](docs/MenuApi.md#list_category_images) | **GET** /category-images | 
+*MenuApi* | [**list_choice_templates**](docs/MenuApi.md#list_choice_templates) | **GET** /choice-templates | 
+*MenuApi* | [**list_choices**](docs/MenuApi.md#list_choices) | **GET** /choices | 
 *MenuApi* | [**list_combined_categories**](docs/MenuApi.md#list_combined_categories) | **GET** /combined-categories | 
 *MenuApi* | [**list_combos**](docs/MenuApi.md#list_combos) | **GET** /combos | 
 *MenuApi* | [**list_deals**](docs/MenuApi.md#list_deals) | **GET** /deals | 
@@ -367,11 +372,13 @@ Class | Method | HTTP request | Description
 *MenuApi* | [**patch_group**](docs/MenuApi.md#patch_group) | **PATCH** /modifier-groups/{gid} | 
 *MenuApi* | [**patch_option**](docs/MenuApi.md#patch_option) | **PATCH** /modifier-options/{oid} | 
 *MenuApi* | [**patch_rule**](docs/MenuApi.md#patch_rule) | **PATCH** /packaging-rules/{id} | 
+*MenuApi* | [**preview_choice**](docs/MenuApi.md#preview_choice) | **POST** /choices/preview | 
 *MenuApi* | [**preview_menu_item**](docs/MenuApi.md#preview_menu_item) | **POST** /menu-items/{id}/preview | 
 *MenuApi* | [**put_allowed_addons**](docs/MenuApi.md#put_allowed_addons) | **PUT** /menu-items/{id}/allowed-addons | 
 *MenuApi* | [**put_base_lines**](docs/MenuApi.md#put_base_lines) | **PUT** /recipe-bases/{id}/lines | 
 *MenuApi* | [**put_branch_channels**](docs/MenuApi.md#put_branch_channels) | **PUT** /settings/combos/branches/{branch_id} | 
 *MenuApi* | [**put_branch_dose_stops**](docs/MenuApi.md#put_branch_dose_stops) | **PUT** /branch-dose-stops/{bid}/{gid} | A branch's own named stops for a dose group: they replace the organisation's at this branch (a drink's own list still wins). Answers the branch's dose groups.
+*MenuApi* | [**put_choice**](docs/MenuApi.md#put_choice) | **PUT** /choices/{id} | 
 *MenuApi* | [**put_deal_branch**](docs/MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 *MenuApi* | [**put_item_options**](docs/MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 *MenuApi* | [**put_meal**](docs/MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
@@ -800,6 +807,7 @@ Class | Method | HTTP request | Description
  - [AiChatRequest](docs/AiChatRequest.md)
  - [AiChatResponse](docs/AiChatResponse.md)
  - [AllowList](docs/AllowList.md)
+ - [AmountRule](docs/AmountRule.md)
  - [AnalyticsOrder](docs/AnalyticsOrder.md)
  - [AnalyticsPayment](docs/AnalyticsPayment.md)
  - [AnalyticsResponse](docs/AnalyticsResponse.md)
@@ -858,6 +866,7 @@ Class | Method | HTTP request | Description
  - [BranchPlanView](docs/BranchPlanView.md)
  - [BranchRules](docs/BranchRules.md)
  - [BranchSalesReport](docs/BranchSalesReport.md)
+ - [BranchSetting](docs/BranchSetting.md)
  - [BranchSettingsInput](docs/BranchSettingsInput.md)
  - [BranchSizeOverride](docs/BranchSizeOverride.md)
  - [BranchSizeOverrideInput](docs/BranchSizeOverrideInput.md)
@@ -933,6 +942,12 @@ Class | Method | HTTP request | Description
  - [CheckInRequest](docs/CheckInRequest.md)
  - [CheckLevel](docs/CheckLevel.md)
  - [CheckOutRequest](docs/CheckOutRequest.md)
+ - [ChoiceDoc](docs/ChoiceDoc.md)
+ - [ChoiceFacts](docs/ChoiceFacts.md)
+ - [ChoiceKind](docs/ChoiceKind.md)
+ - [ChoiceOption](docs/ChoiceOption.md)
+ - [ChoicePreview](docs/ChoicePreview.md)
+ - [ChoiceSummary](docs/ChoiceSummary.md)
  - [ClaimDecision](docs/ClaimDecision.md)
  - [ClearTableRequest](docs/ClearTableRequest.md)
  - [ClientSeen](docs/ClientSeen.md)
@@ -1202,6 +1217,7 @@ Class | Method | HTTP request | Description
  - [LedgerTotals](docs/LedgerTotals.md)
  - [LedgerWindow](docs/LedgerWindow.md)
  - [LegacyTill](docs/LegacyTill.md)
+ - [Level](docs/Level.md)
  - [LiabilityTrend](docs/LiabilityTrend.md)
  - [LiabilityTrendPoint](docs/LiabilityTrendPoint.md)
  - [Limits](docs/Limits.md)
@@ -1296,6 +1312,7 @@ Class | Method | HTTP request | Description
  - [OpenTicketItemView](docs/OpenTicketItemView.md)
  - [OpenTicketView](docs/OpenTicketView.md)
  - [OpenTillRequest](docs/OpenTillRequest.md)
+ - [OptionPrice](docs/OptionPrice.md)
  - [OptionRecipeLineInput](docs/OptionRecipeLineInput.md)
  - [OptionalField](docs/OptionalField.md)
  - [Order](docs/Order.md)
@@ -1377,6 +1394,7 @@ Class | Method | HTTP request | Description
  - [PeriodStatusRequest](docs/PeriodStatusRequest.md)
  - [Permission](docs/Permission.md)
  - [PermissionMatrix](docs/PermissionMatrix.md)
+ - [PickRule](docs/PickRule.md)
  - [PinSuggestion](docs/PinSuggestion.md)
  - [PingRequest](docs/PingRequest.md)
  - [PingResult](docs/PingResult.md)
@@ -1409,6 +1427,7 @@ Class | Method | HTTP request | Description
  - [PreviewBalance](docs/PreviewBalance.md)
  - [PreviewCost](docs/PreviewCost.md)
  - [PreviewDeduction](docs/PreviewDeduction.md)
+ - [PreviewDial](docs/PreviewDial.md)
  - [PreviewDose](docs/PreviewDose.md)
  - [PreviewIngredient](docs/PreviewIngredient.md)
  - [PreviewOptionPrice](docs/PreviewOptionPrice.md)
@@ -1416,6 +1435,9 @@ Class | Method | HTTP request | Description
  - [PreviewRecipeRequest](docs/PreviewRecipeRequest.md)
  - [PreviewRequest](docs/PreviewRequest.md)
  - [PreviewResponse](docs/PreviewResponse.md)
+ - [PreviewRow](docs/PreviewRow.md)
+ - [PreviewSheet](docs/PreviewSheet.md)
+ - [PreviewSheets](docs/PreviewSheets.md)
  - [PriceOverrideOut](docs/PriceOverrideOut.md)
  - [PriceOverrideRequest](docs/PriceOverrideRequest.md)
  - [PrintAlign](docs/PrintAlign.md)
@@ -1429,6 +1451,7 @@ Class | Method | HTTP request | Description
  - [PrintTable](docs/PrintTable.md)
  - [PrinterBrand](docs/PrinterBrand.md)
  - [PrivacyAccepted](docs/PrivacyAccepted.md)
+ - [Problem](docs/Problem.md)
  - [ProcessingGroupRef](docs/ProcessingGroupRef.md)
  - [ProvisionBranch](docs/ProvisionBranch.md)
  - [ProvisionOrgRequest](docs/ProvisionOrgRequest.md)
@@ -1519,6 +1542,7 @@ Class | Method | HTTP request | Description
  - [RecipeCardSize](docs/RecipeCardSize.md)
  - [RecipeCardStep](docs/RecipeCardStep.md)
  - [RecipeCostResult](docs/RecipeCostResult.md)
+ - [RecipeLine](docs/RecipeLine.md)
  - [RecipeLineInput](docs/RecipeLineInput.md)
  - [RecipeLineOut](docs/RecipeLineOut.md)
  - [RecipeLinkInfo](docs/RecipeLinkInfo.md)
@@ -1593,6 +1617,7 @@ Class | Method | HTTP request | Description
  - [RuleOneOf7](docs/RuleOneOf7.md)
  - [SalaryAdvance](docs/SalaryAdvance.md)
  - [SalaryAdvanceRow](docs/SalaryAdvanceRow.md)
+ - [SaleRecord](docs/SaleRecord.md)
  - [SaleWindow](docs/SaleWindow.md)
  - [SaveLayoutRequest](docs/SaveLayoutRequest.md)
  - [SavePlanRequest](docs/SavePlanRequest.md)
@@ -1643,6 +1668,7 @@ Class | Method | HTTP request | Description
  - [SizeInput](docs/SizeInput.md)
  - [SizeOut](docs/SizeOut.md)
  - [SizeOverrideOut](docs/SizeOverrideOut.md)
+ - [SizeSetting](docs/SizeSetting.md)
  - [SizeSurcharge](docs/SizeSurcharge.md)
  - [SkuCost](docs/SkuCost.md)
  - [SlotAvailability](docs/SlotAvailability.md)
@@ -1672,8 +1698,12 @@ Class | Method | HTTP request | Description
  - [StatsDay](docs/StatsDay.md)
  - [StatsTrack](docs/StatsTrack.md)
  - [StatusInput](docs/StatusInput.md)
+ - [Step](docs/Step.md)
+ - [StockEffect](docs/StockEffect.md)
  - [StockMovement](docs/StockMovement.md)
  - [StockRow](docs/StockRow.md)
+ - [StockRule](docs/StockRule.md)
+ - [StockSampleLine](docs/StockSampleLine.md)
  - [StockTransfer](docs/StockTransfer.md)
  - [StockTransferLine](docs/StockTransferLine.md)
  - [Stocktake](docs/Stocktake.md)
@@ -1712,6 +1742,8 @@ Class | Method | HTTP request | Description
  - [TaxReport](docs/TaxReport.md)
  - [TeamPresence](docs/TeamPresence.md)
  - [TellerStats](docs/TellerStats.md)
+ - [TemplateKey](docs/TemplateKey.md)
+ - [TemplateOffer](docs/TemplateOffer.md)
  - [TextAlign](docs/TextAlign.md)
  - [TextSize](docs/TextSize.md)
  - [TicketBill](docs/TicketBill.md)
@@ -1750,6 +1782,7 @@ Class | Method | HTTP request | Description
  - [TypeChecksum](docs/TypeChecksum.md)
  - [UnregisterPushDevice](docs/UnregisterPushDevice.md)
  - [UnsettledPeriod](docs/UnsettledPeriod.md)
+ - [Untouched](docs/Untouched.md)
  - [UpdateAddonItemRequest](docs/UpdateAddonItemRequest.md)
  - [UpdateAddonSlotRequest](docs/UpdateAddonSlotRequest.md)
  - [UpdateBookingRequest](docs/UpdateBookingRequest.md)
@@ -1785,6 +1818,7 @@ Class | Method | HTTP request | Description
  - [UpsertRolePermissionRequest](docs/UpsertRolePermissionRequest.md)
  - [UpsertSizeRequest](docs/UpsertSizeRequest.md)
  - [UpsertWorkShiftRequest](docs/UpsertWorkShiftRequest.md)
+ - [UsedOn](docs/UsedOn.md)
  - [UserAccess](docs/UserAccess.md)
  - [UserAllowList](docs/UserAllowList.md)
  - [UserBranch](docs/UserBranch.md)

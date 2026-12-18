@@ -13,6 +13,7 @@ Method | HTTP request | Description
 [**create_addon_slot**](MenuApi.md#create_addon_slot) | **POST** /menu-items/{id}/addon-slots | 
 [**create_base**](MenuApi.md#create_base) | **POST** /recipe-bases | 
 [**create_category**](MenuApi.md#create_category) | **POST** /categories | 
+[**create_choice**](MenuApi.md#create_choice) | **POST** /choices | 
 [**create_combined_category**](MenuApi.md#create_combined_category) | **POST** /combined-categories | 
 [**create_combo**](MenuApi.md#create_combo) | **POST** /combos | 
 [**create_deal**](MenuApi.md#create_deal) | **POST** /deals | 
@@ -30,6 +31,7 @@ Method | HTTP request | Description
 [**delete_branch_dose_stops**](MenuApi.md#delete_branch_dose_stops) | **DELETE** /branch-dose-stops/{bid}/{gid} | The branch goes back to the organisation's named stops for a dose group. Answers the branch's dose groups.
 [**delete_branch_menu_override**](MenuApi.md#delete_branch_menu_override) | **DELETE** /branch-menu-overrides | 
 [**delete_category**](MenuApi.md#delete_category) | **DELETE** /categories/{id} | 
+[**delete_choice**](MenuApi.md#delete_choice) | **DELETE** /choices/{id} | 
 [**delete_combined_category**](MenuApi.md#delete_combined_category) | **DELETE** /combined-categories/{id} | 
 [**delete_deal**](MenuApi.md#delete_deal) | **DELETE** /deals/{id} | 
 [**delete_deal_branch**](MenuApi.md#delete_deal_branch) | **DELETE** /deals/{id}/branches/{branch_id} | 
@@ -47,6 +49,7 @@ Method | HTTP request | Description
 [**get_base**](MenuApi.md#get_base) | **GET** /recipe-bases/{id} | 
 [**get_base_usage**](MenuApi.md#get_base_usage) | **GET** /recipe-bases/{id}/usage | 
 [**get_category_image_art**](MenuApi.md#get_category_image_art) | **GET** /category-images/{file} | 
+[**get_choice**](MenuApi.md#get_choice) | **GET** /choices/{id} | 
 [**get_combo**](MenuApi.md#get_combo) | **GET** /combos/{id} | 
 [**get_group_usage**](MenuApi.md#get_group_usage) | **GET** /modifier-groups/{gid}/usage | 
 [**get_item_cost**](MenuApi.md#get_item_cost) | **GET** /menu-items/{id}/cost | 
@@ -67,6 +70,8 @@ Method | HTTP request | Description
 [**list_branch_menu_overrides**](MenuApi.md#list_branch_menu_overrides) | **GET** /branch-menu-overrides | 
 [**list_categories**](MenuApi.md#list_categories) | **GET** /categories | 
 [**list_category_images**](MenuApi.md#list_category_images) | **GET** /category-images | 
+[**list_choice_templates**](MenuApi.md#list_choice_templates) | **GET** /choice-templates | 
+[**list_choices**](MenuApi.md#list_choices) | **GET** /choices | 
 [**list_combined_categories**](MenuApi.md#list_combined_categories) | **GET** /combined-categories | 
 [**list_combos**](MenuApi.md#list_combos) | **GET** /combos | 
 [**list_deals**](MenuApi.md#list_deals) | **GET** /deals | 
@@ -80,11 +85,13 @@ Method | HTTP request | Description
 [**patch_group**](MenuApi.md#patch_group) | **PATCH** /modifier-groups/{gid} | 
 [**patch_option**](MenuApi.md#patch_option) | **PATCH** /modifier-options/{oid} | 
 [**patch_rule**](MenuApi.md#patch_rule) | **PATCH** /packaging-rules/{id} | 
+[**preview_choice**](MenuApi.md#preview_choice) | **POST** /choices/preview | 
 [**preview_menu_item**](MenuApi.md#preview_menu_item) | **POST** /menu-items/{id}/preview | 
 [**put_allowed_addons**](MenuApi.md#put_allowed_addons) | **PUT** /menu-items/{id}/allowed-addons | 
 [**put_base_lines**](MenuApi.md#put_base_lines) | **PUT** /recipe-bases/{id}/lines | 
 [**put_branch_channels**](MenuApi.md#put_branch_channels) | **PUT** /settings/combos/branches/{branch_id} | 
 [**put_branch_dose_stops**](MenuApi.md#put_branch_dose_stops) | **PUT** /branch-dose-stops/{bid}/{gid} | A branch's own named stops for a dose group: they replace the organisation's at this branch (a drink's own list still wins). Answers the branch's dose groups.
+[**put_choice**](MenuApi.md#put_choice) | **PUT** /choices/{id} | 
 [**put_deal_branch**](MenuApi.md#put_deal_branch) | **PUT** /deals/{id}/branches/{branch_id} | 
 [**put_item_options**](MenuApi.md#put_item_options) | **PUT** /menu-items/{id}/options | 
 [**put_meal**](MenuApi.md#put_meal) | **PUT** /menu-items/{id}/meal | 
@@ -357,6 +364,34 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**models::Category**](Category.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## create_choice
+
+> models::ChoiceDoc create_choice(choice_doc)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**choice_doc** | [**ChoiceDoc**](ChoiceDoc.md) |  | [required] |
+
+### Return type
+
+[**models::ChoiceDoc**](ChoiceDoc.md)
 
 ### Authorization
 
@@ -853,6 +888,34 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## delete_choice
+
+> delete_choice(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Choice (modifier group) id | [required] |
+
+### Return type
+
+ (empty response body)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## delete_combined_category
 
 > delete_combined_category(id)
@@ -1329,6 +1392,34 @@ No authorization required
 
 - **Content-Type**: Not defined
 - **Accept**: image/svg+xml, application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## get_choice
+
+> models::ChoiceDoc get_choice(id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Choice (modifier group) id | [required] |
+
+### Return type
+
+[**models::ChoiceDoc**](ChoiceDoc.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -1899,6 +1990,63 @@ This endpoint does not need any parameter.
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## list_choice_templates
+
+> Vec<models::TemplateOffer> list_choice_templates(item_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**item_id** | Option<**uuid::Uuid**> | The drink the editor was opened from (Studio), if any. |  |
+
+### Return type
+
+[**Vec<models::TemplateOffer>**](TemplateOffer.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## list_choices
+
+> Vec<models::ChoiceSummary> list_choices(org_id, item_id)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**org_id** | Option<**uuid::Uuid**> | Required of a super admin; an org user's own org is read from the token. |  |
+**item_id** | Option<**uuid::Uuid**> | Also list this drink's private choices. |  |
+
+### Return type
+
+[**Vec<models::ChoiceSummary>**](ChoiceSummary.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: Not defined
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## list_combined_categories
 
 > Vec<models::CombinedCategory> list_combined_categories(org_id)
@@ -2278,6 +2426,35 @@ Name | Type | Description  | Required | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 
+## preview_choice
+
+> models::ChoicePreview preview_choice(choice_doc, lang)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**choice_doc** | [**ChoiceDoc**](ChoiceDoc.md) |  | [required] |
+**lang** | Option<**String**> | `en` (default) or `ar`. |  |
+
+### Return type
+
+[**models::ChoicePreview**](ChoicePreview.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
 ## preview_menu_item
 
 > models::PreviewResponse preview_menu_item(id, preview_request)
@@ -2411,6 +2588,35 @@ Name | Type | Description  | Required | Notes
 ### Return type
 
 [**Vec<models::BranchDoseStops>**](BranchDoseStops.md)
+
+### Authorization
+
+[bearer_jwt](../README.md#bearer_jwt)
+
+### HTTP request headers
+
+- **Content-Type**: application/json
+- **Accept**: application/json
+
+[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
+
+
+## put_choice
+
+> models::ChoiceDoc put_choice(id, choice_doc)
+
+
+### Parameters
+
+
+Name | Type | Description  | Required | Notes
+------------- | ------------- | ------------- | ------------- | -------------
+**id** | **uuid::Uuid** | Choice (modifier group) id | [required] |
+**choice_doc** | [**ChoiceDoc**](ChoiceDoc.md) |  | [required] |
+
+### Return type
+
+[**models::ChoiceDoc**](ChoiceDoc.md)
 
 ### Authorization
 

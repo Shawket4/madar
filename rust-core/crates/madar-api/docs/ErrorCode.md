@@ -20,8 +20,10 @@
 | AlreadyDecided | ALREADY_DECIDED |
 | AlreadyEmployee | ALREADY_EMPLOYEE |
 | AlreadyRostered | ALREADY_ROSTERED |
+| AlreadySaved | ALREADY_SAVED |
 | AmountNotPositive | AMOUNT_NOT_POSITIVE |
 | AmountOrPercentRequired | AMOUNT_OR_PERCENT_REQUIRED |
+| AmountOutOfRange | AMOUNT_OUT_OF_RANGE |
 | AmountRequired | AMOUNT_REQUIRED |
 | ApprovalActRequired | APPROVAL_ACT_REQUIRED |
 | ApprovalNotVerified | APPROVAL_NOT_VERIFIED |
@@ -33,10 +35,13 @@
 | BatchTooLarge | BATCH_TOO_LARGE |
 | BookingLimit | BOOKING_LIMIT |
 | BookingNotActive | BOOKING_NOT_ACTIVE |
+| BookingNotChangeable | BOOKING_NOT_CHANGEABLE |
 | BookingOtherBranch | BOOKING_OTHER_BRANCH |
 | BookingOverlap | BOOKING_OVERLAP |
 | BookingSeated | BOOKING_SEATED |
 | BookingSeatedElsewhere | BOOKING_SEATED_ELSEWHERE |
+| BookingSeatedTableTaken | BOOKING_SEATED_TABLE_TAKEN |
+| BookingSeatedTooSmall | BOOKING_SEATED_TOO_SMALL |
 | BranchesRequired | BRANCHES_REQUIRED |
 | BranchNotFound | BRANCH_NOT_FOUND |
 | BranchNoLocation | BRANCH_NO_LOCATION |
@@ -50,7 +55,9 @@
 | CheckinTooEarly | CHECKIN_TOO_EARLY |
 | CheckOutBeforeCheckIn | CHECK_OUT_BEFORE_CHECK_IN |
 | CheckOutBeforeShift | CHECK_OUT_BEFORE_SHIFT |
+| ChoiceChanged | CHOICE_CHANGED |
 | ChoiceInactive | CHOICE_INACTIVE |
+| ChoiceInvalid | CHOICE_INVALID |
 | ClaimAlreadyDecided | CLAIM_ALREADY_DECIDED |
 | ClientUpgradeRequired | CLIENT_UPGRADE_REQUIRED |
 | ClockOutFirst | CLOCK_OUT_FIRST |
@@ -89,6 +96,8 @@
 | DealNotEligible | DEAL_NOT_ELIGIBLE |
 | DealUnitsOverlap | DEAL_UNITS_OVERLAP |
 | DeductionIsAnAmount | DEDUCTION_IS_AN_AMOUNT |
+| DeliveryFeeChanged | DELIVERY_FEE_CHANGED |
+| DeliveryPastPreparing | DELIVERY_PAST_PREPARING |
 | DeviceCodeTaken | DEVICE_CODE_TAKEN |
 | DeviceCredentialRequired | DEVICE_CREDENTIAL_REQUIRED |
 | DeviceHasCredential | DEVICE_HAS_CREDENTIAL |
@@ -130,9 +139,11 @@
 | HalfDayOneDate | HALF_DAY_ONE_DATE |
 | HalfDayWhichHalf | HALF_DAY_WHICH_HALF |
 | HalfOnlyForHalfDay | HALF_ONLY_FOR_HALF_DAY |
+| IdempotencyKeyReused | IDEMPOTENCY_KEY_REUSED |
 | IdentityChoiceRequired | IDENTITY_CHOICE_REQUIRED |
 | IdentityLockedAfterMerge | IDENTITY_LOCKED_AFTER_MERGE |
 | IdentityReplaceLimit | IDENTITY_REPLACE_LIMIT |
+| IngredientInUse | INGREDIENT_IN_USE |
 | IngredientNameArchived | INGREDIENT_NAME_ARCHIVED |
 | LastBranch | LAST_BRANCH |
 | LaterPeriodApproved | LATER_PERIOD_APPROVED |
@@ -174,6 +185,7 @@
 | ManagerAccountNeeded | MANAGER_ACCOUNT_NEEDED |
 | ManagerRequestAbove | MANAGER_REQUEST_ABOVE |
 | MarginBelowMin | MARGIN_BELOW_MIN |
+| MarginTargetOrgOnly | MARGIN_TARGET_ORG_ONLY |
 | MealTargetInvalid | MEAL_TARGET_INVALID |
 | MenuImportLimit | MENU_IMPORT_LIMIT |
 | MenuNotEmpty | MENU_NOT_EMPTY |
@@ -261,6 +273,7 @@
 | PunchInFuture | PUNCH_IN_FUTURE |
 | PunchTooOld | PUNCH_TOO_OLD |
 | PurposeRequired | PURPOSE_REQUIRED |
+| PushTokenMoved | PUSH_TOKEN_MOVED |
 | RangeBackwards | RANGE_BACKWARDS |
 | RangeRequired | RANGE_REQUIRED |
 | RangeTooWide | RANGE_TOO_WIDE |
@@ -277,6 +290,7 @@
 | RequestAlreadyDecided | REQUEST_ALREADY_DECIDED |
 | RequestKindUnknown | REQUEST_KIND_UNKNOWN |
 | RequestNotFound | REQUEST_NOT_FOUND |
+| ReturnOrderNotHere | RETURN_ORDER_NOT_HERE |
 | RewardInCombo | REWARD_IN_COMBO |
 | RulesNotSet | RULES_NOT_SET |
 | RuleLineNotDeleted | RULE_LINE_NOT_DELETED |
@@ -326,6 +340,8 @@
 | SwapStale | SWAP_STALE |
 | SwapStarted | SWAP_STARTED |
 | TableDirty | TABLE_DIRTY |
+| TableHasOpenTicket | TABLE_HAS_OPEN_TICKET |
+| TableHasSeatedParty | TABLE_HAS_SEATED_PARTY |
 | TableHeld | TABLE_HELD |
 | TableOccupied | TABLE_OCCUPIED |
 | TicketNotLive | TICKET_NOT_LIVE |
@@ -346,7 +362,12 @@
 | TransferFulfilled | TRANSFER_FULFILLED |
 | TransferInsufficientStock | TRANSFER_INSUFFICIENT_STOCK |
 | TransferStepNotOpen | TRANSFER_STEP_NOT_OPEN |
+| TryAgain | TRY_AGAIN |
 | TypesRequireFull | TYPES_REQUIRE_FULL |
+| UnitChangeLosesPrecision | UNIT_CHANGE_LOSES_PRECISION |
+| UnitChangeOpenDocuments | UNIT_CHANGE_OPEN_DOCUMENTS |
+| UnitChangeStaleLines | UNIT_CHANGE_STALE_LINES |
+| UnitChangeTooLarge | UNIT_CHANGE_TOO_LARGE |
 | UnknownSyncType | UNKNOWN_SYNC_TYPE |
 | WaiverFinal | WAIVER_FINAL |
 | WarehouseCannotSell | WAREHOUSE_CANNOT_SELL |
@@ -354,6 +375,7 @@
 | WasteValueUnknown | WASTE_VALUE_UNKNOWN |
 | WeekNotPublished | WEEK_NOT_PUBLISHED |
 | WindowEmpty | WINDOW_EMPTY |
+| YieldChangeRoundsToZero | YIELD_CHANGE_ROUNDS_TO_ZERO |
 | PlanBranchLimit | plan_branch_limit |
 | PlanDeviceLimit | plan_device_limit |
 | PlanFeature | plan_feature |

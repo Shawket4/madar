@@ -466,6 +466,126 @@ class MenuApi {
     )).bodyBytes;
   }
 
+  /// `GET /choice-templates` (list_choice_templates)
+  Future<List<TemplateOffer>> listChoiceTemplates({String? itemId}) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/choice-templates',
+        query: {
+          if (itemId != null) 'item_id': [queryValue(itemId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_choice_templates',
+      (json) => decList<TemplateOffer>(
+        json,
+        'list_choice_templates',
+        (e) => decObject(e, 'list_choice_templates[]', TemplateOffer.fromJson),
+      ),
+    );
+  }
+
+  /// `GET /choices` (list_choices)
+  Future<List<ChoiceSummary>> listChoices({
+    String? orgId,
+    String? itemId,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'GET',
+        path: '/choices',
+        query: {
+          if (orgId != null) 'org_id': [queryValue(orgId)],
+          if (itemId != null) 'item_id': [queryValue(itemId)],
+        },
+      ),
+    );
+    return decodeResponse(
+      response,
+      'list_choices',
+      (json) => decList<ChoiceSummary>(
+        json,
+        'list_choices',
+        (e) => decObject(e, 'list_choices[]', ChoiceSummary.fromJson),
+      ),
+    );
+  }
+
+  /// `POST /choices` (create_choice)
+  Future<ChoiceDoc> createChoice({required ChoiceDoc body}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'POST', path: '/choices', body: body.toJson()),
+    );
+    return decodeResponse(
+      response,
+      'create_choice',
+      (json) => decObject(json, 'create_choice', ChoiceDoc.fromJson),
+    );
+  }
+
+  /// `POST /choices/preview` (preview_choice)
+  Future<ChoicePreview> previewChoice({
+    String? lang,
+    required ChoiceDoc body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'POST',
+        path: '/choices/preview',
+        query: {
+          if (lang != null) 'lang': [queryValue(lang)],
+        },
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'preview_choice',
+      (json) => decObject(json, 'preview_choice', ChoicePreview.fromJson),
+    );
+  }
+
+  /// `DELETE /choices/{id}` (delete_choice)
+  Future<void> deleteChoice({required String id}) async {
+    await _transport.send(
+      ApiRequest(method: 'DELETE', path: '/choices/${pathSegment(id)}'),
+    );
+  }
+
+  /// `GET /choices/{id}` (get_choice)
+  Future<ChoiceDoc> getChoice({required String id}) async {
+    final response = await _transport.send(
+      ApiRequest(method: 'GET', path: '/choices/${pathSegment(id)}'),
+    );
+    return decodeResponse(
+      response,
+      'get_choice',
+      (json) => decObject(json, 'get_choice', ChoiceDoc.fromJson),
+    );
+  }
+
+  /// `PUT /choices/{id}` (put_choice)
+  Future<ChoiceDoc> putChoice({
+    required String id,
+    required ChoiceDoc body,
+  }) async {
+    final response = await _transport.send(
+      ApiRequest(
+        method: 'PUT',
+        path: '/choices/${pathSegment(id)}',
+        body: body.toJson(),
+      ),
+    );
+    return decodeResponse(
+      response,
+      'put_choice',
+      (json) => decObject(json, 'put_choice', ChoiceDoc.fromJson),
+    );
+  }
+
   /// `GET /combined-categories` (list_combined_categories)
   Future<List<CombinedCategory>> listCombinedCategories({
     required String orgId,

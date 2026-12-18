@@ -10511,6 +10511,627 @@
         }
       }
     },
+    "/choice-templates": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "list_choice_templates",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "query",
+            "description": "The drink the editor was opened from (Studio), if any.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every template, whether it fits here and why not; the dashboards' probe for the choice editor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOffer"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/choices": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "list_choices",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "query",
+            "description": "Required of a super admin; an org user's own org is read from the token.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "description": "Also list this drink's private choices.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The organisation's shared choices (and the drink's private ones with item_id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChoiceSummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "create_choice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceDoc"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The choice as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoiceDoc"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CHOICE_INVALID: `vars.problems` are the blocking problems",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/choices/preview": {
+      "post": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "preview_choice",
+        "parameters": [
+          {
+            "name": "lang",
+            "in": "query",
+            "description": "`en` (default) or `ar`.",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceDoc"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the document will show, its problems, a stock sample. Nothing is written.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoicePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
+    "/choices/{id}": {
+      "get": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "get_choice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Choice (modifier group) id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole choice, revision and facts filled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoiceDoc"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "put_choice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Choice (modifier group) id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChoiceDoc"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The choice as saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoiceDoc"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CHOICE_CHANGED: someone saved since the revision sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "CHOICE_INVALID: `vars.problems` are the blocking problems",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "menu"
+        ],
+        "operationId": "delete_choice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Choice (modifier group) id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Switched off while in use or sold, else gone"
+          },
+          "400": {
+            "description": "Bad request — validation failed or malformed input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized — missing or invalid bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden — insufficient permission or wrong org",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict — FK or domain invariant violation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_jwt": []
+          }
+        ]
+      }
+    },
     "/combined-categories": {
       "get": {
         "tags": [
@@ -77430,6 +78051,77 @@
           }
         }
       },
+      "AmountRule": {
+        "type": "object",
+        "description": "The rule of an amount choice. Decimals are not stated: they follow the\nnumbers (any tenth → 1, else 0; a hundredth is an error).",
+        "required": [
+          "min",
+          "max",
+          "step",
+          "start",
+          "if_untouched"
+        ],
+        "properties": {
+          "if_untouched": {
+            "$ref": "#/components/schemas/Untouched"
+          },
+          "max": {
+            "type": "number",
+            "format": "double"
+          },
+          "min": {
+            "type": "number",
+            "format": "double"
+          },
+          "price_per_unit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The price of ONE unit, piastres (the unit option's price)."
+          },
+          "start": {
+            "type": "number",
+            "format": "double",
+            "description": "Where the dial starts (stored `amount_default`)."
+          },
+          "step": {
+            "type": "number",
+            "format": "double"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Level"
+            },
+            "description": "The choice's own named levels (the organisation's)."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_option_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The hidden unit option's id (read only; the server creates and keeps\nit). Absent on a choice not saved yet."
+          },
+          "unit_recipe": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipeLine"
+            },
+            "description": "What ONE unit deducts (the unit option's recipe)."
+          }
+        }
+      },
       "AnalyticsOrder": {
         "type": "object",
         "description": "One order, reduced to the money that belongs to the order itself.",
@@ -80549,6 +81241,25 @@
           }
         }
       },
+      "BranchSetting": {
+        "type": "object",
+        "description": "A branch's own levels on an amount choice.",
+        "required": [
+          "branch_id",
+          "stops"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": "string"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Level"
+            }
+          }
+        }
+      },
       "BranchSettingsInput": {
         "type": "object",
         "required": [
@@ -83435,6 +84146,331 @@
             ],
             "format": "date-time",
             "description": "The phone's own clock when the person tapped (review r3 S4). Never\ndates the punch: only proposed to a manager when a queued check-out\nafter a reboot can't be placed by the server."
+          }
+        }
+      },
+      "ChoiceDoc": {
+        "type": "object",
+        "description": "One choice and everything that belongs to it.",
+        "required": [
+          "name",
+          "kind",
+          "stock"
+        ],
+        "properties": {
+          "amount": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AmountRule",
+                "description": "Amount choices only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchSetting"
+            },
+            "description": "Amount choices: branches with levels of their own."
+          },
+          "facts": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChoiceFacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent on a choice not saved yet."
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChoiceKind"
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChoiceOption"
+            },
+            "description": "List choices only (an amount's unit option is in [`AmountRule`])."
+          },
+          "owner_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Private to one drink (D4). Set when the choice is made; never moved."
+          },
+          "pick": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PickRule",
+                "description": "List choices only."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OptionPrice"
+            }
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque. A save that sends the revision it read is refused (409\n`CHOICE_CHANGED`) when someone saved in between."
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stock": {
+            "$ref": "#/components/schemas/StockRule"
+          },
+          "template": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TemplateKey"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "used_on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsedOn"
+            }
+          }
+        }
+      },
+      "ChoiceFacts": {
+        "type": "object",
+        "description": "Facts the server states about a saved choice. Read only: ignored on save.",
+        "properties": {
+          "legacy_private": {
+            "type": "boolean",
+            "description": "A drink's private \"Options\" set from before choices (its options are\noptional fields). Opens like any choice, on one drink only."
+          },
+          "sold": {
+            "type": "boolean",
+            "description": "An option of it has been sold: the kind is fixed (D3)."
+          },
+          "till_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The type old tills see (`legacy_addon_type`), written by the server."
+          }
+        }
+      },
+      "ChoiceKind": {
+        "type": "string",
+        "description": "What kind of choice it is.",
+        "enum": [
+          "list",
+          "amount"
+        ]
+      },
+      "ChoiceOption": {
+        "type": "object",
+        "description": "One option of a list choice.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The option's id. The CLIENT makes the id of a new option (a v4 uuid),\nso prices and allow-lists in the same document can name it. It equals\nthe old add-on id: tills send it, history keys on it."
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pours_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What a `replace` option pours (`replaces_ingredient_id`)."
+          },
+          "price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Piastres."
+          },
+          "recipe": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecipeLine"
+            }
+          },
+          "sale_record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SaleRecord",
+                "description": "Read only. Absent on a new option (it will be `addon`)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "staff_default": {
+            "type": "boolean",
+            "description": "The staff-drink allowance of a required list (`is_default`)."
+          },
+          "takes_out_ingredient_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"Without cashews\": the drink's own lines of it are not deducted\n(`removes_ingredient_id`)."
+          }
+        }
+      },
+      "ChoicePreview": {
+        "type": "object",
+        "description": "What `POST /choices/preview` answers. Nothing was written.",
+        "required": [
+          "sheets",
+          "problems",
+          "stock_sample"
+        ],
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          },
+          "sheets": {
+            "$ref": "#/components/schemas/PreviewSheets"
+          },
+          "stock_sample": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockSampleLine"
+            }
+          }
+        }
+      },
+      "ChoiceSummary": {
+        "type": "object",
+        "description": "One row of the choices list.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "is_active",
+          "effect",
+          "option_count",
+          "used_on_count",
+          "sold",
+          "legacy_private"
+        ],
+        "properties": {
+          "effect": {
+            "$ref": "#/components/schemas/StockEffect"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChoiceKind"
+          },
+          "legacy_private": {
+            "type": "boolean",
+            "description": "A drink's private \"Options\" set from before choices."
+          },
+          "name": {
+            "type": "string"
+          },
+          "name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "option_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Live options (a dose has its one unit option)."
+          },
+          "owner_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The drink it is private to (a choice made on a drink's page)."
+          },
+          "sold": {
+            "type": "boolean",
+            "description": "An option of it has been sold: its kind is fixed."
+          },
+          "template": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TemplateKey"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "till_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The type old tills see."
+          },
+          "used_on_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Drinks it is on."
           }
         }
       },
@@ -91985,8 +93021,10 @@
           "ALREADY_DECIDED",
           "ALREADY_EMPLOYEE",
           "ALREADY_ROSTERED",
+          "ALREADY_SAVED",
           "AMOUNT_NOT_POSITIVE",
           "AMOUNT_OR_PERCENT_REQUIRED",
+          "AMOUNT_OUT_OF_RANGE",
           "AMOUNT_REQUIRED",
           "APPROVAL_ACT_REQUIRED",
           "APPROVAL_NOT_VERIFIED",
@@ -91998,10 +93036,13 @@
           "BATCH_TOO_LARGE",
           "BOOKING_LIMIT",
           "BOOKING_NOT_ACTIVE",
+          "BOOKING_NOT_CHANGEABLE",
           "BOOKING_OTHER_BRANCH",
           "BOOKING_OVERLAP",
           "BOOKING_SEATED",
           "BOOKING_SEATED_ELSEWHERE",
+          "BOOKING_SEATED_TABLE_TAKEN",
+          "BOOKING_SEATED_TOO_SMALL",
           "BRANCHES_REQUIRED",
           "BRANCH_NOT_FOUND",
           "BRANCH_NO_LOCATION",
@@ -92015,7 +93056,9 @@
           "CHECKIN_TOO_EARLY",
           "CHECK_OUT_BEFORE_CHECK_IN",
           "CHECK_OUT_BEFORE_SHIFT",
+          "CHOICE_CHANGED",
           "CHOICE_INACTIVE",
+          "CHOICE_INVALID",
           "CLAIM_ALREADY_DECIDED",
           "CLIENT_UPGRADE_REQUIRED",
           "CLOCK_OUT_FIRST",
@@ -92054,6 +93097,8 @@
           "DEAL_NOT_ELIGIBLE",
           "DEAL_UNITS_OVERLAP",
           "DEDUCTION_IS_AN_AMOUNT",
+          "DELIVERY_FEE_CHANGED",
+          "DELIVERY_PAST_PREPARING",
           "DEVICE_CODE_TAKEN",
           "DEVICE_CREDENTIAL_REQUIRED",
           "DEVICE_HAS_CREDENTIAL",
@@ -92095,9 +93140,11 @@
           "HALF_DAY_ONE_DATE",
           "HALF_DAY_WHICH_HALF",
           "HALF_ONLY_FOR_HALF_DAY",
+          "IDEMPOTENCY_KEY_REUSED",
           "IDENTITY_CHOICE_REQUIRED",
           "IDENTITY_LOCKED_AFTER_MERGE",
           "IDENTITY_REPLACE_LIMIT",
+          "INGREDIENT_IN_USE",
           "INGREDIENT_NAME_ARCHIVED",
           "LAST_BRANCH",
           "LATER_PERIOD_APPROVED",
@@ -92139,6 +93186,7 @@
           "MANAGER_ACCOUNT_NEEDED",
           "MANAGER_REQUEST_ABOVE",
           "MARGIN_BELOW_MIN",
+          "MARGIN_TARGET_ORG_ONLY",
           "MEAL_TARGET_INVALID",
           "MENU_IMPORT_LIMIT",
           "MENU_NOT_EMPTY",
@@ -92226,6 +93274,7 @@
           "PUNCH_IN_FUTURE",
           "PUNCH_TOO_OLD",
           "PURPOSE_REQUIRED",
+          "PUSH_TOKEN_MOVED",
           "RANGE_BACKWARDS",
           "RANGE_REQUIRED",
           "RANGE_TOO_WIDE",
@@ -92242,6 +93291,7 @@
           "REQUEST_ALREADY_DECIDED",
           "REQUEST_KIND_UNKNOWN",
           "REQUEST_NOT_FOUND",
+          "RETURN_ORDER_NOT_HERE",
           "REWARD_IN_COMBO",
           "RULES_NOT_SET",
           "RULE_LINE_NOT_DELETED",
@@ -92291,6 +93341,8 @@
           "SWAP_STALE",
           "SWAP_STARTED",
           "TABLE_DIRTY",
+          "TABLE_HAS_OPEN_TICKET",
+          "TABLE_HAS_SEATED_PARTY",
           "TABLE_HELD",
           "TABLE_OCCUPIED",
           "TICKET_NOT_LIVE",
@@ -92311,7 +93363,12 @@
           "TRANSFER_FULFILLED",
           "TRANSFER_INSUFFICIENT_STOCK",
           "TRANSFER_STEP_NOT_OPEN",
+          "TRY_AGAIN",
           "TYPES_REQUIRE_FULL",
+          "UNIT_CHANGE_LOSES_PRECISION",
+          "UNIT_CHANGE_OPEN_DOCUMENTS",
+          "UNIT_CHANGE_STALE_LINES",
+          "UNIT_CHANGE_TOO_LARGE",
           "UNKNOWN_SYNC_TYPE",
           "WAIVER_FINAL",
           "WAREHOUSE_CANNOT_SELL",
@@ -92319,6 +93376,7 @@
           "WASTE_VALUE_UNKNOWN",
           "WEEK_NOT_PUBLISHED",
           "WINDOW_EMPTY",
+          "YIELD_CHANGE_ROUNDS_TO_ZERO",
           "plan_branch_limit",
           "plan_device_limit",
           "plan_feature",
@@ -96226,6 +97284,29 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Level": {
+        "type": "object",
+        "description": "A named level on the dial (\"Mazboot\" at 1 tsp). Real units, like every\namount of the document.",
+        "required": [
+          "label",
+          "amount"
+        ],
+        "properties": {
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "label": {
+            "type": "string"
+          },
+          "label_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -100625,6 +101706,46 @@
           }
         }
       },
+      "OptionPrice": {
+        "type": "object",
+        "description": "An option's price or availability at a branch, on a channel, or both\n(`menu_price_overrides`, `target_type = 'modifier_option'`): branch_channel\n> branch > channel > the option's own price.",
+        "required": [
+          "option_id"
+        ],
+        "properties": {
+          "branch_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`in_mall` | `outside` | `umbrella` | `pickup`."
+          },
+          "is_available": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Absent = available."
+          },
+          "option_id": {
+            "type": "string"
+          },
+          "price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Piastres; absent = the option's own price."
+          }
+        }
+      },
       "OptionRecipeLineInput": {
         "type": "object",
         "description": "One recipe line as submitted to the option-recipe replace endpoint. `quantity`\nmay be 0 (a swap marker). Server normalizes to the ingredient base unit.",
@@ -104939,6 +106060,26 @@
           }
         }
       },
+      "PickRule": {
+        "type": "object",
+        "description": "How many options the customer may pick. Required = `min >= 1`; single =\n`max == 1`; `max` absent = no cap.",
+        "required": [
+          "min"
+        ],
+        "properties": {
+          "max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "min": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PinSuggestion": {
         "type": "object",
         "required": [
@@ -106097,6 +107238,46 @@
           }
         }
       },
+      "PreviewDial": {
+        "type": "object",
+        "description": "The dial of an amount choice.",
+        "required": [
+          "min",
+          "max",
+          "step",
+          "start"
+        ],
+        "properties": {
+          "max": {
+            "type": "number",
+            "format": "double"
+          },
+          "min": {
+            "type": "number",
+            "format": "double"
+          },
+          "start": {
+            "type": "number",
+            "format": "double"
+          },
+          "step": {
+            "type": "number",
+            "format": "double"
+          },
+          "stops": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Level"
+            }
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PreviewDose": {
         "type": "object",
         "description": "One dialled dose of a preview.",
@@ -106334,6 +107515,118 @@
             "items": {
               "$ref": "#/components/schemas/ResolveWarning"
             }
+          }
+        }
+      },
+      "PreviewRow": {
+        "type": "object",
+        "description": "One row of a sheet: an option (list) or a level chip (amount).",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "A level's amount, real units."
+          },
+          "label": {
+            "type": "string",
+            "description": "In the language asked for (Arabic name when there is one and `ar`)."
+          },
+          "option_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The option id (list) or absent (a level)."
+          },
+          "price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What it adds to the line, piastres (a list option's price; for a\n`replace` choice the price before the drink's own is taken off).\nAbsent for a level."
+          }
+        }
+      },
+      "PreviewSheet": {
+        "type": "object",
+        "description": "One sheet (the till's or the storefront's).",
+        "required": [
+          "title",
+          "caption",
+          "required"
+        ],
+        "properties": {
+          "caption": {
+            "type": "string",
+            "description": "`pick_exactly_one` | `pick_one_at_most` | `pick_any` | `pick_between`\n| `pick_at_least` | `amount_dial`: the clients word it\n(`choices.preview.caption.<code>`, with `{min}` / `{max}`)."
+          },
+          "dial": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PreviewDial",
+                "description": "Amount: the dial's numbers."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "min": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewRow"
+            },
+            "description": "List: the active options, in order. Amount: the levels as chips."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PreviewSheets": {
+        "type": "object",
+        "description": "What the document will show.",
+        "required": [
+          "till",
+          "storefront"
+        ],
+        "properties": {
+          "receipt_lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Sample receipt lines in the language asked for (\"Oat +15.00\",\n\"Sugar: Mazboot (1 tsp)\", \"Espresso 18.0 g\"): one per active option\n(list, at most 3) or the start amount (amount), written by the same\nrule the sale writes its line names with ([`crate::dose::line_name`])."
+          },
+          "storefront": {
+            "$ref": "#/components/schemas/PreviewSheet"
+          },
+          "till": {
+            "$ref": "#/components/schemas/PreviewSheet"
           }
         }
       },
@@ -106667,6 +107960,33 @@
           "accepted_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "One problem of a document.",
+        "required": [
+          "step",
+          "field",
+          "code",
+          "blocking"
+        ],
+        "properties": {
+          "blocking": {
+            "type": "boolean",
+            "description": "Blocking problems refuse a save; the others are warnings."
+          },
+          "code": {
+            "type": "string",
+            "description": "A stable code the clients word (`choices.problem.<code>` in both\ndashboards' strings). See the list in the M3 brief."
+          },
+          "field": {
+            "type": "string",
+            "description": "Where, as a path into the document: `name`, `options[2].name`,\n`amount.step`, `used_on[0].sizes[1].max`, `prices[3].price`."
+          },
+          "step": {
+            "$ref": "#/components/schemas/Step"
           }
         }
       },
@@ -110162,6 +111482,31 @@
           }
         }
       },
+      "RecipeLine": {
+        "type": "object",
+        "description": "One ingredient line of an option's recipe (or of the amount's unit).",
+        "required": [
+          "ingredient_id",
+          "quantity"
+        ],
+        "properties": {
+          "ingredient_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double",
+            "description": "In the ingredient's own unit (`recipe_lines.quantity`)."
+          },
+          "size_label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The size this line is for; absent = every size without a line of its\nown (`recipe_lines.size_label`)."
+          }
+        }
+      },
       "RecipeLineInput": {
         "type": "object",
         "required": [
@@ -113045,6 +114390,14 @@
           }
         }
       },
+      "SaleRecord": {
+        "type": "string",
+        "description": "How an option is recorded on the sale (`legacy_source`). Set when the\noption is made and never changed: `addon` for every new option.",
+        "enum": [
+          "addon",
+          "optional"
+        ]
+      },
       "SaleWindow": {
         "type": "object",
         "description": "An availability window. A combo or deal with no window is always\navailable; with windows, it is available while any window that applies to\nthe branch (its own, or an all-branch one) is open.",
@@ -114993,6 +116346,32 @@
           }
         }
       },
+      "SizeSetting": {
+        "type": "object",
+        "description": "A size's own start and ceiling on a drink (amount choices).",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "max": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "start": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "SizeSurcharge": {
         "type": "object",
         "description": "C9: an owner-set surcharge for picking this size instead of the included\none. Without a row, a bigger size costs its usual price difference.",
@@ -116343,6 +117722,27 @@
           }
         }
       },
+      "Step": {
+        "type": "string",
+        "description": "The editor step a problem belongs to (the rail shows a dot there).",
+        "enum": [
+          "kind",
+          "options",
+          "amount",
+          "prices",
+          "stock",
+          "used_on"
+        ]
+      },
+      "StockEffect": {
+        "type": "string",
+        "description": "What leaves stock when the choice is chosen.",
+        "enum": [
+          "none",
+          "recipe",
+          "replace"
+        ]
+      },
       "StockMovement": {
         "type": "object",
         "required": [
@@ -116619,6 +118019,66 @@
             ],
             "format": "double",
             "description": "Reorder point; `null` = not set at this branch."
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "StockRule": {
+        "type": "object",
+        "description": "Stock: the effect, and the ingredient category a `replace` swaps.",
+        "required": [
+          "effect"
+        ],
+        "properties": {
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ingredient category a `replace` choice swaps (`swap_category_id`).\nRequired for `replace`, absent otherwise."
+          },
+          "effect": {
+            "$ref": "#/components/schemas/StockEffect"
+          }
+        }
+      },
+      "StockSampleLine": {
+        "type": "object",
+        "description": "One ingredient line a sale of the choice would deduct, for the first drink\nit is on.",
+        "required": [
+          "item_id",
+          "item_name",
+          "ingredient_id",
+          "ingredient_name",
+          "quantity",
+          "unit"
+        ],
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ingredient_name": {
+            "type": "string"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "item_name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          },
+          "size_label": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "unit": {
             "type": "string"
@@ -118501,6 +119961,56 @@
           }
         }
       },
+      "TemplateKey": {
+        "type": "string",
+        "description": "The template a choice was started from. Provenance only\n(`modifier_groups.template_key`); it never changes behaviour.",
+        "enum": [
+          "milk",
+          "beans",
+          "extras",
+          "sugar",
+          "espresso"
+        ]
+      },
+      "TemplateOffer": {
+        "type": "object",
+        "description": "One template as the editor offers it.",
+        "required": [
+          "key",
+          "kind",
+          "fits"
+        ],
+        "properties": {
+          "doc": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChoiceDoc",
+                "description": "The new document it starts (no id, no revision, no `used_on` unless\nopened from a drink: then that drink). Absent when it does not fit."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fits": {
+            "type": "boolean",
+            "description": "It can be used here."
+          },
+          "key": {
+            "$ref": "#/components/schemas/TemplateKey"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ChoiceKind"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why not, as a code the clients word (`choices.template.why.<code>`):\n`no_milk_category`, `no_bean_category`, `drink_has_no_milk`,\n`drink_has_no_beans`. Absent when it fits."
+          }
+        }
+      },
       "TextAlign": {
         "type": "string",
         "description": "Alignment in reading order (`start` is the right edge on an Arabic pass).",
@@ -120283,6 +121793,14 @@
           }
         }
       },
+      "Untouched": {
+        "type": "string",
+        "description": "What an amount choice sells when the teller does not touch the dial.",
+        "enum": [
+          "sell_start",
+          "sell_none"
+        ]
+      },
       "UpdateAddonItemRequest": {
         "type": "object",
         "properties": {
@@ -121952,6 +123470,86 @@
               "format": "int32"
             },
             "description": "Weekdays it may be rostered on (0 = Sunday … 6 = Saturday). Omit to\nkeep them (all days for a new block)."
+          }
+        }
+      },
+      "UsedOn": {
+        "type": "object",
+        "description": "One drink the choice is on, and what differs there.",
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "item_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Read only, for the editor's table: the drink's name, its Arabic name,\nits category and its size labels."
+          },
+          "item_name_ar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offered_option_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "offers_all": {
+            "type": "boolean",
+            "description": "Every live option, future ones included. False: only\n[`Self::offered_option_ids`]."
+          },
+          "pick": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PickRule",
+                "description": "The drink's own pick rule; absent = the choice's."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SizeSetting"
+            },
+            "description": "Amount choices: a size's own start and ceiling."
+          },
+          "sort": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Where the choice sits among the drink's choices."
+          },
+          "stops": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Level"
+            },
+            "description": "Amount choices: the drink's own levels; absent = the branch's, else\nthe choice's. `Some([])` names none."
           }
         }
       },
