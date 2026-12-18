@@ -682,9 +682,8 @@ void main() {
           .toList();
       expect(pages.single.query['limit'], ['2000']);
       expect(pages.single.query['offset'], ['0']);
-      final stamp = isoString(
-        h.container.read(clockProvider)(),
-      ).substring(0, 10);
+      final stamp = isoString(h.container.read(clockProvider)())
+          .substring(0, 10);
       expect(h.files.saved.single.filename, 'Madar-Pay-outs-$stamp.xlsx');
       await h.flushTimers();
     });

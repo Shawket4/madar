@@ -113,7 +113,9 @@ Future<void> _openRow(DashHarness h, String label) async {
 void main() {
   group('REP-OPS-006 the request', () {
     testWidgets('one POST with the three widgets, the period and the '
-        'language; the branch rides the header, not the body', (tester) async {
+        'language; the branch rides the header and the body (nil = all)', (
+      tester,
+    ) async {
       final h = await pumpOps(tester);
       final calls = h.server.callsTo(metricsRoute, method: 'POST');
       expect(calls, hasLength(1));
@@ -148,7 +150,7 @@ void main() {
       expect(widgets['byHour']!.measures, ['turns', 'covers']);
       expect(widgets['byHour']!.limit, 24);
       final raw = calls.single.body! as Map;
-      expect(raw.containsKey('branch_id'), isFalse);
+      expect(raw['branch_id'], allBranchesId);
       expect(calls.single.headers['X-Branch-Id'], anyOf(isNull, allBranchesId));
     });
 
@@ -158,6 +160,7 @@ void main() {
       final h = await pumpOps(tester, branchId: SeedIds.maadi);
       final call = h.server.callsTo(metricsRoute, method: 'POST').single;
       expect(call.headers['X-Branch-Id'], SeedIds.maadi);
+      expect((call.body! as Map)['branch_id'], SeedIds.maadi);
       final widgets = (call.body! as Map)['widgets'] as List;
       final byTable = widgets.firstWhere((w) => w['key'] == 'byTable') as Map;
       expect((byTable['spec'] as Map)['dimensions'], ['section', 'table']);

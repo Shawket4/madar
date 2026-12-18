@@ -116,9 +116,8 @@ void addMove(
   bool expenseAdvance = false,
 }) {
   final till = db['tills'].get(tillId);
-  final at = DateTime.parse(
-    '${till['opened_at']}',
-  ).add(Duration(minutes: minutes));
+  final at = DateTime.parse('${till['opened_at']}')
+      .add(Duration(minutes: minutes));
   db[tillMovementsTable].insert({
     'id': id,
     'till_id': tillId,

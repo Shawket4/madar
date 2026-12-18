@@ -230,6 +230,8 @@ class BasiraController extends Notifier<BasiraState> {
           question: question,
           conversationId: conversationId,
           locale: ref.read(localeProvider).startsWith('ar') ? 'ar' : 'en',
+          // The scope bar's branch, said outright (the header rides too).
+          branchId: ref.read(currentScopeProvider).scopeBranchId,
         ),
       );
       await turn.run(stream, (raw) {

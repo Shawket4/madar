@@ -1133,6 +1133,7 @@ void main() {
       final h = await pumpBasira(tester, branchId: SeedIds.maadi);
       await askByTyping(h, 'How much did we take today?');
       expect(streams(h).single.headers['X-Branch-Id'], SeedIds.maadi);
+      expect(_body(streams(h).single)['branch_id'], SeedIds.maadi);
       final badge = inPage(find.byType(BasiraScopeBadge));
       expect(
         find.descendant(of: badge, matching: find.text('Maadi')),
@@ -1145,6 +1146,7 @@ void main() {
       expect(h.server.callsTo(listRoute), hasLength(lists));
       await askByTyping(h, 'How much did we take today?');
       expect(streams(h).last.headers.containsKey('X-Branch-Id'), isFalse);
+      expect(_body(streams(h).last)['branch_id'], allBranchesId);
       expect(inPage(find.byType(BasiraScopeBadge)), findsOneWidget);
     });
 

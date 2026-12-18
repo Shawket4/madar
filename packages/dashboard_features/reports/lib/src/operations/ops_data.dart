@@ -126,8 +126,9 @@ List<WidgetRequest> tablesWidgets({required bool branchScoped}) => [
   ),
 ];
 
-/// REP-OPS-006: the branch rides the `X-Branch-Id` header (the scope's), so
-/// it is in the key but not in the body.
+/// REP-OPS-006: the branch rides the `X-Branch-Id` header (the scope's) and is
+/// also said outright in the body (sweep FDASH-F1): the branch id, or the nil
+/// id for every branch the person may see.
 final opsTablesProvider = FutureProvider.autoDispose
     .family<MetricsQueryResponse, OpsTablesKey>((ref, k) {
       ref.webCache();
@@ -138,6 +139,7 @@ final opsTablesProvider = FutureProvider.autoDispose
             body: MetricsQueryRequest(
               locale: k.locale,
               period: Period(from: k.from, to: k.to),
+              branchId: k.branchId ?? allBranchesId,
               widgets: tablesWidgets(branchScoped: k.branchId != null),
             ),
           );

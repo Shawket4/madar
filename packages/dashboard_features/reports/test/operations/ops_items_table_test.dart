@@ -455,9 +455,8 @@ void main() {
         expect(_header(id), findsOneWidget);
       }
       final f = h.container.read(formatProvider);
-      final ranged = _widget(
-        tester,
-      ).rows.firstWhere((r) => r.priceMin != r.priceMax);
+      final ranged = _widget(tester).rows
+          .firstWhere((r) => r.priceMin != r.priceMax);
       expect(
         find.descendant(
           of: _table,

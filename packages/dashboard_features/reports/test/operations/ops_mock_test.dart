@@ -666,9 +666,8 @@ void main() {
       expect(labels, isNot(contains('T10')));
       expect(labels, contains('Bar 1'));
       expect(
-        (await _refused(
-          _get(s.server, '/floor/tables', query: const {}),
-        )).status,
+        (await _refused(_get(s.server, '/floor/tables', query: const {})))
+            .status,
         400,
       );
       final l = opsServer(persona: Persona.limited);
@@ -705,9 +704,8 @@ void main() {
         (t) => t.branchKey == 'zamalek' && t.label == 'T10',
       );
       expect(
-        (await _refused(
-          _get(s.server, '/floor/tables/${t10.id}/history'),
-        )).status,
+        (await _refused(_get(s.server, '/floor/tables/${t10.id}/history')))
+            .status,
         404,
       );
     });

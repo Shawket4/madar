@@ -265,11 +265,9 @@ void main() {
       final chai = rows.firstWhere((r) => r.consumedValue == null);
       expect(rowsOf(tester), hasLength(rows.length));
       expect(
-        (rowsOf(
-                  tester,
-                ).firstWhere((r) => (r as dynamic).key == chai.orgIngredientId)
-                as dynamic)
-            .cells[2],
+        (rowsOf(tester).firstWhere(
+          (r) => (r as dynamic).key == chai.orgIngredientId,
+        ) as dynamic).cells[2],
         '—',
       );
       await h.shot('inventory/consumption');

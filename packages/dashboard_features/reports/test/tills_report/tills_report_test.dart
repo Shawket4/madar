@@ -36,9 +36,8 @@ Finder get tillsLeaf => find.descendant(
 
 String cellText(WidgetTester tester, String id, String column) {
   final texts = tester.widgetList<Text>(inCell(id, column, find.byType(Text)));
-  return [
-    for (final t in texts) t.data ?? t.textSpan?.toPlainText() ?? '',
-  ].join(' ');
+  return [for (final t in texts) t.data ?? t.textSpan?.toPlainText() ?? '']
+      .join(' ');
 }
 
 void main() {
@@ -1012,9 +1011,8 @@ void main() {
         [for (final r in sheet.rows) r[17]],
         ['Closed', 'Closed', 'Force-closed', 'Open'],
       );
-      final stamp = isoString(
-        h.container.read(clockProvider)(),
-      ).substring(0, 10);
+      final stamp = isoString(h.container.read(clockProvider)())
+          .substring(0, 10);
       expect(h.files.saved.single.filename, 'Madar-Till sessions-$stamp.xlsx');
       await h.expectToast('Exported 4 rows');
     });

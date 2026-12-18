@@ -196,9 +196,8 @@ void main() {
       final s = reportsServer();
       expect((await _refused(_get(s.server, todayTpl, {}))).status, 400);
       expect(
-        (await _refused(
-          _get(s.server, todayTpl, {'branch_id': 'nope'}),
-        )).status,
+        (await _refused(_get(s.server, todayTpl, {'branch_id': 'nope'})))
+            .status,
         400,
       );
       expect(
