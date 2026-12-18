@@ -79,3 +79,24 @@ class _ChannelPricesCardState extends ConsumerState<ChannelPricesCard> {
     );
   }
 }
+
+/// The card for the Delivery settings page: reads the org itself; nothing for
+/// someone who may not read org settings (or while the org is loading).
+class ChannelPricesSection extends ConsumerWidget {
+  const ChannelPricesSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authz = ref.watch(authzProvider);
+    if (!authz.ready || !authz.can(Cap.orgSettingsRead)) {
+      return const SizedBox.shrink();
+    }
+    final org = ref.watch(currentOrgProvider).value;
+    if (org == null) return const SizedBox.shrink();
+    return ChannelPricesCard(
+      orgId: ref.watch(orgIdProvider),
+      saved: org.chargeChannelPrices == true,
+      canEdit: authz.can(Cap.orgSettingsEdit),
+    );
+  }
+}
