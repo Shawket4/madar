@@ -123,6 +123,17 @@ class GroupEditorDialog extends ConsumerStatefulWidget {
 }
 
 class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
+  /// One `client_ref` per new group and per new option across tries (sweep
+  /// T4): a create whose answer never came is that group or option, never a
+  /// second copy.
+  final _keys = AttemptKeys();
+
+  /// The new group's place and the old-till types taken, read from the list
+  /// once, at the first try: the page reads the list again after a lost
+  /// answer, and the group that landed would move them (another request,
+  /// another key).
+  ({int sort, List<String> taken})? _createBasis;
+
   /// The form, seeded once; null while seeding waits.
   GroupDraft? _draft;
 
@@ -337,10 +348,28 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
         );
       } else {
         final listed = ref.read(modifierGroupsProvider(_groupsKey)).value;
-        final taken = [
-          for (final g in listed ?? const <GroupOut>[])
-            if ((g.legacyAddonType ?? '').isNotEmpty) g.legacyAddonType!,
-        ];
+        final basis = _createBasis ??= (
+          sort: listed?.length ?? 0,
+          taken: [
+            for (final g in listed ?? const <GroupOut>[])
+              if ((g.legacyAddonType ?? '').isNotEmpty) g.legacyAddonType!,
+          ],
+        );
+        final legacy = swaps
+            ? null
+            : effectToLegacyType(d.effect, null, name, basis.taken);
+        final act = {
+          'name': name,
+          'ar': d.nameAr,
+          'selection': sel.selectionType.toString(),
+          'min': sel.minSelections,
+          'max': sel.maxSelections,
+          'required': sel.isRequired,
+          'sort': basis.sort,
+          'effect': effect.toString(),
+          'swap': swaps ? d.swapCategoryId : null,
+          'legacy': legacy,
+        };
         saved = await api.createGroup(
           body: CreateGroupRequest(
             name: name,
@@ -351,14 +380,13 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             minSelections: sel.minSelections,
             maxSelections: sel.maxSelections,
             isRequired: sel.isRequired,
-            sort: listed?.length ?? 0,
+            sort: basis.sort,
             effect: effect,
             swapCategoryId: swaps ? d.swapCategoryId : null,
             // Swaps: derived server-side from the category. Others: a
             // name-derived type old tills show as its own section.
-            legacyAddonType: swaps
-                ? null
-                : effectToLegacyType(d.effect, null, name, taken),
+            legacyAddonType: legacy,
+            clientRef: _keys.keyFor(act),
             explicitNulls: {
               if (sel.maxSelections == null) 'max_selections',
               if (!swaps) 'swap_category_id',
@@ -366,6 +394,7 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
             },
           ),
         );
+        _keys.settle(act);
         progress.group = saved;
         if (!d.isActive) {
           saved = await api.patchGroup(
@@ -443,6 +472,15 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
         var optionId = o.id;
         _OptionState held;
         if (optionId == null) {
+          final act = {
+            'group': saved.id,
+            'sort': sort,
+            'name': optionName,
+            'ar': o.nameAr,
+            'price': price,
+            'active': o.isActive,
+            'replaces': swapIng,
+          };
           optionId = (await api.createOption(
             gid: saved.id,
             body: CreateOptionRequest(
@@ -453,9 +491,11 @@ class _GroupEditorDialogState extends ConsumerState<GroupEditorDialog> {
               price: price,
               isActive: o.isActive,
               replacesIngredientId: swapIng,
+              clientRef: _keys.keyFor(act),
               explicitNulls: {if (swapIng == null) 'replaces_ingredient_id'},
             ),
           )).id;
+          _keys.settle(act);
           // A retry patches it from here on, never creates it again.
           o.id = optionId;
           held = want.copyWith(sort: 0, isDefault: false, recipe: _noRecipe);

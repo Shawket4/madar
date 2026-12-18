@@ -198,7 +198,13 @@ void main() {
         post.path,
         '/modifier-groups/${MenuSeedIds.group('extras')}/options',
       );
-      expect(post.body, {'is_active': false, 'name': 'Honey', 'price': 1250});
+      expect(post.body, {
+        'is_active': false,
+        'name': 'Honey',
+        'price': 1250,
+        // One key per new add-on across retries (sweep T4).
+        'client_ref': isA<String>(),
+      });
       await h.expectToast('Changes saved');
       expect(find.byType(DashSurface), findsNothing);
       expect(inPage(find.text('Honey')), findsOneWidget);

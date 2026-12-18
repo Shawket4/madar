@@ -2644,6 +2644,8 @@
  "errors.codes.BOOKING_NOT_CHANGEABLE": "This booking can no longer be changed online. Please call the venue.",
  "errors.codes.PUSH_TOKEN_MOVED": "This device was just registered somewhere else. Try again.",
  "errors.codes.IDEMPOTENCY_KEY_REUSED": "This save was already sent with different details. Close the form and try again.",
+ "errors.codes.IDEMPOTENCY_KEY_REUSED": "This save was already sent with different details. Close the form and try again.",
+ "errors.codes.ALREADY_SAVED": "This was already saved. Reload the page to see it.",
  "errors.tooManyRequests": "Too many requests just now. Try again in a moment.",
  "errors.contact": "Contact Madar",
  "errors.contactMessage.field": "Hello Madar, I would like to change a setting on my shop that only Madar can change.",

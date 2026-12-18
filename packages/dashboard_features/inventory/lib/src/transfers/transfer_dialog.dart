@@ -87,6 +87,10 @@ bool _isNum(String s) => (dashParseNumber(s) ?? 0) > 0;
 
 class _TransferDialogState extends ConsumerState<TransferDialog> {
   int _keys = 0;
+
+  /// One `client_ref` per new transfer across tries (sweep T4): a create
+  /// whose answer never came is the same transfer, never a second one.
+  final _attempts = AttemptKeys();
   late String _sourceId;
   late String _destId;
   late bool _asRequest;
@@ -170,6 +174,13 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
             body: AcceptTransferRequest(lines: lines),
           );
         } else {
+          final act = {
+            'from': _sourceId,
+            'to': _destId,
+            'request': _asRequest,
+            'lines': [for (final l in lines) l.toJson()],
+            'note': note,
+          };
           tr = await api.createTransfer(
             body: CreateTransferRequest(
               sourceBranchId: _sourceId,
@@ -177,9 +188,11 @@ class _TransferDialogState extends ConsumerState<TransferDialog> {
               request: _asRequest,
               lines: lines,
               note: note.isEmpty ? null : note,
+              clientRef: _attempts.keyFor(act),
               explicitNulls: noteNull,
             ),
           );
+          _attempts.settle(act);
         }
       } else if (tr.status.value == 'draft') {
         // The lines may have changed since (lowered to what's on hand).

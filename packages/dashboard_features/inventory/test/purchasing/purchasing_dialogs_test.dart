@@ -190,6 +190,8 @@ void main() {
       expect(post.path, '/purchasing/branches/${SeedIds.zamalek}/orders');
       expect(post.status, 201);
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'supplier_id': PurIds.supplier('delta-dairy'),
         'expected_at': null,
         'reference': 'PO-2001',
@@ -871,6 +873,8 @@ void main() {
       final post = h.server.callsTo(PurT.receive).single;
       expect(post.path, '/purchasing/orders/$_po1042/receive');
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'lines': [
           {
             'line_id': beans,
@@ -1305,6 +1309,8 @@ void main() {
       final post = h.server.callsTo(PurT.suppliers, method: 'POST').single;
       expect(post.path, '/purchasing/orgs/${SeedIds.sabahOrg}/suppliers');
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'name': 'Nile Paper Co',
         'contact_name': 'Samir Lotfy',
         'email': 'not-an-email',

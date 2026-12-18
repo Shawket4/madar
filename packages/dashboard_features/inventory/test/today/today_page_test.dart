@@ -1282,6 +1282,42 @@ void main() {
       expect(textHas('PO-1042'), findsNothing);
     });
 
+    testWidgets('sweep T4 (CAT-U7): Log waste again after a lost answer is '
+        'the same write-off: the same client_ref', (tester) async {
+      final h = await pumpToday(tester, branch: SeedIds.maadi);
+      h.server.loseAnswer('POST', wasteRoute);
+      await h.tap(byKey('today-log-waste'));
+      final dialog = find.byType(RecordWasteDialog);
+      Finder inDialog(Finder f) => find.descendant(of: dialog, matching: f);
+      Finder options(String label) => find.descendant(
+        of: find.byWidgetPredicate((w) => w is DashOptionList),
+        matching: find.text(label),
+      );
+      Finder trigger(String key) => inDialog(
+        find.descendant(
+          of: byKey(key),
+          matching: find.byType(DashSelectTrigger),
+        ),
+      );
+      await h.tap(trigger('waste-ingredient'));
+      await h.enterText(
+        find.byWidgetPredicate((w) => w is DashOptionList).last,
+        'Almond Milk',
+      );
+      await h.tap(options('Almond Milk').last);
+      await h.enterText(inDialog(byKey('waste-quantity')), '250');
+      await h.tap(trigger('waste-reason'));
+      await h.tap(options('Spoiled').last);
+      await h.tap(inDialog(byKey('waste-submit')));
+      expect(dialog, findsOneWidget);
+      await h.tap(inDialog(byKey('waste-submit')));
+      final posts = h.server.callsTo(wasteRoute, method: 'POST');
+      expect(posts, hasLength(2));
+      final key = (posts.first.body! as Map)['client_ref'];
+      expect(key, isA<String>());
+      expect((posts.last.body! as Map)['client_ref'], key);
+    });
+
     testWidgets('INV-TOD-030 Log waste records a line and Today shows it', (
       tester,
     ) async {
@@ -1315,6 +1351,8 @@ void main() {
       final post = h.server.callsTo(wasteRoute, method: 'POST').last;
       expect(post.path, '/inventory/branches/${SeedIds.maadi}/waste');
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'note': null,
         'org_ingredient_id': InvIds.ingredient('almond'),
         'quantity': 250,

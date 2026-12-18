@@ -111,6 +111,8 @@ void main() {
       await h.tap(dialogButton('Add customer'));
       final post = h.server.callsTo('/customers', method: 'POST').single;
       expect(post.body, {
+        // One key per act across retries (sweep T4).
+        'id': isA<String>(),
         'name': 'Mona Hafez',
         'phone': '0100 987 6543',
         'notes': null,

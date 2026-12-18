@@ -153,6 +153,10 @@ fn en(key: &str) -> Option<&'static str> {
         // request needs before it goes, and what the server made of it.
         "staff.err_period_closed" => "That month's payroll is approved, so it can't change. Ask your manager to add it to the next month.",
         "staff.err_period_closed_line" => "That month's payroll is approved, so the line can't go in it. Add it to the next month.",
+        // A money act sent again with its key (sweep T4): saved once already,
+        // or the key was used for another act.
+        "staff.err_already_saved" => "This was already saved. Pull down to refresh and see it.",
+        "staff.err_idempotency_key_reused" => "This was already sent with different details. Close it and try again.",
         "staff.lands_in" => "Lands in the {from} – {to} pay: this month's is approved.",
         "staff.err_advance_over_cap" => "That's over the advance cap: at most {more_piastres} more. Only the owner can approve it.",
         "staff.err_advance_over_cap_no_figures" => "Over the advance cap: only the owner can approve it.",
@@ -2973,6 +2977,8 @@ fn ar(key: &str) -> Option<&'static str> {
         "staff.err_no_till_session" => "افتح الكاشير الأول، وبعدين سجّل بالرقم السري.",
         "staff.err_period_closed" => "مرتبات الشهر ده اتعتمدت، فمينفعش يتغيّر. اطلب من مديرك يضيفه على الشهر اللي جاي.",
         "staff.err_period_closed_line" => "مرتبات الشهر ده اتعتمدت، فالبند مينفعش يتحط فيه. ضيفه على الشهر اللي جاي.",
+        "staff.err_already_saved" => "ده اتحفظ قبل كده. اسحب لتحت عشان تحدّث وتشوفه.",
+        "staff.err_idempotency_key_reused" => "ده اتبعت قبل كده بتفاصيل مختلفة. اقفله وجرّب تاني.",
         "staff.lands_in" => "هيتحسب في مرتب {from} – {to}: مرتبات الشهر ده اتعتمدت.",
         "staff.err_advance_over_cap" => "ده فوق حد السلف: أقصى حاجة {more_piastres} كمان. المالك بس هو اللي يقدر يوافق عليه.",
         "staff.err_advance_over_cap_no_figures" => "فوق حد السلف: المالك بس هو اللي يقدر يوافق عليه.",

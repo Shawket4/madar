@@ -2696,6 +2696,8 @@
  "errors.codes.BOOKING_NOT_CHANGEABLE": "لم يعد ممكنًا تعديل هذا الحجز عبر الإنترنت. يرجى الاتصال بالمكان.",
  "errors.codes.PUSH_TOKEN_MOVED": "سُجّل هذا الجهاز في مكان آخر للتو. حاول مرة أخرى.",
  "errors.codes.IDEMPOTENCY_KEY_REUSED": "أُرسل هذا الحفظ من قبل بتفاصيل مختلفة. أغلق النموذج وحاول مرة أخرى.",
+ "errors.codes.IDEMPOTENCY_KEY_REUSED": "أُرسل هذا الحفظ من قبل بتفاصيل مختلفة. أغلق النموذج وحاول مرة أخرى.",
+ "errors.codes.ALREADY_SAVED": "تم حفظ هذا بالفعل. أعد تحميل الصفحة لتراه.",
  "errors.tooManyRequests": "طلبات كثيرة في الوقت الحالي. حاول مرة أخرى بعد لحظات.",
  "errors.contact": "تواصل مع مدار",
  "errors.contactMessage.field": "مرحباً مدار، أرغب في تغيير إعداد في متجري لا يمكن تغييره إلا من خلال مدار.",

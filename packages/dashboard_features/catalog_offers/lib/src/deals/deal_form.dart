@@ -11,6 +11,7 @@ library;
 
 import 'package:dashboard_api/dashboard_api.dart'
     show DealPoolEntry, DealRule, DealWrite;
+import 'package:dashboard_core/dashboard_core.dart' show AttemptKeys;
 import 'package:flutter/foundation.dart';
 
 import '../shared/offers_format.dart';
@@ -211,10 +212,35 @@ class DealDraft {
   /// The wire body (`dealToWire`), [sort] being the deal's own (or the
   /// number of deals listed, for a new one). Call only on a form that
   /// passed [validateDeal].
-  DealWrite toWire({required int sort}) {
+  ///
+  /// [keys]: a create's, so the body carries this act's `client_ref` (sweep
+  /// T4): a create whose answer never came is that deal, never a second
+  /// one. An edit passes none (a PUT ignores the key).
+  DealWrite toWire({required int sort, AttemptKeys? keys}) {
     final nFor = isNForPrice;
     final max = maxPerOrder.trim();
     final ar = nameAr.trim();
+    final poolWire = [for (final e in pool) e.toWire()];
+    // [] = the reward comes from the same pool.
+    final rewardWire = !nFor && useRewardPool
+        ? [for (final e in rewardPool) e.toWire()]
+        : const <DealPoolEntry>[];
+    final windowsWire = [for (final w in windows) w.toWire()];
+    final act = {
+      'name': name.trim(),
+      'ar': ar,
+      'kind': kind,
+      'qty': qty,
+      'price': nFor ? (moneyIn(price)?.toInt() ?? 0) : null,
+      'get_qty': nFor ? null : getQty,
+      'get_percent': nFor ? null : getPercent,
+      'max': max,
+      'sort': sort,
+      'active': isActive,
+      'pool': [for (final e in poolWire) e.toJson()],
+      'reward': [for (final e in rewardWire) e.toJson()],
+      'windows': [for (final w in windowsWire) w.toJson()],
+    };
     return DealWrite(
       name: name.trim(),
       nameTranslations: ar.isEmpty ? const {} : {'ar': ar},
@@ -226,12 +252,10 @@ class DealDraft {
       maxPerOrder: max.isEmpty ? null : wholeNumber(max),
       sort: sort,
       isActive: isActive,
-      pool: [for (final e in pool) e.toWire()],
-      // [] = the reward comes from the same pool.
-      rewardPool: !nFor && useRewardPool
-          ? [for (final e in rewardPool) e.toWire()]
-          : const [],
-      windows: [for (final w in windows) w.toWire()],
+      pool: poolWire,
+      rewardPool: rewardWire,
+      windows: windowsWire,
+      clientRef: keys?.keyFor(act),
       explicitNulls: const {'price', 'get_qty', 'get_percent', 'max_per_order'},
     );
   }

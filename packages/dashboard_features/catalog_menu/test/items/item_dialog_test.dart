@@ -159,6 +159,8 @@ void main() {
       await _pickCategory(h, 'Hot Coffee');
       await _save(h);
       expect(lastCall(h, 'POST', '/menu-items').body, {
+        // One key per act across retries (sweep T4).
+        'client_ref': isA<String>(),
         'base_price': 0,
         'category_id': category('hot'),
         'description': null,
