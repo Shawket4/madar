@@ -144,6 +144,8 @@ void main() {
       _expectRange(h, call);
       expect(_headers<AddonSalesRow>(tester, 'ops-addons-table'), [
         'Name',
+        'Choice',
+        'Amount used',
         'sold',
         'Revenue',
       ]);

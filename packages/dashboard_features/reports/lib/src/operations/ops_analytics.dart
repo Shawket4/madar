@@ -28,6 +28,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/report_shared.dart';
+import 'ops_addon_choice.dart';
 import 'ops_charts.dart';
 import 'ops_data.dart';
 import 'ops_rank_table.dart';
@@ -427,8 +428,8 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
             framed: false,
             toolbarPadding: opsTableToolbarPadding(context),
             hideViewOptions: true,
-            rows: addons.value ?? const [],
-            rowKey: (r) => r.addonItemId,
+            rows: opsGroupByChoice(t, addons.value ?? const [], lang),
+            rowKey: opsAddonRowKey,
             loading: addons.awaitingFirst,
             empty: _noData(t),
             columns: [
@@ -446,6 +447,19 @@ class _OpsItemsViewState extends ConsumerState<OpsItemsView> {
                   style: DashType.bodyMedium.copyWith(color: c.textPrimary),
                 ),
               ),
+              DashColumn<AddonSalesRow>(
+                id: 'choice',
+                label: t('reports.choices.choice'),
+                flex: 2,
+                text: (r) => opsChoiceLabel(t, r, lang),
+              ),
+              if (opsHasDose(addons.value ?? const []))
+                DashColumn<AddonSalesRow>(
+                  id: 'dose',
+                  label: t('reports.choices.amount'),
+                  numeric: true,
+                  text: (r) => opsDoseText(f, r, lang),
+                ),
               DashColumn<AddonSalesRow>(
                 id: 'sold',
                 label: t('analytics.sold'),

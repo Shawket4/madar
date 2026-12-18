@@ -9,6 +9,7 @@ import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
 import 'package:dashboard_reports/src/area_seed.dart';
 import 'package:dashboard_reports/src/mock/operations_mock.dart';
+import 'package:dashboard_reports/src/operations/ops_addon_choice.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -84,7 +85,7 @@ void main() {
     expect(spec.sheets[0].columns[0].width, 32);
     expect(
       [for (final c in spec.sheets[1].columns) c.header],
-      ['Name', 'sold', 'Revenue'],
+      ['Name', 'Choice', 'Amount used', 'sold', 'Revenue'],
     );
     // The period as the meta line, then "Generated: …".
     expect(spec.sheets[0].subtitle, startsWith('Last 30 days'));
@@ -96,13 +97,18 @@ void main() {
       startsWith('SUM(B'),
     );
     expect(
-      (spec.sheets[1].totalsRow![2]! as ExcelFormula).formula,
-      startsWith('SUM(C'),
+      (spec.sheets[1].totalsRow![3]! as ExcelFormula).formula,
+      startsWith('SUM(D'),
     );
     // Money in pounds.
     final want = opsAddonSales(h.db!, _orders(h, SeedIds.sabahBranches));
-    expect(spec.sheets[1].rows.first[2], want.first.revenue / 100);
-    expect(spec.sheets[1].columns[2].numFmt, '#,##0.00 "EGP"');
+    expect(spec.sheets[1].rows.first[4], want.first.revenue / 100);
+    // The choice (its name, else the type) and the dose amount (empty when
+    // the row is not a dose).
+    final t = h.container.read(tProvider);
+    expect(spec.sheets[1].rows.first[1], opsChoiceLabel(t, want.first, 'en'));
+    expect(spec.sheets[1].rows.first[2], opsDoseExportText(want.first, 'en'));
+    expect(spec.sheets[1].columns[4].numFmt, '#,##0.00 "EGP"');
     final file = h.files.saved.single;
     expect(file.filename, 'Madar-Analytics-items-${_stamp(h)}.xlsx');
     final rows = spec.sheets.fold<int>(0, (s, x) => s + x.rows.length);
