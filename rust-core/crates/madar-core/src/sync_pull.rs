@@ -637,7 +637,7 @@ fn row_seq(tx: &rusqlite::Connection, branch: &str, ty: &str, id: &str) -> CoreR
         .optional()?)
 }
 
-fn upsert_row(
+pub(crate) fn upsert_row(
     tx: &rusqlite::Connection,
     branch: &str,
     ty: &str,
@@ -662,7 +662,7 @@ fn upsert_row(
         // A3: keep local data, advance the seq only when a row exists.
         if cur.is_some() {
             tx.execute(
-                "UPDATE sync_rows SET seq=?4 WHERE branch_id=?1 AND type=?2 AND id=?3",
+                "UPDATE sync_rows SET seq=?4, srv_seq=NULL, srv_data=NULL WHERE branch_id=?1 AND type=?2 AND id=?3",
                 rusqlite::params![branch, ty, id, seq],
             )?;
         }
@@ -670,7 +670,8 @@ fn upsert_row(
     }
     tx.prepare_cached(
         "INSERT INTO sync_rows(type,id,branch_id,seq,data) VALUES(?1,?2,?3,?4,?5)
-         ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=excluded.seq, data=excluded.data, peer_seq=NULL",
+         ON CONFLICT(branch_id,type,id) DO UPDATE SET seq=excluded.seq, data=excluded.data, peer_seq=NULL,
+           srv_seq=NULL, srv_data=NULL",
     )?
     .execute(rusqlite::params![ty, id, branch, seq, data.to_string()])?;
     mirror_local(tx, ty, id, Some(data))?;
@@ -1436,12 +1437,16 @@ impl MadarCore {
             let cursor = self.store.kv_get(&format!("{K_NEXT}{branch}"))?.and_then(|v| v.parse::<i64>().ok()).unwrap_or(0);
             let purged = self.store.with_tx_touch(|tx, touched| {
                 let k = crate::lan_sync::purge_unconfirmed(tx, &branch, cursor)?;
+                crate::lan_sync::reset_after_pull(tx, &branch)?;
                 if k > 0 {
                     touched.push(crate::changes::ALL);
                 }
                 Ok(k)
             })?;
             applied += purged;
+            // A LAN copy the server accepted the op for and made no ticket
+            // (the feed is past its ack): withdrawn (review N10).
+            self.settle_kitchen_watches();
             self.project_pull_mirrors(&branch);
             // A grant change re-emits the person's teller row: keep the live
             // session's capabilities equal to the feed's (no-op when unchanged

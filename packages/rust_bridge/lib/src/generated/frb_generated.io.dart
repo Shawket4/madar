@@ -209,6 +209,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   KitchenChit dco_decode_box_autoadd_kitchen_chit(dynamic raw);
 
   @protected
+  KitchenSlip dco_decode_box_autoadd_kitchen_slip(dynamic raw);
+
+  @protected
   LanAdvertView dco_decode_box_autoadd_lan_advert_view(dynamic raw);
 
   @protected
@@ -610,6 +613,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CartAddonView> dco_decode_list_cart_addon_view(dynamic raw);
+
+  @protected
+  List<CartLineChit> dco_decode_list_cart_line_chit(dynamic raw);
 
   @protected
   List<CartLineView> dco_decode_list_cart_line_view(dynamic raw);
@@ -1690,6 +1696,9 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   KitchenChit sse_decode_box_autoadd_kitchen_chit(SseDeserializer deserializer);
 
   @protected
+  KitchenSlip sse_decode_box_autoadd_kitchen_slip(SseDeserializer deserializer);
+
+  @protected
   LanAdvertView sse_decode_box_autoadd_lan_advert_view(
     SseDeserializer deserializer,
   );
@@ -2187,6 +2196,11 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
 
   @protected
   List<CartAddonView> sse_decode_list_cart_addon_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CartLineChit> sse_decode_list_cart_line_chit(
     SseDeserializer deserializer,
   );
 
@@ -3634,6 +3648,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_kitchen_slip(
+    KitchenSlip self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_lan_advert_view(
     LanAdvertView self,
     SseSerializer serializer,
@@ -4284,6 +4304,12 @@ abstract class RustBridgeApiImplPlatform extends BaseApiImpl<RustBridgeWire> {
   @protected
   void sse_encode_list_cart_addon_view(
     List<CartAddonView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_cart_line_chit(
+    List<CartLineChit> self,
     SseSerializer serializer,
   );
 

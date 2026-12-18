@@ -128,6 +128,10 @@ pub struct Ticket {
     pub status: String,
     pub created_at: String,
     pub items: Vec<Line>,
+    /// When the kitchen finished it (its last line bumped), for a ticket the
+    /// board keeps a while after that: the Expo's Ready lane and Recall (sweep
+    /// APPS-W2-1). `None` while it is open.
+    pub finished_at: Option<String>,
 }
 
 #[derive(uniffi::Record)]
@@ -346,15 +350,18 @@ impl KitchenCore {
         Ok(())
     }
 
-    /// Open kitchen tickets; `station_id` limits to those with work left there.
-    /// Local rows only, with queued bumps and LAN fires overlaid (no network).
+    /// Open kitchen tickets, and the ones the kitchen finished in the last half
+    /// hour (`finished_at` set: the Expo's Ready lane, Recall); `station_id`
+    /// limits to those with work there. Local rows only, with queued bumps and
+    /// LAN fires overlaid (no network).
     pub async fn tickets(&self, station_id: Option<String>) -> Result<Vec<Ticket>, KitchenError> {
         let core = self.core.clone();
         on_rt(async move {
-            let list = core.kds_list(station_id).await.map_err(|e| human(&core, &e))?;
+            let list = core.kds_board(station_id).await.map_err(|e| human(&core, &e))?;
             Ok(list
                 .into_iter()
-                .map(|t| Ticket {
+                .map(|madar_core::kds::KdsBoardTicket { ticket: t, finished_at }| Ticket {
+                    finished_at,
                     display_ref: madar_core::kds::display_ref(t.kitchen_ref.as_deref(), &t.source_type),
                     id: t.id,
                     kitchen_ref: t.kitchen_ref,

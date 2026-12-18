@@ -115,6 +115,16 @@ const MIGRATIONS: &[&str] = &[
 /// How long a Dawam op may keep failing at the server before the person is
 /// told and later shifts stop waiting behind it (staff review r2 S2).
 pub(crate) const DAWAM_STUCK_MS: i64 = 60 * 60 * 1000;
+/// The same idempotent column adds for tables [`POST_MIGRATION_SCHEMA`]
+/// creates (they run after it).
+const POST_MIGRATIONS: &[&str] = &[
+    // ── LAN catch-up (kitchen review round 2, B2) ──
+    // The cloud's version of a row while a peer's newer, unconfirmed one is
+    // shown: the purge after a pull puts it back when the feed never confirms
+    // the peer's. NULL on every row the cloud wrote last.
+    "ALTER TABLE sync_rows ADD COLUMN srv_seq INTEGER",
+    "ALTER TABLE sync_rows ADD COLUMN srv_data TEXT",
+];
 
 /// Tables + indexes created AFTER the column migrations (they reference them).
 const POST_MIGRATION_SCHEMA: &str = r#"
@@ -305,6 +315,9 @@ impl Store {
         // The base of a protected feed row (`customer_sync.rs`): a new table,
         // so `IF NOT EXISTS` on every open is the whole migration.
         conn.execute_batch(crate::customer_sync::SCHEMA)?;
+        for stmt in POST_MIGRATIONS {
+            let _ = conn.execute(stmt, []); // "duplicate column" is expected + fine
+        }
         migrate_tills_v1(&conn)?;
         let mut conn = conn;
         let migrated = crate::schema::migrate(&mut conn)?;
@@ -673,14 +686,21 @@ impl Store {
     }
 
     /// Upsert a state-TOGGLING LAN-mirror backup (kitchen bump/unbump on one line),
-    /// keyed line-scoped so the LATEST tap wins. Unlike [`Self::enqueue`] (keep-first),
-    /// a repeated tap after an opposite one must OVERWRITE the queued backup — else
-    /// the mirror replays a STALE direction if the originating device dies before its
-    /// own primary op reaches the cloud. Only a still-re-sendable (pending/dead) row
-    /// is replaced + re-armed; an in-flight send is left to finish (bump/unbump is
-    /// idempotent server-side, so a momentary stale-in-flight is harmless).
+    /// keyed line-scoped so the LATEST tap wins: a repeated tap after an opposite
+    /// one must OVERWRITE the backup, else the mirror replays a STALE direction if
+    /// the originating device dies before its own primary op reaches the cloud.
+    ///
+    /// A still-re-sendable (pending/dead) row is replaced in place and re-armed. A
+    /// row already sent (`acked`) or being sent (`inflight`) is replaced by a fresh
+    /// row with a new seq, in one transaction: updating it in place left the newer
+    /// tap unrecorded (sweep CORE-U7), and the drain's ack of the old seq now finds
+    /// nothing to mark, so the newer tap is sent after it. Nothing depends on a
+    /// mirror row's seq.
     pub fn upsert_mirror(&self, op: &NewOutboxOp) -> CoreResult<()> {
-        self.lock().execute(
+        let conn = self.lock();
+        let tx = conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM outbox WHERE id=?1 AND status IN ('acked','inflight')", params![op.id])?;
+        tx.execute(
             "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                                 depends_on_seq, user_id, clock_offset_ms, till_id,
                                 device_id, entity_type, entity_id)
@@ -706,6 +726,7 @@ impl Store {
                 op.entity_id
             ],
         )?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -958,14 +979,25 @@ impl Store {
     ///   what the till took and flags the gap.
     pub fn must_wait(&self, item: &OutboxItem) -> CoreResult<bool> {
         if let Some(dep) = item.depends_on_seq {
-            if matches!(
-                self.status_of_seq(dep)?.as_deref(),
-                Some("pending") | Some("inflight") | Some("dead")
-            ) {
-                return Ok(true);
+            let held = self
+                .lock()
+                .query_row("SELECT status, op_type FROM outbox WHERE seq=?1", [dep], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
+                .optional()?;
+            match held.as_ref().map(|(s, op)| (s.as_str(), op.as_str())) {
+                Some(("pending" | "inflight", _)) => return Ok(true),
+                // A DEAD backup of a peer's op holds nothing (kitchen review
+                // round 3): nobody on this device made it, so nobody here would
+                // clear it, and the op gets the server's own answer instead.
+                Some(("dead", op)) if op != "lan_mirror" => return Ok(true),
+                _ => {}
             }
         }
         if item.op_type == "settle_open_ticket" && self.bill_edit_in_flight(item)? {
+            return Ok(true);
+        }
+        if self.bill_backup_in_flight(item)? {
             return Ok(true);
         }
         let Some(till) = item.till_id.as_deref() else {
@@ -1032,6 +1064,37 @@ impl Store {
             |r| r.get(0),
         )?;
         Ok(blocking > 0)
+    }
+
+    /// An op on a bill (a round, a settle, a bill or line void) whose bill this
+    /// device knows only from a peer's LAN copy waits, at drain time, while its
+    /// backup of that peer's fire is on its way, so it never reaches the server
+    /// before the bill (kitchen review rounds 2 and 3). Decided here and not by
+    /// the op's one `depends_on_seq`: that may name the till's open or a new
+    /// customer instead, and the backup can arrive after the op was queued. A
+    /// dead backup holds nothing.
+    fn bill_backup_in_flight(&self, item: &OutboxItem) -> CoreResult<bool> {
+        if !matches!(
+            item.op_type.as_str(),
+            "ticket_add_round" | "settle_open_ticket" | "void_ticket" | "void_ticket_line"
+        ) {
+            return Ok(false);
+        }
+        let Some(bill) = serde_json::from_str::<serde_json::Value>(&item.payload)
+            .ok()
+            .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(str::to_string))
+        else {
+            return Ok(false);
+        };
+        Ok(self
+            .lock()
+            .query_row(
+                "SELECT 1 FROM outbox WHERE id=?1 AND status IN ('pending','inflight')",
+                [format!("lanmirror:fire_open_ticket:{bill}")],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
     }
 
     /// A round or line void of `settle`'s bill queued before it and still

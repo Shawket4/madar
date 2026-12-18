@@ -349,6 +349,9 @@ pub(crate) fn write_row(
     let prev = stored_meta(conn, ty, key)?;
     let srv_seq = match origin {
         Origin::Feed(seq) => seq,
+        // A peer's copy keeps the seq of the server version it shadows
+        // (`srv_raw`, review round 2), and has none of its own.
+        Origin::Peer(_) if srv_raw.is_some() => prev.as_ref().map(|p| p.srv_seq).unwrap_or(0),
         Origin::Peer(_) => 0,
         _ => prev.as_ref().map(|p| p.srv_seq).unwrap_or(0),
     };
