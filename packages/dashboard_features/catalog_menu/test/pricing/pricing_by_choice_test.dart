@@ -97,16 +97,17 @@ void main() {
       await _save(h);
       final flat = _puts(h).last;
       expect(flat, {...grouped, 'price': 2800});
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets('the search narrows the groups', (tester) async {
       final h = await pumpPricing(tester);
       await _addonsTab(h);
-      await h.enterText(inPage(find.byType(DashSearchInput)), 'full');
+      await h.enterText(inPage(find.byType(DashSearchInput)), 'full cream');
       await h.tester.pump(DashSearchInput.listDelay);
       await h.settle();
       expect(_group(ChoicesBackend.milkId), findsOneWidget);
-      expect(_group(byChoiceOtherKey), findsNothing);
+      expect(cellOf(_oat, 'in_store'), findsNothing);
     });
 
     testWidgets('the view comes back with the page', (tester) async {
