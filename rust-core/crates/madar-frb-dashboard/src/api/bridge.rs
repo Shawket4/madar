@@ -13,7 +13,9 @@ use flutter_rust_bridge::frb;
 use madar_core::MadarCore;
 
 use crate::api::error::MadarError;
-use crate::api::types::{ActiveScopeView, BranchView, EntitlementsView, MadarConfig, SessionSnapshot};
+use crate::api::types::{
+    ActiveScopeView, BranchView, EntitlementsView, MadarConfig, SessionSnapshot,
+};
 
 /// FFI contract version this wrapper was written against. Dart asserts equality.
 #[frb(sync)]

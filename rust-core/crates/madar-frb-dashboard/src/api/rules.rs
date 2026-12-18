@@ -9,9 +9,9 @@
 //! views cross as their own JSON (the shape the backend serves), and its
 //! answers come back as JSON: `{"Ok": …}` or `{"Err": …}`.
 
+use flutter_rust_bridge::frb;
 use madar_time::ext::{DateExt, InstantExt};
 use madar_time::{wire, Date};
-use flutter_rust_bridge::frb;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::{de::DeserializeOwned, Serialize};
@@ -779,7 +779,9 @@ pub fn item_order(items_json: String, categories_json: String, locale: String) -
     let Ok(items) = serde_json::from_str::<Vec<madar_catalog::order::Item>>(&items_json) else {
         return Vec::new();
     };
-    let Ok(categories) = serde_json::from_str::<Vec<madar_catalog::order::Category>>(&categories_json) else {
+    let Ok(categories) =
+        serde_json::from_str::<Vec<madar_catalog::order::Category>>(&categories_json)
+    else {
         return Vec::new();
     };
     madar_catalog::order::item_order(&items, &categories, &locale)
@@ -841,8 +843,12 @@ pub fn combined_listed(combined_json: String, branch: Option<String>, locale: St
     else {
         return "[]".into();
     };
-    serde_json::to_string(&madar_catalog::combined::listed(&all, branch.as_deref(), &locale))
-        .unwrap_or_else(|_| "[]".into())
+    serde_json::to_string(&madar_catalog::combined::listed(
+        &all,
+        branch.as_deref(),
+        &locale,
+    ))
+    .unwrap_or_else(|_| "[]".into())
 }
 
 /// What the tills of `branch` (none: a branch with no setup of its own) show

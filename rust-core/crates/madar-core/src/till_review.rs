@@ -171,7 +171,12 @@ fn amount_of(payload: &str) -> Option<i64> {
 fn amount_in(v: &Value) -> Option<i64> {
     match v {
         Value::Object(m) => {
-            for k in ["amount_minor", "total_minor", "value_minor", "refund_amount_minor"] {
+            for k in [
+                "amount_minor",
+                "total_minor",
+                "value_minor",
+                "refund_amount_minor",
+            ] {
                 if let Some(n) = m.get(k).and_then(Value::as_i64) {
                     return Some(n);
                 }
@@ -301,16 +306,25 @@ impl MadarCore {
             count: clearable as u32,
             headline: format!("{clearable} {}", tr("review.needs_manager")),
             can_authorize: online && clearable > 0,
-            blocked_reason: if online { String::new() } else { tr("review.needs_connection") },
+            blocked_reason: if online {
+                String::new()
+            } else {
+                tr("review.needs_connection")
+            },
             items,
         }
     }
 
     /// Whoever queued an op, by name, from the offline people bundle.
     fn person_name(&self, user_id: Option<&str>) -> String {
-        let Some(id) = user_id else { return String::new() };
+        let Some(id) = user_id else {
+            return String::new();
+        };
         if self.current_session().map(|s| s.user_id).as_deref() == Some(id) {
-            return self.current_session().map(|s| s.display_name).unwrap_or_default();
+            return self
+                .current_session()
+                .map(|s| s.display_name)
+                .unwrap_or_default();
         }
         crate::session::bundle_person_name(&self.store, id).unwrap_or_default()
     }
@@ -329,7 +343,10 @@ impl MadarCore {
     /// `GET /authz/flags`, optionally carrying a one-time manager approval.
     /// The server scopes an approval-opened pull to this session's own branch;
     /// the local filter below stays as the second belt.
-    pub(crate) async fn pull_flags(&self, approval: Option<&ApprovalView>) -> Result<u32, CoreError> {
+    pub(crate) async fn pull_flags(
+        &self,
+        approval: Option<&ApprovalView>,
+    ) -> Result<u32, CoreError> {
         // The approval (it carries the server's token) goes in a header, not
         // the URL: a URL lands in proxy and access logs (review round 1, N7).
         let wire = approval.map(|a| approval_wire(a).to_string());
@@ -342,7 +359,9 @@ impl MadarCore {
         // till may not see its flags".
         let body = match self.api.get_text_with("/authz/flags", &[], &headers).await {
             Err(e) if crate::net::is_connectivity_failure(&e) => {
-                self.api.get_text_with("/authz/flags", &[], &headers).await?
+                self.api
+                    .get_text_with("/authz/flags", &[], &headers)
+                    .await?
             }
             other => other?,
         };
@@ -433,21 +452,28 @@ impl MadarCore {
             // approved, which is exactly what an `own` limit must not cover.
             let req = request(cap, item.amount_minor, None, Some(false));
             let actor = (!item.person_id.is_empty()).then(|| item.person_id.clone());
-            let approval = match self.approve_request_for(approver_pin.clone(), &req, actor.as_deref())
+            let approval =
+                match self.approve_request_for(approver_pin.clone(), &req, actor.as_deref()) {
+                    Ok(a) => a,
+                    Err(CoreError::Forbidden { action, .. }) => {
+                        left.push(with_why(item, action));
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+            if let Some(seq) = item
+                .id
+                .strip_prefix(P_OP)
+                .and_then(|s| s.parse::<i64>().ok())
             {
-                Ok(a) => a,
-                Err(CoreError::Forbidden { action, .. }) => {
-                    left.push(with_why(item, action));
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-            if let Some(seq) = item.id.strip_prefix(P_OP).and_then(|s| s.parse::<i64>().ok()) {
                 match self.attach_approval(seq, &approval) {
                     Ok(()) => authorized.push(item.id.clone()),
                     Err(e) => left.push(with_why(item, e.to_string())),
                 }
-            } else if let Some(id) = item.id.strip_prefix(P_FLAG).and_then(|s| s.parse::<i64>().ok())
+            } else if let Some(id) = item
+                .id
+                .strip_prefix(P_FLAG)
+                .and_then(|s| s.parse::<i64>().ok())
             {
                 flag_ids.push(id);
                 flag_items.push(item);
@@ -457,7 +483,10 @@ impl MadarCore {
         if !flag_ids.is_empty() {
             // The flags half: one call, the approver named in the note so the
             // dashboard's queue shows who cleared it and from where.
-            let note = format!("{} {approver_name} ({approver_id})", tr("review.note_prefix"));
+            let note = format!(
+                "{} {approver_name} ({approver_id})",
+                tr("review.note_prefix")
+            );
             let mut body = serde_json::json!({ "flag_ids": flag_ids, "note": note });
             if let (Some(a), Some(map)) = (review_approval.as_ref(), body.as_object_mut()) {
                 map.insert("approval".into(), approval_wire(a));
@@ -484,7 +513,10 @@ impl MadarCore {
                 .map(|a| a.iter().filter_map(Value::as_i64).collect())
                 .unwrap_or_default();
             for item in flag_items {
-                let id = item.id.strip_prefix(P_FLAG).and_then(|s| s.parse::<i64>().ok());
+                let id = item
+                    .id
+                    .strip_prefix(P_FLAG)
+                    .and_then(|s| s.parse::<i64>().ok());
                 match id {
                     Some(i) if done.contains(&i) => authorized.push(item.id.clone()),
                     _ => {
@@ -497,8 +529,11 @@ impl MadarCore {
             }
             // Drop what is settled from the local cache so the indicator falls
             // straight away, offline, without waiting for the next pull.
-            let kept: Vec<CachedFlag> =
-                self.cached_flags().into_iter().filter(|f| !done.contains(&f.id)).collect();
+            let kept: Vec<CachedFlag> = self
+                .cached_flags()
+                .into_iter()
+                .filter(|f| !done.contains(&f.id))
+                .collect();
             self.put_flags(&kept);
         }
 

@@ -848,7 +848,9 @@ fn cell_json(cell: &calamine::Data) -> Value {
                 serde_json::Number::from_f64(*f).map_or(Value::Null, Value::Number)
             }
         }
-        Data::DateTime(dt) => excel_date(dt).map_or_else(|| Value::from(dt.as_f64()), Value::String),
+        Data::DateTime(dt) => {
+            excel_date(dt).map_or_else(|| Value::from(dt.as_f64()), Value::String)
+        }
         Data::DateTimeIso(s) => Value::String(s.chars().take(10).collect()),
         Data::DurationIso(s) => Value::String(s.clone()),
         Data::Error(e) => Value::String(e.to_string()),
@@ -868,9 +870,17 @@ fn cell_json(cell: &calamine::Data) -> Value {
 fn excel_date(dt: &calamine::ExcelDateTime) -> Option<String> {
     use calamine::{ExcelDateTime, ExcelDateTimeType};
     // `is_1904` is private; the derived `PartialEq` tells it.
-    let kind = if dt.is_duration() { ExcelDateTimeType::TimeDelta } else { ExcelDateTimeType::DateTime };
+    let kind = if dt.is_duration() {
+        ExcelDateTimeType::TimeDelta
+    } else {
+        ExcelDateTimeType::DateTime
+    };
     let is_1904 = *dt == ExcelDateTime::new(dt.as_f64(), kind, true);
-    let f = if is_1904 { dt.as_f64() + 1462.0 } else { dt.as_f64() };
+    let f = if is_1904 {
+        dt.as_f64() + 1462.0
+    } else {
+        dt.as_f64()
+    };
     let f = if f >= 60.0 { f } else { f + 1.0 };
     // A saturating cast, as calamine's `ms.round() as i64`.
     let ms = (f * 86_400_000.0).round() as i64;
@@ -1025,10 +1035,18 @@ mod tests {
             (45000.5, true, true, Some("2027-03-16")),
         ];
         for &(v, is_1904, duration, want) in cases {
-            let kind = if duration { ExcelDateTimeType::TimeDelta } else { ExcelDateTimeType::DateTime };
+            let kind = if duration {
+                ExcelDateTimeType::TimeDelta
+            } else {
+                ExcelDateTimeType::DateTime
+            };
             let cell = calamine::Data::DateTime(ExcelDateTime::new(v, kind, is_1904));
             let want = want.map_or_else(|| Value::from(v), |d| Value::String(d.into()));
-            assert_eq!(cell_json(&cell), want, "{v} 1904={is_1904} duration={duration}");
+            assert_eq!(
+                cell_json(&cell),
+                want,
+                "{v} 1904={is_1904} duration={duration}"
+            );
         }
     }
 

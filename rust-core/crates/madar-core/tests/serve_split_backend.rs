@@ -143,7 +143,12 @@ async fn device(base: &str, db: &str, name: &str, pin: &str, branch: &str) -> Ar
     core
 }
 
-fn input(method: &str, tip: i64, sold_by: Option<&str>, split: Option<ServeDraft>) -> CheckoutInput {
+fn input(
+    method: &str,
+    tip: i64,
+    sold_by: Option<&str>,
+    split: Option<ServeDraft>,
+) -> CheckoutInput {
     CheckoutInput {
         sold_by: sold_by.map(str::to_string),
         serve_split: split,
@@ -269,8 +274,13 @@ fn add(core: &MadarCore, name: &str, n: usize) {
         .find(|i| i.name == name)
         .unwrap_or_else(|| panic!("the seed has no item named {name}"));
     for _ in 0..n {
-        core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
-            .expect("add");
+        core.cart_add(
+            None,
+            item.id.clone(),
+            item.name.clone(),
+            item.base_price_minor,
+        )
+        .expect("add");
     }
 }
 
@@ -353,7 +363,10 @@ fn adds_up(w: &mut Walk, sc: &str, o: &Value) {
         ("total", "total_amount"),
         ("tip", "tip_amount"),
     ] {
-        let sum: i64 = shares.iter().map(|s| s[share_key].as_i64().unwrap_or(0)).sum();
+        let sum: i64 = shares
+            .iter()
+            .map(|s| s[share_key].as_i64().unwrap_or(0))
+            .sum();
         w.eq(
             sc,
             &format!("the people's {share_key} adds up to the order's"),
@@ -399,10 +412,21 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
     // ── 1. A split sale, online ──────────────────────────────────────────
     let sc = "1 split sale";
     let (st, _) = set_switch(&base, &owner, &branch, true).await;
-    w.check(sc, (200..300).contains(&st), format!("owner PATCH switch on -> {st}"));
+    w.check(
+        sc,
+        (200..300).contains(&st),
+        format!("owner PATCH switch on -> {st}"),
+    );
     let proxy = Proxy::start(&base).await;
     let db = temp_db("serve-split");
-    let core = device(&proxy.base, &db, "Aya", &seed.s("/paid/tellers/Aya/pin"), &branch).await;
+    let core = device(
+        &proxy.base,
+        &db,
+        "Aya",
+        &seed.s("/paid/tellers/Aya/pin"),
+        &branch,
+    )
+    .await;
     let till_id = core
         .open_till(10_000, Some("serve split walk".into()))
         .await
@@ -412,14 +436,21 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
         .id;
     let cash = method(&core, true).expect("a cash method");
     core.sync_now().await.expect("pull");
-    w.check(sc, core.teller_pick().required, "the branch asks who's serving");
+    w.check(
+        sc,
+        core.teller_pick().required,
+        "the branch asks who's serving",
+    );
 
     let lines = basket(&core);
     eprintln!("LINES {lines:?}");
     w.eq(
         sc,
         "the split lists the cart's lines",
-        lines.iter().map(|l| (l.name.clone(), l.qty)).collect::<Vec<_>>(),
+        lines
+            .iter()
+            .map(|l| (l.name.clone(), l.qty))
+            .collect::<Vec<_>>(),
         vec![("Walk Latte".to_string(), 3), ("Walk Cake".to_string(), 1)],
     );
     // Only the lattes have a person: refused before anything is queued.
@@ -434,7 +465,12 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
         matches!(&refused, Err(CoreError::Validation { field, detail }) if field == "serve_split" && detail == SPLIT_NOT_WHOLE),
         format!("a split that is not whole is refused: {:?}", refused.as_ref().err()),
     );
-    w.eq(sc, "nothing was queued", core.sync_status().pending_outbox, queued_before);
+    w.eq(
+        sc,
+        "nothing was queued",
+        core.sync_status().pending_outbox,
+        queued_before,
+    );
 
     // Mona two lattes; Karim the third and the cake; the tip 2.00 / 8.00.
     let draft = split(&lines, &mona, 2, &karim);
@@ -443,17 +479,32 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
         "VIEW ready={} lead={:?} people={:?} tips={:?}",
         view.ready,
         view.lead,
-        view.people.iter().map(|p| (&p.name, p.units, p.value_minor)).collect::<Vec<_>>(),
-        view.tips.iter().map(|t| (&t.name, t.amount_minor)).collect::<Vec<_>>()
+        view.people
+            .iter()
+            .map(|p| (&p.name, p.units, p.value_minor))
+            .collect::<Vec<_>>(),
+        view.tips
+            .iter()
+            .map(|t| (&t.name, t.amount_minor))
+            .collect::<Vec<_>>()
     );
     w.check(sc, view.ready && view.split, "the split is whole and ready");
-    w.eq(sc, "the lead is Mona", view.lead.clone(), Some(mona.clone()));
+    w.eq(
+        sc,
+        "the lead is Mona",
+        view.lead.clone(),
+        Some(mona.clone()),
+    );
     let draft = serve_split::set_tip(&lines, &draft, 1_000, &mona, 200);
     let draft = serve_split::set_tip(&lines, &draft, 1_000, &karim, 800);
     let sale = core
         .checkout(None, input(&cash, 1_000, Some(&mona), Some(draft)))
         .await;
-    w.check(sc, sale.is_ok(), format!("the split sale is rung: {:?}", sale.as_ref().err()));
+    w.check(
+        sc,
+        sale.is_ok(),
+        format!("the split sale is rung: {:?}", sale.as_ref().err()),
+    );
     if let Ok(r) = &sale {
         w.eq(
             sc,
@@ -474,13 +525,26 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
                            "serve_shares": o["serve_shares"]})
                 );
                 first_total = o["total_amount"].as_i64().unwrap_or(0);
-                w.eq(sc, "server sold_by (the lead)", o["sold_by"].as_str().map(str::to_string), Some(mona.clone()));
-                w.eq(sc, "server teller_id (the signed-in teller)", o["teller_id"].as_str().map(str::to_string), Some(aya.clone()));
+                w.eq(
+                    sc,
+                    "server sold_by (the lead)",
+                    o["sold_by"].as_str().map(str::to_string),
+                    Some(mona.clone()),
+                );
+                w.eq(
+                    sc,
+                    "server teller_id (the signed-in teller)",
+                    o["teller_id"].as_str().map(str::to_string),
+                    Some(aya.clone()),
+                );
                 let shares = shares_of(&o);
                 w.eq(
                     sc,
                     "who has how many units, and the tip as stated",
-                    shares.iter().map(|s| (s.0.clone(), s.1, s.3)).collect::<Vec<_>>(),
+                    shares
+                        .iter()
+                        .map(|s| (s.0.clone(), s.1, s.3))
+                        .collect::<Vec<_>>(),
                     vec![("Karim".to_string(), 2, 800), ("Mona".to_string(), 2, 200)],
                 );
                 adds_up(&mut w, sc, &o);
@@ -519,11 +583,16 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
     let lines = basket(&core);
     // Karim two lattes this time; Mona the third and the cake.
     let draft = split(&lines, &karim, 2, &mona);
-    let offline = core.checkout(None, input(&cash, 0, Some(&karim), Some(draft))).await;
+    let offline = core
+        .checkout(None, input(&cash, 0, Some(&karim), Some(draft)))
+        .await;
     w.check(
         sc,
         offline.as_ref().is_ok_and(|r| r.queued_offline),
-        format!("the offline split sale queues: {:?}", offline.as_ref().map(|r| r.queued_offline)),
+        format!(
+            "the offline split sale queues: {:?}",
+            offline.as_ref().map(|r| r.queued_offline)
+        ),
     );
     // The till credits both of them at once, before anything syncs.
     let local = core.till_report().await.expect("local report");
@@ -541,11 +610,19 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
     if let Ok(r) = &offline {
         match server_order(&fx, &base, &owner, &r.local_order_id).await {
             Some(o) => {
-                w.eq(sc, "replayed sold_by (the lead)", o["sold_by"].as_str().map(str::to_string), Some(karim.clone()));
+                w.eq(
+                    sc,
+                    "replayed sold_by (the lead)",
+                    o["sold_by"].as_str().map(str::to_string),
+                    Some(karim.clone()),
+                );
                 w.eq(
                     sc,
                     "replayed units by person",
-                    shares_of(&o).iter().map(|s| (s.0.clone(), s.1)).collect::<Vec<_>>(),
+                    shares_of(&o)
+                        .iter()
+                        .map(|s| (s.0.clone(), s.1))
+                        .collect::<Vec<_>>(),
                     vec![("Karim".to_string(), 2), ("Mona".to_string(), 2)],
                 );
                 adds_up(&mut w, sc, &o);
@@ -560,17 +637,30 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
     let sc = "3 one person";
     let lines = basket(&core);
     let all_karim = serve_split::rest_to(&lines, &ServeDraft::default(), &karim);
-    let one = core.checkout(None, input(&cash, 0, Some(&mona), Some(all_karim))).await;
+    let one = core
+        .checkout(None, input(&cash, 0, Some(&mona), Some(all_karim)))
+        .await;
     w.check(sc, one.is_ok(), format!("rung: {:?}", one.as_ref().err()));
     settle(&core, 120).await;
     if let Ok(r) = &one {
         match server_order(&fx, &base, &owner, &r.local_order_id).await {
             Some(o) => {
-                w.eq(sc, "sold_by is Karim", o["sold_by"].as_str().map(str::to_string), Some(karim.clone()));
-                w.check(sc, o.get("serve_shares").is_none(), "no serve_shares key on the server's order");
+                w.eq(
+                    sc,
+                    "sold_by is Karim",
+                    o["sold_by"].as_str().map(str::to_string),
+                    Some(karim.clone()),
+                );
                 w.check(
                     sc,
-                    o["items"].as_array().is_some_and(|a| a.iter().all(|i| i.get("served_by").is_none())),
+                    o.get("serve_shares").is_none(),
+                    "no serve_shares key on the server's order",
+                );
+                w.check(
+                    sc,
+                    o["items"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().all(|i| i.get("served_by").is_none())),
                     "no served_by key on its lines",
                 );
             }
@@ -585,7 +675,14 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
     add(&core, "Walk Latte", 3);
     add(&core, "Walk Cake", 1);
     match core
-        .fire_ticket(None, Some("Split table 4".into()), None, Some(2), None, None)
+        .fire_ticket(
+            None,
+            Some("Split table 4".into()),
+            None,
+            Some(2),
+            None,
+            None,
+        )
         .await
     {
         Err(e) => {
@@ -606,7 +703,10 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
             w.eq(
                 sc,
                 "the split lists the bill's lines",
-                lines.iter().map(|l| (l.name.clone(), l.qty)).collect::<Vec<_>>(),
+                lines
+                    .iter()
+                    .map(|l| (l.name.clone(), l.qty))
+                    .collect::<Vec<_>>(),
                 vec![("Walk Latte".to_string(), 3), ("Walk Cake".to_string(), 1)],
             );
             w.check(
@@ -637,7 +737,11 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
                     None,
                 )
                 .await;
-            w.check(sc, settled.is_ok(), format!("settle with a split: {:?}", settled.as_ref().err()));
+            w.check(
+                sc,
+                settled.is_ok(),
+                format!("settle with a split: {:?}", settled.as_ref().err()),
+            );
             settle(&core, 120).await;
             match server_order_by(
                 &fx,
@@ -652,17 +756,29 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
                         "ORDER (bill) {}",
                         json!({"sold_by_name": o["sold_by_name"], "service_charge_amount": o["service_charge_amount"], "serve_shares": o["serve_shares"]})
                     );
-                    w.eq(sc, "the bill's sold_by", o["sold_by"].as_str().map(str::to_string), Some(mona.clone()));
+                    w.eq(
+                        sc,
+                        "the bill's sold_by",
+                        o["sold_by"].as_str().map(str::to_string),
+                        Some(mona.clone()),
+                    );
                     w.eq(
                         sc,
                         "the bill's units by person",
-                        shares_of(&o).iter().map(|s| (s.0.clone(), s.1)).collect::<Vec<_>>(),
+                        shares_of(&o)
+                            .iter()
+                            .map(|s| (s.0.clone(), s.1))
+                            .collect::<Vec<_>>(),
                         vec![("Karim".to_string(), 2), ("Mona".to_string(), 2)],
                     );
                     adds_up(&mut w, sc, &o);
                 }
                 None => {
-                    w.check(sc, false, format!("the settled bill {} is an order on the server", bill.id));
+                    w.check(
+                        sc,
+                        false,
+                        format!("the settled bill {} is an order on the server", bill.id),
+                    );
                 }
             }
         }
@@ -683,7 +799,12 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
     w.check(sc, st == 200, format!("GET /tills/{{id}}/report -> {st}"));
     let (l, s) = (person_lines_local(&local), person_lines_server(&server));
     eprintln!("BY PERSON local  {l:?}\nBY PERSON server {s:?}");
-    w.eq(sc, "local by_person == server by_person", l.clone(), s.clone());
+    w.eq(
+        sc,
+        "local by_person == server by_person",
+        l.clone(),
+        s.clone(),
+    );
     w.eq(
         sc,
         "the lines add up to the till's payments",
@@ -697,7 +818,12 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
         1_000,
     );
     // Four sales, three of them split two ways: seven person-orders.
-    w.eq(sc, "a split sale is one order for each of its people", l.iter().map(|x| x.2).sum::<i64>(), 7);
+    w.eq(
+        sc,
+        "a split sale is one order for each of its people",
+        l.iter().map(|x| x.2).sum::<i64>(),
+        7,
+    );
 
     // ── 6. The Tellers report ────────────────────────────────────────────
     let sc = "6 tellers report";
@@ -709,7 +835,11 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
         None,
     )
     .await;
-    w.check(sc, st == 200, format!("GET /reports/branches/{{id}}/tellers -> {st}"));
+    w.check(
+        sc,
+        st == 200,
+        format!("GET /reports/branches/{{id}}/tellers -> {st}"),
+    );
     eprintln!("TELLERS {rows}");
     let revenue: i64 = rows
         .as_array()
@@ -725,7 +855,12 @@ async fn a_sale_is_split_across_the_people_who_served_it_end_to_end() {
         .await
         .unwrap()
         .get(0);
-    w.eq(sc, "the people's revenue is the branch's sales", revenue, sold);
+    w.eq(
+        sc,
+        "the people's revenue is the branch's sales",
+        revenue,
+        sold,
+    );
     w.check(sc, first_total > 0, "the first split sale had a total");
 
     eprintln!("TILL {till_id}");

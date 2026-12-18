@@ -124,8 +124,15 @@ pub(crate) fn group_ids(view: &CatalogView) -> Vec<String> {
 /// offline reads like one printed from the server's record. They follow the
 /// language the option's name is in: the name arrives already in the till's
 /// language, and a line must not mix two.
-pub(crate) fn named(option_name: &str, rule: &AmountView, size: Option<&str>, ticks: i64) -> String {
-    let arabic = option_name.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+pub(crate) fn named(
+    option_name: &str,
+    rule: &AmountView,
+    size: Option<&str>,
+    ticks: i64,
+) -> String {
+    let arabic = option_name
+        .chars()
+        .any(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
     let lang = if arabic { "ar" } else { "en" };
     madar_catalog::dose::line_name(option_name, rule, size, ticks, lang)
 }

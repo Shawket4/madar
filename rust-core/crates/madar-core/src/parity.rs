@@ -46,21 +46,39 @@ pub(crate) fn report_keyed(r: &crate::till::TillReportView) -> BTreeMap<String, 
     };
     put("teller_name", r.teller_name.clone());
     put("opened_at", instant(&r.opened_at));
-    put("closed_at", r.closed_at.as_deref().map(instant).unwrap_or_default());
+    put(
+        "closed_at",
+        r.closed_at.as_deref().map(instant).unwrap_or_default(),
+    );
     put("is_open", r.is_open.to_string());
     put("expected_cash", r.expected_cash_minor.to_string());
     put("opening_cash", r.opening_cash_minor.to_string());
-    put("opening_cash_was_edited", r.opening_cash_was_edited.to_string());
-    put("opening_cash_original", format!("{:?}", r.opening_cash_original_minor));
-    put("opening_cash_edit_reason", format!("{:?}", r.opening_cash_edit_reason));
-    put("closing_cash_declared", format!("{:?}", r.closing_cash_declared_minor));
+    put(
+        "opening_cash_was_edited",
+        r.opening_cash_was_edited.to_string(),
+    );
+    put(
+        "opening_cash_original",
+        format!("{:?}", r.opening_cash_original_minor),
+    );
+    put(
+        "opening_cash_edit_reason",
+        format!("{:?}", r.opening_cash_edit_reason),
+    );
+    put(
+        "closing_cash_declared",
+        format!("{:?}", r.closing_cash_declared_minor),
+    );
     put("total_payments", r.total_payments_minor.to_string());
     put("net_payments", r.net_payments_minor.to_string());
     put("voided", r.voided_amount_minor.to_string());
     put("refunds", r.refunds_issued_minor.to_string());
     put("refunds_cash", r.refunds_issued_cash_minor.to_string());
     put("refunds_count", r.refunds_issued_count.to_string());
-    put("cash_in_refunded_sales", r.cash_in_refunded_sales_minor.to_string());
+    put(
+        "cash_in_refunded_sales",
+        r.cash_in_refunded_sales_minor.to_string(),
+    );
     put("cash_movements_net", r.cash_movements_net_minor.to_string());
     put("cash_in", r.cash_in_minor.to_string());
     put("cash_out", r.cash_out_minor.to_string());
@@ -69,24 +87,52 @@ pub(crate) fn report_keyed(r: &crate::till::TillReportView) -> BTreeMap<String, 
     put("order_number_last", format!("{:?}", r.order_number_last));
     put("old_bills_count", format!("{:?}", r.old_bills_count));
     put("open_bills_count", format!("{:?}", r.open_bills_count));
-    put("held_orders_left_open", format!("{:?}", r.held_orders_left_open));
-    put("held_orders_left_open_total_minor", format!("{:?}", r.held_orders_left_open_total_minor));
-    put("opened_while_another_open", r.opened_while_another_open.to_string());
+    put(
+        "held_orders_left_open",
+        format!("{:?}", r.held_orders_left_open),
+    );
+    put(
+        "held_orders_left_open_total_minor",
+        format!("{:?}", r.held_orders_left_open_total_minor),
+    );
+    put(
+        "opened_while_another_open",
+        r.opened_while_another_open.to_string(),
+    );
     put("verification", r.verification.clone());
     for p in &r.payment_lines {
-        put(&format!("method:{}", p.method), format!("{} x{} cash={}", p.total_minor, p.order_count, p.is_cash));
+        put(
+            &format!("method:{}", p.method),
+            format!("{} x{} cash={}", p.total_minor, p.order_count, p.is_cash),
+        );
     }
     let mut moves: Vec<String> = r
         .cash_movements
         .iter()
-        .map(|c| format!("{}|{}|{}|{}", instant(&c.created_at), c.amount_minor, c.note, c.moved_by_name))
+        .map(|c| {
+            format!(
+                "{}|{}|{}|{}",
+                instant(&c.created_at),
+                c.amount_minor,
+                c.note,
+                c.moved_by_name
+            )
+        })
         .collect();
     moves.sort();
     put("cash_movements", moves.join(";"));
     for l in &r.reconciliation {
         put(
             &format!("reconciliation:{}", l.method),
-            format!("{}|{}|{}|{:?}|{:?}|{}", l.is_cash, l.system_total_minor, l.status, l.declared_amount_minor, l.note, l.changed_after_close),
+            format!(
+                "{}|{}|{}|{:?}|{:?}|{}",
+                l.is_cash,
+                l.system_total_minor,
+                l.status,
+                l.declared_amount_minor,
+                l.note,
+                l.changed_after_close
+            ),
         );
     }
     m
@@ -101,7 +147,10 @@ impl crate::MadarCore {
         for l in &lines {
             self.push_diag("warn", format!("divergence [{area}] {l}"));
         }
-        crate::obs::capture_bg_warning("parity.divergence", format!("{area}: {} divergence(s)", lines.len()));
+        crate::obs::capture_bg_warning(
+            "parity.divergence",
+            format!("{area}: {} divergence(s)", lines.len()),
+        );
     }
 }
 

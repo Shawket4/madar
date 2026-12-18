@@ -146,7 +146,11 @@ impl MadarBridge {
     /// starts the tab and claims the table they are already at.
     /// `covers`: how many sat down, when the host counted — kept on every
     /// device and on the server's hold.
-    pub async fn seat_table(&self, table_id: String, covers: Option<i32>) -> Result<(), MadarError> {
+    pub async fn seat_table(
+        &self,
+        table_id: String,
+        covers: Option<i32>,
+    ) -> Result<(), MadarError> {
         self.inner
             .seat_table(table_id, covers)
             .await

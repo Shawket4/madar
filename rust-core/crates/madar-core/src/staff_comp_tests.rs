@@ -105,27 +105,59 @@ fn set_pool(core: &MadarCore, enabled: bool, allowance: i32, items: &[&str]) {
 
 fn grant(core: &MadarCore) {
     if let Some(sess) = core.session.write().unwrap().as_mut() {
-        let caps = ["orders.create", "payments.create", "till.open", crate::staff_drink::CAP_STAFF_DRINK]
-            .map(String::from)
-            .to_vec();
-        sess.authz = Some(crate::session::AuthzGrants { capabilities: caps, ..Default::default() });
+        let caps = [
+            "orders.create",
+            "payments.create",
+            "till.open",
+            crate::staff_drink::CAP_STAFF_DRINK,
+        ]
+        .map(String::from)
+        .to_vec();
+        sess.authz = Some(crate::session::AuthzGrants {
+            capabilities: caps,
+            ..Default::default()
+        });
     }
 }
 
 fn sel(id: &str) -> cart::AddonSelection {
-    cart::AddonSelection { addon_item_id: id.into(), qty: 1 }
+    cart::AddonSelection {
+        addon_item_id: id.into(),
+        qty: 1,
+    }
 }
 
 fn add_latte(core: &MadarCore, size: &str, addons: &[&str], qty: i64) -> String {
-    let before: Vec<String> = core.cart_lines(None).unwrap().into_iter().map(|l| l.key).collect();
+    let before: Vec<String> = core
+        .cart_lines(None)
+        .unwrap()
+        .into_iter()
+        .map(|l| l.key)
+        .collect();
     let lines = core
-        .cart_add_configured(None, LATTE.into(), Some(size.into()), addons.iter().map(|a| sel(a)).collect(), vec![], qty, None)
+        .cart_add_configured(
+            None,
+            LATTE.into(),
+            Some(size.into()),
+            addons.iter().map(|a| sel(a)).collect(),
+            vec![],
+            qty,
+            None,
+        )
         .unwrap();
-    lines.into_iter().map(|l| l.key).find(|k| !before.contains(k)).expect("a new line")
+    lines
+        .into_iter()
+        .map(|l| l.key)
+        .find(|k| !before.contains(k))
+        .expect("a new line")
 }
 
 fn marked(core: &MadarCore) -> Vec<cart::CartLineView> {
-    core.cart_lines(None).unwrap().into_iter().filter(|l| l.staff_drink.is_some()).collect()
+    core.cart_lines(None)
+        .unwrap()
+        .into_iter()
+        .filter(|l| l.staff_drink.is_some())
+        .collect()
 }
 
 fn pay(amount: i64) -> checkout::CheckoutInput {
@@ -147,7 +179,13 @@ fn pay(amount: i64) -> checkout::CheckoutInput {
 }
 
 fn order_request(core: &MadarCore) -> Value {
-    let op = core.store.pending().unwrap().into_iter().find(|i| i.op_type == "create_order").expect("a queued sale");
+    let op = core
+        .store
+        .pending()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.op_type == "create_order")
+        .expect("a queued sale");
     let (env, _) = core.replay_envelope(&op).map_err(|_| "envelope").unwrap();
     env["request"].clone()
 }
@@ -161,20 +199,37 @@ async fn marking_a_line_prices_it_by_the_rule_and_spends_nothing() {
     // Large + the default syrup + an optional shot: the SMALL size and the
     // default syrup are free; the size difference and the shot are paid.
     let key = add_latte(&core, "Large", &[SYRUP_VANILLA, EXTRA_SHOT], 1);
-    let lines = core.mark_staff_drink(None, key.clone(), " for Sara ".into(), None).unwrap();
-    let l = lines.iter().find(|l| l.staff_drink.is_some()).expect("marked");
+    let lines = core
+        .mark_staff_drink(None, key.clone(), " for Sara ".into(), None)
+        .unwrap();
+    let l = lines
+        .iter()
+        .find(|l| l.staff_drink.is_some())
+        .expect("marked");
     let m = l.staff_drink.as_ref().unwrap();
     assert_ne!(l.key, key, "a marked line is its own line");
     assert_eq!(m.note, "for Sara");
-    assert_eq!(l.line_total_minor, 9000 + 500 + 1500, "the line still shows its NORMAL price");
+    assert_eq!(
+        l.line_total_minor,
+        9000 + 500 + 1500,
+        "the line still shows its NORMAL price"
+    );
     assert_eq!(m.comp_minor, 6000 + 500);
     assert_eq!(m.charged_minor, 3000 + 1500);
-    assert!(uuid::Uuid::parse_str(&m.id).is_ok(), "a client-minted drink id");
+    assert!(
+        uuid::Uuid::parse_str(&m.id).is_ok(),
+        "a client-minted drink id"
+    );
 
     // Nothing is spent until the order is charged.
     assert_eq!(core.staff_pool_today().unwrap().pool.used, 0);
     assert!(core.staff_drinks_today().unwrap().is_empty());
-    assert!(core.store.pending().unwrap().iter().all(|i| i.op_type != "record_staff_drink"));
+    assert!(core
+        .store
+        .pending()
+        .unwrap()
+        .iter()
+        .all(|i| i.op_type != "record_staff_drink"));
 }
 
 #[tokio::test]
@@ -190,7 +245,8 @@ async fn a_blank_note_an_ineligible_item_and_a_table_cart_are_refused() {
         core.mark_staff_drink(Some("table-1".into()), key.clone(), "x".into(), None),
         Err(crate::CoreError::Validation { field, .. }) if field == "table"
     ));
-    core.cart_add(None, CAKE.into(), "Cake".into(), 4000).unwrap();
+    core.cart_add(None, CAKE.into(), "Cake".into(), 4000)
+        .unwrap();
     assert!(matches!(
         core.mark_staff_drink(None, CAKE.into(), "x".into(), None),
         Err(crate::CoreError::Validation { field, .. }) if field == "item"
@@ -201,7 +257,10 @@ async fn a_blank_note_an_ineligible_item_and_a_table_cart_are_refused() {
 #[tokio::test]
 async fn the_mark_survives_a_restart_and_its_note_can_be_edited_or_the_mark_removed() {
     let db = std::env::temp_dir()
-        .join(format!("madar_staff_mark_{}.sqlite", uuid::Uuid::new_v4().simple()))
+        .join(format!(
+            "madar_staff_mark_{}.sqlite",
+            uuid::Uuid::new_v4().simple()
+        ))
         .to_string_lossy()
         .to_string();
     let id;
@@ -209,20 +268,44 @@ async fn the_mark_survives_a_restart_and_its_note_can_be_edited_or_the_mark_remo
         let core = testkit::offline_core("http://127.0.0.1:1", &db).await;
         seed(&core, 5);
         let key = add_latte(&core, "Large", &[SYRUP_VANILLA], 1);
-        core.mark_staff_drink(None, key, "for Sara".into(), None).unwrap();
+        core.mark_staff_drink(None, key, "for Sara".into(), None)
+            .unwrap();
         id = marked(&core)[0].staff_drink.as_ref().unwrap().id.clone();
     }
     let core = testkit::offline_core("http://127.0.0.1:1", &db).await;
     grant(&core);
     let l = marked(&core).pop().expect("the mark is on the stored line");
     let m = l.staff_drink.clone().unwrap();
-    assert_eq!((m.id.as_str(), m.note.as_str(), m.comp_minor, m.charged_minor), (id.as_str(), "for Sara", 6500, 3000));
+    assert_eq!(
+        (
+            m.id.as_str(),
+            m.note.as_str(),
+            m.comp_minor,
+            m.charged_minor
+        ),
+        (id.as_str(), "for Sara", 6500, 3000)
+    );
 
     // Edit the note: same drink, same key.
-    let lines = core.edit_staff_drink_note(None, l.key.clone(), "for Omar, closing".into()).unwrap();
-    let again = lines.iter().find(|x| x.key == l.key).unwrap().staff_drink.clone().unwrap();
-    assert_eq!((again.id.as_str(), again.note.as_str()), (id.as_str(), "for Omar, closing"));
-    assert!(core.edit_staff_drink_note(None, l.key.clone(), "  ".into()).is_err(), "a note is still required");
+    let lines = core
+        .edit_staff_drink_note(None, l.key.clone(), "for Omar, closing".into())
+        .unwrap();
+    let again = lines
+        .iter()
+        .find(|x| x.key == l.key)
+        .unwrap()
+        .staff_drink
+        .clone()
+        .unwrap();
+    assert_eq!(
+        (again.id.as_str(), again.note.as_str()),
+        (id.as_str(), "for Omar, closing")
+    );
+    assert!(
+        core.edit_staff_drink_note(None, l.key.clone(), "  ".into())
+            .is_err(),
+        "a note is still required"
+    );
 
     // Remove the mark: back to the normal price.
     let before = core.cart_totals(None).unwrap();
@@ -239,7 +322,11 @@ async fn changing_the_size_the_addons_or_the_quantity_recomputes_the_comp() {
     let key = add_latte(&core, "Small", &[SYRUP_VANILLA], 1);
     core.mark_staff_drink(None, key, "n".into(), None).unwrap();
     let l = marked(&core).pop().unwrap();
-    assert_eq!(l.staff_drink.as_ref().unwrap().charged_minor, 0, "the base configuration is wholly free");
+    assert_eq!(
+        l.staff_drink.as_ref().unwrap().charged_minor,
+        0,
+        "the base configuration is wholly free"
+    );
 
     // Quantity: n units are n times the per-unit comp.
     let lines = core.cart_set_qty(None, l.key.clone(), 3).unwrap();
@@ -250,10 +337,21 @@ async fn changing_the_size_the_addons_or_the_quantity_recomputes_the_comp() {
     // pays its difference; an optional add-on pays in full. The mark follows
     // the edited line and keeps its drink id.
     let lines = core
-        .cart_replace_configured(None, l.key.clone(), LATTE.into(), Some("Large".into()),
-            vec![sel(SYRUP_CARAMEL), sel(EXTRA_SHOT)], vec![], 2, None)
+        .cart_replace_configured(
+            None,
+            l.key.clone(),
+            LATTE.into(),
+            Some("Large".into()),
+            vec![sel(SYRUP_CARAMEL), sel(EXTRA_SHOT)],
+            vec![],
+            2,
+            None,
+        )
         .unwrap();
-    let edited = lines.iter().find(|x| x.staff_drink.is_some()).expect("still a staff drink");
+    let edited = lines
+        .iter()
+        .find(|x| x.staff_drink.is_some())
+        .expect("still a staff drink");
     let m2 = edited.staff_drink.clone().unwrap();
     assert_eq!(m2.id, m.id);
     assert_eq!(edited.line_total_minor, 2 * (9000 + 1200 + 1500));
@@ -280,16 +378,29 @@ async fn a_mark_is_dropped_with_a_reason_when_the_line_stops_being_eligible() {
     seed(&core, 5);
     let key = add_latte(&core, "Small", &[SYRUP_VANILLA], 1);
     core.mark_staff_drink(None, key, "n".into(), None).unwrap();
-    assert!(core.take_staff_drink_notices(None).is_empty(), "nothing to say while it stands");
+    assert!(
+        core.take_staff_drink_notices(None).is_empty(),
+        "nothing to say while it stands"
+    );
 
     // A settings sync takes the item off the pool's list.
     set_pool(&core, true, 5, &[TEA]);
     let said = core.take_staff_drink_notices(None);
     assert_eq!(said.len(), 1);
-    assert!(said[0].contains("Latte") && said[0].contains("staff pool list"), "{said:?}");
+    assert!(
+        said[0].contains("Latte") && said[0].contains("staff pool list"),
+        "{said:?}"
+    );
     assert!(marked(&core).is_empty());
-    assert_eq!(core.cart_totals(None).unwrap().subtotal_minor, 6500, "back to the normal price");
-    assert!(core.take_staff_drink_notices(None).is_empty(), "a reason is said once");
+    assert_eq!(
+        core.cart_totals(None).unwrap().subtotal_minor,
+        6500,
+        "back to the normal price"
+    );
+    assert!(
+        core.take_staff_drink_notices(None).is_empty(),
+        "a reason is said once"
+    );
 }
 
 #[tokio::test]
@@ -300,11 +411,25 @@ async fn a_marked_counter_cart_turned_into_a_table_bill_loses_its_marks() {
     core.mark_staff_drink(None, key, "n".into(), None).unwrap();
 
     // Parked onto a table: the parked payload carries no mark.
-    core.hold_cart_on_table(None, "Table 4".into(), None, None, Some("00000000-0000-0000-0000-00000000aa04".into())).unwrap();
+    core.hold_cart_on_table(
+        None,
+        "Table 4".into(),
+        None,
+        None,
+        Some("00000000-0000-0000-0000-00000000aa04".into()),
+    )
+    .unwrap();
     let said = core.take_staff_drink_notices(None);
     assert!(said.iter().any(|s| s.contains("table")), "{said:?}");
-    let drafts = core.store.kv_get("held:mirror").unwrap().unwrap_or_default();
-    assert!(!drafts.contains("staff_drink"), "no mark rides a table's parked cart: {drafts}");
+    let drafts = core
+        .store
+        .kv_get("held:mirror")
+        .unwrap()
+        .unwrap_or_default();
+    assert!(
+        !drafts.contains("staff_drink"),
+        "no mark rides a table's parked cart: {drafts}"
+    );
 
     // Aimed at a bill / fired: the host asks the core to drop them.
     let key = add_latte(&core, "Small", &[SYRUP_VANILLA], 1);
@@ -321,10 +446,22 @@ async fn a_fired_round_never_carries_a_staff_drink() {
     seed(&core, 5);
     let key = add_latte(&core, "Small", &[SYRUP_VANILLA], 1);
     core.mark_staff_drink(None, key, "n".into(), None).unwrap();
-    core.fire_ticket(None, None, None, None, None, None).await.unwrap();
-    let op = core.store.pending().unwrap().into_iter().find(|i| i.op_type == "open_ticket").unwrap();
+    core.fire_ticket(None, None, None, None, None, None)
+        .await
+        .unwrap();
+    let op = core
+        .store
+        .pending()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.op_type == "open_ticket")
+        .unwrap();
     assert!(!op.payload.contains("staff_drink"), "{}", op.payload);
-    assert_eq!(core.staff_pool_today().unwrap().pool.used, 0, "and nothing came off the pool");
+    assert_eq!(
+        core.staff_pool_today().unwrap().pool.used,
+        0,
+        "and nothing came off the pool"
+    );
 }
 
 #[tokio::test]
@@ -344,26 +481,42 @@ async fn two_marked_lines_cannot_both_claim_the_last_drink_of_the_day() {
         })
         .unwrap()
     };
-    assert!(!ask(None, LATTE).decision.overspent, "the last drink of the day is still there");
-    core.mark_staff_drink(None, first, "n".into(), None).unwrap();
+    assert!(
+        !ask(None, LATTE).decision.overspent,
+        "the last drink of the day is still there"
+    );
+    core.mark_staff_drink(None, first, "n".into(), None)
+        .unwrap();
 
     // The tea is asked about with the latte already marked: it would go over.
     let tea = ask(None, TEA);
-    assert!(tea.decision.allowed && tea.decision.overspent, "marked-but-uncharged drinks count");
+    assert!(
+        tea.decision.allowed && tea.decision.overspent,
+        "marked-but-uncharged drinks count"
+    );
     assert!(!tea.over_warning.is_empty());
     // The marked latte, reopened from its badge, does not count itself.
     let latte_key = marked(&core)[0].key.clone();
     assert!(!ask(Some(latte_key), LATTE).decision.overspent);
 
     // Both marked and charged: the first is inside the allowance, the second over.
-    core.mark_staff_drink(None, TEA.into(), "n".into(), None).unwrap();
+    core.mark_staff_drink(None, TEA.into(), "n".into(), None)
+        .unwrap();
     core.open_till(0, None).await.unwrap();
     let receipt = core.checkout(None, pay(0)).await.unwrap();
     let req = order_request(&core);
-    let flags: Vec<bool> = req["items"].as_array().unwrap().iter().map(|i| i["staff_drink"]["overspent"].as_bool().unwrap()).collect();
+    let flags: Vec<bool> = req["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["staff_drink"]["overspent"].as_bool().unwrap())
+        .collect();
     assert_eq!(flags, vec![false, true]);
     assert_eq!(core.staff_pool_today().unwrap().pool.over, 1);
-    assert_eq!(receipt.staff_notice.as_deref(), Some("Staff drinks: 1 over today's allowance"));
+    assert_eq!(
+        receipt.staff_notice.as_deref(),
+        Some("Staff drinks: 1 over today's allowance")
+    );
 }
 
 // ── reward × staff drink ────────────────────────────────────────────────────
@@ -375,18 +528,36 @@ async fn a_staff_drink_is_never_a_reward_and_a_reward_never_a_staff_drink() {
     let key = add_latte(&core, "Small", &[SYRUP_VANILLA], 1);
     core.mark_staff_drink(None, key, "n".into(), None).unwrap();
     let rl = core.cart_reward_lines(None).unwrap();
-    assert!(rl[0].is_staff_drink, "the reward board is told, and offers nothing on it");
+    assert!(
+        rl[0].is_staff_drink,
+        "the reward board is told, and offers nothing on it"
+    );
 
     // Priced: a reward asked for on the marked line covers nothing.
     let with = core
-        .cart_totals_with_rewards(None, vec![checkout::CheckoutRedemption { track: None, gift: false, item_index: 0, ticket_line_id: None, units: 1 }])
+        .cart_totals_with_rewards(
+            None,
+            vec![checkout::CheckoutRedemption {
+                track: None,
+                gift: false,
+                item_index: 0,
+                ticket_line_id: None,
+                units: 1,
+            }],
+        )
         .unwrap();
     assert_eq!(with, core.cart_totals(None).unwrap());
 
     // Charged: refused before anything is queued.
     core.open_till(0, None).await.unwrap();
     let mut input = pay(0);
-    input.loyalty_redemptions = vec![checkout::CheckoutRedemption { track: None, gift: false, item_index: 0, ticket_line_id: None, units: 1 }];
+    input.loyalty_redemptions = vec![checkout::CheckoutRedemption {
+        track: None,
+        gift: false,
+        item_index: 0,
+        ticket_line_id: None,
+        units: 1,
+    }];
     let lines = core.cart_lines(None).unwrap();
     let err = checkout::reward_units_by_line(&lines, &input.loyalty_redemptions).unwrap_err();
     assert!(format!("{err:?}").contains(checkout::STAFF_DRINK_NOT_A_REWARD));
@@ -402,18 +573,27 @@ async fn tax_and_the_order_discount_see_the_charged_part_only() {
         .kv_put(menu::K_DISCOUNTS, r#"[{"created_at":"2026-06-19T10:00:00Z","updated_at":"2026-06-19T10:00:00Z","dtype":"percentage","id":"00000000-0000-0000-0000-00000000d001","is_active":true,"name":"10% off","name_translations":{},"org_id":"00000000-0000-0000-0000-0000000000ff","value":10,"value_rate":0.10}]"#)
         .unwrap();
     let key = add_latte(&core, "Large", &[SYRUP_VANILLA, EXTRA_SHOT], 1); // rings 11000
-    core.cart_add(None, CAKE.into(), "Cake".into(), 4000).unwrap();
+    core.cart_add(None, CAKE.into(), "Cake".into(), 4000)
+        .unwrap();
     let full = core.cart_totals(None).unwrap();
-    assert_eq!((full.subtotal_minor, full.tax_minor, full.total_minor), (15000, 2100, 17100));
+    assert_eq!(
+        (full.subtotal_minor, full.tax_minor, full.total_minor),
+        (15000, 2100, 17100)
+    );
 
     core.mark_staff_drink(None, key, "n".into(), None).unwrap(); // comp 6500, charged 4500
     let t = core.cart_totals(None).unwrap();
-    assert_eq!(t.subtotal_minor, 4500 + 4000, "the comp leaves before the subtotal is formed");
+    assert_eq!(
+        t.subtotal_minor,
+        4500 + 4000,
+        "the comp leaves before the subtotal is formed"
+    );
     assert_eq!(t.tax_minor, 1190, "14% of the charged part");
     assert_eq!(t.total_minor, 9690);
 
     // An order-level discount applies AFTER the comp, to what remains.
-    core.cart_set_discount(None, "00000000-0000-0000-0000-00000000d001".into()).unwrap();
+    core.cart_set_discount(None, "00000000-0000-0000-0000-00000000d001".into())
+        .unwrap();
     let d = core.cart_totals(None).unwrap();
     assert_eq!(d.discount_minor, 850);
     assert_eq!(d.tax_minor, 1071);
@@ -422,13 +602,33 @@ async fn tax_and_the_order_discount_see_the_charged_part_only() {
     // The same figures through the engine directly: a wholly free line.
     let b = crate::pricing::price_cart(crate::pricing::PriceCartInput {
         lines: vec![crate::pricing::CartLine {
-            quantity: 2, unit_price: 3000, reward_units: 0, staff_comp_minor: 99_999, deal_minor: 0,
-            addons: vec![], optionals: vec![],
+            quantity: 2,
+            unit_price: 3000,
+            reward_units: 0,
+            staff_comp_minor: 99_999,
+            deal_minor: 0,
+            addons: vec![],
+            optionals: vec![],
         }],
-        discount_kind: crate::pricing::DiscountKind::None, discount_value: 0.0, tax_rate: 0.14, tax_inclusive: false,
-        service_charge_rate: 0.0, service_charge_taxable: false, amount_tendered: None, cash_tip: 0,
+        discount_kind: crate::pricing::DiscountKind::None,
+        discount_value: 0.0,
+        tax_rate: 0.14,
+        tax_inclusive: false,
+        service_charge_rate: 0.0,
+        service_charge_taxable: false,
+        amount_tendered: None,
+        cash_tip: 0,
     });
-    assert_eq!((b.staff_comp_minor, b.subtotal_minor, b.tax_minor, b.total_minor), (6000, 0, 0, 0), "capped at what rang");
+    assert_eq!(
+        (
+            b.staff_comp_minor,
+            b.subtotal_minor,
+            b.tax_minor,
+            b.total_minor
+        ),
+        (6000, 0, 0, 0),
+        "capped at what rang"
+    );
 }
 
 // ── the wire ────────────────────────────────────────────────────────────────
@@ -438,8 +638,10 @@ async fn the_order_line_carries_exactly_what_the_contract_says() {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed(&core, 5);
     let key = add_latte(&core, "Large", &[SYRUP_CARAMEL, EXTRA_SHOT], 2);
-    core.cart_add(None, CAKE.into(), "Cake".into(), 4000).unwrap();
-    core.mark_staff_drink(None, key, "  for Sara ".into(), None).unwrap();
+    core.cart_add(None, CAKE.into(), "Cake".into(), 4000)
+        .unwrap();
+    core.mark_staff_drink(None, key, "  for Sara ".into(), None)
+        .unwrap();
     let id = marked(&core)[0].staff_drink.as_ref().unwrap().id.clone();
     core.open_till(0, None).await.unwrap();
     core.checkout(None, pay(100_000)).await.unwrap();
@@ -447,15 +649,28 @@ async fn the_order_line_carries_exactly_what_the_contract_says() {
     let req = order_request(&core);
     let line = &req["items"][0];
     // Byte-for-field: `staff_drink { id, note, comp_minor, overspent }`.
-    assert_eq!(line["staff_drink"], json!({ "id": id, "note": "for Sara", "comp_minor": 13000, "overspent": false }));
     assert_eq!(
-        line["staff_drink"].as_object().unwrap().keys().cloned().collect::<Vec<_>>(),
+        line["staff_drink"],
+        json!({ "id": id, "note": "for Sara", "comp_minor": 13000, "overspent": false })
+    );
+    assert_eq!(
+        line["staff_drink"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>(),
         vec!["comp_minor", "id", "note", "overspent"]
     );
     // Normal prices on the line and its picks.
     assert_eq!(line["unit_price"], 9000);
     assert_eq!(line["quantity"], 2);
-    let picks: Vec<i64> = line["addons"].as_array().unwrap().iter().map(|a| a["unit_price"].as_i64().unwrap()).collect();
+    let picks: Vec<i64> = line["addons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["unit_price"].as_i64().unwrap())
+        .collect();
     assert_eq!(picks, vec![1200, 1500]);
     // A paid line never grows the field.
     assert!(req["items"][1].get("staff_drink").is_none());
@@ -464,7 +679,12 @@ async fn the_order_line_carries_exactly_what_the_contract_says() {
     assert_eq!(req["tax_amount"], 2016);
     assert_eq!(req["total_amount"], 16416);
     // And no separate record-only op was queued for the drink.
-    assert!(core.store.pending().unwrap().iter().all(|i| i.op_type != "record_staff_drink"));
+    assert!(core
+        .store
+        .pending()
+        .unwrap()
+        .iter()
+        .all(|i| i.op_type != "record_staff_drink"));
 }
 
 // ── charge: the pool entry, offline, the LAN, the receipt ───────────────────
@@ -474,29 +694,49 @@ async fn charging_offline_writes_the_pool_entry_with_the_sale_and_tells_the_lan(
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed(&core, 3);
     let key = add_latte(&core, "Large", &[SYRUP_VANILLA], 2);
-    core.mark_staff_drink(None, key, "for the closers".into(), None).unwrap();
+    core.mark_staff_drink(None, key, "for the closers".into(), None)
+        .unwrap();
     let id = marked(&core)[0].staff_drink.as_ref().unwrap().id.clone();
     core.open_till(0, None).await.unwrap();
     let receipt = core.checkout(None, pay(10_000)).await.unwrap();
     assert!(receipt.queued_offline);
-    assert_eq!(receipt.staff_notice.as_deref(), Some("Staff drinks: 1 left today"));
+    assert_eq!(
+        receipt.staff_notice.as_deref(),
+        Some("Staff drinks: 1 left today")
+    );
 
     // The drink is counted the instant the sale is rung — 2 units.
     assert_eq!(core.staff_pool_today().unwrap().pool.used, 2);
     let drinks = core.staff_drinks_today().unwrap();
     assert_eq!(drinks.len(), 1);
-    assert_eq!((drinks[0].id.as_str(), drinks[0].quantity, drinks[0].note.as_str()), (id.as_str(), 2, "for the closers"));
-    assert_eq!((drinks[0].comp_minor, drinks[0].extras_minor), (Some(13000), Some(6000)));
+    assert_eq!(
+        (
+            drinks[0].id.as_str(),
+            drinks[0].quantity,
+            drinks[0].note.as_str()
+        ),
+        (id.as_str(), 2, "for the closers")
+    );
+    assert_eq!(
+        (drinks[0].comp_minor, drinks[0].extras_minor),
+        (Some(13000), Some(6000))
+    );
     assert!(drinks[0].queued, "it rides the queued sale");
-    let row = core.store.with_conn(|c| ledger::staff_drinks::raw(c, &id)).unwrap().unwrap();
+    let row = core
+        .store
+        .with_conn(|c| ledger::staff_drinks::raw(c, &id))
+        .unwrap()
+        .unwrap();
     assert_eq!(row["order_id"], receipt.local_order_id);
 
     // Published over the LAN as a drink, so the counter's other till counts it.
     let logged: i64 = core
         .store
-        .with_conn(|c| Ok(c.query_row(
+        .with_conn(|c| {
+            Ok(c.query_row(
             "SELECT COUNT(*) FROM lan_log WHERE event_type='staff_drink.recorded' AND data LIKE ?1",
-            [format!("%{id}%")], |r| r.get(0))?))
+            [format!("%{id}%")], |r| r.get(0))?)
+        })
         .unwrap();
     assert_eq!(logged, 1);
     // A peer applies exactly that payload and counts the same drink once.
@@ -510,7 +750,9 @@ async fn charging_offline_writes_the_pool_entry_with_the_sale_and_tells_the_lan(
 
     // Giving up on the sale gives the drinks back.
     let sale = receipt.local_order_id.clone();
-    core.store.with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE id=?1", [&sale])?)).unwrap();
+    core.store
+        .with_conn(|c| Ok(c.execute("UPDATE outbox SET status='dead' WHERE id=?1", [&sale])?))
+        .unwrap();
     // Throwing away a refused sale is a manager's act (CORE-W2-3).
     assert!(core
         .discard_outbox_item(sale, Some(crate::trust_tests::approval("approvals.review")))
@@ -528,8 +770,14 @@ async fn the_receipt_prints_the_normal_price_then_the_comp_as_a_line_discount() 
     let r = core.checkout(None, pay(10_000)).await.unwrap();
     let l = &r.lines[0];
     assert_eq!(l.line_total_minor, 11000, "normal price");
-    assert_eq!((l.staff_label.as_deref(), l.staff_comp_minor), (Some("Staff drink"), 6500));
-    assert_eq!(r.subtotal_minor, 4500, "the comp is already off the subtotal");
+    assert_eq!(
+        (l.staff_label.as_deref(), l.staff_comp_minor),
+        (Some("Staff drink"), 6500)
+    );
+    assert_eq!(
+        r.subtotal_minor, 4500,
+        "the comp is already off the subtotal"
+    );
 
     // The stored order projects the same way (the server's figures are NET:
     // the size part is off `line_total`, the syrup's part off the pick).
@@ -544,9 +792,18 @@ async fn the_receipt_prints_the_normal_price_then_the_comp_as_a_line_discount() 
     }), true))
     .expect("the server's order decodes");
     let again = crate::orders::order_to_receipt(&full, "en");
-    assert_eq!(again.lines[0].line_total_minor, 9000, "the size part goes back on: normal price");
+    assert_eq!(
+        again.lines[0].line_total_minor, 9000,
+        "the size part goes back on: normal price"
+    );
     // (the stub server comps 500 less than the till said: ITS figure prints)
-    assert_eq!((again.lines[0].staff_label.as_deref(), again.lines[0].staff_comp_minor), (Some("Staff drink"), 6000));
+    assert_eq!(
+        (
+            again.lines[0].staff_label.as_deref(),
+            again.lines[0].staff_comp_minor
+        ),
+        (Some("Staff drink"), 6000)
+    );
     assert_eq!(again.subtotal_minor, 5000);
 }
 
@@ -556,7 +813,10 @@ async fn the_receipt_prints_the_normal_price_then_the_comp_as_a_line_discount() 
 /// implements the staff-drink contract (names the pooled line and its comp,
 /// here deliberately 500 LESS than the till said, so adoption is visible).
 fn server_order(req: &Value, speaks: bool) -> Value {
-    let order_id = uuid::Uuid::new_v5(&uuid::Uuid::NAMESPACE_OID, req["idempotency_key"].to_string().as_bytes());
+    let order_id = uuid::Uuid::new_v5(
+        &uuid::Uuid::NAMESPACE_OID,
+        req["idempotency_key"].to_string().as_bytes(),
+    );
     let mut short = 0i64;
     let items: Vec<Value> = req["items"]
         .as_array()
@@ -629,7 +889,8 @@ async fn ring_a_staff_latte(core: &MadarCore) -> (String, checkout::ReceiptView)
     seed(core, 5);
     core.set_online(true);
     let key = add_latte(core, "Large", &[SYRUP_VANILLA], 1);
-    core.mark_staff_drink(None, key, "for Sara".into(), None).unwrap();
+    core.mark_staff_drink(None, key, "for Sara".into(), None)
+        .unwrap();
     let id = marked(core)[0].staff_drink.as_ref().unwrap().id.clone();
     core.open_till(0, None).await.unwrap();
     let receipt = core.checkout(None, pay(10_000)).await.unwrap();
@@ -647,22 +908,58 @@ async fn the_servers_figures_are_adopted_into_the_sale_and_the_drink() {
     // The sale's row now says what the SERVER stored.
     let row: Value = core
         .store
-        .with_conn(|c| Ok(c.query_row("SELECT raw FROM ledger_orders WHERE okey=?1", [&receipt.local_order_id], |r| r.get::<_, String>(0))?))
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT raw FROM ledger_orders WHERE okey=?1",
+                [&receipt.local_order_id],
+                |r| r.get::<_, String>(0),
+            )?)
+        })
         .map(|raw| serde_json::from_str(&raw).unwrap())
         .unwrap();
-    assert_eq!((row["subtotal"].as_i64(), row["total_amount"].as_i64()), (Some(3500), Some(3990)));
+    assert_eq!(
+        (row["subtotal"].as_i64(), row["total_amount"].as_i64()),
+        (Some(3500), Some(3990))
+    );
     // …and so does the drink: the server's comp, the rest as extras, linked to
     // the server's order.
-    let drink = core.store.with_conn(|c| ledger::staff_drinks::raw(c, &id)).unwrap().unwrap();
-    assert_eq!((drink["comp_minor"].as_i64(), drink["extras_minor"].as_i64()), (Some(6000), Some(3500)));
+    let drink = core
+        .store
+        .with_conn(|c| ledger::staff_drinks::raw(c, &id))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (drink["comp_minor"].as_i64(), drink["extras_minor"].as_i64()),
+        (Some(6000), Some(3500))
+    );
     assert_eq!(drink["order_id"], row["id"]);
     // No fallback: the contract server owns the drink's row.
-    assert!(stub.requests("/sync/replay").iter().all(|r| r.json()["op"] != "record_staff_drink"));
-    assert_eq!(core.staff_old_server_notice(receipt.local_order_id.clone()), None);
+    assert!(stub
+        .requests("/sync/replay")
+        .iter()
+        .all(|r| r.json()["op"] != "record_staff_drink"));
+    assert_eq!(
+        core.staff_old_server_notice(receipt.local_order_id.clone()),
+        None
+    );
     // The reprint shows the server's comp as the line discount.
-    let again = core.order_receipt_view(receipt.local_order_id).await.unwrap();
-    assert_eq!((again.lines[0].staff_comp_minor, again.lines[0].line_total_minor, again.subtotal_minor), (6000, 9000, 3500));
-    assert_eq!(core.staff_pool_today().unwrap().pool.used, 1, "counted once");
+    let again = core
+        .order_receipt_view(receipt.local_order_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            again.lines[0].staff_comp_minor,
+            again.lines[0].line_total_minor,
+            again.subtotal_minor
+        ),
+        (6000, 9000, 3500)
+    );
+    assert_eq!(
+        core.staff_pool_today().unwrap().pool.used,
+        1,
+        "counted once"
+    );
 }
 
 #[tokio::test]
@@ -675,7 +972,13 @@ async fn an_old_server_keeps_the_sale_records_the_drink_the_old_way_and_says_so(
     // The sale is there, exactly as that server priced it. Nothing was lost.
     let row: Value = core
         .store
-        .with_conn(|c| Ok(c.query_row("SELECT raw FROM ledger_orders WHERE okey=?1", [&receipt.local_order_id], |r| r.get::<_, String>(0))?))
+        .with_conn(|c| {
+            Ok(c.query_row(
+                "SELECT raw FROM ledger_orders WHERE okey=?1",
+                [&receipt.local_order_id],
+                |r| r.get::<_, String>(0),
+            )?)
+        })
         .map(|raw| serde_json::from_str(&raw).unwrap())
         .unwrap();
     assert_eq!(row["status"], "completed");
@@ -683,20 +986,37 @@ async fn an_old_server_keeps_the_sale_records_the_drink_the_old_way_and_says_so(
     assert_eq!(core.store.dead_count().unwrap(), 0);
 
     // The pool entry went through the record-only op, under the SAME id.
-    let sent: Vec<Value> = stub.requests("/sync/replay").iter().map(|r| r.json()).filter(|b| b["op"] == "record_staff_drink").collect();
+    let sent: Vec<Value> = stub
+        .requests("/sync/replay")
+        .iter()
+        .map(|r| r.json())
+        .filter(|b| b["op"] == "record_staff_drink")
+        .collect();
     assert_eq!(sent.len(), 1, "exactly one fallback record");
     let req = &sent[0]["request"];
     assert_eq!(req["id"], id);
     assert_eq!(req["note"], "for Sara");
     assert_eq!(req["menu_item_id"], LATTE);
     assert_eq!(req["order_id"], row["id"], "linked to the server's order");
-    assert!(req.get("comp_minor").is_none() && req.get("business_date").is_none(), "the old body, unchanged");
-    assert_eq!(core.staff_pool_today().unwrap().pool.used, 1, "one drink, not two");
+    assert!(
+        req.get("comp_minor").is_none() && req.get("business_date").is_none(),
+        "the old body, unchanged"
+    );
+    assert_eq!(
+        core.staff_pool_today().unwrap().pool.used,
+        1,
+        "one drink, not two"
+    );
 
     // And the teller is told plainly — on the done card's re-read and by key.
-    let said = core.staff_old_server_notice(receipt.local_order_id.clone()).expect("a notice");
+    let said = core
+        .staff_old_server_notice(receipt.local_order_id.clone())
+        .expect("a notice");
     assert!(said.contains("doesn't support free staff drinks"), "{said}");
-    let again = core.order_receipt_view(receipt.local_order_id).await.unwrap();
+    let again = core
+        .order_receipt_view(receipt.local_order_id)
+        .await
+        .unwrap();
     assert_eq!(again.staff_notice.as_deref(), Some(said.as_str()));
 }
 
@@ -731,14 +1051,20 @@ async fn a_teller_without_the_act_marks_with_a_managers_approval_and_it_rides_th
     // Grants loaded, the staff-drink act not among them — but it is one this
     // person may ask a manager for (the capability carries `approval = true`).
     if let Some(sess) = core.session.write().unwrap().as_mut() {
-        let caps = ["orders.create", "payments.create", "till.open"].map(String::from).to_vec();
+        let caps = ["orders.create", "payments.create", "till.open"]
+            .map(String::from)
+            .to_vec();
         sess.authz = Some(crate::session::AuthzGrants {
             capabilities: caps,
             ask_manager: vec![crate::staff_drink::CAP_STAFF_DRINK.into()],
             ..Default::default()
         });
     }
-    assert_eq!(core.staff_drink_access().outcome, "needs_approval", "never a wall: a manager can unlock it");
+    assert_eq!(
+        core.staff_drink_access().outcome,
+        "needs_approval",
+        "never a wall: a manager can unlock it"
+    );
     let key = add_latte(&core, "Small", &[SYRUP_VANILLA], 1);
     assert!(matches!(
         core.mark_staff_drink(None, key.clone(), "for Sara".into(), None),
@@ -754,18 +1080,35 @@ async fn a_teller_without_the_act_marks_with_a_managers_approval_and_it_rides_th
         percent_bps: None,
         token: None,
     };
-    assert!(core.mark_staff_drink(None, key.clone(), "for Sara".into(), Some(wrong.clone())).is_err(), "an approval for another act unlocks nothing");
+    assert!(
+        core.mark_staff_drink(None, key.clone(), "for Sara".into(), Some(wrong.clone()))
+            .is_err(),
+        "an approval for another act unlocks nothing"
+    );
     assert!(marked(&core).is_empty());
 
-    let ok = crate::approvals::ApprovalView { capability: crate::staff_drink::CAP_STAFF_DRINK.into(), ..wrong };
-    core.mark_staff_drink(None, key, "for Sara".into(), Some(ok.clone())).unwrap();
+    let ok = crate::approvals::ApprovalView {
+        capability: crate::staff_drink::CAP_STAFF_DRINK.into(),
+        ..wrong
+    };
+    core.mark_staff_drink(None, key, "for Sara".into(), Some(ok.clone()))
+        .unwrap();
     assert_eq!(marked(&core).len(), 1);
 
     // The approval is kept WITH the line and rides the sale's envelope.
     core.open_till(0, None).await.unwrap();
     core.checkout(None, pay(0)).await.unwrap();
-    let op = core.store.pending().unwrap().into_iter().find(|i| i.op_type == "create_order").unwrap();
+    let op = core
+        .store
+        .pending()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.op_type == "create_order")
+        .unwrap();
     let (env, _) = core.replay_envelope(&op).map_err(|_| "envelope").unwrap();
     assert_eq!(env["approval"]["id"], ok.id);
-    assert_eq!(env["approval"]["capability"], crate::staff_drink::CAP_STAFF_DRINK);
+    assert_eq!(
+        env["approval"]["capability"],
+        crate::staff_drink::CAP_STAFF_DRINK
+    );
 }

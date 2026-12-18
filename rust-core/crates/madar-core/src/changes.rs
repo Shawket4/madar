@@ -56,8 +56,22 @@ pub const ALL: &str = "*";
 
 /// Every logical table name a subscriber may see (besides [`ALL`]).
 pub const TABLES: &[&str] = &[
-    TILLS, ORDERS, CASH_MOVEMENTS, REFUNDS, OPEN_TICKETS, KITCHEN, DELIVERY, BOOKINGS, FLOOR, CATALOG,
-    PAYMENT_METHODS, OUTBOX, SYNC, TAPS, ORDER_FLOW, CUSTOMERS,
+    TILLS,
+    ORDERS,
+    CASH_MOVEMENTS,
+    REFUNDS,
+    OPEN_TICKETS,
+    KITCHEN,
+    DELIVERY,
+    BOOKINGS,
+    FLOOR,
+    CATALOG,
+    PAYMENT_METHODS,
+    OUTBOX,
+    SYNC,
+    TAPS,
+    ORDER_FLOW,
+    CUSTOMERS,
 ];
 
 /// The logical table a changefeed wire type lands in.
@@ -107,12 +121,26 @@ pub fn tables_for_op(op_type: &str) -> Vec<&'static str> {
         "void_ticket" | "void_ticket_line" => &[OPEN_TICKETS, FLOOR, KITCHEN][..],
         "bump_kitchen" | "unbump_kitchen" => &[KITCHEN][..],
         "seat_booking" | "no_show_booking" => &[BOOKINGS, FLOOR][..],
-        "swap_tables" | "create_table_transfer" | "cancel_table_transfer" | "fulfill_table_transfer"
-        | "clear_table" | "hold_table" | "release_table" => &[FLOOR][..],
+        "swap_tables"
+        | "create_table_transfer"
+        | "cancel_table_transfer"
+        | "fulfill_table_transfer"
+        | "clear_table"
+        | "hold_table"
+        | "release_table" => &[FLOOR][..],
         // A LAN peer's op mirrored here: its bills and kitchen work overlay the
         // boards. The Customers tab only for a customer op or a sale
         // (`lan_mirror_tables`), not for every bump.
-        "lan_mirror" => &[OPEN_TICKETS, KITCHEN, FLOOR, ORDERS, TILLS, CASH_MOVEMENTS, REFUNDS, ORDER_FLOW][..],
+        "lan_mirror" => &[
+            OPEN_TICKETS,
+            KITCHEN,
+            FLOOR,
+            ORDERS,
+            TILLS,
+            CASH_MOVEMENTS,
+            REFUNDS,
+            ORDER_FLOW,
+        ][..],
         _ => &[][..],
     });
     t
@@ -125,7 +153,12 @@ pub fn lan_mirror_tables(inner_op: &str) -> Vec<&'static str> {
     let mut t = tables_for_op("lan_mirror");
     if matches!(
         inner_op,
-        "create_customer" | "update_customer" | "create_order" | "void_order" | "refund_order" | "settle_open_ticket"
+        "create_customer"
+            | "update_customer"
+            | "create_order"
+            | "void_order"
+            | "refund_order"
+            | "settle_open_ticket"
             | "attach_customer"
     ) {
         t.push(CUSTOMERS);
@@ -263,7 +296,10 @@ mod tests {
         c.emit([TILLS, ORDERS]);
         c.emit([OUTBOX]);
         let got = sub.next(Duration::from_millis(10)).await.unwrap();
-        assert_eq!(got, vec![ORDERS.to_string(), OUTBOX.to_string(), TILLS.to_string()]);
+        assert_eq!(
+            got,
+            vec![ORDERS.to_string(), OUTBOX.to_string(), TILLS.to_string()]
+        );
     }
 
     #[tokio::test]
@@ -273,7 +309,10 @@ mod tests {
         for _ in 0..600 {
             c.emit([ORDERS]);
         }
-        assert_eq!(sub.next(Duration::ZERO).await.unwrap(), vec![ALL.to_string()]);
+        assert_eq!(
+            sub.next(Duration::ZERO).await.unwrap(),
+            vec![ALL.to_string()]
+        );
     }
 
     #[test]
@@ -302,7 +341,13 @@ mod tests {
 
     #[test]
     fn money_ops_touch_the_till() {
-        for op in ["create_order", "void_order", "refund_order", "cash_movement", "settle_open_ticket"] {
+        for op in [
+            "create_order",
+            "void_order",
+            "refund_order",
+            "cash_movement",
+            "settle_open_ticket",
+        ] {
             assert!(tables_for_op(op).contains(&TILLS), "{op}");
             assert!(tables_for_op(op).contains(&OUTBOX), "{op}");
         }

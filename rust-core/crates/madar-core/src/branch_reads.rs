@@ -19,7 +19,8 @@ use crate::error::CoreError;
 use crate::{changes, sync_pull, MadarCore};
 
 /// Row fields and the store key holding a legacy fill of each.
-pub(crate) const F_ROUTING: (&str, &str) = ("kitchen_routing_effective", crate::kds::K_ROUTING_MODE);
+pub(crate) const F_ROUTING: (&str, &str) =
+    ("kitchen_routing_effective", crate::kds::K_ROUTING_MODE);
 pub(crate) const F_STATIONS: (&str, &str) = ("kitchen_stations", "cache:kds_stations");
 pub(crate) const F_DELIVERY: (&str, &str) = ("delivery", "cache:delivery_settings");
 pub(crate) const F_LOYALTY: (&str, &str) = ("loyalty", crate::K_LOYALTY_SETTINGS);
@@ -54,34 +55,58 @@ impl FillState {
     pub(crate) fn reset(&self) {
         self.asked.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.tills.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        self.attempts.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.attempts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
     /// Has this till been filled since the feed last moved it? (`newest` = the
     /// newest feed seq the device now holds for the till.)
     pub(crate) fn till_filled(&self, till_id: &str, newest: i64) -> bool {
-        self.tills.lock().unwrap_or_else(|e| e.into_inner()).get(till_id).is_some_and(|at| newest <= *at)
+        self.tills
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(till_id)
+            .is_some_and(|at| newest <= *at)
     }
     /// `true` the first time it is asked this run; every later ask is `false`.
     pub(crate) fn first_settings_refetch(&self) -> bool {
-        !self.settings_refetch_tried.swap(true, std::sync::atomic::Ordering::SeqCst)
+        !self
+            .settings_refetch_tried
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
     }
     /// Start a till fill; `false` when one is already running.
     pub(crate) fn begin_fill(&self, till_id: &str) -> bool {
-        self.filling.lock().unwrap_or_else(|e| e.into_inner()).insert(till_id.to_string())
+        self.filling
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(till_id.to_string())
     }
     pub(crate) fn end_fill(&self, till_id: &str) {
-        self.filling.lock().unwrap_or_else(|e| e.into_inner()).remove(till_id);
+        self.filling
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(till_id);
     }
     /// Was this till filled successfully before (whatever the feed did since)?
     pub(crate) fn till_ever_filled(&self, till_id: &str) -> bool {
-        self.tills.lock().unwrap_or_else(|e| e.into_inner()).contains_key(till_id)
+        self.tills
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(till_id)
     }
     /// `true` the first time `key` is asked for this session.
     pub(crate) fn first_attempt(&self, key: &str) -> bool {
-        self.attempts.lock().unwrap_or_else(|e| e.into_inner()).insert(key.to_string())
+        self.attempts
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key.to_string())
     }
     pub(crate) fn mark_till_filled(&self, till_id: &str, newest: i64) {
-        self.tills.lock().unwrap_or_else(|e| e.into_inner()).insert(till_id.to_string(), newest);
+        self.tills
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(till_id.to_string(), newest);
     }
 }
 
@@ -103,40 +128,66 @@ impl<T> Source<T> {
 
 impl MadarCore {
     /// A branch settings field: the synced row's, else the stored legacy fill.
-    pub(crate) fn branch_field<T: DeserializeOwned>(&self, field: (&'static str, &'static str)) -> Result<Source<T>, CoreError> {
+    pub(crate) fn branch_field<T: DeserializeOwned>(
+        &self,
+        field: (&'static str, &'static str),
+    ) -> Result<Source<T>, CoreError> {
         let branch = self.session_branch_id()?;
         if let Some(v) = sync_pull::branch_setting(&self.store, &branch, field.0) {
-            return Ok(Source::Feed(if v.is_null() { None } else { serde_json::from_value(v).ok() }));
+            return Ok(Source::Feed(if v.is_null() {
+                None
+            } else {
+                serde_json::from_value(v).ok()
+            }));
         }
         let raw = self.store.kv_get(field.1).ok().flatten();
         Ok(Source::Fill(raw.and_then(|r| {
             // A legacy fill is stored as the value itself, or (older builds) a
             // one-element list of it.
             let v: Value = serde_json::from_str(&r).unwrap_or(Value::String(r));
-            serde_json::from_value::<T>(v.clone())
-                .ok()
-                .or_else(|| v.as_array().and_then(|a| a.first()).and_then(|x| serde_json::from_value(x.clone()).ok()))
+            serde_json::from_value::<T>(v.clone()).ok().or_else(|| {
+                v.as_array()
+                    .and_then(|a| a.first())
+                    .and_then(|x| serde_json::from_value(x.clone()).ok())
+            })
         })))
     }
 
     /// Fill a field the feed does not carry, once, in the background. `fetch`
     /// returns the value to store (serialised as the read expects it).
-    pub(crate) fn fill_branch_field_once<F, Fut>(&self, field: (&'static str, &'static str), fetch: F)
-    where
+    pub(crate) fn fill_branch_field_once<F, Fut>(
+        &self,
+        field: (&'static str, &'static str),
+        fetch: F,
+    ) where
         F: FnOnce(std::sync::Arc<MadarCore>, String) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = Result<Value, CoreError>> + Send + 'static,
     {
-        let Ok(branch) = self.session_branch_id() else { return };
+        let Ok(branch) = self.session_branch_id() else {
+            return;
+        };
         if sync_pull::branch_setting(&self.store, &branch, field.0).is_some()
             || !self.current_session().map(|s| s.online).unwrap_or(false)
-            || self.scheduler.manual.load(std::sync::atomic::Ordering::SeqCst)
+            || self
+                .scheduler
+                .manual
+                .load(std::sync::atomic::Ordering::SeqCst)
         {
             return;
         }
-        if !self.branch_fills.asked.lock().unwrap_or_else(|e| e.into_inner()).insert(field.0) {
+        if !self
+            .branch_fills
+            .asked
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(field.0)
+        {
             return;
         }
-        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current()) else { return };
+        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
         handle.spawn(async move {
             if let Ok(v) = fetch(me.clone(), branch).await {
                 if me.store.kv_put(field.1, &v.to_string()).is_ok() {
@@ -149,7 +200,9 @@ impl MadarCore {
     /// After a manager's write the server re-emits the settings row; until the
     /// next pull brings it, the local row carries the answer the write returned.
     pub(crate) fn patch_branch_field(&self, field: (&'static str, &'static str), value: &Value) {
-        let Ok(branch) = self.session_branch_id() else { return };
+        let Ok(branch) = self.session_branch_id() else {
+            return;
+        };
         if sync_pull::branch_setting(&self.store, &branch, field.0).is_some() {
             let _ = sync_pull::patch_branch_setting(&self.store, &branch, field.0, value);
         } else {

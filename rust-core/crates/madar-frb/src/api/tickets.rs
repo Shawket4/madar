@@ -113,7 +113,14 @@ impl MadarBridge {
         customer_id: Option<String>,
     ) -> Result<TicketFiredView, MadarError> {
         self.inner
-            .fire_ticket(table_id, customer_name, notes, guest_count, booking_id, customer_id)
+            .fire_ticket(
+                table_id,
+                customer_name,
+                notes,
+                guest_count,
+                booking_id,
+                customer_id,
+            )
             .await
             .map_err(MadarError::from)
     }

@@ -79,7 +79,10 @@ impl Args {
 pub enum Cmd {
     Run(Args),
     /// Put a swap a power cut interrupted right, and nothing else.
-    Recover { install: PathBuf, root: PathBuf },
+    Recover {
+        install: PathBuf,
+        root: PathBuf,
+    },
 }
 
 /// The helper's arguments (without the program name).
@@ -98,14 +101,29 @@ pub fn parse(argv: Vec<OsString>) -> Result<Cmd, String> {
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    let path = |k: &str| v.get(k).map(PathBuf::from).ok_or_else(|| format!("{k} is missing"));
-    let text = |k: &str| v.get(k).map(|s| s.to_string_lossy().into_owned()).ok_or_else(|| format!("{k} is missing"));
+    let path = |k: &str| {
+        v.get(k)
+            .map(PathBuf::from)
+            .ok_or_else(|| format!("{k} is missing"))
+    };
+    let text = |k: &str| {
+        v.get(k)
+            .map(|s| s.to_string_lossy().into_owned())
+            .ok_or_else(|| format!("{k} is missing"))
+    };
     if recover {
-        return Ok(Cmd::Recover { install: path("--install")?, root: path("--root")? });
+        return Ok(Cmd::Recover {
+            install: path("--install")?,
+            root: path("--root")?,
+        });
     }
-    let contract: u32 = text("--contract")?.parse().map_err(|_| "--contract is not a number".to_string())?;
+    let contract: u32 = text("--contract")?
+        .parse()
+        .map_err(|_| "--contract is not a number".to_string())?;
     if contract == 0 || contract > CONTRACT {
-        return Err(format!("contract {contract} is newer than this helper's {CONTRACT}"));
+        return Err(format!(
+            "contract {contract} is newer than this helper's {CONTRACT}"
+        ));
     }
     let mode = match text("--mode")?.as_str() {
         "restart" => Mode::Restart,
@@ -113,7 +131,9 @@ pub fn parse(argv: Vec<OsString>) -> Result<Cmd, String> {
         m => return Err(format!("unknown mode {m}")),
     };
     let args = Args {
-        pid: text("--pid")?.parse().map_err(|_| "--pid is not a number".to_string())?,
+        pid: text("--pid")?
+            .parse()
+            .map_err(|_| "--pid is not a number".to_string())?,
         install: path("--install")?,
         exe: text("--exe")?,
         root: path("--root")?,
@@ -162,7 +182,10 @@ pub struct Outcome {
 }
 
 fn out(result: &'static str, detail: impl Into<Option<String>>) -> Outcome {
-    Outcome { result, detail: detail.into() }
+    Outcome {
+        result,
+        detail: detail.into(),
+    }
 }
 
 fn now() -> String {
@@ -187,7 +210,11 @@ fn stamp(at: time::OffsetDateTime) -> String {
 /// One line in `<root>/update.log`.
 pub fn log(root: &Path, line: &str) {
     let _ = fs::create_dir_all(root);
-    if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(root.join("update.log")) {
+    if let Ok(mut f) = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(root.join("update.log"))
+    {
         let _ = writeln!(f, "{} helper {line}", now());
     }
 }
@@ -226,7 +253,13 @@ pub fn recover_journal(install: &Path, root: &Path) -> Option<&'static str> {
     } else if fs::rename(root.join("failed"), install).is_ok() {
         Some("restored the last build")
     } else {
-        log(root, &format!("recover: {} is missing and nothing could be put back", install.display()));
+        log(
+            root,
+            &format!(
+                "recover: {} is missing and nothing could be put back",
+                install.display()
+            ),
+        );
         return Some("nothing to restore");
     };
     if let Some(f) = fixed {
@@ -236,7 +269,11 @@ pub fn recover_journal(install: &Path, root: &Path) -> Option<&'static str> {
     fixed
 }
 
-fn retry(tries: u32, pause: Duration, mut f: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+fn retry(
+    tries: u32,
+    pause: Duration,
+    mut f: impl FnMut() -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let mut last = None;
     for i in 0..tries.max(1) {
         match f() {
@@ -280,7 +317,9 @@ fn app_like(name: &str) -> bool {
 }
 
 fn carry_over(a: &Args) {
-    let Ok(entries) = fs::read_dir(a.previous()) else { return };
+    let Ok(entries) = fs::read_dir(a.previous()) else {
+        return;
+    };
     for e in entries.flatten() {
         let name = e.file_name();
         let s = name.to_string_lossy();
@@ -302,7 +341,9 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
     #[cfg(windows)]
     {
         use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
-        use windows_sys::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+        };
         // SAFETY: plain Win32 calls on a handle this function owns and closes.
         unsafe {
             let h = OpenProcess(PROCESS_SYNCHRONIZE, 0, pid);
@@ -342,7 +383,9 @@ pub fn wait_for_exit(pid: u32, timeout: Duration) -> bool {
 pub fn quiet_errors() {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX};
+        use windows_sys::Win32::System::Diagnostics::Debug::{
+            SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
+        };
         // SAFETY: sets this process's error mode; no pointers involved.
         unsafe {
             SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
@@ -360,7 +403,11 @@ fn spawn_app(cmd: &mut Command, verify: bool) -> std::io::Result<Child> {
         const CREATE_DEFAULT_ERROR_MODE: u32 = 0x0400_0000;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
-        let base = if verify { CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW } else { CREATE_NEW_PROCESS_GROUP | CREATE_DEFAULT_ERROR_MODE };
+        let base = if verify {
+            CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW
+        } else {
+            CREATE_NEW_PROCESS_GROUP | CREATE_DEFAULT_ERROR_MODE
+        };
         cmd.creation_flags(base | CREATE_BREAKAWAY_FROM_JOB);
         if let Ok(c) = cmd.spawn() {
             return Ok(c);
@@ -384,7 +431,9 @@ fn app_command(a: &Args) -> Command {
     if a.install.as_os_str().len() < MAX_WORKING_DIR {
         cmd.current_dir(&a.install);
     }
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     cmd
 }
 
@@ -392,15 +441,23 @@ fn app_command(a: &Args) -> Command {
 fn relaunch_old(a: &Args, o: Outcome) -> Outcome {
     if a.mode == Mode::Restart && a.install.join(&a.exe).is_file() {
         match spawn_app(&mut app_command(a), false) {
-            Ok(c) => log(&a.root, &format!("started the installed build again (pid {})", c.id())),
-            Err(e) => log(&a.root, &format!("could not start the installed build: {e}")),
+            Ok(c) => log(
+                &a.root,
+                &format!("started the installed build again (pid {})", c.id()),
+            ),
+            Err(e) => log(
+                &a.root,
+                &format!("could not start the installed build: {e}"),
+            ),
         }
     }
     o
 }
 
 fn marker_ok(a: &Args) -> bool {
-    fs::read_to_string(a.boot_ok()).map(|s| s.trim() == a.expect).unwrap_or(false)
+    fs::read_to_string(a.boot_ok())
+        .map(|s| s.trim() == a.expect)
+        .unwrap_or(false)
 }
 
 fn launch_and_verify(a: &Args, t: &Timeouts) -> Result<(), String> {
@@ -410,7 +467,10 @@ fn launch_and_verify(a: &Args, t: &Timeouts) -> Result<(), String> {
     }
     let mut child = spawn_app(&mut cmd, a.mode == Mode::Close)
         .map_err(|e| format!("could not start {}: {e}", a.install.join(&a.exe).display()))?;
-    log(&a.root, &format!("started the new build (pid {}, {:?})", child.id(), a.mode));
+    log(
+        &a.root,
+        &format!("started the new build (pid {}, {:?})", child.id(), a.mode),
+    );
     let deadline = Instant::now() + t.verify;
     loop {
         if marker_ok(a) {
@@ -433,7 +493,9 @@ fn launch_and_verify(a: &Args, t: &Timeouts) -> Result<(), String> {
                 if marker_ok(a) {
                     return Ok(());
                 }
-                return Err(format!("the new build exited ({status}) before its core started"));
+                return Err(format!(
+                    "the new build exited ({status}) before its core started"
+                ));
             }
             Ok(None) => {}
             Err(e) => return Err(format!("could not watch the new build: {e}")),
@@ -441,7 +503,10 @@ fn launch_and_verify(a: &Args, t: &Timeouts) -> Result<(), String> {
         if Instant::now() >= deadline {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("the new build did not start within {} s", t.verify.as_secs()));
+            return Err(format!(
+                "the new build did not start within {} s",
+                t.verify.as_secs()
+            ));
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -461,7 +526,10 @@ pub fn run(a: &Args, t: &Timeouts) -> Outcome {
         ),
     );
     if let Some(f) = recover_journal(&a.install, &a.root) {
-        log(&a.root, &format!("an interrupted swap was put right first: {f}"));
+        log(
+            &a.root,
+            &format!("an interrupted swap was put right first: {f}"),
+        );
     }
     let o = swap(a, t);
     let j = serde_json::json!({
@@ -472,17 +540,37 @@ pub fn run(a: &Args, t: &Timeouts) -> Outcome {
         "helper": env!("CARGO_PKG_VERSION"),
     });
     let _ = write_atomic(&a.result_file(), &j.to_string());
-    log(&a.root, &format!("result {}{}", o.result, o.detail.as_deref().map(|d| format!(": {d}")).unwrap_or_default()));
+    log(
+        &a.root,
+        &format!(
+            "result {}{}",
+            o.result,
+            o.detail
+                .as_deref()
+                .map(|d| format!(": {d}"))
+                .unwrap_or_default()
+        ),
+    );
     o
 }
 
 fn swap(a: &Args, t: &Timeouts) -> Outcome {
     if !wait_for_exit(a.pid, t.app_exit) {
-        return out("app_still_running", format!("pid {} still running after {} s", a.pid, t.app_exit.as_secs()));
+        return out(
+            "app_still_running",
+            format!(
+                "pid {} still running after {} s",
+                a.pid,
+                t.app_exit.as_secs()
+            ),
+        );
     }
     let staged = a.staged();
     if !staged.join(&a.exe).is_file() {
-        return relaunch_old(a, out("failed", format!("nothing staged at {}", staged.display())));
+        return relaunch_old(
+            a,
+            out("failed", format!("nothing staged at {}", staged.display())),
+        );
     }
     if !a.install.join(&a.exe).is_file() {
         return out("failed", format!("no {} in {}", a.exe, a.install.display()));
@@ -491,25 +579,58 @@ fn swap(a: &Args, t: &Timeouts) -> Outcome {
         return out("failed", "the install folder has no parent".to_string());
     };
     if let Err(e) = probe(parent) {
-        return relaunch_old(a, out("blocked", format!("may not write in {}: {e}", parent.display())));
+        return relaunch_old(
+            a,
+            out(
+                "blocked",
+                format!("may not write in {}: {e}", parent.display()),
+            ),
+        );
     }
     if let Err(e) = clear(&a.previous()) {
-        return relaunch_old(a, out("failed", format!("could not clear the last previous build: {e}")));
+        return relaunch_old(
+            a,
+            out(
+                "failed",
+                format!("could not clear the last previous build: {e}"),
+            ),
+        );
     }
     let _ = clear(&a.failed());
 
     write_journal(a, "swapping");
-    if let Err(e) = retry(t.rename_tries, t.pause, || fs::rename(&a.install, a.previous())) {
+    if let Err(e) = retry(t.rename_tries, t.pause, || {
+        fs::rename(&a.install, a.previous())
+    }) {
         clear_journal(&a.root);
-        return relaunch_old(a, out("busy", format!("could not move the installed build aside: {e}")));
+        return relaunch_old(
+            a,
+            out(
+                "busy",
+                format!("could not move the installed build aside: {e}"),
+            ),
+        );
     }
     if let Err(e) = retry(t.rename_tries, t.pause, || fs::rename(&staged, &a.install)) {
-        return match retry(t.restore_tries, t.pause, || fs::rename(a.previous(), &a.install)) {
+        return match retry(t.restore_tries, t.pause, || {
+            fs::rename(a.previous(), &a.install)
+        }) {
             Ok(()) => {
                 clear_journal(&a.root);
-                relaunch_old(a, out("failed", format!("could not move the new build in ({e}); the installed build is back")))
+                relaunch_old(
+                    a,
+                    out(
+                        "failed",
+                        format!(
+                            "could not move the new build in ({e}); the installed build is back"
+                        ),
+                    ),
+                )
             }
-            Err(e2) => out("broken", format!("could not move the new build in ({e}) nor the old one back ({e2})")),
+            Err(e2) => out(
+                "broken",
+                format!("could not move the new build in ({e}) nor the old one back ({e2})"),
+            ),
         };
     }
     log(&a.root, "swapped; verifying the new build");
@@ -523,14 +644,27 @@ fn swap(a: &Args, t: &Timeouts) -> Outcome {
         }
         Err(why) => {
             log(&a.root, &format!("{why}; putting the previous build back"));
-            if let Err(e) = retry(t.rename_tries, t.pause, || fs::rename(&a.install, a.failed())) {
+            if let Err(e) = retry(t.rename_tries, t.pause, || {
+                fs::rename(&a.install, a.failed())
+            }) {
                 clear_journal(&a.root);
-                return out("failed", format!("{why}; and the new build could not be moved aside: {e}"));
+                return out(
+                    "failed",
+                    format!("{why}; and the new build could not be moved aside: {e}"),
+                );
             }
-            if let Err(e) = retry(t.restore_tries, t.pause, || fs::rename(a.previous(), &a.install)) {
+            if let Err(e) = retry(t.restore_tries, t.pause, || {
+                fs::rename(a.previous(), &a.install)
+            }) {
                 // The install folder must exist: the new build back is better than none.
                 let back = fs::rename(a.failed(), &a.install);
-                return out("broken", format!("{why}; the previous build could not come back ({e}); new build back: {}", back.is_ok()));
+                return out(
+                    "broken",
+                    format!(
+                        "{why}; the previous build could not come back ({e}); new build back: {}",
+                        back.is_ok()
+                    ),
+                );
             }
             clear_journal(&a.root);
             let _ = fs::write(a.bad_marker(), why.as_bytes());
@@ -544,19 +678,37 @@ mod stamp_tests {
     use super::stamp;
     use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
 
-    fn at(ymd: (i32, Month, u8), hms: (u8, u8, u8), nanos: u32, offset_h: i8) -> time::OffsetDateTime {
+    fn at(
+        ymd: (i32, Month, u8),
+        hms: (u8, u8, u8),
+        nanos: u32,
+        offset_h: i8,
+    ) -> time::OffsetDateTime {
         let date = Date::from_calendar_date(ymd.0, ymd.1, ymd.2).unwrap();
         let time = Time::from_hms_nano(hms.0, hms.1, hms.2, nanos).unwrap();
-        PrimitiveDateTime::new(date, time).assume_offset(UtcOffset::from_hms(offset_h, 0, 0).unwrap())
+        PrimitiveDateTime::new(date, time)
+            .assume_offset(UtcOffset::from_hms(offset_h, 0, 0).unwrap())
     }
 
     /// Recorded from chrono 0.4.45: `to_rfc3339_opts(SecondsFormat::Secs, true)`
     /// of the same instants as `DateTime<Utc>`.
     #[test]
     fn a_log_stamp_is_what_chrono_wrote() {
-        assert_eq!(stamp(at((2026, Month::December, 11), (9, 7, 55), 999_000_000, 3)), "2026-12-11T06:07:55Z");
-        assert_eq!(stamp(at((2026, Month::December, 11), (9, 7, 55), 0, 0)), "2026-12-11T09:07:55Z");
-        assert_eq!(stamp(at((99, Month::January, 2), (3, 4, 5), 500_000_000, 0)), "0099-01-02T03:04:05Z");
-        assert_eq!(stamp(at((2026, Month::June, 1), (0, 0, 0), 1, 0)), "2026-06-01T00:00:00Z");
+        assert_eq!(
+            stamp(at((2026, Month::December, 11), (9, 7, 55), 999_000_000, 3)),
+            "2026-12-11T06:07:55Z"
+        );
+        assert_eq!(
+            stamp(at((2026, Month::December, 11), (9, 7, 55), 0, 0)),
+            "2026-12-11T09:07:55Z"
+        );
+        assert_eq!(
+            stamp(at((99, Month::January, 2), (3, 4, 5), 500_000_000, 0)),
+            "0099-01-02T03:04:05Z"
+        );
+        assert_eq!(
+            stamp(at((2026, Month::June, 1), (0, 0, 0), 1, 0)),
+            "2026-06-01T00:00:00Z"
+        );
     }
 }

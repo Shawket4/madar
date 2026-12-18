@@ -123,8 +123,13 @@ async fn a_flagged_offline_sale_is_listed_at_the_till_and_one_pin_clears_it() {
         .into_iter()
         .find(|i| i.base_price_minor > 1_000)
         .expect("an item over 10.00");
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor)
-        .expect("add");
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .expect("add");
     core.apply_discount(None, "manual_amount".into(), None, Some(500), None, None)
         .expect("within the cap, offline");
 
@@ -169,7 +174,10 @@ async fn a_flagged_offline_sale_is_listed_at_the_till_and_one_pin_clears_it() {
     // indicator keeps whatever it last knew) rather than erroring at them.
     let refused_pull = core.refresh_review_flags().await;
     assert!(
-        matches!(refused_pull, Err(madar_core::error::CoreError::Forbidden { .. })),
+        matches!(
+            refused_pull,
+            Err(madar_core::error::CoreError::Forbidden { .. })
+        ),
         "{refused_pull:?}"
     );
 
@@ -196,7 +204,11 @@ async fn a_flagged_offline_sale_is_listed_at_the_till_and_one_pin_clears_it() {
             .expect("cleared from a teller's till");
         (r.get(0), r.get(1))
     };
-    assert_eq!(by, Some(manager_id), "recorded under the APPROVER, not the teller");
+    assert_eq!(
+        by,
+        Some(manager_id),
+        "recorded under the APPROVER, not the teller"
+    );
     assert!(note.unwrap_or_default().contains(&manager_id.to_string()));
     core.logout(false).ok();
 
@@ -215,7 +227,10 @@ async fn a_flagged_offline_sale_is_listed_at_the_till_and_one_pin_clears_it() {
     let flag = (flag2, flag.1, flag.2);
 
     let mgr_core = signed_in_pin(&fx.base, &db, &manager, &fx.branch, "864210").await;
-    let n = mgr_core.refresh_review_flags().await.expect("pull the flags");
+    let n = mgr_core
+        .refresh_review_flags()
+        .await
+        .expect("pull the flags");
     assert!(n >= 1, "the flag reached the till");
     let view = mgr_core.pending_manager_actions();
     let listed = view
@@ -249,7 +264,10 @@ async fn a_flagged_offline_sale_is_listed_at_the_till_and_one_pin_clears_it() {
         (r.get(0), r.get(1))
     };
     assert_eq!(reviewed_by, Some(manager_id));
-    assert!(note.unwrap_or_default().contains(&manager), "the note names the approver");
+    assert!(
+        note.unwrap_or_default().contains(&manager),
+        "the note names the approver"
+    );
 
     // Idempotent: the same batch again clears nothing more and never errors.
     mgr_core.refresh_review_flags().await.expect("pull");

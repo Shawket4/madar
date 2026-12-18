@@ -108,8 +108,7 @@ pub(crate) fn combo_view_for(
     pricing: &PricingMirror,
 ) -> madar_catalog::combo::ComboView {
     let view = pricing.view_for(combo_item, &[]);
-    let price =
-        madar_catalog::unit_price(&view.item, None).unwrap_or(combo_item.base_price_minor);
+    let price = madar_catalog::unit_price(&view.item, None).unwrap_or(combo_item.base_price_minor);
     madar_catalog::combo::ComboView {
         id: def.id.clone(),
         price,

@@ -32,7 +32,13 @@ pub struct _UpdateStatusView {
 impl MadarBridge {
     /// Who this build is, once after boot. `enabled`: a Windows release build.
     #[frb(sync)]
-    pub fn update_configure(&self, app: String, version: String, build: i64, enabled: bool) -> UpdateStatusView {
+    pub fn update_configure(
+        &self,
+        app: String,
+        version: String,
+        build: i64,
+        enabled: bool,
+    ) -> UpdateStatusView {
         self.inner.update_configure(app, version, build, enabled)
     }
 

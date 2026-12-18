@@ -91,7 +91,11 @@ pub(crate) fn after_poll(current: Duration, applied: Option<u32>) -> Duration {
 /// busy minute (it has nothing to fall back FROM); one with a stream starts
 /// quick (its stream just went down).
 pub(crate) fn first_poll_interval(stream_less: bool) -> Duration {
-    if stream_less { FREE_POLL_BUSY } else { POLL_MIN }
+    if stream_less {
+        FREE_POLL_BUSY
+    } else {
+        POLL_MIN
+    }
 }
 
 /// The stream-less (Free) schedule: changes keep the minute beat, nothing new
@@ -142,7 +146,11 @@ pub(crate) struct SchedulerState {
 fn uptime_ms() -> u64 {
     use std::sync::OnceLock;
     static START: OnceLock<std::time::Instant> = OnceLock::new();
-    START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64 + 1
+    START
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_millis() as u64
+        + 1
 }
 
 impl MadarCore {
@@ -213,7 +221,8 @@ impl MadarCore {
         if self.scheduler.nudge_pending.swap(true, Ordering::SeqCst) {
             return;
         }
-        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current()) else {
+        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current())
+        else {
             self.scheduler.nudge_pending.store(false, Ordering::SeqCst);
             return;
         };
@@ -232,7 +241,8 @@ impl MadarCore {
             self.scheduler.nudges_wanted.fetch_add(1, Ordering::SeqCst);
             return;
         }
-        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current()) else {
+        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current())
+        else {
             return;
         };
         let weak: Weak<MadarCore> = Arc::downgrade(&me);
@@ -255,7 +265,8 @@ impl MadarCore {
         if self.scheduler.poll_running.swap(true, Ordering::SeqCst) {
             return;
         }
-        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current()) else {
+        let (Some(me), Ok(handle)) = (self.self_arc(), tokio::runtime::Handle::try_current())
+        else {
             self.scheduler.poll_running.store(false, Ordering::SeqCst);
             return;
         };
@@ -314,7 +325,8 @@ impl EventListener for SyncNudgeListener {
     fn on_event(&self, event: RealtimeEvent) {
         if let Some(core) = self.core.upgrade() {
             core.mark_realtime_activity();
-            core.store.emit_changes(crate::changes::tables_for_event(&event.event_type));
+            core.store
+                .emit_changes(crate::changes::tables_for_event(&event.event_type));
             core.nudge_sync();
         }
         self.inner.on_event(event);
@@ -342,7 +354,10 @@ mod tests {
 
     #[test]
     fn a_connected_but_silent_stream_does_not_hold_the_poll_off() {
-        assert!(poll_skips(true, 0), "a live, talking stream: no poll needed");
+        assert!(
+            poll_skips(true, 0),
+            "a live, talking stream: no poll needed"
+        );
         assert!(
             poll_skips(true, REALTIME_SILENCE_GRACE.as_millis() as u64),
             "at the grace it is still trusted"
@@ -362,26 +377,53 @@ mod tests {
         }
         assert_eq!(d, POLL_MAX, "nothing new: once a minute");
         assert_eq!(after_poll(d, Some(3)), POLL_MIN, "changes: the quick beat");
-        assert_eq!(after_poll(POLL_MIN, None), Duration::from_secs(10), "a failure backs off");
+        assert_eq!(
+            after_poll(POLL_MIN, None),
+            Duration::from_secs(10),
+            "a failure backs off"
+        );
     }
 
     #[test]
     fn a_free_till_polls_each_minute_while_busy_and_every_five_minutes_idle() {
         let mut d = first_poll_interval(true);
-        assert_eq!(d, Duration::from_secs(60), "no stream: start on the minute, as before");
+        assert_eq!(
+            d,
+            Duration::from_secs(60),
+            "no stream: start on the minute, as before"
+        );
         let mut seen = vec![d];
         for _ in 0..5 {
             d = poll_after(true, d, Some(0));
             seen.push(d);
         }
         let secs: Vec<u64> = seen.iter().map(|d| d.as_secs()).collect();
-        assert_eq!(secs, [60, 120, 240, 300, 300, 300], "idle: back off to five minutes and stay");
-        assert_eq!(poll_after(true, d, Some(2)), FREE_POLL_BUSY, "a change found: back to the minute");
-        assert_eq!(poll_after(true, FREE_POLL_BUSY, None), Duration::from_secs(120), "a failure backs off too");
-        assert_eq!(poll_after(true, FREE_POLL_IDLE_MAX, None), FREE_POLL_IDLE_MAX, "capped while offline");
+        assert_eq!(
+            secs,
+            [60, 120, 240, 300, 300, 300],
+            "idle: back off to five minutes and stay"
+        );
+        assert_eq!(
+            poll_after(true, d, Some(2)),
+            FREE_POLL_BUSY,
+            "a change found: back to the minute"
+        );
+        assert_eq!(
+            poll_after(true, FREE_POLL_BUSY, None),
+            Duration::from_secs(120),
+            "a failure backs off too"
+        );
+        assert_eq!(
+            poll_after(true, FREE_POLL_IDLE_MAX, None),
+            FREE_POLL_IDLE_MAX,
+            "capped while offline"
+        );
         // Twelve idle requests an hour instead of sixty.
         assert_eq!(3600 / FREE_POLL_IDLE_MAX.as_secs(), 12);
-        assert!(FREE_FRESH_FOR > FREE_POLL_IDLE_MAX, "a till between two idle beats reads fresh");
+        assert!(
+            FREE_FRESH_FOR > FREE_POLL_IDLE_MAX,
+            "a till between two idle beats reads fresh"
+        );
     }
 
     #[test]
@@ -391,7 +433,10 @@ mod tests {
         for _ in 0..10 {
             d = poll_after(false, d, Some(0));
         }
-        assert_eq!(d, POLL_MAX, "paid, stream down: still once a minute at most");
+        assert_eq!(
+            d, POLL_MAX,
+            "paid, stream down: still once a minute at most"
+        );
         assert_eq!(poll_after(false, d, Some(1)), POLL_MIN);
         // Free -> Paid while idle at five minutes: the paid ceiling holds at once.
         assert_eq!(poll_after(false, FREE_POLL_IDLE_MAX, Some(0)), POLL_MAX);

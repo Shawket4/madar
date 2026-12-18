@@ -5,7 +5,9 @@ use flutter_rust_bridge::frb;
 
 use madar_core::checkout::ReceiptView;
 pub use madar_core::kds::ChitPrinterTarget;
-pub use madar_core::receipt::{CartKitchenChit, CartLineChit, ChitLineView, KitchenChit, KitchenSlip, KitchenSlipItem};
+pub use madar_core::receipt::{
+    CartKitchenChit, CartLineChit, ChitLineView, KitchenChit, KitchenSlip, KitchenSlipItem,
+};
 use madar_core::till::TillReportView;
 
 use crate::api::bridge::MadarBridge;
@@ -66,7 +68,8 @@ impl MadarBridge {
         table_label: Option<String>,
         ticket_ref: Option<String>,
     ) -> Vec<KitchenChit> {
-        self.inner.kitchen_chits_for_line(line, table_label, ticket_ref)
+        self.inner
+            .kitchen_chits_for_line(line, table_label, ticket_ref)
     }
 
     /// A fired round's automatic chits for one of its lines, each dish routed
@@ -82,7 +85,8 @@ impl MadarBridge {
         width: u32,
         till_brand: PrinterBrand,
     ) -> Vec<CartLineChit> {
-        self.inner.kitchen_round_chits(line, table_label, ticket_ref, width, till_brand)
+        self.inner
+            .kitchen_round_chits(line, table_label, ticket_ref, width, till_brand)
     }
 
     /// A round chit's slip rendered again for another printer (its station's
@@ -116,7 +120,16 @@ impl MadarBridge {
         sold_by: Option<String>,
     ) -> Result<CartLineChit, MadarError> {
         self.inner
-            .cart_line_chit(table_id, line_key, table_label, ticket_ref, dine_in, width, till_brand, sold_by)
+            .cart_line_chit(
+                table_id,
+                line_key,
+                table_label,
+                ticket_ref,
+                dine_in,
+                width,
+                till_brand,
+                sold_by,
+            )
             .map_err(MadarError::from)
     }
 
@@ -143,7 +156,17 @@ impl MadarBridge {
         sold_by: Option<String>,
     ) -> Result<Vec<CartLineChit>, MadarError> {
         self.inner
-            .auto_kitchen_chits(lines, table_label, ticket_ref, dine_in, order_note, kitchen_note, width, till_brand, sold_by)
+            .auto_kitchen_chits(
+                lines,
+                table_label,
+                ticket_ref,
+                dine_in,
+                order_note,
+                kitchen_note,
+                width,
+                till_brand,
+                sold_by,
+            )
             .map_err(MadarError::from)
     }
 
@@ -157,7 +180,9 @@ impl MadarBridge {
     /// Set this till's say on automatic kitchen chits (Settings > Printer).
     /// Anything but `follow` / `always` / `never` is refused.
     pub fn set_kitchen_chit_override(&self, value: String) -> Result<(), MadarError> {
-        self.inner.set_kitchen_chit_override(value).map_err(MadarError::from)
+        self.inner
+            .set_kitchen_chit_override(value)
+            .map_err(MadarError::from)
     }
 
     /// ONE cart line's RECIPE CARD: the line's kitchen chit (same routing and
@@ -178,7 +203,15 @@ impl MadarBridge {
         till_brand: PrinterBrand,
     ) -> Result<CartLineChit, MadarError> {
         self.inner
-            .cart_line_recipe_chit(table_id, line_key, table_label, ticket_ref, dine_in, width, till_brand)
+            .cart_line_recipe_chit(
+                table_id,
+                line_key,
+                table_label,
+                ticket_ref,
+                dine_in,
+                width,
+                till_brand,
+            )
             .map_err(MadarError::from)
     }
 
@@ -204,7 +237,15 @@ impl MadarBridge {
         sold_by: Option<String>,
     ) -> Result<CartKitchenChit, MadarError> {
         self.inner
-            .cart_kitchen_chit(table_id, table_label, ticket_ref, dine_in, width, till_brand, sold_by)
+            .cart_kitchen_chit(
+                table_id,
+                table_label,
+                ticket_ref,
+                dine_in,
+                width,
+                till_brand,
+                sold_by,
+            )
             .map_err(MadarError::from)
     }
 

@@ -61,12 +61,20 @@ fn allowed(route: &str) -> bool {
 /// Background FILLS of what the feed cannot give (a past till this device does
 /// not hold completely: its sales and its report; the past-till history backfill).
 /// Allowed once per exact request per session — a repeat is a poll.
-const FILL_ONCE: &[&str] = &["GET /orders", "GET /tills/:id/report", "GET /tills/branches/:id"];
+const FILL_ONCE: &[&str] = &[
+    "GET /orders",
+    "GET /tills/:id/report",
+    "GET /tills/branches/:id",
+];
 /// Against a backend older than `sync_feed_branch_reads` the branch settings its
 /// feed row lacks are filled the same way. Against a newer one they are not
 /// allowed at all.
-const LEGACY_SETTINGS_FILLS: &[&str] =
-    &["GET /kitchen/routing-mode", "GET /kitchen/stations", "GET /delivery/settings", "GET /loyalty/settings"];
+const LEGACY_SETTINGS_FILLS: &[&str] = &[
+    "GET /kitchen/routing-mode",
+    "GET /kitchen/stations",
+    "GET /delivery/settings",
+    "GET /loyalty/settings",
+];
 
 static LEGACY_FEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -75,17 +83,28 @@ static LEGACY_FEED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 async fn detect_feed(fx: &Fixture) {
     let has: bool = fx
         .db
-        .query_one("SELECT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'sync_emit_loyalty_settings')", &[])
+        .query_one(
+            "SELECT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'sync_emit_loyalty_settings')",
+            &[],
+        )
         .await
         .unwrap()
         .get(0);
     LEGACY_FEED.store(!has, std::sync::atomic::Ordering::SeqCst);
-    eprintln!("== backend feed: {}", if has { "carries the branch reads" } else { "older (branch reads filled once)" });
+    eprintln!(
+        "== backend feed: {}",
+        if has {
+            "carries the branch reads"
+        } else {
+            "older (branch reads filled once)"
+        }
+    );
 }
 
 fn fill_route(route: &str) -> bool {
     FILL_ONCE.contains(&route)
-        || (LEGACY_FEED.load(std::sync::atomic::Ordering::SeqCst) && LEGACY_SETTINGS_FILLS.contains(&route))
+        || (LEGACY_FEED.load(std::sync::atomic::Ordering::SeqCst)
+            && LEGACY_SETTINGS_FILLS.contains(&route))
 }
 
 /// Exact fill requests asked more than once.
@@ -111,7 +130,11 @@ fn report(label: &str, counts: &BTreeMap<String, usize>) {
 }
 
 fn forbidden(counts: &BTreeMap<String, usize>) -> Vec<String> {
-    counts.iter().filter(|(r, _)| !allowed(r) && !fill_route(r)).map(|(r, n)| format!("{n} × {r}")).collect()
+    counts
+        .iter()
+        .filter(|(r, _)| !allowed(r) && !fill_route(r))
+        .map(|(r, n)| format!("{n} × {r}"))
+        .collect()
 }
 
 struct Quiet;
@@ -178,7 +201,9 @@ async fn walk_screens(core: &MadarCore) {
 async fn day_start(fx: &Fixture, proxy: &Proxy, tag: &str) -> (std::sync::Arc<MadarCore>, String) {
     let db = temp_db(tag);
     let core = core_at(&proxy.base, &db, &fx.tellers[0].1, &fx.branch).await;
-    core.open_till(10_000, Some("network budget".into())).await.expect("open");
+    core.open_till(10_000, Some("network budget".into()))
+        .await
+        .expect("open");
     let cash = method(&core, true).expect("a cash method");
     for _ in 0..3 {
         sell(&core, 1, &cash, 100_000).await;
@@ -214,12 +239,17 @@ async fn walking_every_screen_reads_nothing_from_the_server() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore]
 async fn an_idle_online_till_only_syncs() {
-    let idle: u64 = std::env::var("MADAR_NB_IDLE_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(120);
+    let idle: u64 = std::env::var("MADAR_NB_IDLE_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(120);
     let fx = fixture(1).await;
     detect_feed(&fx).await;
     let proxy = Proxy::start(&fx.base).await;
     let (core, _db) = day_start(&fx, &proxy, "nb_idle").await;
-    core.start_realtime(Box::new(Quiet), Box::new(Quiet)).await.expect("realtime");
+    core.start_realtime(Box::new(Quiet), Box::new(Quiet))
+        .await
+        .expect("realtime");
     tokio::time::sleep(Duration::from_secs(5)).await;
     take_requests();
     take_raw_requests();
@@ -233,18 +263,27 @@ async fn an_idle_online_till_only_syncs() {
     let raw = take_raw_requests();
     report(&format!("idle online for {idle} s"), &counts);
     let bad = forbidden(&counts);
-    assert!(bad.is_empty(), "an idle till reached the server beyond sync: {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "an idle till reached the server beyond sync: {bad:?}"
+    );
     let again = repeated_fills(&raw);
     assert!(again.is_empty(), "a background fill repeated: {again:?}");
     // The history walk opens three past tills: at most one sales fill and one
     // report fill each, over the whole idle period.
     for fill in ["GET /orders", "GET /tills/:id/report"] {
-        assert!(counts.get(fill).copied().unwrap_or(0) <= 3, "{fill}: {counts:?}");
+        assert!(
+            counts.get(fill).copied().unwrap_or(0) <= 3,
+            "{fill}: {counts:?}"
+        );
     }
     // A live stream with nothing changing: no fallback poll. Allow the stream's
     // own reconnect nudges, one a minute at most.
     let pulls = counts.get("POST /sync/pull").copied().unwrap_or(0);
-    assert!(pulls as u64 <= 2 + idle / 60, "{pulls} pulls in {idle} s idle");
+    assert!(
+        pulls as u64 <= 2 + idle / 60,
+        "{pulls} pulls in {idle} s idle"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -287,8 +326,15 @@ async fn an_offline_cold_start_reads_and_acts() {
     // Every screen loads with data, at once.
     let t0 = Instant::now();
     walk_screens(&core).await;
-    assert!(t0.elapsed() < Duration::from_secs(10), "screens waited on the network: {:?}", t0.elapsed());
-    let till = core.current_till().expect("till").expect("the open till is held");
+    assert!(
+        t0.elapsed() < Duration::from_secs(10),
+        "screens waited on the network: {:?}",
+        t0.elapsed()
+    );
+    let till = core
+        .current_till()
+        .expect("till")
+        .expect("the open till is held");
     assert!(till.is_open);
     assert!(core.list_till_orders().await.expect("orders").len() >= 3);
     assert!(!core.list_menu_items().expect("menu").is_empty());
@@ -305,15 +351,42 @@ async fn an_offline_cold_start_reads_and_acts() {
     let sold = sell(&core, 2, &cash, 100_000).await;
     let orders = core.list_till_orders().await.unwrap();
     let voided = sell(&core, 1, &cash, 100_000).await;
-    core.void_order(voided, "customer_changed_mind".into(), None, false).await.expect("void queues");
-    let refundable = orders.iter().find(|o| o.id != sold && o.total_minor > 0).expect("a sale to refund");
-    core.refund_order(refundable.id.clone(), refundable.total_minor / 2, "cash".into(), "damaged".into(), None)
+    core.void_order(voided, "customer_changed_mind".into(), None, false)
         .await
-        .expect("refund queues");
-    core.record_cash_movement(1_500, "float".into(), Some("pay_in".into()), None).await.expect("cash movement");
-    let item = core.list_menu_items().unwrap().into_iter().find(|i| i.base_price_minor > 0).unwrap();
-    core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).unwrap();
-    let fired = core.fire_ticket(None, Some("walk-in".into()), None, None, None, None).await.expect("fire queues");
+        .expect("void queues");
+    let refundable = orders
+        .iter()
+        .find(|o| o.id != sold && o.total_minor > 0)
+        .expect("a sale to refund");
+    core.refund_order(
+        refundable.id.clone(),
+        refundable.total_minor / 2,
+        "cash".into(),
+        "damaged".into(),
+        None,
+    )
+    .await
+    .expect("refund queues");
+    core.record_cash_movement(1_500, "float".into(), Some("pay_in".into()), None)
+        .await
+        .expect("cash movement");
+    let item = core
+        .list_menu_items()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.base_price_minor > 0)
+        .unwrap();
+    core.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .unwrap();
+    let fired = core
+        .fire_ticket(None, Some("walk-in".into()), None, None, None, None)
+        .await
+        .expect("fire queues");
     let settled = core
         .settle_ticket(
             fired.ticket_id.clone(),
@@ -338,8 +411,14 @@ async fn an_offline_cold_start_reads_and_acts() {
     let queued = core.sync_status().pending_outbox;
     assert!(queued >= 5, "the actions queued: {queued}");
     close_with_count(&core).await;
-    assert!(core.current_till().unwrap().map(|t| !t.is_open).unwrap_or(true));
-    core.open_till(5_000, Some("reopen offline".into())).await.expect("open queues");
+    assert!(core
+        .current_till()
+        .unwrap()
+        .map(|t| !t.is_open)
+        .unwrap_or(true));
+    core.open_till(5_000, Some("reopen offline".into()))
+        .await
+        .expect("open queues");
     walk_screens(&core).await;
     let counts = take_requests();
     report("offline cold start (refused connections)", &counts);
@@ -347,7 +426,10 @@ async fn an_offline_cold_start_reads_and_acts() {
     // The offline cold start asked nothing of the network (the cable was out:
     // anything it tried is a refused connection, and screens must not wait on it).
     let bad = forbidden(&counts);
-    assert!(bad.is_empty(), "the offline screens tried the server: {bad:?}");
+    assert!(
+        bad.is_empty(),
+        "the offline screens tried the server: {bad:?}"
+    );
 
     for item in core.list_outbox().unwrap_or_default() {
         eprintln!("QUEUED {} {} {}", item.op_type, item.id, item.status);
@@ -379,7 +461,12 @@ async fn an_offline_cold_start_reads_and_acts() {
     // Anything the server refuses is named before `settle` fails on it.
     let _ = core.sync_now().await;
     tokio::time::sleep(Duration::from_secs(5)).await;
-    for item in core.list_outbox().unwrap_or_default().iter().filter(|i| i.status == "dead") {
+    for item in core
+        .list_outbox()
+        .unwrap_or_default()
+        .iter()
+        .filter(|i| i.status == "dead")
+    {
         eprintln!("DEAD {item:?}");
     }
     settle(&core, 180).await;

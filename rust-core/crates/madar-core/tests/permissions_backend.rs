@@ -220,16 +220,25 @@ async fn a_manager_approves_a_void_the_teller_may_only_ask_for() {
 
     let d = core.decide_order_act("orders.void".into(), sale.clone(), None);
     assert_eq!(d.outcome, "needs_approval", "{d:?}");
-    assert!(core.approve_order_act("1234".into(), "orders.void".into(), sale.clone(), None).is_err(),
-        "the teller cannot approve their own ask");
+    assert!(
+        core.approve_order_act("1234".into(), "orders.void".into(), sale.clone(), None)
+            .is_err(),
+        "the teller cannot approve their own ask"
+    );
     let approval = core
         .approve_order_act("864209".into(), "orders.void".into(), sale.clone(), None)
         .expect("the manager approves");
     assert_eq!(approval.approver_name, manager);
 
-    core.void_order_approved(sale.clone(), "customer_changed_mind".into(), None, false, Some(approval.clone()))
-        .await
-        .expect("void queues");
+    core.void_order_approved(
+        sale.clone(),
+        "customer_changed_mind".into(),
+        None,
+        false,
+        Some(approval.clone()),
+    )
+    .await
+    .expect("void queues");
     for _ in 0..30 {
         if core.sync_status().pending_outbox == 0 {
             break;

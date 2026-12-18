@@ -20,7 +20,12 @@ async fn manager(fx: &Fixture) -> String {
     let id = uuid::Uuid::new_v4();
     let name = format!("MET-{}", &id.simple().to_string()[..6]);
     let branch = uuid::Uuid::parse_str(&fx.branch).unwrap();
-    let org: uuid::Uuid = fx.db.query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch]).await.unwrap().get(0);
+    let org: uuid::Uuid = fx
+        .db
+        .query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch])
+        .await
+        .unwrap()
+        .get(0);
     fx.db
         .execute(
             "INSERT INTO users (id, org_id, name, role, pin_hash)
@@ -30,7 +35,10 @@ async fn manager(fx: &Fixture) -> String {
         .await
         .expect("insert manager");
     fx.db
-        .execute("INSERT INTO user_branch_assignments (user_id, branch_id) VALUES ($1, $2)", &[&id, &branch])
+        .execute(
+            "INSERT INTO user_branch_assignments (user_id, branch_id) VALUES ($1, $2)",
+            &[&id, &branch],
+        )
         .await
         .expect("assign");
     name
@@ -46,8 +54,13 @@ fn figures(v: &PosMetricsView) -> PosMetricsView {
 }
 
 async fn server_and_device(core: &MadarCore) -> (PosMetricsView, PosMetricsView) {
-    let server = core.pos_metrics("today".into(), None, None).await.expect("server metrics");
-    let device = core.pos_metrics_on_device("today".into(), None, None).expect("device metrics");
+    let server = core
+        .pos_metrics("today".into(), None, None)
+        .await
+        .expect("server metrics");
+    let device = core
+        .pos_metrics_on_device("today".into(), None, None)
+        .expect("device metrics");
     (server, device)
 }
 
@@ -65,7 +78,10 @@ async fn device_figures_equal_the_servers_online_offline_and_drained() {
         let t = signed_in(&fx.base, &db, &teller, &fx.branch).await;
         assert!(!t.can("reports.pos_metrics".into()));
         let r = t.pos_metrics("today".into(), None, None).await;
-        assert!(matches!(r, Err(madar_core::error::CoreError::Forbidden { .. })), "{r:?}");
+        assert!(
+            matches!(r, Err(madar_core::error::CoreError::Forbidden { .. })),
+            "{r:?}"
+        );
         t.logout(false).ok();
         let _ = std::fs::remove_file(&db);
     }
@@ -73,7 +89,9 @@ async fn device_figures_equal_the_servers_online_offline_and_drained() {
     let db = temp_db("metrics");
     let core = core_at(&proxy.base, &db, &name, &fx.branch).await;
     assert!(core.can("reports.pos_metrics".into()));
-    core.open_till(10_000, Some("metrics".into())).await.expect("open till");
+    core.open_till(10_000, Some("metrics".into()))
+        .await
+        .expect("open till");
     let cash = method(&core, true).unwrap();
     let card = method(&core, false);
     sell(&core, 2, &cash, 1_000_000).await;
@@ -83,11 +101,25 @@ async fn device_figures_equal_the_servers_online_offline_and_drained() {
     }
     let voided = sell(&core, 1, &cash, 1_000_000).await;
     settle(&core, 300).await;
-    core.void_order(voided, "customer_changed_mind".into(), None, false).await.expect("void");
-    let synced: Vec<_> = core.list_till_orders().await.unwrap().into_iter().filter(|o| !o.queued && o.status == "completed").collect();
-    core.refund_order(synced[0].id.clone(), synced[0].total_minor / 2, "cash".into(), "damaged".into(), None)
+    core.void_order(voided, "customer_changed_mind".into(), None, false)
         .await
-        .expect("refund");
+        .expect("void");
+    let synced: Vec<_> = core
+        .list_till_orders()
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|o| !o.queued && o.status == "completed")
+        .collect();
+    core.refund_order(
+        synced[0].id.clone(),
+        synced[0].total_minor / 2,
+        "cash".into(),
+        "damaged".into(),
+        None,
+    )
+    .await
+    .expect("refund");
     settle(&core, 300).await;
 
     // Online: the server answers, and the rows say the same.
@@ -95,9 +127,16 @@ async fn device_figures_equal_the_servers_online_offline_and_drained() {
     eprintln!("METRICS online server: {server:?}");
     assert_eq!(server.source, "server");
     assert_eq!(device.source, "device");
-    assert!(server.order_count >= 3 && server.voided_count >= 1 && server.refunds_issued_count >= 1, "not vacuous");
+    assert!(
+        server.order_count >= 3 && server.voided_count >= 1 && server.refunds_issued_count >= 1,
+        "not vacuous"
+    );
     assert!(!server.top_items.is_empty());
-    assert_eq!(figures(&device), figures(&server), "device rows vs the endpoint, online");
+    assert_eq!(
+        figures(&device),
+        figures(&server),
+        "device rows vs the endpoint, online"
+    );
 
     // Offline: the screen still answers, from the rows, and says so.
     proxy.offline();
@@ -105,17 +144,34 @@ async fn device_figures_equal_the_servers_online_offline_and_drained() {
         core.refresh_connectivity().await;
     }
     assert!(!core.sync_status().online);
-    let offline = core.pos_metrics("today".into(), None, None).await.expect("offline metrics");
+    let offline = core
+        .pos_metrics("today".into(), None, None)
+        .await
+        .expect("offline metrics");
     assert_eq!(offline.source, "device");
     let note = offline.offline_note.clone().expect("the offline note");
     assert!(note.starts_with("Offline: showing the last"), "{note}");
-    assert_eq!(figures(&offline), figures(&server), "nothing moved while offline");
+    assert_eq!(
+        figures(&offline),
+        figures(&server),
+        "nothing moved while offline"
+    );
     sell(&core, 2, &cash, 1_000_000).await;
     let queued = core.pos_metrics("today".into(), None, None).await.unwrap();
-    assert_eq!(queued.order_count, server.order_count + 1, "the queued sale counts");
+    assert_eq!(
+        queued.order_count,
+        server.order_count + 1,
+        "the queued sale counts"
+    );
     // Its lines come from the queued checkout op: top items already include it.
-    assert_eq!(queued.items_note, None, "the queued sale's lines are on this device");
-    assert_ne!(queued.top_items, server.top_items, "the queued sale moved the top items");
+    assert_eq!(
+        queued.items_note, None,
+        "the queued sale's lines are on this device"
+    );
+    assert_ne!(
+        queued.top_items, server.top_items,
+        "the queued sale moved the top items"
+    );
 
     // Reconnected and drained: the two agree again, with the new sale in both.
     proxy.online();
@@ -125,9 +181,16 @@ async fn device_figures_equal_the_servers_online_offline_and_drained() {
     let (server, device) = server_and_device(&core).await;
     assert_eq!(server.source, "server");
     assert_eq!(server.order_count, queued.order_count);
-    assert_eq!(figures(&device), figures(&server), "device rows vs the endpoint, drained");
+    assert_eq!(
+        figures(&device),
+        figures(&server),
+        "device rows vs the endpoint, drained"
+    );
     // What the device showed offline for the queued sale is what the server
     // booked: same items, same ranking, same quantities and revenue.
-    assert_eq!(queued.top_items, server.top_items, "offline top items (queued sale) vs the endpoint, drained");
+    assert_eq!(
+        queued.top_items, server.top_items,
+        "offline top items (queued sale) vs the endpoint, drained"
+    );
     let _ = std::fs::remove_file(&db);
 }

@@ -11,10 +11,10 @@ use crate::time_compat::OwnOffset;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
+use super::report::Method;
 use super::{s, stored, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL};
 use crate::checkout::CheckoutCommand;
 use crate::error::CoreResult;
-use super::report::Method;
 use crate::store::{enqueue_on, NewOutboxOp};
 
 /// The server's `is_cash_of`: the org method of that NAME decides; a name the
@@ -46,9 +46,13 @@ impl Ringer<'_> {
     /// The picked person's two keys, only when someone was picked: a row with
     /// nobody picked keeps exactly the keys it always had.
     fn stamp(&self, row: &mut Value) {
-        if let (Some(id), Some(obj)) = (self.sold_by.filter(|s| !s.is_empty()), row.as_object_mut()) {
+        if let (Some(id), Some(obj)) = (self.sold_by.filter(|s| !s.is_empty()), row.as_object_mut())
+        {
             obj.insert("sold_by".into(), id.into());
-            obj.insert("sold_by_name".into(), self.sold_by_name.filter(|n| !n.is_empty()).into());
+            obj.insert(
+                "sold_by_name".into(),
+                self.sold_by_name.filter(|n| !n.is_empty()).into(),
+            );
         }
     }
 }
@@ -56,7 +60,12 @@ impl Ringer<'_> {
 /// A queued sale as the changefeed will later project it. `is_cash` is resolved
 /// NOW, from the catalogue at the moment of the sale, exactly as the server
 /// snapshots it on insert — so the drawer never depends on a later catalogue.
-pub(crate) fn order_json(cmd: &CheckoutCommand, okey: &str, who: &Ringer<'_>, methods: &[Method]) -> Value {
+pub(crate) fn order_json(
+    cmd: &CheckoutCommand,
+    okey: &str,
+    who: &Ringer<'_>,
+    methods: &[Method],
+) -> Value {
     let r = &cmd.request;
     let total = flat(&r.total_amount).unwrap_or(0) as i64;
     let legs: Vec<Value> = match flat(&r.payment_splits) {
@@ -68,7 +77,8 @@ pub(crate) fn order_json(cmd: &CheckoutCommand, okey: &str, who: &Ringer<'_>, me
     };
     let tip = flat(&r.tip_amount).unwrap_or(0) as i64;
     let tip_method = flat(&r.tip_payment_method);
-    let tip_is_cash = (tip > 0).then(|| is_cash_of(methods, tip_method.as_deref().unwrap_or(&r.payment_method)));
+    let tip_is_cash =
+        (tip > 0).then(|| is_cash_of(methods, tip_method.as_deref().unwrap_or(&r.payment_method)));
     let (order_number, device_code, display) = match &cmd.device {
         Some(d) => (
             Some(d.order_number),
@@ -210,8 +220,15 @@ pub(crate) fn stored_raw(conn: &Connection, ty: &str, key: &str) -> CoreResult<O
 /// Change a row in place for a local op, keeping its origin, seq and ack, and
 /// remembering the server version it had (the first local change of a server
 /// row copies it to `srv_raw`, so a discarded op can put it back).
-pub(crate) fn modify(conn: &Connection, ty: &str, key: &str, f: impl FnOnce(&mut Value)) -> CoreResult<bool> {
-    let Some(prev) = stored(conn, ty, key)? else { return Ok(false) };
+pub(crate) fn modify(
+    conn: &Connection,
+    ty: &str,
+    key: &str,
+    f: impl FnOnce(&mut Value),
+) -> CoreResult<bool> {
+    let Some(prev) = stored(conn, ty, key)? else {
+        return Ok(false);
+    };
     let mut raw = prev.raw.clone();
     f(&mut raw);
     let srv = match (&prev.srv_raw, prev.origin.as_str()) {
@@ -221,7 +238,11 @@ pub(crate) fn modify(conn: &Connection, ty: &str, key: &str, f: impl FnOnce(&mut
     };
     let origin = match prev.origin.as_str() {
         "local" => Origin::Local,
-        "peer" => Origin::Peer(super::stored_meta(conn, ty, key)?.and_then(|m| m.peer_seq).unwrap_or(0)),
+        "peer" => Origin::Peer(
+            super::stored_meta(conn, ty, key)?
+                .and_then(|m| m.peer_seq)
+                .unwrap_or(0),
+        ),
         _ => Origin::Fetch,
     };
     let key = write_row(conn, ty, key, &raw, origin, srv.as_ref())?;
@@ -253,8 +274,16 @@ fn void_fields(v: &mut Value, voided_at: &str, reason: &str, note: Option<&str>)
 /// ticket — a migrated or mirrored queued settle; a live settle prices the bill
 /// through `bill_with_rewards` instead.
 pub(crate) fn bill_from_json(bill: Option<&Value>, total: i64) -> crate::tickets::TicketBillView {
-    let n = |k: &str| bill.and_then(|b| b.get(k)).and_then(Value::as_i64).unwrap_or(0);
-    let f = |k: &str| bill.and_then(|b| b.get(k)).and_then(Value::as_f64).unwrap_or(0.0);
+    let n = |k: &str| {
+        bill.and_then(|b| b.get(k))
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+    };
+    let f = |k: &str| {
+        bill.and_then(|b| b.get(k))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0)
+    };
     let same = bill.and_then(|b| b.get("total")).and_then(Value::as_i64) == Some(total);
     crate::tickets::TicketBillView {
         subtotal_minor: if bill.is_some() { n("subtotal") } else { total },
@@ -266,7 +295,10 @@ pub(crate) fn bill_from_json(bill: Option<&Value>, total: i64) -> crate::tickets
         total_minor: total,
         tax_rate: f("tax_rate"),
         service_charge_rate: f("service_charge_rate"),
-        tax_inclusive: bill.and_then(|b| b.get("tax_inclusive")).and_then(Value::as_bool).unwrap_or(false),
+        tax_inclusive: bill
+            .and_then(|b| b.get("tax_inclusive"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
         service_charge_taxable: bill
             .and_then(|b| b.get("service_charge_taxable"))
             .and_then(Value::as_bool)
@@ -295,9 +327,14 @@ pub(crate) fn settle_json(
 ) -> Value {
     let total = bill.total_minor;
     let legs: Vec<Value> = if splits.is_empty() {
-        vec![json!({ "method": payment_method, "amount": total, "is_cash": is_cash_of(methods, payment_method) })]
+        vec![
+            json!({ "method": payment_method, "amount": total, "is_cash": is_cash_of(methods, payment_method) }),
+        ]
     } else {
-        splits.iter().map(|(m, a)| json!({ "method": m, "amount": a, "is_cash": is_cash_of(methods, m) })).collect()
+        splits
+            .iter()
+            .map(|(m, a)| json!({ "method": m, "amount": a, "is_cash": is_cash_of(methods, m) }))
+            .collect()
     };
     let mut row = json!({
         "id": ticket_id,
@@ -348,7 +385,9 @@ pub(crate) fn commit_void(
 ) -> CoreResult<i64> {
     let seq = enqueue_on(tx, op)?;
     if let Some(key) = op.entity_id.as_deref() {
-        modify(tx, T_ORDER, key, |v| void_fields(v, voided_at, reason, note))?;
+        modify(tx, T_ORDER, key, |v| {
+            void_fields(v, voided_at, reason, note)
+        })?;
     }
     Ok(seq)
 }
@@ -356,7 +395,10 @@ pub(crate) fn commit_void(
 /// Queue a cash movement and its row.
 pub(crate) fn commit_cash(tx: &Connection, op: &NewOutboxOp, row: &Value) -> CoreResult<i64> {
     let seq = enqueue_on(tx, op)?;
-    let key = op.entity_id.as_deref().expect("cash_movement names its row");
+    let key = op
+        .entity_id
+        .as_deref()
+        .expect("cash_movement names its row");
     if stored(tx, T_CASH, key)?.is_none() {
         write_row(tx, T_CASH, key, row, Origin::Local, None)?;
     }
@@ -374,7 +416,11 @@ pub(crate) fn commit_refund(tx: &Connection, op: &NewOutboxOp, row: &Value) -> C
 }
 
 /// Queue a till open and the till's row.
-pub(crate) fn commit_open_till(tx: &Connection, op: &NewOutboxOp, record: &Value) -> CoreResult<i64> {
+pub(crate) fn commit_open_till(
+    tx: &Connection,
+    op: &NewOutboxOp,
+    record: &Value,
+) -> CoreResult<i64> {
     let seq = enqueue_on(tx, op)?;
     let key = op.entity_id.as_deref().expect("open_till names its till");
     write_row(tx, T_TILL, key, record, Origin::Local, None)?;
@@ -385,11 +431,18 @@ pub(crate) fn commit_open_till(tx: &Connection, op: &NewOutboxOp, record: &Value
 }
 
 /// Queue a till close and mark the row closed.
-pub(crate) fn commit_close_till(tx: &Connection, op: &NewOutboxOp, closed_at: &str, declared: i64) -> CoreResult<i64> {
+pub(crate) fn commit_close_till(
+    tx: &Connection,
+    op: &NewOutboxOp,
+    closed_at: &str,
+    declared: i64,
+) -> CoreResult<i64> {
     let seq = enqueue_on(tx, op)?;
     if let Some(key) = op.entity_id.as_deref() {
         let p: Value = serde_json::from_str(&op.payload).unwrap_or(Value::Null);
-        modify(tx, T_TILL, key, |v| close_fields(v, closed_at, declared, &p["request"]))?;
+        modify(tx, T_TILL, key, |v| {
+            close_fields(v, closed_at, declared, &p["request"])
+        })?;
     }
     Ok(seq)
 }
@@ -430,13 +483,18 @@ pub(crate) fn reapply_pending(conn: &Connection, ty: &str, key: &str) -> CoreRes
                 let at = s(req, "voided_at").unwrap_or(&event_at).to_string();
                 let reason = s(req, "reason").unwrap_or("other").to_string();
                 let note = s(req, "note").map(str::to_string);
-                modify(conn, ty, key, |v| void_fields(v, &at, &reason, note.as_deref()))?;
+                modify(conn, ty, key, |v| {
+                    void_fields(v, &at, &reason, note.as_deref())
+                })?;
             }
             (T_TILL, "close_till" | "close_shift") => {
                 let p: Value = serde_json::from_str(&payload).unwrap_or(Value::Null);
                 let req = &p["request"];
                 let at = s(req, "closed_at").unwrap_or(&event_at).to_string();
-                let declared = req.get("closing_cash_declared").and_then(Value::as_i64).unwrap_or(0);
+                let declared = req
+                    .get("closing_cash_declared")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
                 modify(conn, ty, key, |v| close_fields(v, &at, declared, req))?;
             }
             _ => {}
@@ -452,7 +510,9 @@ pub(crate) fn discard(conn: &Connection, ty: &str, key: &str) -> CoreResult<()> 
     if super::is_protected(conn, ty, key)? {
         return Ok(()); // another live op still holds the row
     }
-    let Some(p) = stored(conn, ty, key)? else { return Ok(()) };
+    let Some(p) = stored(conn, ty, key)? else {
+        return Ok(());
+    };
     match (&p.srv_raw, p.origin.as_str()) {
         (Some(server), _) => {
             write_row(conn, ty, key, server, Origin::Feed(p.srv_seq), None)?;

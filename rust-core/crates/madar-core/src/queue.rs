@@ -162,7 +162,6 @@ impl DraftAct {
     }
 }
 
-
 impl MadarCore {
     /// The signed-in person, or `("", "")` when nobody is. Callers that
     /// COMPARE identities must treat the empty id as "unknown", never as a
@@ -264,7 +263,10 @@ impl MadarCore {
             {
                 Ok(true)
             }
-            _ => Err(CoreError::Forbidden { resource: "held_order".into(), action: view.reason }),
+            _ => Err(CoreError::Forbidden {
+                resource: "held_order".into(),
+                action: view.reason,
+            }),
         }
     }
 
@@ -304,9 +306,10 @@ impl MadarCore {
         match cart::owner(&self.store, ctx).ok().flatten() {
             // `started_by_other`, not `!=`: with nobody signed in there is no
             // "someone else" to name on the sale.
-            Some(o) if started_by_other(Some(&o.user_id), &me) => {
-                (Some(o.user_id), o.approval.as_ref().map(approvals::approval_wire))
-            }
+            Some(o) if started_by_other(Some(&o.user_id), &me) => (
+                Some(o.user_id),
+                o.approval.as_ref().map(approvals::approval_wire),
+            ),
             _ => (None, None),
         }
     }
@@ -346,7 +349,10 @@ impl MadarCore {
             self.release_draft_in(Some(&t));
             let _ = cart::clear(&self.store, Some(&t));
         }
-        if cart::lines(&self.store, None).map(|l| l.is_empty()).unwrap_or(true) {
+        if cart::lines(&self.store, None)
+            .map(|l| l.is_empty())
+            .unwrap_or(true)
+        {
             return;
         }
         let meta = cart::meta(&self.store, None).unwrap_or_default();
@@ -362,7 +368,15 @@ impl MadarCore {
         });
         if parked.is_err() && cart::owner(&self.store, None).ok().flatten().is_none() {
             let (user_id, name) = self.me();
-            let _ = cart::set_owner(&self.store, None, Some(&cart::CartOwner { user_id, name, approval: None }));
+            let _ = cart::set_owner(
+                &self.store,
+                None,
+                Some(&cart::CartOwner {
+                    user_id,
+                    name,
+                    approval: None,
+                }),
+            );
         }
     }
 
@@ -378,7 +392,8 @@ impl MadarCore {
         // in hand. If it was resumed from a held order, that order is the same
         // order (its parked copy is stale): listing both counted it twice.
         let counter_lines = cart::lines(&self.store, None).unwrap_or_default();
-        let in_hand_draft = cart::draft_in_hand(&self.store, None).filter(|_| !counter_lines.is_empty());
+        let in_hand_draft =
+            cart::draft_in_hand(&self.store, None).filter(|_| !counter_lines.is_empty());
         let mut held: Vec<HeldLeftOpenView> = held::load_held(&self.store)
             .unwrap_or_default()
             .into_iter()
@@ -394,9 +409,9 @@ impl MadarCore {
                 HeldLeftOpenView {
                     id: h.id,
                     label,
-                    started_by_name: h.created_by_name.filter(|_| {
-                        started_by_other(h.created_by.as_deref(), &me)
-                    }),
+                    started_by_name: h
+                        .created_by_name
+                        .filter(|_| started_by_other(h.created_by.as_deref(), &me)),
                     item_count,
                     total_minor,
                     in_hand: false,
@@ -409,7 +424,9 @@ impl MadarCore {
             let (author, author_name) = self.cart_author(None);
             held.push(HeldLeftOpenView {
                 id: meta.draft_id.clone().unwrap_or_default(),
-                label: Some(meta.name).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| this_order.clone()),
+                label: Some(meta.name)
+                    .filter(|n| !n.trim().is_empty())
+                    .unwrap_or_else(|| this_order.clone()),
                 started_by_name: (author != me).then_some(author_name),
                 item_count: lines.iter().map(|l| l.qty).sum(),
                 total_minor: lines.iter().map(|l| l.line_total_minor).sum(),
@@ -420,7 +437,8 @@ impl MadarCore {
         ClosePreflightView {
             held_count: count,
             held_total_minor: held.iter().map(|h| h.total_minor).sum(),
-            title: crate::i18n::tr(&locale, "till.held_open_title").replace("{count}", &count.to_string()),
+            title: crate::i18n::tr(&locale, "till.held_open_title")
+                .replace("{count}", &count.to_string()),
             body: crate::i18n::tr(&locale, "till.held_open_body"),
             held,
         }
@@ -453,7 +471,10 @@ mod tests {
         use argon2::password_hash::SaltString;
         use argon2::{Argon2, PasswordHasher};
         let salt = SaltString::encode_b64(b"madar-test-salt").unwrap();
-        Argon2::default().hash_password(pin.as_bytes(), &salt).unwrap().to_string()
+        Argon2::default()
+            .hash_password(pin.as_bytes(), &salt)
+            .unwrap()
+            .to_string()
     }
 
     /// A device with three people in its bundle: two tellers and a manager
@@ -520,7 +541,15 @@ mod tests {
         let caps = vec!["orders.create".to_string(), "orders.void".to_string()];
         let limits = limited
             .iter()
-            .map(|k| (k.to_string(), Limits { own: true, ..Default::default() }))
+            .map(|k| {
+                (
+                    k.to_string(),
+                    Limits {
+                        own: true,
+                        ..Default::default()
+                    },
+                )
+            })
             .collect();
         core.persist_and_set(SessionState {
             snapshot: SessionSnapshot {
@@ -566,7 +595,12 @@ mod tests {
     fn park(core: &MadarCore, name: &str) -> String {
         put_line(core, None, name);
         core.hold_cart(None, name.into(), None, None).unwrap();
-        core.list_drafts().unwrap().into_iter().find(|d| d.name == name).unwrap().id
+        core.list_drafts()
+            .unwrap()
+            .into_iter()
+            .find(|d| d.name == name)
+            .unwrap()
+            .id
     }
 
     #[test]
@@ -579,7 +613,10 @@ mod tests {
         core.logout(false).unwrap();
         sign_in(&core, BADR, "Badr", &[]);
 
-        assert!(core.cart_lines(None).unwrap().is_empty(), "Badr starts with an empty cart");
+        assert!(
+            core.cart_lines(None).unwrap().is_empty(),
+            "Badr starts with an empty cart"
+        );
         let drafts = core.list_drafts().unwrap();
         assert_eq!(drafts.len(), 2, "nothing discarded: {drafts:?}");
         for d in &drafts {
@@ -599,10 +636,15 @@ mod tests {
         put_line(&core, Some("t-1"), "Soup");
         core.logout(false).unwrap();
         sign_in(&core, BADR, "Badr", &[]);
-        assert!(core.list_drafts().unwrap().is_empty(), "no parked copy of the table");
+        assert!(
+            core.list_drafts().unwrap().is_empty(),
+            "no parked copy of the table"
+        );
         assert!(core.cart_lines(Some("t-1".into())).unwrap().is_empty());
         assert!(cart::owner(&core.store, Some("t-1")).unwrap().is_none());
-        assert!(cart::table_contexts_with_lines(&core.store).unwrap().is_empty());
+        assert!(cart::table_contexts_with_lines(&core.store)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -614,11 +656,17 @@ mod tests {
         let id = core.list_drafts().unwrap()[0].id.clone();
         let mut list = held::load_held(&core.store).unwrap();
         list[0].table_id = Some("t-4".into());
-        core.store.kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap()).unwrap();
+        core.store
+            .kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap())
+            .unwrap();
         core.logout(false).unwrap();
         sign_in(&core, BADR, "Badr", &[]);
-        assert_eq!(core.decide_draft_act("resume".into(), id.clone()).outcome, "allow");
-        core.switch_to_draft(None, id, None, None).expect("a table resumes without a manager");
+        assert_eq!(
+            core.decide_draft_act("resume".into(), id.clone()).outcome,
+            "allow"
+        );
+        core.switch_to_draft(None, id, None, None)
+            .expect("a table resumes without a manager");
     }
 
     #[test]
@@ -644,8 +692,13 @@ mod tests {
         assert!(!drafts[0].by_other, "still Ali's own chip, no lock");
         let d = core.decide_draft_act("resume".into(), id.clone());
         assert_eq!(d.outcome, "allow", "no prompt on his own order: {d:?}");
-        core.switch_to_draft(None, id, None, None).expect("resumes with no approval");
-        assert_eq!(core.sale_started_by(None), (None, None), "his own sale, nothing extra");
+        core.switch_to_draft(None, id, None, None)
+            .expect("resumes with no approval");
+        assert_eq!(
+            core.sale_started_by(None),
+            (None, None),
+            "his own sale, nothing extra"
+        );
     }
 
     #[test]
@@ -686,23 +739,41 @@ mod tests {
         let id = park(&core, "Mine");
         core.logout(false).unwrap();
 
-        assert!(!core.list_drafts().unwrap()[0].by_other, "not 'someone else's'");
+        assert!(
+            !core.list_drafts().unwrap()[0].by_other,
+            "not 'someone else's'"
+        );
         let d = core.decide_draft_act("resume".into(), id.clone());
         assert_eq!(d.outcome, "deny", "refused, never needs_approval: {d:?}");
         assert!(!d.reason.is_empty());
         // And no manager PIN gets past it: there is no approval to mint for a
         // resume any more, and switching is refused with or without one.
         let approval = core.approve_draft_act("9999".into(), "resume".into(), id.clone());
-        assert!(approval.is_err(), "a resume mints no approval: {approval:?}");
+        assert!(
+            approval.is_err(),
+            "a resume mints no approval: {approval:?}"
+        );
         let refused = core.switch_to_draft_approved(None, id, None, None, None);
-        assert!(matches!(refused, Err(CoreError::Forbidden { .. })), "{refused:?}");
+        assert!(
+            matches!(refused, Err(CoreError::Forbidden { .. })),
+            "{refused:?}"
+        );
     }
 
     #[test]
     fn an_unknown_viewer_never_claims_an_author_is_somebody_else() {
-        assert!(!started_by_other(Some(ALI), ""), "nobody signed in: unknown, not other");
-        assert!(!started_by_other(None, ALI), "no author: nobody's in particular");
-        assert!(!started_by_other(Some(""), ALI), "an empty author is no author");
+        assert!(
+            !started_by_other(Some(ALI), ""),
+            "nobody signed in: unknown, not other"
+        );
+        assert!(
+            !started_by_other(None, ALI),
+            "no author: nobody's in particular"
+        );
+        assert!(
+            !started_by_other(Some(""), ALI),
+            "an empty author is no author"
+        );
         assert!(!started_by_other(Some(ALI), ALI), "his own");
         assert!(started_by_other(Some(ALI), BADR), "Badr looking at Ali's");
     }
@@ -712,10 +783,17 @@ mod tests {
         let core = device();
         sign_in(&core, ALI, "Ali", &[]);
         let id = park(&core, "Mine");
-        assert_eq!(core.decide_draft_act("resume".into(), id.clone()).outcome, "allow");
+        assert_eq!(
+            core.decide_draft_act("resume".into(), id.clone()).outcome,
+            "allow"
+        );
         let view = core.switch_to_draft(None, id, None, None).unwrap();
         assert_eq!(view.lines.len(), 1);
-        assert_eq!(core.sale_started_by(None), (None, None), "one person: nothing extra on the sale");
+        assert_eq!(
+            core.sale_started_by(None),
+            (None, None),
+            "one person: nothing extra on the sale"
+        );
     }
 
     #[test]
@@ -728,7 +806,8 @@ mod tests {
         sign_in(&core, BADR, "Badr", &[]);
         let d = core.decide_draft_act("resume".into(), id.clone());
         assert_eq!(d.outcome, "allow", "a held order is shared state: {d:?}");
-        core.switch_to_draft(None, id, None, None).expect("resumes with no approval");
+        core.switch_to_draft(None, id, None, None)
+            .expect("resumes with no approval");
         // The attribution survives: the sale still names who started it, and
         // carries no approval because none was needed.
         assert_eq!(core.sale_started_by(None), (Some(ALI.to_string()), None));
@@ -747,11 +826,17 @@ mod tests {
         let drafts = core.list_drafts().unwrap();
         assert!(drafts[0].by_other, "still named as Mona's on the strip");
         assert_eq!(drafts[0].created_by_name.as_deref(), Some("Mona"));
-        assert_eq!(core.decide_draft_act("resume".into(), id.clone()).outcome, "allow");
-        core.switch_to_draft(None, id.clone(), None, None).expect("no PIN sheet");
+        assert_eq!(
+            core.decide_draft_act("resume".into(), id.clone()).outcome,
+            "allow"
+        );
+        core.switch_to_draft(None, id.clone(), None, None)
+            .expect("no PIN sheet");
         assert_eq!(core.sale_started_by(None), (Some(MONA.to_string()), None));
         // Minting an approval for it is refused: there is nothing to approve.
-        assert!(core.approve_draft_act("9999".into(), "resume".into(), id).is_err());
+        assert!(core
+            .approve_draft_act("9999".into(), "resume".into(), id)
+            .is_err());
     }
 
     #[test]
@@ -761,7 +846,10 @@ mod tests {
         let id = park(&core, "Ali's");
         core.logout(false).unwrap();
         sign_in(&core, MONA, "Mona", &[]);
-        assert_eq!(core.decide_draft_act("resume".into(), id.clone()).outcome, "allow");
+        assert_eq!(
+            core.decide_draft_act("resume".into(), id.clone()).outcome,
+            "allow"
+        );
         core.switch_to_draft(None, id, None, None).unwrap();
         assert_eq!(core.sale_started_by(None), (Some(ALI.to_string()), None));
     }
@@ -778,7 +866,8 @@ mod tests {
         let stale = core
             .approve_act("9999".into(), "orders.void".into(), None, None, Some(false))
             .expect("a real approval for another capability");
-        core.switch_to_draft_approved(None, id, None, None, Some(stale)).unwrap();
+        core.switch_to_draft_approved(None, id, None, None, Some(stale))
+            .unwrap();
         let (by, wire) = core.sale_started_by(None);
         assert_eq!(by.as_deref(), Some(ALI), "the author is still recorded");
         assert!(wire.is_none(), "no approval rides a resume any more");
@@ -795,7 +884,9 @@ mod tests {
             ),
             device: None,
             started_by: Some(ALI.into()),
-            approval: Some(serde_json::json!({"id": "a", "capability": "orders.create", "approver_id": MONA})),
+            approval: Some(
+                serde_json::json!({"id": "a", "capability": "orders.create", "approver_id": MONA}),
+            ),
         };
         let env = crate::checkout::order_envelope(&cmd, BADR, "dev");
         assert_eq!(env["teller_id"], BADR);
@@ -818,15 +909,28 @@ mod tests {
         let core = device();
         sign_in(&core, ALI, "Ali", &["orders.void"]);
         let mine = park(&core, "Mine");
-        assert_eq!(core.decide_draft_act("discard".into(), mine.clone()).outcome, "allow");
+        assert_eq!(
+            core.decide_draft_act("discard".into(), mine.clone())
+                .outcome,
+            "allow"
+        );
         let theirs = park(&core, "Also mine");
         core.discard_draft(mine).unwrap();
 
         core.logout(false).unwrap();
         sign_in(&core, BADR, "Badr", &["orders.void"]);
-        assert_eq!(core.decide_draft_act("discard".into(), theirs.clone()).outcome, "needs_approval");
-        assert!(matches!(core.discard_draft(theirs.clone()), Err(CoreError::Forbidden { .. })));
-        let approval = core.approve_draft_act("9999".into(), "discard".into(), theirs.clone()).unwrap();
+        assert_eq!(
+            core.decide_draft_act("discard".into(), theirs.clone())
+                .outcome,
+            "needs_approval"
+        );
+        assert!(matches!(
+            core.discard_draft(theirs.clone()),
+            Err(CoreError::Forbidden { .. })
+        ));
+        let approval = core
+            .approve_draft_act("9999".into(), "discard".into(), theirs.clone())
+            .unwrap();
         core.discard_draft_approved(theirs, Some(approval)).unwrap();
         assert!(core.list_drafts().unwrap().is_empty());
     }
@@ -839,7 +943,9 @@ mod tests {
         let mut list = held::load_held(&core.store).unwrap();
         list[0].created_by = None;
         list[0].created_by_name = None;
-        core.store.kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap()).unwrap();
+        core.store
+            .kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap())
+            .unwrap();
         // An entry written before the fields existed still parses.
         let raw = core.store.kv_get(held::K_HELD_MIRROR).unwrap().unwrap();
         assert!(!raw.contains("created_by"));
@@ -856,7 +962,11 @@ mod tests {
     }
 
     fn strip(core: &MadarCore) -> Vec<String> {
-        core.list_drafts().unwrap().into_iter().map(|d| d.name).collect()
+        core.list_drafts()
+            .unwrap()
+            .into_iter()
+            .map(|d| d.name)
+            .collect()
     }
 
     #[test]
@@ -870,14 +980,22 @@ mod tests {
 
         core.cart_clear(None).unwrap();
 
-        assert_eq!(strip(&core), vec!["Window".to_string()], "back on the strip, not gone");
+        assert_eq!(
+            strip(&core),
+            vec!["Window".to_string()],
+            "back on the strip, not gone"
+        );
         assert_eq!(status_of(&core, &id), "held");
         let d = &core.list_drafts().unwrap()[0];
         assert!(!d.locked_by_other);
-        assert_eq!(d.item_count, 1, "as it was parked: the cleared lines were never parked");
+        assert_eq!(
+            d.item_count, 1,
+            "as it was parked: the cleared lines were never parked"
+        );
         // The strip and the close warning agree.
         assert_eq!(core.close_preflight().held_count, 1);
-        core.switch_to_draft(None, id, None, None).expect("and it resumes again");
+        core.switch_to_draft(None, id, None, None)
+            .expect("and it resumes again");
     }
 
     #[test]
@@ -911,9 +1029,15 @@ mod tests {
         let id = park(&core, "Table four");
         let mut list = held::load_held(&core.store).unwrap();
         list[0].table_id = Some("t-4".into());
-        core.store.kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap()).unwrap();
+        core.store
+            .kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap())
+            .unwrap();
         let landed = core.switch_to_draft(None, id.clone(), None, None).unwrap();
-        assert_eq!(landed.table_id.as_deref(), Some("t-4"), "into its own table's cart");
+        assert_eq!(
+            landed.table_id.as_deref(),
+            Some("t-4"),
+            "into its own table's cart"
+        );
 
         // Rule 4a empties the table cart at a switch; the order must survive it.
         core.logout(false).unwrap();
@@ -962,20 +1086,41 @@ mod tests {
                 }
             }
             let template = list.iter().find(|h| h.id == own).unwrap().clone();
-            let entry = |id: &str, name: &str, status: &str, device: Option<&str>, claim: Option<&str>| {
-                let mut e = template.clone();
-                e.id = id.into();
-                e.name = name.into();
-                e.status = status.into();
-                e.device_id = device.map(str::to_string);
-                e.claimed_by_device = claim.map(str::to_string);
-                e
-            };
-            list.push(entry("x1", "Other till parked", "held", Some("dev-other"), None));
-            list.push(entry("x2", "Other till open", "resumed", Some("dev-other"), Some("dev-other")));
-            list.push(entry("x3", "Mine, taken by another", "resumed", Some(&me), Some("dev-other")));
+            let entry =
+                |id: &str, name: &str, status: &str, device: Option<&str>, claim: Option<&str>| {
+                    let mut e = template.clone();
+                    e.id = id.into();
+                    e.name = name.into();
+                    e.status = status.into();
+                    e.device_id = device.map(str::to_string);
+                    e.claimed_by_device = claim.map(str::to_string);
+                    e
+                };
+            list.push(entry(
+                "x1",
+                "Other till parked",
+                "held",
+                Some("dev-other"),
+                None,
+            ));
+            list.push(entry(
+                "x2",
+                "Other till open",
+                "resumed",
+                Some("dev-other"),
+                Some("dev-other"),
+            ));
+            list.push(entry(
+                "x3",
+                "Mine, taken by another",
+                "resumed",
+                Some(&me),
+                Some("dev-other"),
+            ));
             list.push(entry("x4", "Pre-sync draft", "held", None, None));
-            core.store.kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap()).unwrap();
+            core.store
+                .kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap())
+                .unwrap();
         }
 
         let core = open_at(&path);
@@ -1019,19 +1164,40 @@ mod tests {
         let id = park(&core, "Booth");
         let mut list = held::load_held(&core.store).unwrap();
         list[0].table_id = Some(table.into());
-        core.store.kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap()).unwrap();
+        core.store
+            .kv_put(held::K_HELD_MIRROR, &serde_json::to_string(&list).unwrap())
+            .unwrap();
         core.switch_to_draft(None, id.clone(), None, None).unwrap();
         let releases = |core: &MadarCore| {
-            core.store.pending().unwrap().into_iter().filter(|o| o.op_type == "release_table").count()
+            core.store
+                .pending()
+                .unwrap()
+                .into_iter()
+                .filter(|o| o.op_type == "release_table")
+                .count()
         };
         let before = releases(&core);
 
-        core.fire_ticket(Some(table.into()), None, None, None, None, None).await.unwrap();
+        core.fire_ticket(Some(table.into()), None, None, None, None, None)
+            .await
+            .unwrap();
 
-        assert_eq!(status_of(&core, &id), "completed", "its lines are on the bill");
+        assert_eq!(
+            status_of(&core, &id),
+            "completed",
+            "its lines are on the bill"
+        );
         assert!(strip(&core).is_empty());
-        assert_eq!(core.close_preflight().held_count, 0, "no ghost at the close");
-        assert_eq!(releases(&core), before, "the ticket holds the table: nothing gives it back");
+        assert_eq!(
+            core.close_preflight().held_count,
+            0,
+            "no ghost at the close"
+        );
+        assert_eq!(
+            releases(&core),
+            before,
+            "the ticket holds the table: nothing gives it back"
+        );
     }
 
     #[test]
@@ -1040,12 +1206,22 @@ mod tests {
         sign_in(&core, ALI, "Ali", &[]);
         let id = park(&core, "Resumed");
         core.switch_to_draft(None, id.clone(), None, None).unwrap();
-        core.cart_add(None, "item-more".into(), "More".into(), 3000).unwrap();
-        let in_cart: i64 = core.cart_lines(None).unwrap().iter().map(|l| l.line_total_minor).sum();
+        core.cart_add(None, "item-more".into(), "More".into(), 3000)
+            .unwrap();
+        let in_cart: i64 = core
+            .cart_lines(None)
+            .unwrap()
+            .iter()
+            .map(|l| l.line_total_minor)
+            .sum();
 
         let p = core.close_preflight();
 
-        assert_eq!(p.held_count, 1, "one order, not its parked copy and its cart: {:?}", p.held);
+        assert_eq!(
+            p.held_count, 1,
+            "one order, not its parked copy and its cart: {:?}",
+            p.held
+        );
         assert!(p.held[0].in_hand);
         assert_eq!(p.held[0].id, id);
         assert_eq!(p.held_total_minor, in_cart, "what is in the cart now");
@@ -1060,7 +1236,8 @@ mod tests {
                 r#"[{"id":"00000000-0000-0000-0000-0000000000e1","name":"Cash","is_cash":true,"is_active":true,"created_at":"2026-01-01T00:00:00Z"}]"#,
             )
             .unwrap();
-        core.cart_add(None, "c".into(), "Cookie".into(), 300).unwrap();
+        core.cart_add(None, "c".into(), "Cookie".into(), 300)
+            .unwrap();
         core.hold_cart(None, "Regular".into(), None, None).unwrap();
         let id = core.list_drafts().unwrap()[0].id.clone();
         core.switch_to_draft(None, id.clone(), None, None).unwrap();
@@ -1109,7 +1286,8 @@ mod tests {
                 r#"[{"id":"00000000-0000-0000-0000-0000000000e1","name":"Cash","is_cash":true,"is_active":true,"created_at":"2026-01-01T00:00:00Z"}]"#,
             )
             .unwrap();
-        core.cart_add(None, "c".into(), "Cookie".into(), 300).unwrap();
+        core.cart_add(None, "c".into(), "Cookie".into(), 300)
+            .unwrap();
         core.hold_cart(None, "Regular".into(), None, None).unwrap();
         let id = core.list_drafts().unwrap()[0].id.clone();
         core.switch_to_draft(None, id.clone(), None, None).unwrap();

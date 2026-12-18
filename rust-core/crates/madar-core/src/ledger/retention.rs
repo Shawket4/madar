@@ -59,7 +59,9 @@ fn is_older(ts: &str, cutoff: &madar_time::OffsetDateTime) -> bool {
 /// One sweep. Returns how many rows went.
 pub(crate) fn sweep(conn: &Connection, now_ms: i64) -> CoreResult<u32> {
     let cutoff_s = cutoff(now_ms);
-    let cutoff_t = madar_time::wire::parse_rfc3339(&cutoff_s).unwrap().to_offset(madar_time::UtcOffset::UTC);
+    let cutoff_t = madar_time::wire::parse_rfc3339(&cutoff_s)
+        .unwrap()
+        .to_offset(madar_time::UtcOffset::UTC);
     let mut n = 0u32;
 
     // Closed tills, newest first by their close (or open) instant.
@@ -139,7 +141,8 @@ mod tests {
     const NOW: i64 = 1_789_000_000_000; // 2026-09-10
 
     fn at(days_ago: i64) -> String {
-        (madar_time::wire::from_unix_millis(NOW).unwrap() - madar_time::Duration::days(days_ago)).rfc3339()
+        (madar_time::wire::from_unix_millis(NOW).unwrap() - madar_time::Duration::days(days_ago))
+            .rfc3339()
     }
 
     proptest! {
@@ -213,7 +216,9 @@ mod tests {
         let ids: Vec<String> = store
             .with_conn(|c| {
                 let mut st = c.prepare("SELECT id FROM ledger_tills ORDER BY id")?;
-                let v = st.query_map([], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
+                let v = st
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok(v)
             })
             .unwrap();

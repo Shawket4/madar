@@ -271,10 +271,19 @@ pub(crate) type PayoutLabel = (Option<String>, Option<String>);
 
 /// The pay-out labels of a till's movements, keyed as [`movements`] names
 /// them (the server id, else the client key).
-fn payout_labels(conn: &Connection, till_id: &str) -> CoreResult<std::collections::BTreeMap<String, PayoutLabel>> {
+fn payout_labels(
+    conn: &Connection,
+    till_id: &str,
+) -> CoreResult<std::collections::BTreeMap<String, PayoutLabel>> {
     let mut st = conn.prepare("SELECT ckey, server_id, raw FROM ledger_cash WHERE till_id=?1")?;
     let rows = st
-        .query_map([till_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?)))?
+        .query_map([till_id], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, Option<String>>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?
         .collect::<Result<Vec<_>, _>>()?;
     Ok(rows
         .into_iter()

@@ -47,13 +47,25 @@ impl std::error::Error for KitchenError {}
 
 /// The Flutter bridge's `humanMessage` (ported in the Slint pilot too).
 fn human(core: &MadarCore, e: &CoreError) -> KitchenError {
-    let or = |detail: &str| if detail.trim().is_empty() { core.tr("err.generic".into()) } else { detail.to_string() };
+    let or = |detail: &str| {
+        if detail.trim().is_empty() {
+            core.tr("err.generic".into())
+        } else {
+            detail.to_string()
+        }
+    };
     let message = match e {
-        CoreError::Offline { detail } if detail == madar_core::net::BLOCKED_UPSTREAM => core.tr("err.blocked_upstream".into()),
+        CoreError::Offline { detail } if detail == madar_core::net::BLOCKED_UPSTREAM => {
+            core.tr("err.blocked_upstream".into())
+        }
         CoreError::Offline { .. } => core.tr("err.offline_no_setup".into()),
         CoreError::Unauthenticated { detail } => or(detail),
         CoreError::Validation { field, detail } => {
-            if field.trim().is_empty() { or(detail) } else { or(&format!("{} {detail}", field.replace('_', " "))) }
+            if field.trim().is_empty() {
+                or(detail)
+            } else {
+                or(&format!("{} {detail}", field.replace('_', " ")))
+            }
         }
         CoreError::Server { detail, .. } => or(detail),
         CoreError::Transient { .. } => core.tr("err.network".into()),
@@ -66,7 +78,9 @@ fn human(core: &MadarCore, e: &CoreError) -> KitchenError {
         CoreError::Forbidden { resource, action }
             if !action.trim().is_empty()
                 && resource.len() > 1
-                && resource.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') =>
+                && resource
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') =>
         {
             action.clone()
         }
@@ -78,7 +92,10 @@ fn human(core: &MadarCore, e: &CoreError) -> KitchenError {
 }
 
 fn internal(message: impl ToString) -> KitchenError {
-    KitchenError::Failed { message: message.to_string(), offline: false }
+    KitchenError::Failed {
+        message: message.to_string(),
+        offline: false,
+    }
 }
 
 // ── Views ────────────────────────────────────────────────────────────────────
@@ -162,7 +179,10 @@ struct Bridge(Arc<dyn KitchenListener>);
 
 impl EventListener for Bridge {
     fn on_event(&self, event: RealtimeEvent) {
-        if event.event_type.starts_with("kitchen.") || event.event_type.starts_with("ticket.") || event.event_type == "sync.changed" {
+        if event.event_type.starts_with("kitchen.")
+            || event.event_type.starts_with("ticket.")
+            || event.event_type == "sync.changed"
+        {
             self.0.on_kitchen_change();
         }
     }
@@ -189,7 +209,12 @@ struct Binding {
 fn read_binding(path: &PathBuf) -> Option<Binding> {
     let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
     let mode = v.get("mode")?.as_str()?.to_string();
-    let section_ids = v.get("section_ids")?.as_array()?.iter().filter_map(|s| s.as_str().map(String::from)).collect();
+    let section_ids = v
+        .get("section_ids")?
+        .as_array()?
+        .iter()
+        .filter_map(|s| s.as_str().map(String::from))
+        .collect();
     Some(Binding { mode, section_ids })
 }
 
@@ -202,7 +227,9 @@ pub struct KitchenCore {
 }
 
 /// Runs `f` on the core's runtime and awaits it from whatever executor the host uses.
-async fn on_rt<T: Send + 'static>(f: impl std::future::Future<Output = T> + Send + 'static) -> Result<T, KitchenError> {
+async fn on_rt<T: Send + 'static>(
+    f: impl std::future::Future<Output = T> + Send + 'static,
+) -> Result<T, KitchenError> {
     rt().spawn(f).await.map_err(internal)
 }
 
@@ -210,7 +237,12 @@ async fn on_rt<T: Send + 'static>(f: impl std::future::Future<Output = T> + Send
 impl KitchenCore {
     /// Boot: open the store under `data_dir` and restore the cached session.
     #[uniffi::constructor]
-    pub fn new(data_dir: String, api_url: String, environment: String, locale: String) -> Result<Arc<Self>, KitchenError> {
+    pub fn new(
+        data_dir: String,
+        api_url: String,
+        environment: String,
+        locale: String,
+    ) -> Result<Arc<Self>, KitchenError> {
         let dir = PathBuf::from(data_dir);
         std::fs::create_dir_all(&dir).map_err(internal)?;
         let db_path = dir.join("madar.db").to_string_lossy().to_string();
@@ -231,7 +263,10 @@ impl KitchenCore {
         })
         .map_err(|e| internal(format!("{e:?}")))?;
         let _ = core.restore_session_cached();
-        Ok(Arc::new(Self { core, binding_path: dir.join("kitchen-device.json") }))
+        Ok(Arc::new(Self {
+            core,
+            binding_path: dir.join("kitchen-device.json"),
+        }))
     }
 
     pub fn state(&self) -> KitchenState {
@@ -239,7 +274,10 @@ impl KitchenCore {
         let session = self.core.current_session();
         let binding = read_binding(&self.binding_path);
         // No code, no board: a session left over from the PIN sign-in doesn't count.
-        let route = if cfg.branch_id.as_deref().unwrap_or("").is_empty() || session.is_none() || !self.core.has_device_credential() {
+        let route = if cfg.branch_id.as_deref().unwrap_or("").is_empty()
+            || session.is_none()
+            || !self.core.has_device_credential()
+        {
             "setup"
         } else if binding.is_none() {
             "sections"
@@ -251,7 +289,11 @@ impl KitchenCore {
             route: route.into(),
             branch_id: cfg.branch_id,
             branch_name: cfg.branch_name,
-            mode: if b.mode.is_empty() { "sections".into() } else { b.mode },
+            mode: if b.mode.is_empty() {
+                "sections".into()
+            } else {
+                b.mode
+            },
             section_ids: b.section_ids,
             user_name: session.as_ref().map(|s| s.display_name.clone()),
             user_role: session.map(|s| s.role),
@@ -267,10 +309,16 @@ impl KitchenCore {
         let core = self.core.clone();
         let path = self.binding_path.clone();
         on_rt(async move {
-            let branch = core.activate_device(code).await.map_err(|e| human(&core, &e))?;
+            let branch = core
+                .activate_device(code)
+                .await
+                .map_err(|e| human(&core, &e))?;
             let _ = std::fs::remove_file(&path);
             core.device_sign_in().await.map_err(|e| human(&core, &e))?;
-            Ok(Branch { id: branch.id, name: branch.name })
+            Ok(Branch {
+                id: branch.id,
+                name: branch.name,
+            })
         })
         .await?
     }
@@ -288,7 +336,12 @@ impl KitchenCore {
             }
             core.device_sign_in().await.map(|_| ()).map_err(|e| {
                 // A retired screen was wiped by the core: forget its sections too.
-                if core.device_config().branch_id.unwrap_or_default().is_empty() {
+                if core
+                    .device_config()
+                    .branch_id
+                    .unwrap_or_default()
+                    .is_empty()
+                {
                     let _ = std::fs::remove_file(&path);
                 }
                 human(&core, &e)
@@ -299,9 +352,19 @@ impl KitchenCore {
 
     /// Hand Firebase's token to the server (FCM, `app = kds`): the fallback
     /// that reaches this screen when neither the LAN nor the live stream does.
-    pub async fn set_push_token(&self, token: String, locale: String, platform: String) -> Result<(), KitchenError> {
+    pub async fn set_push_token(
+        &self,
+        token: String,
+        locale: String,
+        platform: String,
+    ) -> Result<(), KitchenError> {
         let core = self.core.clone();
-        on_rt(async move { core.set_kitchen_push_token(token, locale, platform).await.map_err(|e| human(&core, &e)) }).await?
+        on_rt(async move {
+            core.set_kitchen_push_token(token, locale, platform)
+                .await
+                .map_err(|e| human(&core, &e))
+        })
+        .await?
     }
 
     /// The branch's sections (`kitchen_stations`), from the synced settings.
@@ -312,11 +375,19 @@ impl KitchenCore {
             // ponytail: polls up to ~5 s for the background fill; a proper "wait for
             // branch settings" signal from the core would replace it.
             for _ in 0..10 {
-                let list = core.kds_list_stations().await.map_err(|e| human(&core, &e))?;
+                let list = core
+                    .kds_list_stations()
+                    .await
+                    .map_err(|e| human(&core, &e))?;
                 if !list.is_empty() {
                     return Ok(list
                         .into_iter()
-                        .map(|s| Station { id: s.id, name: s.name, is_default: s.is_default, is_active: s.is_active })
+                        .map(|s| Station {
+                            id: s.id,
+                            name: s.name,
+                            is_default: s.is_default,
+                            is_active: s.is_active,
+                        })
                         .collect());
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -345,7 +416,9 @@ impl KitchenCore {
     /// Full reset to a first launch (new branch). The core refuses while work is unsynced.
     pub fn reset_device(&self) -> Result<(), KitchenError> {
         self.core.unsubscribe_realtime();
-        self.core.start_reconfigure().map_err(|e| human(&self.core, &e))?;
+        self.core
+            .start_reconfigure()
+            .map_err(|e| human(&self.core, &e))?;
         let _ = std::fs::remove_file(&self.binding_path);
         Ok(())
     }
@@ -357,36 +430,47 @@ impl KitchenCore {
     pub async fn tickets(&self, station_id: Option<String>) -> Result<Vec<Ticket>, KitchenError> {
         let core = self.core.clone();
         on_rt(async move {
-            let list = core.kds_board(station_id).await.map_err(|e| human(&core, &e))?;
+            let list = core
+                .kds_board(station_id)
+                .await
+                .map_err(|e| human(&core, &e))?;
             Ok(list
                 .into_iter()
-                .map(|madar_core::kds::KdsBoardTicket { ticket: t, finished_at }| Ticket {
-                    finished_at,
-                    display_ref: madar_core::kds::display_ref(t.kitchen_ref.as_deref(), &t.source_type),
-                    id: t.id,
-                    kitchen_ref: t.kitchen_ref,
-                    table_label: t.table_label,
-                    round_number: t.round_number,
-                    source_type: t.source_type,
-                    status: t.status,
-                    created_at: t.created_at,
-                    items: t
-                        .items
-                        .into_iter()
-                        .map(|l| Line {
-                            id: l.id,
-                            name: l.name,
-                            qty: l.qty,
-                            size_label: l.size_label,
-                            modifiers: l.modifiers,
-                            notes: l.notes,
-                            station_id: l.station_id,
-                            station_name: l.station_name,
-                            bumped: l.bumped,
-                            combo_name: l.combo.map(|c| c.name),
-                        })
-                        .collect(),
-                })
+                .map(
+                    |madar_core::kds::KdsBoardTicket {
+                         ticket: t,
+                         finished_at,
+                     }| Ticket {
+                        finished_at,
+                        display_ref: madar_core::kds::display_ref(
+                            t.kitchen_ref.as_deref(),
+                            &t.source_type,
+                        ),
+                        id: t.id,
+                        kitchen_ref: t.kitchen_ref,
+                        table_label: t.table_label,
+                        round_number: t.round_number,
+                        source_type: t.source_type,
+                        status: t.status,
+                        created_at: t.created_at,
+                        items: t
+                            .items
+                            .into_iter()
+                            .map(|l| Line {
+                                id: l.id,
+                                name: l.name,
+                                qty: l.qty,
+                                size_label: l.size_label,
+                                modifiers: l.modifiers,
+                                notes: l.notes,
+                                station_id: l.station_id,
+                                station_name: l.station_name,
+                                bumped: l.bumped,
+                                combo_name: l.combo.map(|c| c.name),
+                            })
+                            .collect(),
+                    },
+                )
                 .collect())
         })
         .await?
@@ -406,17 +490,29 @@ impl KitchenCore {
     /// Pull the branch now (boot, manual refresh). Errors are worded; offline is not fatal.
     pub async fn sync_now(&self) -> Result<(), KitchenError> {
         let core = self.core.clone();
-        on_rt(async move { core.sync_now().await.map(|_| ()).map_err(|e| human(&core, &e)) }).await?
+        on_rt(async move {
+            core.sync_now()
+                .await
+                .map(|_| ())
+                .map_err(|e| human(&core, &e))
+        })
+        .await?
     }
 
     /// Subscribe to the branch's realtime stream. Idempotent in the core.
-    pub async fn start_realtime(&self, listener: Arc<dyn KitchenListener>) -> Result<(), KitchenError> {
+    pub async fn start_realtime(
+        &self,
+        listener: Arc<dyn KitchenListener>,
+    ) -> Result<(), KitchenError> {
         let core = self.core.clone();
         on_rt(async move {
             let bridge = Arc::new(Bridge(listener));
-            core.start_realtime(Box::new(Bridge(bridge.0.clone())), Box::new(Bridge(bridge.0.clone())))
-                .await
-                .map_err(|e| human(&core, &e))
+            core.start_realtime(
+                Box::new(Bridge(bridge.0.clone())),
+                Box::new(Bridge(bridge.0.clone())),
+            )
+            .await
+            .map_err(|e| human(&core, &e))
         })
         .await?
     }
@@ -448,7 +544,11 @@ impl KitchenCore {
 
     pub fn lan_status(&self) -> LanStatus {
         let s = self.core.lan_status();
-        LanStatus { running: s.running, peer_count: s.peer_count, last_error: s.last_error }
+        LanStatus {
+            running: s.running,
+            peer_count: s.peer_count,
+            last_error: s.last_error,
+        }
     }
 
     /// What to advertise over the system's Bonjour (`_madar._tcp`); `None`
@@ -478,7 +578,15 @@ impl KitchenCore {
         station_id: Option<String>,
         device_code: Option<String>,
     ) -> bool {
-        self.core.lan_note_peer(device_id, branch_id, host, port, role, station_id, device_code)
+        self.core.lan_note_peer(
+            device_id,
+            branch_id,
+            host,
+            port,
+            role,
+            station_id,
+            device_code,
+        )
     }
 }
 
@@ -529,13 +637,31 @@ mod tests {
             resource: "plan_feature:kitchen".into(),
             action: "Kitchen screens are on the paid plan.".into(),
         };
-        assert_eq!(said(&core("en"), refused()), "Kitchen screens are on the paid plan.");
-        assert_eq!(said(&core("ar"), refused()), "شاشات المطبخ متاحة في الخطة المدفوعة.");
+        assert_eq!(
+            said(&core("en"), refused()),
+            "Kitchen screens are on the paid plan."
+        );
+        assert_eq!(
+            said(&core("ar"), refused()),
+            "شاشات المطبخ متاحة في الخطة المدفوعة."
+        );
         // The limit for a kind the plan has none of says the same.
-        let limit = CoreError::Forbidden { resource: "plan_device_limit:kitchen".into(), action: String::new() };
-        assert_eq!(said(&core("en"), limit), "Kitchen screens are on the paid plan.");
+        let limit = CoreError::Forbidden {
+            resource: "plan_device_limit:kitchen".into(),
+            action: String::new(),
+        };
+        assert_eq!(
+            said(&core("en"), limit),
+            "Kitchen screens are on the paid plan."
+        );
         // Any other 403 is unchanged.
-        let other = CoreError::Forbidden { resource: "api".into(), action: "no".into() };
-        assert_eq!(said(&core("en"), other), core("en").tr("err.not_allowed".into()));
+        let other = CoreError::Forbidden {
+            resource: "api".into(),
+            action: "no".into(),
+        };
+        assert_eq!(
+            said(&core("en"), other),
+            core("en").tr("err.not_allowed".into())
+        );
     }
 }

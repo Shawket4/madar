@@ -56,15 +56,26 @@ fn http() -> reqwest::Client {
     reqwest::Client::new()
 }
 
-async fn call(base: &str, token: &str, method: reqwest::Method, path: &str, body: Option<Value>) -> (u16, Value) {
-    let mut r = http().request(method, format!("{base}{path}")).bearer_auth(token);
+async fn call(
+    base: &str,
+    token: &str,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+) -> (u16, Value) {
+    let mut r = http()
+        .request(method, format!("{base}{path}"))
+        .bearer_auth(token);
     if let Some(b) = body {
         r = r.json(&b);
     }
     let res = r.send().await.expect("request");
     let status = res.status().as_u16();
     let text = res.text().await.unwrap_or_default();
-    (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    (
+        status,
+        serde_json::from_str(&text).unwrap_or(Value::String(text)),
+    )
 }
 
 async fn login(base: &str, body: Value) -> String {
@@ -76,14 +87,20 @@ async fn login(base: &str, body: Value) -> String {
 async fn item(fx: &Fixture, org: Uuid, name: &str, price: i64) -> String {
     let cat: Uuid = fx
         .db
-        .query_one("SELECT id FROM categories WHERE org_id = $1 ORDER BY created_at LIMIT 1", &[&org])
+        .query_one(
+            "SELECT id FROM categories WHERE org_id = $1 ORDER BY created_at LIMIT 1",
+            &[&org],
+        )
         .await
         .unwrap()
         .get(0);
     let price = price as i32;
     let row = fx
         .db
-        .query_opt("SELECT id FROM menu_items WHERE org_id = $1 AND name = $2", &[&org, &name])
+        .query_opt(
+            "SELECT id FROM menu_items WHERE org_id = $1 AND name = $2",
+            &[&org, &name],
+        )
         .await
         .unwrap();
     let id: Uuid = match row {
@@ -172,13 +189,26 @@ async fn shop() -> Shop {
         )
         .await
         .unwrap();
-    let owner = login(&fx.base, json!({ "email": "owner@e2e.test", "password": "owner-pass-1" })).await;
+    let owner = login(
+        &fx.base,
+        json!({ "email": "owner@e2e.test", "password": "owner-pass-1" }),
+    )
+    .await;
     let latte = item(&fx, org, "E2E Latte", LATTE).await;
     let espresso = item(&fx, org, "E2E Espresso", ESPRESSO).await;
     let sandwich = item(&fx, org, "E2E Sandwich", SANDWICH).await;
     let croissant = item(&fx, org, "E2E Croissant", CROISSANT).await;
     let water = item(&fx, org, "E2E Water", WATER).await;
-    let s = Shop { fx, owner, org, latte, espresso, sandwich, croissant, water };
+    let s = Shop {
+        fx,
+        owner,
+        org,
+        latte,
+        espresso,
+        sandwich,
+        croissant,
+        water,
+    };
     configure(&s, false).await;
     s
 }
@@ -215,13 +245,15 @@ async fn join(s: &Shop, phone: &str) -> String {
 
 async fn balances(s: &Shop, member: &str) -> (i32, i32, i32) {
     let id = Uuid::parse_str(member).unwrap();
-    let one: i32 = s
-        .fx
-        .db
-        .query_one("SELECT visits_balance FROM loyalty_memberships WHERE id = $1", &[&id])
-        .await
-        .unwrap()
-        .get(0);
+    let one: i32 =
+        s.fx.db
+            .query_one(
+                "SELECT visits_balance FROM loyalty_memberships WHERE id = $1",
+                &[&id],
+            )
+            .await
+            .unwrap()
+            .get(0);
     let track = |pos: i16| {
         let db = &s.fx.db;
         async move {
@@ -253,18 +285,25 @@ async fn till(s: &Shop, tag: &str) -> Arc<MadarCore> {
     let teller = s.fx.tellers[0].1.clone();
     let core = core_at(&s.fx.base, &temp_db(tag), &teller, &s.fx.branch).await;
     if core.own_open_till().is_none() {
-        core.open_till(20_000, Some(tag.into())).await.expect("open till");
+        core.open_till(20_000, Some(tag.into()))
+            .await
+            .expect("open till");
     }
     core
 }
 
 fn add(core: &MadarCore, id: &str, name: &str, price: i64, qty: usize) {
     for _ in 0..qty {
-        core.cart_add(None, id.to_string(), name.to_string(), price).expect("add");
+        core.cart_add(None, id.to_string(), name.to_string(), price)
+            .expect("add");
     }
 }
 
-fn input(core: &MadarCore, member: Option<&str>, redemptions: Vec<CheckoutRedemption>) -> CheckoutInput {
+fn input(
+    core: &MadarCore,
+    member: Option<&str>,
+    redemptions: Vec<CheckoutRedemption>,
+) -> CheckoutInput {
     CheckoutInput {
         sold_by: None,
         serve_split: None,
@@ -284,9 +323,11 @@ fn input(core: &MadarCore, member: Option<&str>, redemptions: Vec<CheckoutRedemp
 
 /// The server's id for a sale this till rang.
 async fn server_order(s: &Shop, local: &str) -> Uuid {
-    s.fx
-        .db
-        .query_one("SELECT id FROM orders WHERE idempotency_key::text = $1", &[&local.to_string()])
+    s.fx.db
+        .query_one(
+            "SELECT id FROM orders WHERE idempotency_key::text = $1",
+            &[&local.to_string()],
+        )
         .await
         .expect("the sale reached the server")
         .get(0)
@@ -294,7 +335,11 @@ async fn server_order(s: &Shop, local: &str) -> Uuid {
 
 /// "Add points" on a sale's receipt, as the Done card presses it (the
 /// receipt's own `created_at`).
-async fn award(core: &MadarCore, sale: &madar_core::checkout::ReceiptView, member: &str) -> loyalty::LoyaltyAwardOutcome {
+async fn award(
+    core: &MadarCore,
+    sale: &madar_core::checkout::ReceiptView,
+    member: &str,
+) -> loyalty::LoyaltyAwardOutcome {
     core.loyalty_award(
         None,
         Some(sale.local_order_id.clone()),
@@ -310,7 +355,11 @@ async fn award(core: &MadarCore, sale: &madar_core::checkout::ReceiptView, membe
 fn capture(name: &str, v: &Value) {
     if let Ok(dir) = std::env::var("MADAR_E2E_CAPTURES") {
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(format!("{dir}/{name}"), serde_json::to_string_pretty(v).unwrap()).unwrap();
+        std::fs::write(
+            format!("{dir}/{name}"),
+            serde_json::to_string_pretty(v).unwrap(),
+        )
+        .unwrap();
     }
 }
 
@@ -328,7 +377,11 @@ async fn lookup_raw(s: &Shop, teller_token: &str, member: &str) -> Value {
 }
 
 async fn teller_token(s: &Shop) -> String {
-    login(&s.fx.base, json!({ "name": s.fx.tellers[0].1, "pin": "1234", "branch_id": s.fx.branch })).await
+    login(
+        &s.fx.base,
+        json!({ "name": s.fx.tellers[0].1, "pin": "1234", "branch_id": s.fx.branch }),
+    )
+    .await
 }
 
 /// One sale earns on every track it qualifies for with the single "Add
@@ -350,12 +403,19 @@ async fn three_tracks_earn_redeem_and_void_per_track() {
     add(&core, &s.sandwich, "E2E Sandwich", SANDWICH, 2);
     add(&core, &s.croissant, "E2E Croissant", CROISSANT, 3);
     add(&core, &s.water, "E2E Water", WATER, 1);
-    let sale_a = core.checkout(None, input(&core, None, vec![])).await.expect("sale A");
+    let sale_a = core
+        .checkout(None, input(&core, None, vec![]))
+        .await
+        .expect("sale A");
     let a = sale_a.local_order_id.clone();
     settle(&core, 60).await;
     let out = award(&core, &sale_a, &member).await;
     assert_eq!(out.points_awarded, 3, "track 1: 2 lattes + 1 espresso");
-    let earned: Vec<_> = out.tracks.iter().map(|t| (t.position, t.awarded, t.balance)).collect();
+    let earned: Vec<_> = out
+        .tracks
+        .iter()
+        .map(|t| (t.position, t.awarded, t.balance))
+        .collect();
     assert_eq!(earned, [(1, 3, 3), (2, 2, 2), (3, 1, 1)]);
     assert_eq!(balances(&s, &member).await, (3, 2, 1));
     // A second press: already collected, nothing moves on any track.
@@ -380,16 +440,35 @@ async fn three_tracks_earn_redeem_and_void_per_track() {
     adjust(&s, &member, Some(2), 1).await;
     adjust(&s, &member, Some(3), 1).await;
     assert_eq!(balances(&s, &member).await, (5, 3, 2));
-    let scan = core.loyalty_lookup(None, Some(phone_1.clone())).await.expect("lookup");
+    let scan = core
+        .loyalty_lookup(None, Some(phone_1.clone()))
+        .await
+        .expect("lookup");
     capture("scan_result.json", &lookup_raw(&s, &tt, &member).await);
     capture("member_detail.json", &{
-        let (_, v) = call(&s.fx.base, &s.owner, reqwest::Method::GET, &format!("/loyalty/members/{member}"), None).await;
+        let (_, v) = call(
+            &s.fx.base,
+            &s.owner,
+            reqwest::Method::GET,
+            &format!("/loyalty/members/{member}"),
+            None,
+        )
+        .await;
         v
     });
-    let tracks: Vec<_> = scan.member.tracks.iter().map(|t| (t.position, t.balance, t.size, t.rewards_ready)).collect();
+    let tracks: Vec<_> = scan
+        .member
+        .tracks
+        .iter()
+        .map(|t| (t.position, t.balance, t.size, t.rewards_ready))
+        .collect();
     assert_eq!(tracks, [(1, 5, 5, 1), (2, 3, 3, 1), (3, 2, 2, 1)]);
     assert_eq!(scan.member.tracks[1].name, "Sandwiches");
-    let offered: Vec<_> = scan.track_rewards.iter().map(|t| (t.position, t.rewards[0].cost_amount)).collect();
+    let offered: Vec<_> = scan
+        .track_rewards
+        .iter()
+        .map(|t| (t.position, t.rewards[0].cost_amount))
+        .collect();
     assert_eq!(offered, [(2, 3), (3, 2)]);
     assert_eq!(scan.rewards.len(), 1, "rewards stays track 1's: the latte");
 
@@ -401,32 +480,49 @@ async fn three_tracks_earn_redeem_and_void_per_track() {
     add(&core, &s.espresso, "E2E Espresso", ESPRESSO, 1);
     let lines = core.cart_reward_lines(None).unwrap();
     let asked = [
-        RewardPick { line: 0, units: 1, track: 1 },
-        RewardPick { line: 1, units: 1, track: 2 },
-        RewardPick { line: 2, units: 1, track: 3 },
+        RewardPick {
+            line: 0,
+            units: 1,
+            track: 1,
+        },
+        RewardPick {
+            line: 1,
+            units: 1,
+            track: 2,
+        },
+        RewardPick {
+            line: 2,
+            units: 1,
+            track: 3,
+        },
     ];
     let board = loyalty::reward_board(&lines, &scan, &asked, "en");
     assert_eq!(board.picks, asked[..2].to_vec(), "one cap across tracks");
-    assert_eq!(board.adjusted_reason.as_deref(), Some("Up to 2 rewards per order here"));
+    assert_eq!(
+        board.adjusted_reason.as_deref(),
+        Some("Up to 2 rewards per order here")
+    );
     assert_eq!(board.covered_minor, LATTE + SANDWICH);
     let red = loyalty::redemptions_from_picks(&lines, &board.picks);
-    let sale_b = core.checkout(None, input(&core, Some(&member), red)).await.expect("sale B");
+    let sale_b = core
+        .checkout(None, input(&core, Some(&member), red))
+        .await
+        .expect("sale B");
     let b = sale_b.local_order_id.clone();
     settle(&core, 60).await;
     let b_id = server_order(&s, &b).await;
-    let covered: Vec<(String, bool, Option<i16>)> = s
-        .fx
-        .db
-        .query(
-            "SELECT item_name, COALESCE(is_reward, false), reward_track FROM order_items
+    let covered: Vec<(String, bool, Option<i16>)> =
+        s.fx.db
+            .query(
+                "SELECT item_name, COALESCE(is_reward, false), reward_track FROM order_items
               WHERE order_id = $1 ORDER BY item_name",
-            &[&b_id],
-        )
-        .await
-        .unwrap()
-        .iter()
-        .map(|r| (r.get(0), r.get(1), r.get(2)))
-        .collect();
+                &[&b_id],
+            )
+            .await
+            .unwrap()
+            .iter()
+            .map(|r| (r.get(0), r.get(1), r.get(2)))
+            .collect();
     assert_eq!(
         covered,
         [
@@ -438,13 +534,15 @@ async fn three_tracks_earn_redeem_and_void_per_track() {
     );
     // Track 1 spent 5, Sandwiches 3, Pastries nothing.
     assert_eq!(balances(&s, &member).await, (0, 0, 2));
-    let refused: Option<String> = s
-        .fx
-        .db
-        .query_one("SELECT loyalty_redemption_refused FROM orders WHERE id = $1", &[&b_id])
-        .await
-        .unwrap()
-        .get(0);
+    let refused: Option<String> =
+        s.fx.db
+            .query_one(
+                "SELECT loyalty_redemption_refused FROM orders WHERE id = $1",
+                &[&b_id],
+            )
+            .await
+            .unwrap()
+            .get(0);
     assert_eq!(refused, None, "the server took the till's plan as it was");
     // Award B: the covered latte and sandwich earn nothing; the espresso 1 on
     // track 1, the croissant 1 on Pastries (a sale holding one).
@@ -455,14 +553,26 @@ async fn three_tracks_earn_redeem_and_void_per_track() {
 
     // The reprint names the track's reward.
     core.sync_now().await.unwrap();
-    let r = core.order_receipt_view(b_id.to_string()).await.expect("reprint");
-    let labels: Vec<_> = r.lines.iter().filter_map(|l| l.reward_label.clone()).collect();
+    let r = core
+        .order_receipt_view(b_id.to_string())
+        .await
+        .expect("reprint");
+    let labels: Vec<_> = r
+        .lines
+        .iter()
+        .filter_map(|l| l.reward_label.clone())
+        .collect();
     assert!(labels.contains(&"Reward".to_string()), "{labels:?}");
-    assert!(labels.contains(&"Reward · Sandwiches".to_string()), "{labels:?}");
+    assert!(
+        labels.contains(&"Reward · Sandwiches".to_string()),
+        "{labels:?}"
+    );
 
     // Void B: each track gets back what it spent and loses what it earned:
     // track 1 1 + 5 - 1 = 5, Sandwiches 0 + 3 = 3, Pastries 3 - 1 = 2.
-    core.void_order(b.clone(), "customer_changed_mind".into(), None, false).await.expect("void");
+    core.void_order(b.clone(), "customer_changed_mind".into(), None, false)
+        .await
+        .expect("void");
     settle(&core, 60).await;
     assert_eq!(balances(&s, &member).await, (5, 3, 2));
 }
@@ -478,18 +588,31 @@ async fn a_refund_claws_back_each_track() {
     // 2 sandwiches (Sandwiches +2), 1 croissant (Pastries +1); nothing on track 1.
     add(&core, &s.sandwich, "E2E Sandwich", SANDWICH, 2);
     add(&core, &s.croissant, "E2E Croissant", CROISSANT, 1);
-    let receipt = core.checkout(None, input(&core, None, vec![])).await.expect("sale");
+    let receipt = core
+        .checkout(None, input(&core, None, vec![]))
+        .await
+        .expect("sale");
     settle(&core, 60).await;
     let out = award(&core, &receipt, &member).await;
     assert_eq!(out.points_awarded, 0);
     assert_eq!(balances(&s, &member).await, (0, 2, 1));
     let id = server_order(&s, &receipt.local_order_id).await;
     core.sync_now().await.unwrap();
-    core.refund_order(id.to_string(), receipt.total_minor, "cash".into(), "damaged".into(), None)
-        .await
-        .expect("refund");
+    core.refund_order(
+        id.to_string(),
+        receipt.total_minor,
+        "cash".into(),
+        "damaged".into(),
+        None,
+    )
+    .await
+    .expect("refund");
     settle(&core, 60).await;
-    assert_eq!(balances(&s, &member).await, (0, 0, 0), "floor(earned × all / all) per track");
+    assert_eq!(
+        balances(&s, &member).await,
+        (0, 0, 0),
+        "floor(earned × all / all) per track"
+    );
 }
 
 async fn grant_gift(s: &Shop, member: &str, days_left: i64) {
@@ -513,7 +636,10 @@ async fn grant_gift(s: &Shop, member: &str, days_left: i64) {
 async fn gift_status(s: &Shop, member: &str) -> String {
     let id = Uuid::parse_str(member).unwrap();
     s.fx.db
-        .query_one("SELECT status FROM loyalty_gifts WHERE customer_id = $1", &[&id])
+        .query_one(
+            "SELECT status FROM loyalty_gifts WHERE customer_id = $1",
+            &[&id],
+        )
         .await
         .unwrap()
         .get(0)
@@ -535,7 +661,10 @@ async fn the_birthday_gift_at_the_till() {
 
     // Balance 0: the latte is not affordable as a reward, yet it can be the
     // gift (the lookup sends the whole catalogue with the gift).
-    let scan = core.loyalty_lookup(None, Some(phone_3.clone())).await.expect("lookup");
+    let scan = core
+        .loyalty_lookup(None, Some(phone_3.clone()))
+        .await
+        .expect("lookup");
     capture("gift_scan_result.json", &lookup_raw(&s, &tt, &member).await);
     assert!(scan.rewards.is_empty(), "nothing affordable at 0");
     let g = scan.birthday_gift.clone().expect("a gift");
@@ -549,60 +678,94 @@ async fn the_birthday_gift_at_the_till() {
     assert_eq!(gb.eligible, vec![0], "the latte, not the water");
     assert_eq!(gb.line, None, "never picked for the teller");
     let gift = loyalty::gift_redemption(&lines, 0).unwrap();
-    let sale = core.checkout(None, input(&core, Some(&member), vec![gift])).await.expect("gift sale");
+    let sale = core
+        .checkout(None, input(&core, Some(&member), vec![gift]))
+        .await
+        .expect("gift sale");
     settle(&core, 60).await;
     let id = server_order(&s, &sale.local_order_id).await;
     assert_eq!(gift_status(&s, &member).await, "claimed");
     assert_eq!(balances(&s, &member).await.0, 0, "no balance moved");
     let (is_reward, units): (bool, i32) = {
-        let r = s
-            .fx
-            .db
-            .query_one(
-                "SELECT COALESCE(is_reward, false), COALESCE(reward_units, 0) FROM order_items
+        let r =
+            s.fx.db
+                .query_one(
+                    "SELECT COALESCE(is_reward, false), COALESCE(reward_units, 0) FROM order_items
                   WHERE order_id = $1 AND item_name = 'E2E Latte'",
-                &[&id],
-            )
-            .await
-            .unwrap();
+                    &[&id],
+                )
+                .await
+                .unwrap();
         (r.get(0), r.get(1))
     };
     assert_eq!((is_reward, units), (true, 1));
     // The reprint (the feed's order row) says it was the gift.
     core.sync_now().await.unwrap();
-    let r = core.order_receipt_view(id.to_string()).await.expect("reprint");
+    let r = core
+        .order_receipt_view(id.to_string())
+        .await
+        .expect("reprint");
     let labels: Vec<_> = r.lines.iter().map(|l| l.reward_label.clone()).collect();
     assert!(labels.contains(&Some("Birthday gift".into())), "{labels:?}");
-    let (_, full) = call(&s.fx.base, &tt, reqwest::Method::GET, &format!("/orders/{id}"), None).await;
+    let (_, full) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::GET,
+        &format!("/orders/{id}"),
+        None,
+    )
+    .await;
     capture("order_full.json", &full);
 
     // Used: the next lookup shows it claimed, and the till refuses a second.
-    let used = core.loyalty_lookup(None, Some(phone_3.clone())).await.unwrap();
+    let used = core
+        .loyalty_lookup(None, Some(phone_3.clone()))
+        .await
+        .unwrap();
     assert!(!used.birthday_gift.as_ref().is_some_and(|g| g.open));
     add(&core, &s.latte, "E2E Latte", LATTE, 1);
     let lines = core.cart_reward_lines(None).unwrap();
     let again = loyalty::gift_redemption(&lines, 0).unwrap();
-    let err = core.checkout(None, input(&core, Some(&member), vec![again])).await.unwrap_err();
+    let err = core
+        .checkout(None, input(&core, Some(&member), vec![again]))
+        .await
+        .unwrap_err();
     assert!(format!("{err:?}").contains("already been used"), "{err:?}");
 
     // A void re-opens it (still inside its window).
-    core.void_order(sale.local_order_id.clone(), "customer_changed_mind".into(), None, false)
-        .await
-        .expect("void");
+    core.void_order(
+        sale.local_order_id.clone(),
+        "customer_changed_mind".into(),
+        None,
+        false,
+    )
+    .await
+    .expect("void");
     settle(&core, 60).await;
     assert_eq!(gift_status(&s, &member).await, "open");
 
     // "Any item": the water may be the gift too.
     configure(&s, true).await;
-    let any = core.loyalty_lookup(None, Some(phone_3.clone())).await.unwrap();
-    assert_eq!(any.birthday_gift.as_ref().and_then(|g| g.any_item), Some(true));
+    let any = core
+        .loyalty_lookup(None, Some(phone_3.clone()))
+        .await
+        .unwrap();
+    assert_eq!(
+        any.birthday_gift.as_ref().and_then(|g| g.any_item),
+        Some(true)
+    );
     core.cart_clear(None).ok();
     add(&core, &s.latte, "E2E Latte", LATTE, 1);
     add(&core, &s.water, "E2E Water", WATER, 1);
     let lines = core.cart_reward_lines(None).unwrap();
-    assert_eq!(loyalty::gift_board(&lines, &any, &[], None, "en").eligible, vec![0, 1]);
+    assert_eq!(
+        loyalty::gift_board(&lines, &any, &[], None, "en").eligible,
+        vec![0, 1]
+    );
     let water = loyalty::gift_redemption(&lines, 1).unwrap();
-    core.checkout(None, input(&core, Some(&member), vec![water])).await.expect("water as the gift");
+    core.checkout(None, input(&core, Some(&member), vec![water]))
+        .await
+        .expect("water as the gift");
     settle(&core, 60).await;
     assert_eq!(gift_status(&s, &member).await, "claimed");
     configure(&s, false).await;
@@ -633,25 +796,80 @@ async fn the_gift_refusals_and_the_counter() {
         })
     };
     let code = |v: &Value| v["code"].as_str().unwrap_or_default().to_string();
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/orders", Some(order(json!({ "item_index": 1 })))).await;
-    assert_eq!((st, code(&v)), (409, "LOYALTY_GIFT_NOT_A_REWARD".into()), "water, any-item off: {v}");
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/orders", Some(order(json!({ "item_index": 5 })))).await;
-    assert_eq!((st, code(&v)), (409, "LOYALTY_GIFT_LINE".into()), "no such line: {v}");
-    assert_eq!(gift_status(&s, &member).await, "open", "a refusal claims nothing");
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/orders",
+        Some(order(json!({ "item_index": 1 }))),
+    )
+    .await;
+    assert_eq!(
+        (st, code(&v)),
+        (409, "LOYALTY_GIFT_NOT_A_REWARD".into()),
+        "water, any-item off: {v}"
+    );
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/orders",
+        Some(order(json!({ "item_index": 5 }))),
+    )
+    .await;
+    assert_eq!(
+        (st, code(&v)),
+        (409, "LOYALTY_GIFT_LINE".into()),
+        "no such line: {v}"
+    );
+    assert_eq!(
+        gift_status(&s, &member).await,
+        "open",
+        "a refusal claims nothing"
+    );
     // Expired: the window passed.
     let id = Uuid::parse_str(&member).unwrap();
     s.fx.db
         .execute("UPDATE loyalty_gifts SET valid_until = now() - interval '1 minute' WHERE customer_id = $1", &[&id])
         .await
         .unwrap();
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/orders", Some(order(json!({ "item_index": 0 })))).await;
-    assert_eq!((st, code(&v)), (409, "LOYALTY_GIFT_NONE".into()), "expired: {v}");
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/orders",
+        Some(order(json!({ "item_index": 0 }))),
+    )
+    .await;
+    assert_eq!(
+        (st, code(&v)),
+        (409, "LOYALTY_GIFT_NONE".into()),
+        "expired: {v}"
+    );
     // Open again; a live sale claims it; a second is refused.
     grant_gift(&s, &member, 10).await;
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/orders", Some(order(json!({ "item_index": 0 })))).await;
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/orders",
+        Some(order(json!({ "item_index": 0 }))),
+    )
+    .await;
     assert!(st == 200 || st == 201, "claimed live: {st} {v}");
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/orders", Some(order(json!({ "item_index": 0 })))).await;
-    assert_eq!((st, code(&v)), (409, "LOYALTY_GIFT_NONE".into()), "already claimed: {v}");
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/orders",
+        Some(order(json!({ "item_index": 0 }))),
+    )
+    .await;
+    assert_eq!(
+        (st, code(&v)),
+        (409, "LOYALTY_GIFT_NONE".into()),
+        "already claimed: {v}"
+    );
     // The refusal's words on the till.
     let words = madar_core::i18n::tr("en", "sync.err_loyalty_gift_none");
     assert!(!words.starts_with("sync."));
@@ -662,12 +880,27 @@ async fn the_gift_refusals_and_the_counter() {
     let other = join(&s, &phone_5).await;
     grant_gift(&s, &other, 10).await;
     let key = Uuid::new_v4().to_string();
-    let claim = |k: String| json!({ "branch_id": s.fx.branch, "customer_id": other, "idempotency_key": k });
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/loyalty/counter/birthday-gift", Some(claim(key.clone()))).await;
+    let claim =
+        |k: String| json!({ "branch_id": s.fx.branch, "customer_id": other, "idempotency_key": k });
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/loyalty/counter/birthday-gift",
+        Some(claim(key.clone())),
+    )
+    .await;
     assert_eq!(st, 200, "counter claim: {v}");
     assert_eq!(v["already"], false);
     assert_eq!(v["birthday_gift"]["status"], "claimed");
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/loyalty/counter/birthday-gift", Some(claim(key))).await;
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/loyalty/counter/birthday-gift",
+        Some(claim(key)),
+    )
+    .await;
     assert_eq!((st, v["already"].clone()), (200, json!(true)));
     let (st, v) = call(
         &s.fx.base,
@@ -685,9 +918,23 @@ async fn the_gift_refusals_and_the_counter() {
         json!({ "branch_id": s.fx.branch, "customer_id": other, "items": items, "track": track,
                 "idempotency_key": Uuid::new_v4().to_string() })
     };
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/loyalty/counter/stamp", Some(stamp(3, 4))).await;
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/loyalty/counter/stamp",
+        Some(stamp(3, 4)),
+    )
+    .await;
     assert_eq!(st, 200, "stamp: {v}");
-    let (st, v) = call(&s.fx.base, &tt, reqwest::Method::POST, "/loyalty/counter/stamp", Some(stamp(2, 2))).await;
+    let (st, v) = call(
+        &s.fx.base,
+        &tt,
+        reqwest::Method::POST,
+        "/loyalty/counter/stamp",
+        Some(stamp(2, 2)),
+    )
+    .await;
     assert_eq!(st, 200, "stamp: {v}");
     assert_eq!(balances(&s, &other).await, (0, 2, 1));
     let (st, v) = call(
@@ -698,5 +945,9 @@ async fn the_gift_refusals_and_the_counter() {
         Some(json!({ "branch_id": s.fx.branch, "customer_id": other, "track": 2, "idempotency_key": Uuid::new_v4().to_string() })),
     )
     .await;
-    assert_eq!((st, code(&v)), (409, "LOYALTY_CARD_NOT_FULL".into()), "2 of 3: {v}");
+    assert_eq!(
+        (st, code(&v)),
+        (409, "LOYALTY_CARD_NOT_FULL".into()),
+        "2 of 3: {v}"
+    );
 }

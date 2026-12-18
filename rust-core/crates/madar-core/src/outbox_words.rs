@@ -29,7 +29,9 @@ pub(crate) fn refusal(locale: &str, op_type: &str, status: u16, body: &str) -> S
             }
         }
     }
-    if let Some(said) = crate::net::extract_error_message(body).and_then(|m| server_sentence(locale, status, &m)) {
+    if let Some(said) =
+        crate::net::extract_error_message(body).and_then(|m| server_sentence(locale, status, &m))
+    {
         return said;
     }
     i18n::tr(
@@ -148,7 +150,10 @@ mod tests {
             refusal("en", "award_loyalty_points", 409, old),
             "That sale was voided — it earns no points"
         );
-        assert_eq!(refusal("ar", "award_loyalty_points", 409, old), tr("ar", "sync.refused"));
+        assert_eq!(
+            refusal("ar", "award_loyalty_points", 409, old),
+            tr("ar", "sync.refused")
+        );
     }
 
     /// The birthday-gift and stamp-track refusals a sale can meet are worded
@@ -179,23 +184,71 @@ mod tests {
     #[test]
     fn a_coded_replay_refusal_says_why_in_both_languages() {
         let cases = [
-            ("refund_order", "ORDER_FULLY_REFUNDED", "sync.err_order_fully_refunded"),
+            (
+                "refund_order",
+                "ORDER_FULLY_REFUNDED",
+                "sync.err_order_fully_refunded",
+            ),
             ("void_order", "ORDER_REFUNDED", "sync.err_order_refunded"),
-            ("cash_movement", "CASH_ALREADY_CORRECTED", "sync.err_cash_already_corrected"),
+            (
+                "cash_movement",
+                "CASH_ALREADY_CORRECTED",
+                "sync.err_cash_already_corrected",
+            ),
             ("void_ticket", "TICKET_SETTLED", "sync.err_ticket_settled"),
-            ("void_ticket_line", "TICKET_SETTLED", "sync.err_line_bill_settled"),
-            ("open_ticket", "BOOKING_NOT_ACTIVE", "sync.err_fire_booking_not_active"),
-            ("open_ticket", "BOOKING_OTHER_BRANCH", "sync.err_booking_other_branch"),
-            ("seat_booking", "BOOKING_NOT_ACTIVE", "sync.err_booking_not_active"),
-            ("seat_booking", "BOOKING_SEATED_ELSEWHERE", "sync.err_booking_seated_elsewhere"),
-            ("no_show_booking", "BOOKING_SEATED", "sync.err_booking_seated"),
+            (
+                "void_ticket_line",
+                "TICKET_SETTLED",
+                "sync.err_line_bill_settled",
+            ),
+            (
+                "open_ticket",
+                "BOOKING_NOT_ACTIVE",
+                "sync.err_fire_booking_not_active",
+            ),
+            (
+                "open_ticket",
+                "BOOKING_OTHER_BRANCH",
+                "sync.err_booking_other_branch",
+            ),
+            (
+                "seat_booking",
+                "BOOKING_NOT_ACTIVE",
+                "sync.err_booking_not_active",
+            ),
+            (
+                "seat_booking",
+                "BOOKING_SEATED_ELSEWHERE",
+                "sync.err_booking_seated_elsewhere",
+            ),
+            (
+                "no_show_booking",
+                "BOOKING_SEATED",
+                "sync.err_booking_seated",
+            ),
             ("hold_table", "TABLE_HELD", "sync.err_table_held"),
             ("hold_table", "TABLE_DIRTY", "sync.err_table_dirty"),
             ("clear_table", "TABLE_OCCUPIED", "sync.err_table_occupied"),
-            ("fulfill_table_transfer", "TICKET_NOT_LIVE", "sync.err_ticket_not_live"),
-            ("create_table_transfer", "TRANSFER_EXISTS", "sync.err_transfer_exists"),
-            ("fulfill_table_transfer", "TRANSFER_CANCELLED", "sync.err_transfer_cancelled"),
-            ("cancel_table_transfer", "TRANSFER_FULFILLED", "sync.err_transfer_fulfilled"),
+            (
+                "fulfill_table_transfer",
+                "TICKET_NOT_LIVE",
+                "sync.err_ticket_not_live",
+            ),
+            (
+                "create_table_transfer",
+                "TRANSFER_EXISTS",
+                "sync.err_transfer_exists",
+            ),
+            (
+                "fulfill_table_transfer",
+                "TRANSFER_CANCELLED",
+                "sync.err_transfer_cancelled",
+            ),
+            (
+                "cancel_table_transfer",
+                "TRANSFER_FULFILLED",
+                "sync.err_transfer_fulfilled",
+            ),
         ];
         for (op, code, key) in cases {
             let body = format!(r#"{{"error":"Conflict: x","code":"{code}"}}"#);
@@ -210,7 +263,10 @@ mod tests {
             refusal("en", "refund_order", 409, old),
             "This order has already been refunded in full"
         );
-        assert_eq!(refusal("ar", "refund_order", 409, old), tr("ar", "sync.refused"));
+        assert_eq!(
+            refusal("ar", "refund_order", 409, old),
+            tr("ar", "sync.refused")
+        );
     }
 
     /// The lifecycle's refused move (409 with a code the core had no words
@@ -225,16 +281,34 @@ mod tests {
             refusal("en", "move_party", 409, dirty),
             "Table has not been cleared since the last party"
         );
-        assert_eq!(refusal("ar", "move_party", 409, dirty), tr("ar", "sync.refused"));
+        assert_eq!(
+            refusal("ar", "move_party", 409, dirty),
+            tr("ar", "sync.refused")
+        );
         // Uncoded: the server's kind in front is not part of the sentence.
         let closed = r#"{"error":"Conflict: The till is already closed"}"#;
-        assert_eq!(refusal("en", "cash_movement", 409, closed), "The till is already closed");
-        assert_eq!(refusal("ar", "cash_movement", 409, closed), tr("ar", "sync.refused"));
+        assert_eq!(
+            refusal("en", "cash_movement", 409, closed),
+            "The till is already closed"
+        );
+        assert_eq!(
+            refusal("ar", "cash_movement", 409, closed),
+            tr("ar", "sync.refused")
+        );
         // A 404 names what is missing: the core's sentence, in English too.
         let gone = r#"{"error":"Not found: Employee not found"}"#;
-        assert_eq!(refusal("en", "cash_movement", 404, gone), tr("en", "sync.err_missing"));
+        assert_eq!(
+            refusal("en", "cash_movement", 404, gone),
+            tr("en", "sync.err_missing")
+        );
         // Not our envelope, or nothing but an HTTP reason: no sentence of the server's.
-        assert_eq!(refusal("en", "cash_movement", 400, "<html>nope</html>"), tr("en", "sync.refused"));
-        assert_eq!(refusal("en", "cash_movement", 409, r#"{"error":"Conflict"}"#), tr("en", "sync.refused"));
+        assert_eq!(
+            refusal("en", "cash_movement", 400, "<html>nope</html>"),
+            tr("en", "sync.refused")
+        );
+        assert_eq!(
+            refusal("en", "cash_movement", 409, r#"{"error":"Conflict"}"#),
+            tr("en", "sync.refused")
+        );
     }
 }

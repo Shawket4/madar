@@ -729,7 +729,8 @@ pub(crate) const UNSENT_LINE: &str = "unsent:";
 /// that list (what the finalize names it by). A combo's header carries its
 /// parts' money.
 pub(crate) fn delivery_serve_lines(cart: &serde_json::Value) -> Vec<ServeLine> {
-    let int = |l: &serde_json::Value, k: &str| l.get(k).and_then(serde_json::Value::as_i64).unwrap_or(0);
+    let int =
+        |l: &serde_json::Value, k: &str| l.get(k).and_then(serde_json::Value::as_i64).unwrap_or(0);
     let text = |l: &serde_json::Value, k: &str| {
         l.get(k)
             .and_then(serde_json::Value::as_str)
@@ -753,7 +754,11 @@ pub(crate) fn delivery_serve_lines(cart: &serde_json::Value) -> Vec<ServeLine> {
             let extras: i64 = l
                 .get("addons")
                 .and_then(serde_json::Value::as_array)
-                .map(|a| a.iter().map(|x| int(x, "unit_price") * int(x, "quantity")).sum::<i64>())
+                .map(|a| {
+                    a.iter()
+                        .map(|x| int(x, "unit_price") * int(x, "quantity"))
+                        .sum::<i64>()
+                })
                 .unwrap_or(0)
                 + l.get("optionals")
                     .and_then(serde_json::Value::as_array)
@@ -777,7 +782,11 @@ pub(crate) fn delivery_serve_lines(cart: &serde_json::Value) -> Vec<ServeLine> {
 
 /// The people's names in a locale's own list form ("Ahmed, Sara").
 pub(crate) fn name_list(locale: &str, names: &[String]) -> String {
-    let sep = if locale.starts_with("ar") { "، " } else { ", " };
+    let sep = if locale.starts_with("ar") {
+        "، "
+    } else {
+        ", "
+    };
     names
         .iter()
         .filter(|n| !n.trim().is_empty())
@@ -1217,7 +1226,10 @@ mod tests {
             ]
         );
         // The tip the sheet showed is the tip the sale states: 466 / 534.
-        assert_eq!(s.tips.iter().map(|t| t.amount).collect::<Vec<_>>(), vec![466, 534]);
+        assert_eq!(
+            s.tips.iter().map(|t| t.amount).collect::<Vec<_>>(),
+            vec![466, 534]
+        );
         let shares = s.shares(&serve::Figures {
             subtotal: 16850,
             tax: 2359,
@@ -1226,7 +1238,10 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(shares.iter().map(|x| x.total).sum::<i64>(), 19209);
-        assert_eq!(shares.iter().map(|x| x.tip).collect::<Vec<_>>(), vec![466, 534]);
+        assert_eq!(
+            shares.iter().map(|x| x.tip).collect::<Vec<_>>(),
+            vec![466, 534]
+        );
     }
 
     #[test]

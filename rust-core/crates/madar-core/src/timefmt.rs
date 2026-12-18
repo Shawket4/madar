@@ -28,12 +28,12 @@ pub enum TimeStyle {
     Receipt,
 }
 
+pub(crate) use madar_time::week_start;
 /// The first day of a week, everywhere (owner rule, 2026-09-17): SATURDAY, and
 /// the branch-local day the week holding a day starts on. One copy with the
 /// backend, in madar-shared (`madar_time`); the dashboard (`lib/week.ts`)
 /// carries the same rule. Every week preset reads it through [`week_start`].
 pub use madar_time::WEEK_START;
-pub(crate) use madar_time::week_start;
 
 /// A branch-local calendar day as bounds, midnight to midnight, at the zone's
 /// offset — madar-shared's `madar_time::day_bounds` (the backend's
@@ -52,7 +52,11 @@ pub(crate) fn local_day_bounds(tz: Tz, date: Date) -> (OffsetDateTime, OffsetDat
 /// printing in the default zone is visible.
 pub(crate) fn branch_tz(store: &Store) -> Tz {
     let cached = store.kv_get(KEY_BRANCH_TZ).ok().flatten();
-    zone_or_flag(cached.as_deref(), "timefmt.fallback_tz", "no cached branch timezone")
+    zone_or_flag(
+        cached.as_deref(),
+        "timefmt.fallback_tz",
+        "no cached branch timezone",
+    )
 }
 
 /// `name` as a zone (madar-time's `zone_or_default`); when it is missing or
@@ -71,7 +75,10 @@ pub(crate) fn zone_or_flag(name: Option<&str>, site: &'static str, why: &str) ->
 /// default zone is otherwise invisible.
 pub(crate) fn fallback_zone(site: &'static str, why: &str) -> Tz {
     if first_fallback(site) {
-        crate::obs::capture_bg_warning(site, format!("{why}; using {}", madar_time::DEFAULT_ZONE_NAME));
+        crate::obs::capture_bg_warning(
+            site,
+            format!("{why}; using {}", madar_time::DEFAULT_ZONE_NAME),
+        );
     }
     madar_time::DEFAULT_ZONE
 }
@@ -81,7 +88,11 @@ fn first_fallback(site: &'static str) -> bool {
     use std::collections::HashSet;
     use std::sync::{Mutex, OnceLock};
     static FLAGGED: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
-    FLAGGED.get_or_init(Default::default).lock().map(|mut f| f.insert(site)).unwrap_or(false)
+    FLAGGED
+        .get_or_init(Default::default)
+        .lock()
+        .map(|mut f| f.insert(site))
+        .unwrap_or(false)
 }
 
 /// Cache a server-sent effective timezone (ignored when not a valid IANA name).
@@ -108,12 +119,7 @@ pub(crate) fn format(store: &Store, rfc3339: &str, style: TimeStyle, locale: &st
 
 /// [`format`] in an explicit zone — what the printers use (the zone is resolved
 /// once by the caller, from the payload or the cache).
-pub(crate) fn format_in(
-    tz: Tz,
-    rfc3339: &str,
-    style: TimeStyle,
-    locale: &str,
-) -> String {
+pub(crate) fn format_in(tz: Tz, rfc3339: &str, style: TimeStyle, locale: &str) -> String {
     let pat = match style {
         TimeStyle::Time => "%I:%M %p",
         TimeStyle::DateShort => "%b %-d",
@@ -133,7 +139,11 @@ pub(crate) fn date_in(tz: Tz, rfc3339: &str) -> String {
 /// 12-hour — see `docs/design/SPEC.md` §Formats.
 pub(crate) fn hhmm_in(tz: Tz, rfc3339: &str, locale: &str) -> Option<String> {
     let at = wire::parse_rfc3339(rfc3339)?;
-    Some(strftime_in(madar_time::local_datetime(tz, at), "%I:%M %p", locale))
+    Some(strftime_in(
+        madar_time::local_datetime(tz, at),
+        "%I:%M %p",
+        locale,
+    ))
 }
 
 /// `yyMMdd` of an instant in `tz` (the order-ref date segment;
@@ -193,7 +203,10 @@ pub(crate) fn strftime_in(dt: PrimitiveDateTime, pat: &str, locale: &str) -> Str
     };
     let mut pat = pat.replace("%I", &format!("{h12:02}")).replace("%p", ampm);
     if arabic {
-        pat = pat.replace("%b", crate::display::AR_MONTHS[usize::from(u8::from(dt.month())) - 1]);
+        pat = pat.replace(
+            "%b",
+            crate::display::AR_MONTHS[usize::from(u8::from(dt.month())) - 1],
+        );
     }
     wire::strftime(dt, &pat)
 }
@@ -204,7 +217,6 @@ pub(crate) fn strftime_in(dt: PrimitiveDateTime, pat: &str, locale: &str) -> Str
 pub(crate) fn wall_clock_in(now: OffsetDateTime, tz: Tz) -> (String, String) {
     madar_time::wall_clock(tz, now)
 }
-
 
 // ── The date-range picker's chrome ───────────────────────────────────────────
 
@@ -235,24 +247,44 @@ pub struct DatePickerChromeView {
 
 /// [`crate::MadarCore::date_picker_chrome`] with the zone, the instant and the
 /// locale given — what the tests drive.
-pub(crate) fn date_picker_chrome_in(tz: Tz, now: OffsetDateTime, locale: &str) -> DatePickerChromeView {
+pub(crate) fn date_picker_chrome_in(
+    tz: Tz,
+    now: OffsetDateTime,
+    locale: &str,
+) -> DatePickerChromeView {
     let arabic = crate::i18n::is_arabic(locale);
     let first = usize::from(WEEK_START.number_days_from_sunday());
-    let weekdays = if arabic { crate::display::AR_WEEKDAYS_SHORT } else { crate::display::EN_WEEKDAYS_SHORT };
+    let weekdays = if arabic {
+        crate::display::AR_WEEKDAYS_SHORT
+    } else {
+        crate::display::EN_WEEKDAYS_SHORT
+    };
     DatePickerChromeView {
         today: madar_time::today_in(tz, now).ymd(),
         week_start: i32::from(WEEK_START.number_days_from_sunday()),
-        weekdays: (0..7).map(|i| weekdays[(first + i) % 7].to_string()).collect(),
+        weekdays: (0..7)
+            .map(|i| weekdays[(first + i) % 7].to_string())
+            .collect(),
         months: if arabic {
-            crate::display::AR_MONTHS.iter().map(|m| m.to_string()).collect()
+            crate::display::AR_MONTHS
+                .iter()
+                .map(|m| m.to_string())
+                .collect()
         } else {
-            crate::display::EN_MONTHS_LONG.iter().map(|m| m.to_string()).collect()
+            crate::display::EN_MONTHS_LONG
+                .iter()
+                .map(|m| m.to_string())
+                .collect()
         },
         months_short: (1..=12u8)
             .map(|m| {
                 let month = Month::try_from(m).expect("a month number");
                 let d = Date::from_calendar_date(2024, month, 1).expect("a first of the month");
-                strftime_in(PrimitiveDateTime::new(d, Time::from_hms(12, 0, 0).expect("noon")), "%b", locale)
+                strftime_in(
+                    PrimitiveDateTime::new(d, Time::from_hms(12, 0, 0).expect("noon")),
+                    "%b",
+                    locale,
+                )
             })
             .collect(),
     }
@@ -262,7 +294,11 @@ impl crate::MadarCore {
     /// The chrome a date-range picker draws itself with — see
     /// [`DatePickerChromeView`]. One cheap local read; always succeeds offline.
     pub fn date_picker_chrome(&self) -> DatePickerChromeView {
-        date_picker_chrome_in(branch_tz(&self.store), self.corrected_now(), &self.current_locale())
+        date_picker_chrome_in(
+            branch_tz(&self.store),
+            self.corrected_now(),
+            &self.current_locale(),
+        )
     }
 }
 
@@ -281,7 +317,10 @@ mod tests {
         let en = date_picker_chrome_in(zone("Africa/Cairo"), now, "en");
         assert_eq!(en.today, "2026-09-19");
         assert_eq!(en.week_start, 6);
-        assert_eq!(en.weekdays, ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"]);
+        assert_eq!(
+            en.weekdays,
+            ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"]
+        );
         assert_eq!(en.months[8], "September");
         assert_eq!(en.months_short[8], "Sep");
 
@@ -295,7 +334,12 @@ mod tests {
         // The day label the picker composes reads like the screen's range label.
         assert_eq!(
             format!("{} {}", ar.months_short[8], 17),
-            format_in(zone("Africa/Cairo"), "2026-09-17T09:00:00+00:00", TimeStyle::DateShort, "ar-EG")
+            format_in(
+                zone("Africa/Cairo"),
+                "2026-09-17T09:00:00+00:00",
+                TimeStyle::DateShort,
+                "ar-EG"
+            )
         );
     }
 
@@ -376,12 +420,29 @@ mod tests {
     #[test]
     fn a_missing_or_offset_zone_is_the_default_zone_and_said_once() {
         let site = "timefmt.test_fallback";
-        for bad in [None, Some(""), Some("+03:00"), Some("UTC+3"), Some("EEST"), Some("Mars/Base")] {
-            assert_eq!(zone_or_flag(bad, site, "a test"), madar_time::DEFAULT_ZONE, "{bad:?}");
+        for bad in [
+            None,
+            Some(""),
+            Some("+03:00"),
+            Some("UTC+3"),
+            Some("EEST"),
+            Some("Mars/Base"),
+        ] {
+            assert_eq!(
+                zone_or_flag(bad, site, "a test"),
+                madar_time::DEFAULT_ZONE,
+                "{bad:?}"
+            );
         }
-        assert_eq!(zone_or_flag(Some("Asia/Beirut"), site, "a test"), zone("Asia/Beirut"));
+        assert_eq!(
+            zone_or_flag(Some("Asia/Beirut"), site, "a test"),
+            zone("Asia/Beirut")
+        );
         assert!(!first_fallback(site), "said the first time only");
-        assert!(first_fallback("timefmt.test_fallback_elsewhere"), "each site says it once");
+        assert!(
+            first_fallback("timefmt.test_fallback_elsewhere"),
+            "each site says it once"
+        );
         assert_eq!(madar_time::DEFAULT_ZONE, zone("Africa/Cairo"));
     }
 
@@ -482,7 +543,14 @@ mod tests {
     #[test]
     fn no_fixed_zone_or_offset_in_product_code() {
         use std::path::{Path, PathBuf};
-        let banned = ["Africa::Cairo", "\"Africa/Cairo\"", "+03:00", "+02:00", "UTC+3", "UTC+2"];
+        let banned = [
+            "Africa::Cairo",
+            "\"Africa/Cairo\"",
+            "+03:00",
+            "+02:00",
+            "UTC+3",
+            "UTC+2",
+        ];
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         let mut stack = vec![root];

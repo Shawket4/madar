@@ -86,7 +86,9 @@ async fn after_replay_a_void_restocks_and_a_refund_is_waste() {
             .get::<_, f64>(0)
     };
 
-    core.open_till(10_000, Some("refund waste".into())).await.expect("open");
+    core.open_till(10_000, Some("refund waste".into()))
+        .await
+        .expect("open");
     let cash = method(&core, true).expect("a cash method");
     // Three sales of 2 units each, online: 60 g deducted.
     for _ in 0..3 {
@@ -104,8 +106,14 @@ async fn after_replay_a_void_restocks_and_a_refund_is_waste() {
     assert!(synced.len() >= 3);
     let (voided, refunded, money_only) = (&synced[0], &synced[1], &synced[2]);
     // The refund sheet reads the lines while online (cached for offline).
-    let lines = core.refundable_lines(refunded.id.clone()).await.expect("lines");
-    let line = lines.iter().find(|l| l.sold_qty == 2).expect("the two-unit line");
+    let lines = core
+        .refundable_lines(refunded.id.clone())
+        .await
+        .expect("lines");
+    let line = lines
+        .iter()
+        .find(|l| l.sold_qty == 2)
+        .expect("the two-unit line");
     let _ = core.refundable_lines(money_only.id.clone()).await;
 
     // Offline: void one sale the way an old till does, refund one unit of
@@ -114,23 +122,37 @@ async fn after_replay_a_void_restocks_and_a_refund_is_waste() {
     for _ in 0..3 {
         core.refresh_connectivity().await;
     }
-    core.void_order(voided.id.clone(), "customer_changed_mind".into(), None, false)
-        .await
-        .expect("void queues");
+    core.void_order(
+        voided.id.clone(),
+        "customer_changed_mind".into(),
+        None,
+        false,
+    )
+    .await
+    .expect("void queues");
     core.refund_order_lines_approved(
         refunded.id.clone(),
         line.unit_share_minor,
         "cash".into(),
         "quality".into(),
         None,
-        vec![madar_core::orders::RefundLinePick { order_item_id: line.order_item_id.clone(), qty: 1 }],
+        vec![madar_core::orders::RefundLinePick {
+            order_item_id: line.order_item_id.clone(),
+            qty: 1,
+        }],
         None,
     )
     .await
     .expect("line refund queues");
-    core.refund_order(money_only.id.clone(), 1, "cash".into(), "overcharged".into(), None)
-        .await
-        .expect("money refund queues");
+    core.refund_order(
+        money_only.id.clone(),
+        1,
+        "cash".into(),
+        "overcharged".into(),
+        None,
+    )
+    .await
+    .expect("money refund queues");
 
     proxy.online();
     core.refresh_connectivity().await;

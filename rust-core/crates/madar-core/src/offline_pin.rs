@@ -120,7 +120,8 @@ impl Clocks {
         use std::sync::OnceLock;
         use std::time::Instant;
         static START: OnceLock<(Instant, String)> = OnceLock::new();
-        let (start, epoch) = START.get_or_init(|| (Instant::now(), uuid::Uuid::new_v4().to_string()));
+        let (start, epoch) =
+            START.get_or_init(|| (Instant::now(), uuid::Uuid::new_v4().to_string()));
         Clocks {
             wall: madar_time::OffsetDateTime::now_utc().unix_timestamp(),
             epoch: epoch.clone(),
@@ -160,7 +161,9 @@ impl Run {
     /// across a restart.
     fn at(mut self, now: &Clocks) -> Run {
         let passed = if self.epoch == now.epoch {
-            (now.mono - self.mono).max(0).min((now.wall - self.wall).max(0))
+            (now.mono - self.mono)
+                .max(0)
+                .min((now.wall - self.wall).max(0))
         } else {
             0
         };
@@ -269,7 +272,11 @@ mod tests {
     }
 
     fn clocks(wall: i64, mono: i64) -> Clocks {
-        Clocks { wall, epoch: "p1".into(), mono }
+        Clocks {
+            wall,
+            epoch: "p1".into(),
+            mono,
+        }
     }
 
     fn owed(store: &Store, now: &Clocks) -> i64 {
@@ -308,7 +315,11 @@ mod tests {
         // Put right: the wall clock went back a day. No day-long wait, and
         // the wall clock going back does not count as time passed either.
         assert_eq!(owed(&store, &clocks(86_400, 11)), 5, "stalled, not reset");
-        assert_eq!(owed(&store, &clocks(86_405, 16)), 0, "then it counts down by the steady clock");
+        assert_eq!(
+            owed(&store, &clocks(86_405, 16)),
+            0,
+            "then it counts down by the steady clock"
+        );
     }
 
     #[test]
@@ -336,9 +347,17 @@ mod tests {
         assert_eq!(owed(&store, &clocks(1_000, 10)), 15);
         // A new process: its steady clock starts again, and the time the app
         // was closed cannot be measured, so nothing is taken off.
-        let after = Clocks { wall: 5_000, epoch: "p2".into(), mono: 0 };
+        let after = Clocks {
+            wall: 5_000,
+            epoch: "p2".into(),
+            mono: 0,
+        };
         assert_eq!(owed(&store, &after), 15);
-        let on = Clocks { wall: 5_015, epoch: "p2".into(), mono: 15 };
+        let on = Clocks {
+            wall: 5_015,
+            epoch: "p2".into(),
+            mono: 15,
+        };
         assert_eq!(owed(&store, &on), 0);
     }
 
@@ -373,9 +392,18 @@ mod tests {
     fn only_a_wrong_pin_or_an_unknown_name_counts() {
         let e = |d: &str| CoreError::Unauthenticated { detail: d.into() };
         assert!(is_miss(&e(crate::session::PIN_NOT_RECOGNIZED)));
-        assert!(is_miss(&e(&format!("{} “Sara” on this device.", crate::session::NO_SUCH_NAME))));
+        assert!(is_miss(&e(&format!(
+            "{} “Sara” on this device.",
+            crate::session::NO_SUCH_NAME
+        ))));
         assert!(!is_miss(&e(crate::session::PIN_NOT_UNIQUE_OFFLINE)));
-        assert!(!is_miss(&e("no offline bundle cached — sign in online once first")));
-        assert!(!is_miss(&CoreError::Server { status: 500, code: String::new(), detail: String::new() }));
+        assert!(!is_miss(&e(
+            "no offline bundle cached — sign in online once first"
+        )));
+        assert!(!is_miss(&CoreError::Server {
+            status: 500,
+            code: String::new(),
+            detail: String::new()
+        }));
     }
 }

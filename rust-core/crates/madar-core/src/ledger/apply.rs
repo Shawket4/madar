@@ -14,7 +14,9 @@
 use rusqlite::{params, Connection};
 use serde_json::Value;
 
-use super::{is_protected, key_of, stored_meta, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL};
+use super::{
+    is_protected, key_of, stored_meta, write_row, Origin, T_CASH, T_ORDER, T_REFUND, T_TILL,
+};
 use crate::error::CoreResult;
 
 /// A row acknowledged by the server but not yet seen in the feed is kept for at
@@ -43,8 +45,16 @@ fn ts(v: &str) -> Option<madar_time::OffsetDateTime> {
 }
 
 /// Apply one upserted ledger row. Returns true when local data changed.
-pub(crate) fn upsert(conn: &Connection, ty: &str, v: &Value, seq: i64, ctx: &PageCtx) -> CoreResult<bool> {
-    let Some(key) = key_of(ty, v) else { return Ok(false) };
+pub(crate) fn upsert(
+    conn: &Connection,
+    ty: &str,
+    v: &Value,
+    seq: i64,
+    ctx: &PageCtx,
+) -> CoreResult<bool> {
+    let Some(key) = key_of(ty, v) else {
+        return Ok(false);
+    };
     // The row it IS, under whatever key it was first stored (§7).
     let key = super::resolve_key(conn, ty, v, &key)?;
     let prev = stored_meta(conn, ty, &key)?;
@@ -87,7 +97,13 @@ pub(crate) fn upsert(conn: &Connection, ty: &str, v: &Value, seq: i64, ctx: &Pag
 /// the device: it was open at the full snapshot (whose window carries an open
 /// till's whole history), it opened inside the snapshot's window, or it first
 /// appeared after the stream's snapshot and opened inside that window.
-fn mark_till_complete(conn: &Connection, id: &str, v: &Value, first_seen: bool, ctx: &PageCtx) -> CoreResult<()> {
+fn mark_till_complete(
+    conn: &Connection,
+    id: &str,
+    v: &Value,
+    first_seen: bool,
+    ctx: &PageCtx,
+) -> CoreResult<()> {
     let opened = super::s(v, "opened_at").and_then(ts);
     let open = super::s(v, "status") == Some("open");
     let complete = if ctx.full {
@@ -108,11 +124,19 @@ fn mark_till_complete(conn: &Connection, id: &str, v: &Value, first_seen: bool, 
 /// horizon (`X-Madar-Sync-Seq`) that is decided by seq — a page whose horizon
 /// has reached it and still lacks the row means the row is gone; otherwise by a
 /// grace period after the ack.
-pub(crate) fn deletable(conn: &Connection, ty: &str, key: &str, now_ms: i64, horizon: Option<i64>) -> CoreResult<bool> {
+pub(crate) fn deletable(
+    conn: &Connection,
+    ty: &str,
+    key: &str,
+    now_ms: i64,
+    horizon: Option<i64>,
+) -> CoreResult<bool> {
     if is_protected(conn, ty, key)? {
         return Ok(false);
     }
-    let Some(p) = stored_meta(conn, ty, key)? else { return Ok(false) };
+    let Some(p) = stored_meta(conn, ty, key)? else {
+        return Ok(false);
+    };
     if p.origin == "local" && p.srv_seq == 0 && !p.acked {
         // A local row with no op and no ack: its op was discarded but the row
         // was not (should not happen); leave it to the discard path.
@@ -136,8 +160,15 @@ pub(crate) fn deletable(conn: &Connection, ty: &str, key: &str, now_ms: i64, hor
 }
 
 /// A tombstone for a ledger entity (server id).
-pub(crate) fn delete(conn: &Connection, ty: &str, server_id: &str, ctx: &PageCtx) -> CoreResult<bool> {
-    let Some(key) = key_for_server_id(conn, ty, server_id)? else { return Ok(false) };
+pub(crate) fn delete(
+    conn: &Connection,
+    ty: &str,
+    server_id: &str,
+    ctx: &PageCtx,
+) -> CoreResult<bool> {
+    let Some(key) = key_for_server_id(conn, ty, server_id)? else {
+        return Ok(false);
+    };
     if !deletable(conn, ty, &key, ctx.now_ms, ctx.horizon)? {
         return Ok(false);
     }
@@ -188,7 +219,9 @@ pub(crate) fn sweep_absent(
             "SELECT {kcol}, {time_cols}, raw FROM {table} WHERE {branch_filter}"
         ))?;
         let v = st
-            .query_map(params![branch], |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?)))?
+            .query_map(params![branch], |r| {
+                Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         v
     };
@@ -210,9 +243,11 @@ pub(crate) fn sweep_absent(
                 .and_then(|r| serde_json::from_str::<Value>(r).ok())
                 .and_then(|v| super::s(&v, "till_id").map(str::to_string))
                 .map(|t| {
-                    conn.query_row("SELECT status FROM ledger_tills WHERE id=?1", [t], |r| r.get::<_, String>(0))
-                        .map(|s| s == "open")
-                        .unwrap_or(false)
+                    conn.query_row("SELECT status FROM ledger_tills WHERE id=?1", [t], |r| {
+                        r.get::<_, String>(0)
+                    })
+                    .map(|s| s == "open")
+                    .unwrap_or(false)
                 })
                 .unwrap_or(false);
         if !(inside || of_open_till) {

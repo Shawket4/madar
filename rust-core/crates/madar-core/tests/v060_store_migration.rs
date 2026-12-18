@@ -6,7 +6,8 @@ use madar_core::store::Store;
 use madar_core::{MadarConfig, MadarCore};
 
 fn copy_fixture(tag: &str) -> std::path::PathBuf {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/store_v0_6_0.sqlite");
+    let src =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/store_v0_6_0.sqlite");
     let dst = std::env::temp_dir().join(format!("madar_v060_{tag}_{}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&dst);
     std::fs::copy(&src, &dst).unwrap();
@@ -15,7 +16,9 @@ fn copy_fixture(tag: &str) -> std::path::PathBuf {
 
 fn raw_rows(path: &std::path::Path) -> Vec<(i64, String, String, String)> {
     let c = rusqlite::Connection::open(path).unwrap();
-    let mut st = c.prepare("SELECT seq, id, op_type, payload FROM outbox ORDER BY seq").unwrap();
+    let mut st = c
+        .prepare("SELECT seq, id, op_type, payload FROM outbox ORDER BY seq")
+        .unwrap();
     st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
         .unwrap()
         .collect::<Result<Vec<_>, _>>()
@@ -26,7 +29,11 @@ fn raw_rows(path: &std::path::Path) -> Vec<(i64, String, String, String)> {
 fn v060_store_fixture_migrates_without_payload_loss() {
     let path = copy_fixture("migrate");
     let before = raw_rows(&path);
-    assert_eq!(before.len(), 5, "fixture holds open, cash, close, open, cash");
+    assert_eq!(
+        before.len(),
+        5,
+        "fixture holds open, cash, close, open, cash"
+    );
 
     let store = Store::open(path.to_str().unwrap()).expect("v0.6.0 store opens");
     let after = store.list_active().unwrap();
@@ -45,12 +52,19 @@ fn v060_store_fixture_migrates_without_payload_loss() {
     }
     // Per-till gating over migrated rows: the second till's ops do not wait on
     // the first till's queue.
-    let second_open = after.iter().filter(|r| r.op_type == "open_till").nth(1).unwrap();
+    let second_open = after
+        .iter()
+        .filter(|r| r.op_type == "open_till")
+        .nth(1)
+        .unwrap();
     assert!(!store.must_wait(second_open).unwrap());
     let first_close = after.iter().find(|r| r.op_type == "close_till").unwrap();
-    assert!(store
-        .has_live_till_writes(first_close.till_id.as_deref().unwrap(), first_close.seq)
-        .unwrap(), "close still waits on its pending pay-in");
+    assert!(
+        store
+            .has_live_till_writes(first_close.till_id.as_deref().unwrap(), first_close.seq)
+            .unwrap(),
+        "close still waits on its pending pay-in"
+    );
     drop(store);
     let _ = std::fs::remove_file(&path);
 }
@@ -69,13 +83,20 @@ fn v060_store_fixture_boots_a_core_with_the_tellers_till() {
     assert_eq!(core.pending_outbox_count().unwrap(), 5);
     // The persisted v0.6 session restores; the legacy current shift becomes
     // Sara's till on this device.
-    let snap = core.restore_session_cached().expect("v0.6 session restores");
-    let till = core.current_till().unwrap().expect("legacy current_shift migrated");
+    let snap = core
+        .restore_session_cached()
+        .expect("v0.6 session restores");
+    let till = core
+        .current_till()
+        .unwrap()
+        .expect("legacy current_shift migrated");
     assert_eq!(till.teller_id, snap.user_id);
     assert!(till.is_open);
     assert_eq!(till.verification, "legacy");
     let outbox = core.list_outbox().unwrap();
-    assert!(outbox.iter().all(|o| o.op_type != "open_shift" && o.op_type != "close_shift"));
+    assert!(outbox
+        .iter()
+        .all(|o| o.op_type != "open_shift" && o.op_type != "close_shift"));
     drop(core);
     let _ = std::fs::remove_file(&path);
 }

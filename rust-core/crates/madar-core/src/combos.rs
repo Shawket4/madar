@@ -20,7 +20,9 @@
 use madar_time::ext::*;
 use std::collections::HashMap;
 
-use madar_catalog::combo::{self as rule, Channel, ComboRefusal, ComboView, PickIn, Sell, Unavailable};
+use madar_catalog::combo::{
+    self as rule, Channel, ComboRefusal, ComboView, PickIn, Sell, Unavailable,
+};
 use madar_catalog::sale_window::LocalNow;
 
 use crate::cart::{self, AddonSelection};
@@ -214,7 +216,8 @@ pub(crate) struct At {
 /// overrides; the server resolves them onto every combo row). The first row
 /// that carries them answers; a server that sends none sells on every channel.
 pub(crate) fn channel_sell(combos: &[ComboDef], feed: Option<Sell>) -> Sell {
-    feed.or_else(|| combos.iter().find_map(|c| c.sell)).unwrap_or_default()
+    feed.or_else(|| combos.iter().find_map(|c| c.sell))
+        .unwrap_or_default()
 }
 
 /// The items a choice admits that this till can sell: the item itself, or
@@ -303,7 +306,8 @@ pub(crate) fn rule_inputs(
 /// A slot's rule in words: "Choose 1 item", "Choose up to 2 items",
 /// "Choose 1 to 3", with "Optional" in front when nothing is required.
 fn rule_label(min: i64, max: i64, locale: &str) -> String {
-    let fill = |key: &str, n: i64| i18n::tr_count(locale, key, n).replace("{count}", &n.to_string());
+    let fill =
+        |key: &str, n: i64| i18n::tr_count(locale, key, n).replace("{count}", &n.to_string());
     if min == 0 {
         return format!(
             "{} · {}",
@@ -368,7 +372,10 @@ pub(crate) fn refusal_text(
 /// A choice's item at the size the combo includes, and its price there;
 /// `None` when the till can't price it (the size is off here, or unpriced):
 /// the item is then unavailable in the combo.
-fn priced_at_included(cv: &madar_catalog::CatalogView, choice: &rule::ChoiceView) -> Option<(String, i64)> {
+fn priced_at_included(
+    cv: &madar_catalog::CatalogView,
+    choice: &rule::ChoiceView,
+) -> Option<(String, i64)> {
     let included = rule::included_size(cv, choice).ok()?;
     let base = madar_catalog::unit_price(&cv.item, Some(&included)).ok()?;
     Some((included, base))
@@ -436,20 +443,21 @@ pub(crate) fn detail(
             choices.sort_by_key(|c| c.sort);
             let mut seen: Vec<String> = Vec::new();
             let mut out: Vec<ComboChoiceDetail> = Vec::new();
-            let unavailable = |item_id: &str, name: String, image: Option<String>| ComboChoiceDetail {
-                item_id: item_id.to_string(),
-                name,
-                local_image_path: image,
-                base_price_minor: 0,
-                included_size_label: None,
-                surcharge_minor: 0,
-                sizes: Vec::new(),
-                is_default: false,
-                customisable: false,
-                must_customise: false,
-                available: false,
-                unavailable_label: Some(i18n::tr(locale, "combo.choice_unavailable")),
-            };
+            let unavailable =
+                |item_id: &str, name: String, image: Option<String>| ComboChoiceDetail {
+                    item_id: item_id.to_string(),
+                    name,
+                    local_image_path: image,
+                    base_price_minor: 0,
+                    included_size_label: None,
+                    surcharge_minor: 0,
+                    sizes: Vec::new(),
+                    is_default: false,
+                    customisable: false,
+                    must_customise: false,
+                    available: false,
+                    unavailable_label: Some(i18n::tr(locale, "combo.choice_unavailable")),
+                };
             for c in choices {
                 let offered = choice_items(c, items);
                 // An item choice this till does not sell: named as the
@@ -457,7 +465,10 @@ pub(crate) fn detail(
                 // unknown here, so never shown.)
                 if offered.is_empty() {
                     let named = c.menu_item_id.as_deref().and_then(|id| {
-                        slot.choice_names.iter().find(|(i, _)| i == id).map(|(_, n)| (id, n))
+                        slot.choice_names
+                            .iter()
+                            .find(|(i, _)| i == id)
+                            .map(|(_, n)| (id, n))
                     });
                     if let Some((id, name)) = named {
                         if !seen.iter().any(|s| s == id) {
@@ -496,8 +507,10 @@ pub(crate) fn detail(
                             let price = madar_catalog::unit_price(&cv.item, Some(&s.label)).ok()?;
                             let extra = if s.label == included {
                                 0
-                            } else if let Some(o) =
-                                choice.size_surcharges.iter().find(|o| o.size_label == s.label)
+                            } else if let Some(o) = choice
+                                .size_surcharges
+                                .iter()
+                                .find(|o| o.size_label == s.label)
                             {
                                 o.surcharge
                             } else {
@@ -539,7 +552,9 @@ pub(crate) fn detail(
                 min: slot.min,
                 max: slot.max,
                 rule_label: rule_label(slot.min, slot.max, locale),
-                default_size_label: default_item_id.as_ref().and(slot.default_size_label.clone()),
+                default_size_label: default_item_id
+                    .as_ref()
+                    .and(slot.default_size_label.clone()),
                 default_item_id,
                 choices: out,
             }
@@ -576,8 +591,16 @@ pub(crate) fn quote_view(
         price_minor: q.price,
         unit_total_minor: q.unit_total,
         line_total_minor: q.line_total(),
-        surcharge_minor: q.parts.iter().map(|p| p.pick_quantity * p.surcharge_unit).sum(),
-        extras_minor: q.parts.iter().map(|p| p.pick_quantity * p.extras_unit).sum(),
+        surcharge_minor: q
+            .parts
+            .iter()
+            .map(|p| p.pick_quantity * p.surcharge_unit)
+            .sum(),
+        extras_minor: q
+            .parts
+            .iter()
+            .map(|p| p.pick_quantity * p.extras_unit)
+            .sum(),
         list_minor: q.list_unit,
         saving_minor: q.saving_unit * qty,
         complete: true,
@@ -611,14 +634,14 @@ pub(crate) fn quote_view(
             // half chosen still shows what it comes to.
             let mut relaxed = view.clone();
             relaxed.slots.iter_mut().for_each(|s| s.min = 0);
-            let partial = rule::quote(&relaxed, &ins, qty).map(|q| figures(&q)).unwrap_or(
-                ComboQuoteView {
+            let partial = rule::quote(&relaxed, &ins, qty)
+                .map(|q| figures(&q))
+                .unwrap_or(ComboQuoteView {
                     price_minor: view.price,
                     unit_total_minor: view.price,
                     line_total_minor: view.price * qty.max(1),
                     ..Default::default()
-                },
-            );
+                });
             refused(&r, partial)
         }
     }
@@ -776,7 +799,10 @@ pub(crate) fn meal_offer(
     });
     let (view, ins) = rule_inputs(def, combo_item, items, addons, pricing, &picks).ok()?;
     let q = rule::quote(&view, &ins, 1).ok()?;
-    let own = q.parts.iter().find(|p| p.slot_id == meal.slot_id && p.menu_item_id == item.id)?;
+    let own = q
+        .parts
+        .iter()
+        .find(|p| p.slot_id == meal.slot_id && p.menu_item_id == item.id)?;
     let others: Vec<&str> = def
         .slots
         .iter()
@@ -886,7 +912,12 @@ impl crate::MadarCore {
         }
     }
 
-    pub(crate) fn combo_on_sale(&self, catalog: &crate::CatalogSnapshot, combo_id: &str, at: &At) -> bool {
+    pub(crate) fn combo_on_sale(
+        &self,
+        catalog: &crate::CatalogSnapshot,
+        combo_id: &str,
+        at: &At,
+    ) -> bool {
         let (Some(def), Some(item)) = (
             catalog.combos.iter().find(|c| c.id == combo_id),
             catalog.items.iter().find(|i| i.id == combo_id),
@@ -907,15 +938,27 @@ impl crate::MadarCore {
             field: String::new(),
             detail: i18n::tr(&catalog.locale, "combo.unavailable"),
         };
-        let def = catalog.combos.iter().find(|c| c.id == combo_id).ok_or_else(unknown)?;
-        let item = catalog.items.iter().find(|i| i.id == combo_id).ok_or_else(unknown)?;
+        let def = catalog
+            .combos
+            .iter()
+            .find(|c| c.id == combo_id)
+            .ok_or_else(unknown)?;
+        let item = catalog
+            .items
+            .iter()
+            .find(|i| i.id == combo_id)
+            .ok_or_else(unknown)?;
         Ok((def, item))
     }
 
     /// Whether an item has anything to pick on its own sheet.
     fn customisable(&self, catalog: &crate::CatalogSnapshot, item: &MenuItemView) -> bool {
         // The sizes are the combo sheet's own chips; the add-ons decide.
-        match catalog.unified.as_ref().and_then(|d| d.groups_for(&item.id)) {
+        match catalog
+            .unified
+            .as_ref()
+            .and_then(|d| d.groups_for(&item.id))
+        {
             Some(groups) => !groups.is_empty(),
             None => !cart::item_modifier_groups(item, &catalog.addons, &catalog.pricing).is_empty(),
         }
@@ -929,7 +972,10 @@ impl crate::MadarCore {
     }
 
     /// Each pick whose item still wants a required choice with no default.
-    fn pick_needs(catalog: &crate::CatalogSnapshot, picks: &[ComboPickInput]) -> Vec<ComboPickNeed> {
+    fn pick_needs(
+        catalog: &crate::CatalogSnapshot,
+        picks: &[ComboPickInput],
+    ) -> Vec<ComboPickNeed> {
         picks
             .iter()
             .filter_map(|p| {
@@ -943,7 +989,8 @@ impl crate::MadarCore {
                 Some(ComboPickNeed {
                     slot_id: p.slot_id.clone(),
                     item_id: p.item_id.clone(),
-                    text: i18n::tr(&catalog.locale, "combo.pick_choose").replace("{group}", &group_name),
+                    text: i18n::tr(&catalog.locale, "combo.pick_choose")
+                        .replace("{group}", &group_name),
                     group_name,
                 })
             })
@@ -1147,10 +1194,12 @@ impl crate::MadarCore {
         table_id: Option<String>,
         line_key: String,
     ) -> Result<ComboDraft, crate::error::CoreError> {
-        let (combo_id, picks, qty, notes) = cart::combo_picks(&self.store, table_id.as_deref(), &line_key)?
-            .ok_or_else(|| crate::error::CoreError::Validation {
-                field: "line".into(),
-                detail: "that line is no longer in the cart".into(),
+        let (combo_id, picks, qty, notes) =
+            cart::combo_picks(&self.store, table_id.as_deref(), &line_key)?.ok_or_else(|| {
+                crate::error::CoreError::Validation {
+                    field: "line".into(),
+                    detail: "that line is no longer in the cart".into(),
+                }
             })?;
         Ok(ComboDraft {
             combo_id,
@@ -1182,12 +1231,24 @@ impl crate::MadarCore {
             line.size_label.clone(),
             line.addons
                 .iter()
-                .map(|a| AddonSelection { addon_item_id: a.addon_item_id.clone(), qty: a.qty })
+                .map(|a| AddonSelection {
+                    addon_item_id: a.addon_item_id.clone(),
+                    qty: a.qty,
+                })
                 .collect(),
-            line.optionals.iter().map(|o| o.optional_field_id.clone()).collect(),
+            line.optionals
+                .iter()
+                .map(|o| o.optional_field_id.clone())
+                .collect(),
             None,
         );
-        self.meal_draft_for(&line.item_id, pick, line.qty, line.notes.clone(), Some(line_key))
+        self.meal_draft_for(
+            &line.item_id,
+            pick,
+            line.qty,
+            line.notes.clone(),
+            Some(line_key),
+        )
     }
 
     /// "Make it a meal" from the item sheet, before the item is in the cart:
@@ -1218,7 +1279,11 @@ impl crate::MadarCore {
             field: String::new(),
             detail: i18n::tr(&catalog.locale, "meal.target_invalid"),
         };
-        let item = catalog.items.iter().find(|i| i.id == item_id).ok_or_else(invalid)?;
+        let item = catalog
+            .items
+            .iter()
+            .find(|i| i.id == item_id)
+            .ok_or_else(invalid)?;
         let at = self.combo_at(&catalog);
         meal_draft(
             item,
@@ -1277,7 +1342,10 @@ impl crate::MadarCore {
     ) -> Vec<crate::receipt::CartLineChit> {
         let labels = self.kitchen_chit_labels();
         let routing = self.projection_routing();
-        let no_routes = madar_api::models::StationRoutes { categories: vec![], items: vec![] };
+        let no_routes = madar_api::models::StationRoutes {
+            categories: vec![],
+            items: vec![],
+        };
         let routes = routing.routes.as_ref().unwrap_or(&no_routes);
         // Dish i's menu item, as `chits_for_cart_line` lays the dishes out.
         let dishes: Vec<String> = if line.kind == crate::menu::KIND_COMBO {

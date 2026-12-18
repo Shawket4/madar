@@ -50,7 +50,10 @@ mod tests {
         std::fs::write(store.join("madar.db"), b"before").unwrap();
 
         assert_eq!(begin(store), 0);
-        assert!(preboot_dir(store).is_none(), "a first boot is not suspicious");
+        assert!(
+            preboot_dir(store).is_none(),
+            "a first boot is not suspicious"
+        );
 
         // The first boot never finished and changed the store.
         std::fs::write(store.join("madar.db"), b"after one").unwrap();

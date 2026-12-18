@@ -20,6 +20,9 @@ impl MadarBridge {
 
     /// Forget this device's token — sign-out, or the till changing hands.
     pub async fn clear_push_token(&self, token: String) -> Result<(), MadarError> {
-        self.inner.clear_push_token(token).await.map_err(MadarError::from)
+        self.inner
+            .clear_push_token(token)
+            .await
+            .map_err(MadarError::from)
     }
 }

@@ -46,12 +46,16 @@ pub(crate) fn parse_cached_report(raw: &str) -> Option<models::TillReportRespons
         obj.entry("till").or_insert(shift);
     }
     if let Some(till) = obj.get_mut("till").and_then(|t| t.as_object_mut()) {
-        till.entry("verification").or_insert_with(|| "legacy".into());
-        till.entry("opened_while_another_open").or_insert(false.into());
+        till.entry("verification")
+            .or_insert_with(|| "legacy".into());
+        till.entry("opened_while_another_open")
+            .or_insert(false.into());
         till.entry("disagreement_count").or_insert(0.into());
     }
-    obj.entry("reconciliation").or_insert_with(|| serde_json::json!([]));
-    obj.entry("order_number_range").or_insert_with(|| serde_json::json!({}));
+    obj.entry("reconciliation")
+        .or_insert_with(|| serde_json::json!([]));
+    obj.entry("order_number_range")
+        .or_insert_with(|| serde_json::json!({}));
     serde_json::from_value(v).ok()
 }
 
@@ -260,13 +264,25 @@ pub(crate) struct PayOutLabel {
 
 /// The pay-out types a till offers, in the order the sheet shows them
 /// (owner, 2026-12-12). Labels for the pay-outs analytics only.
-pub const PAYOUT_TYPES: [&str; 5] = ["expense", "stock_purchase", "owner_withdrawal", "staff_payment", "bank_deposit"];
+pub const PAYOUT_TYPES: [&str; 5] = [
+    "expense",
+    "stock_purchase",
+    "owner_withdrawal",
+    "staff_payment",
+    "bank_deposit",
+];
 
 /// A movement row's pay-out label (the type, the stock item's name), from the
 /// local row or the server's feed row; blanks and unknown words read as
 /// none, so a word from a newer server never shows raw.
 pub(crate) fn payout_label_of(row: &serde_json::Value) -> (Option<String>, Option<String>) {
-    let text = |k: &str| row.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string);
+    let text = |k: &str| {
+        row.get(k)
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_string)
+    };
     let ty = text("payout_type").filter(|t| PAYOUT_TYPES.contains(&t.as_str()));
     let item = text("payout_item_name").filter(|_| ty.as_deref() == Some("stock_purchase"));
     (ty, item)
@@ -314,7 +330,8 @@ pub struct TillSummaryView {
 /// A verification word (`server` | `lan` | `unverified` | `legacy`) as the wire enum;
 /// an unknown word is `unverified` (never claims more than it knows).
 pub(crate) fn verification_wire(word: &str) -> models::TillVerification {
-    serde_json::from_value(serde_json::Value::String(word.to_string())).unwrap_or(models::TillVerification::Unverified)
+    serde_json::from_value(serde_json::Value::String(word.to_string()))
+        .unwrap_or(models::TillVerification::Unverified)
 }
 
 fn legacy_verification() -> String {
@@ -524,8 +541,16 @@ pub(crate) fn report_view(
                 note: m.note.clone(),
                 moved_by_name: m.moved_by_name.clone(),
                 created_at: m.created_at.rfc3339_own(),
-                payout_type: m.payout_type.clone().flatten().filter(|t| PAYOUT_TYPES.contains(&t.as_str())),
-                payout_item_name: m.payout_item_name.clone().flatten().filter(|n| !n.trim().is_empty()),
+                payout_type: m
+                    .payout_type
+                    .clone()
+                    .flatten()
+                    .filter(|t| PAYOUT_TYPES.contains(&t.as_str())),
+                payout_item_name: m
+                    .payout_item_name
+                    .clone()
+                    .flatten()
+                    .filter(|n| !n.trim().is_empty()),
             })
             .collect(),
         from_server: true,
@@ -540,7 +565,10 @@ pub(crate) fn report_view(
         old_bills_count: report.old_bills_at_close.flatten().map(i64::from),
         open_bills_count: report.open_bills_at_close.flatten().map(i64::from),
         held_orders_left_open: report.held_orders_left_open.flatten().map(i64::from),
-        held_orders_left_open_total_minor: report.held_orders_left_open_total.flatten().map(i64::from),
+        held_orders_left_open_total_minor: report
+            .held_orders_left_open_total
+            .flatten()
+            .map(i64::from),
         opened_while_another_open: shift.opened_while_another_open,
         verification: shift.verification.to_string(),
         spot_views: report
@@ -771,7 +799,10 @@ pub(crate) fn update_record(store: &Store, till: &TillRecord) -> CoreResult<()> 
         use crate::ledger::{self as l, T_TILL};
         // The server's close of a till stands over a queued or dead open.
         let closed_by_server = l::server_close_wins(tx, T_TILL, &till.id, &v)?;
-        if l::is_protected(tx, T_TILL, &till.id)? && l::stored(tx, T_TILL, &till.id)?.is_some() && !closed_by_server {
+        if l::is_protected(tx, T_TILL, &till.id)?
+            && l::stored(tx, T_TILL, &till.id)?.is_some()
+            && !closed_by_server
+        {
             l::shadow(tx, T_TILL, &till.id, &v, 0)?;
         } else {
             l::write_row(tx, T_TILL, &till.id, &v, l::Origin::Fetch, None)?;
@@ -1069,9 +1100,15 @@ pub(crate) enum TillReconcile {
 pub(crate) fn branch_records(store: &Store, branch: &str) -> Vec<TillRecord> {
     store
         .with_conn(|c| {
-            let mut st = c.prepare("SELECT raw FROM ledger_tills WHERE branch_id=?1 OR branch_id=''")?;
-            let rows: Vec<String> = st.query_map([branch], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
-            Ok(rows.iter().filter_map(|raw| serde_json::from_str::<TillRecord>(raw).ok()).collect())
+            let mut st =
+                c.prepare("SELECT raw FROM ledger_tills WHERE branch_id=?1 OR branch_id=''")?;
+            let rows: Vec<String> = st
+                .query_map([branch], |r| r.get(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(rows
+                .iter()
+                .filter_map(|raw| serde_json::from_str::<TillRecord>(raw).ok())
+                .collect())
         })
         .unwrap_or_default()
 }
@@ -1079,7 +1116,9 @@ pub(crate) fn branch_records(store: &Store, branch: &str) -> Vec<TillRecord> {
 /// This device's most recent till (open or closed), by opening time. PURE.
 pub(crate) fn last_till_here(rows: &[TillRecord], this_device_id: &str) -> Option<String> {
     rows.iter()
-        .filter(|t| t.device_id.as_deref().is_some_and(|d| !d.is_empty()) && row_is_here(t, this_device_id))
+        .filter(|t| {
+            t.device_id.as_deref().is_some_and(|d| !d.is_empty()) && row_is_here(t, this_device_id)
+        })
         .max_by_key(|t| opened_instant(t))
         .map(|t| t.id.clone())
 }
@@ -1093,7 +1132,10 @@ fn opened_instant(t: &TillRecord) -> Option<madar_time::OffsetDateTime> {
 fn row_is_here(t: &TillRecord, this_device_id: &str) -> bool {
     match t.device_id.as_deref().filter(|d| !d.is_empty()) {
         None => true,
-        Some(d) => match (uuid::Uuid::parse_str(d), uuid::Uuid::parse_str(this_device_id)) {
+        Some(d) => match (
+            uuid::Uuid::parse_str(d),
+            uuid::Uuid::parse_str(this_device_id),
+        ) {
             (Ok(a), Ok(b)) => a == b,
             _ => d == this_device_id,
         },
@@ -1101,7 +1143,11 @@ fn row_is_here(t: &TillRecord, this_device_id: &str) -> bool {
 }
 
 /// The person's till open on ANOTHER device, from the rows. PURE.
-pub(crate) fn elsewhere_from_rows(rows: &[TillRecord], user_id: &str, this_device_id: &str) -> Option<TillElsewhereView> {
+pub(crate) fn elsewhere_from_rows(
+    rows: &[TillRecord],
+    user_id: &str,
+    this_device_id: &str,
+) -> Option<TillElsewhereView> {
     rows.iter()
         .filter(|t| t.teller_id == user_id && t.status == "open" && !row_is_here(t, this_device_id))
         .max_by_key(|t| opened_instant(t))
@@ -1157,7 +1203,10 @@ pub(crate) fn reconcile_rows(
 /// one is known and by the branch otherwise — never by the person, because
 /// cash stays in the drawer when a shift changes. `rows` is already this
 /// branch's; the caller must not pass another branch's.
-pub(crate) fn last_close_declared_rows(rows: &[TillRecord], device_id: Option<&str>) -> Option<i64> {
+pub(crate) fn last_close_declared_rows(
+    rows: &[TillRecord],
+    device_id: Option<&str>,
+) -> Option<i64> {
     let rows: Vec<madar_till::carryover::ClosedTill> = rows
         .iter()
         .map(|t| madar_till::carryover::ClosedTill {
@@ -1205,9 +1254,7 @@ pub(crate) fn local_open_bills_notice(
         return None;
     }
     let cutoff = now - madar_time::Duration::hours(old_bill_hours.max(1));
-    let parse = |s: &str| {
-        madar_time::wire::parse_rfc3339(s).map(crate::time_compat::utc)
-    };
+    let parse = |s: &str| madar_time::wire::parse_rfc3339(s).map(crate::time_compat::utc);
     let oldest = bills
         .iter()
         .filter_map(|b| parse(&b.opened_at).map(|d| (d, b.opened_at.clone())))
@@ -1586,7 +1633,10 @@ mod tests {
             other => panic!("expected blocked, got {other:?}"),
         }
         // A live teller peer with no sighting verifies the open over the LAN.
-        assert_eq!(decide_open(None, DEV, None, true), OpenDecision::Allow("lan"));
+        assert_eq!(
+            decide_open(None, DEV, None, true),
+            OpenDecision::Allow("lan")
+        );
         // A peer advertising OUR device is not "elsewhere".
         let own = LanTillSighting {
             device_id: DEV.into(),
@@ -1692,22 +1742,43 @@ mod tests {
         let u = "U1";
         let local = view_from(&rec("T1", u, "open"));
         let here = vec![rec("T1", u, "open")];
-        assert!(matches!(reconcile_rows(&here, u, DEV, Some(&local), false, false), TillReconcile::Adopt(_)));
+        assert!(matches!(
+            reconcile_rows(&here, u, DEV, Some(&local), false, false),
+            TillReconcile::Adopt(_)
+        ));
         // Open on another device: never adopted here.
         let mut there = rec("T2", u, "open");
         there.device_id = Some(OTHER_DEV.into());
-        assert!(matches!(reconcile_rows(&[there], u, DEV, None, false, false), TillReconcile::Clear));
+        assert!(matches!(
+            reconcile_rows(&[there], u, DEV, None, false, false),
+            TillReconcile::Clear
+        ));
         // Our close is queued: the rows' "still open" is stale.
-        assert!(matches!(reconcile_rows(&here, u, DEV, Some(&local), false, true), TillReconcile::KeepLocal));
+        assert!(matches!(
+            reconcile_rows(&here, u, DEV, Some(&local), false, true),
+            TillReconcile::KeepLocal
+        ));
         // No open till in the rows but our open is queued: keep the optimistic till.
         let closed = vec![rec("T1", u, "closed")];
-        assert!(matches!(reconcile_rows(&closed, u, DEV, Some(&local), true, false), TillReconcile::KeepLocal));
-        assert!(matches!(reconcile_rows(&closed, u, DEV, Some(&local), false, false), TillReconcile::Clear));
+        assert!(matches!(
+            reconcile_rows(&closed, u, DEV, Some(&local), true, false),
+            TillReconcile::KeepLocal
+        ));
+        assert!(matches!(
+            reconcile_rows(&closed, u, DEV, Some(&local), false, false),
+            TillReconcile::Clear
+        ));
         // Someone else's open till is not mine; a legacy till (no device) is.
-        assert!(matches!(reconcile_rows(&[rec("T3", "U2", "open")], u, DEV, None, false, false), TillReconcile::Clear));
+        assert!(matches!(
+            reconcile_rows(&[rec("T3", "U2", "open")], u, DEV, None, false, false),
+            TillReconcile::Clear
+        ));
         let mut legacy = rec("T4", u, "open");
         legacy.device_id = None;
-        assert!(matches!(reconcile_rows(&[legacy], u, DEV, None, false, false), TillReconcile::Adopt(_)));
+        assert!(matches!(
+            reconcile_rows(&[legacy], u, DEV, None, false, false),
+            TillReconcile::Adopt(_)
+        ));
     }
 
     #[test]
@@ -1718,9 +1789,22 @@ mod tests {
         there.device_code = Some("D-2".into());
         let rows = vec![rec("T1", u, "open"), there, rec("T3", "U2", "open")];
         let e = elsewhere_from_rows(&rows, u, DEV).expect("open on the other device");
-        assert_eq!((e.till_id.as_str(), e.device_code.as_deref(), e.source.as_str()), ("T2", Some("D-2"), "server"));
-        assert!(elsewhere_from_rows(&rows[..1], u, DEV).is_none(), "this device's own till is not elsewhere");
-        assert!(elsewhere_from_rows(&rows, u, &OTHER_DEV.to_uppercase()).is_some(), "ids compare as UUIDs");
+        assert_eq!(
+            (
+                e.till_id.as_str(),
+                e.device_code.as_deref(),
+                e.source.as_str()
+            ),
+            ("T2", Some("D-2"), "server")
+        );
+        assert!(
+            elsewhere_from_rows(&rows[..1], u, DEV).is_none(),
+            "this device's own till is not elsewhere"
+        );
+        assert!(
+            elsewhere_from_rows(&rows, u, &OTHER_DEV.to_uppercase()).is_some(),
+            "ids compare as UUIDs"
+        );
 
         let mut old = rec("T5", u, "closed");
         old.opened_at = "2026-09-11T09:00:00Z".into();
@@ -1737,15 +1821,25 @@ mod tests {
         other.closing_cash_declared = Some(5);
         other.device_id = Some(OTHER_DEV.into());
         let rows = [old.clone(), newer.clone(), undeclared, other.clone()];
-        assert_eq!(last_close_declared_rows(&rows, None), Some(5), "newest close wins, whoever closed it");
+        assert_eq!(
+            last_close_declared_rows(&rows, None),
+            Some(5),
+            "newest close wins, whoever closed it"
+        );
         // This device's own last close wins over a newer one on another device.
         let mut mine = rec("T9", u, "closed");
         mine.opened_at = "2026-09-12T20:00:00Z".into();
         mine.closing_cash_declared = Some(450);
         mine.device_id = Some(DEV.into());
-        assert_eq!(last_close_declared_rows(&[other, mine], Some(DEV)), Some(450));
+        assert_eq!(
+            last_close_declared_rows(&[other, mine], Some(DEV)),
+            Some(450)
+        );
         // A device with no history of its own falls back to the branch's.
-        assert_eq!(last_close_declared_rows(&[newer], Some(OTHER_DEV)), Some(900));
+        assert_eq!(
+            last_close_declared_rows(&[newer], Some(OTHER_DEV)),
+            Some(900)
+        );
         assert_eq!(last_close_declared_rows(&[old], Some(DEV)), Some(700));
         assert_eq!(last_close_declared_rows(&[], Some(DEV)), None);
     }
@@ -1871,14 +1965,19 @@ mod tests {
         // Open on another device: blocks, as the server would.
         remember_login_open_till(&store, "U1", Some(brief(OTHER_DEV)), now);
         let pf = login_prefill(&store, "U1", DEV, now).unwrap();
-        assert!(matches!(decide_open(Some(&pf), DEV, None, false), OpenDecision::Blocked(e) if e.source == "server"));
+        assert!(
+            matches!(decide_open(Some(&pf), DEV, None, false), OpenDecision::Blocked(e) if e.source == "server")
+        );
         // Stale after the window: LAN / unverified decide again.
         let later = now + madar_time::Duration::seconds(LOGIN_OPEN_TILL_TTL_SECS + 1);
         assert!(login_prefill(&store, "U1", DEV, later).is_none());
         // No open till at sign-in: a clean, server-verified open.
         remember_login_open_till(&store, "U1", None, now);
         let pf = login_prefill(&store, "U1", DEV, now).unwrap();
-        assert_eq!(decide_open(Some(&pf), DEV, None, true), OpenDecision::Allow("server"));
+        assert_eq!(
+            decide_open(Some(&pf), DEV, None, true),
+            OpenDecision::Allow("server")
+        );
         // Open on THIS device: resumes the record the device holds, cash kept.
         let mut local = rec("T5", "U1", "open");
         local.id = uid("T5").to_string();
@@ -1898,7 +1997,9 @@ mod tests {
     #[test]
     fn queued_requests_with_shift_id_decode_as_till_id() {
         let till = "00000000-0000-0000-0000-00000000c0de";
-        let settle = format!(r#"{{"ticket_id":"k1","request":{{"payment_method":"Cash","shift_id":"{till}"}}}}"#);
+        let settle = format!(
+            r#"{{"ticket_id":"k1","request":{{"payment_method":"Cash","shift_id":"{till}"}}}}"#
+        );
         let cmd: crate::tickets::SettleTicketCommand = serde_json::from_str(&settle).unwrap();
         assert_eq!(cmd.request.till_id.to_string(), till);
         let refund = format!(
@@ -1940,7 +2041,10 @@ mod tests {
         let close = r#"{"shift_id":"S1","request":{"closing_cash_declared":480,"cash_note":null}}"#;
         let c: CloseTillCommand = serde_json::from_str(close).unwrap();
         assert_eq!(c.till_id, "S1");
-        assert!(c.request.reconciliation.is_none(), "filled with [] when sent");
+        assert!(
+            c.request.reconciliation.is_none(),
+            "filled with [] when sent"
+        );
         let cash = r#"{"shift_id":"S1","request":{"amount":100,"note":"float"}}"#;
         let m: CashMovementCommand = serde_json::from_str(cash).unwrap();
         assert_eq!(m.till_id, "S1");
@@ -2070,7 +2174,6 @@ mod tests {
         assert!(!v.from_server);
     }
 
-
     // ── report_view: full field projection + movements + ordering ─────────────
 
     #[test]
@@ -2138,7 +2241,9 @@ mod tests {
     fn report_view_carries_the_servers_sales_by_person() {
         let mona = uuid::Uuid::from_u128(0xa001);
         let mut report = models::TillReportResponse::default();
-        assert!(report_view(&report, 0, &|m| m.to_string()).by_person.is_empty());
+        assert!(report_view(&report, 0, &|m| m.to_string())
+            .by_person
+            .is_empty());
         let mut named = models::TillPersonLine::new(2, 200, 1_596);
         named.person_id = Some(Some(mona));
         named.name = Some(Some("Mona".into()));
@@ -2148,9 +2253,23 @@ mod tests {
         let lines: Vec<(Option<String>, &str, i64, i64, i64)> = v
             .by_person
             .iter()
-            .map(|p| (p.person_id.clone(), p.name.as_str(), p.order_count, p.total_minor, p.tips_minor))
+            .map(|p| {
+                (
+                    p.person_id.clone(),
+                    p.name.as_str(),
+                    p.order_count,
+                    p.total_minor,
+                    p.tips_minor,
+                )
+            })
             .collect();
-        assert_eq!(lines, vec![(Some(mona.to_string()), "Mona", 2, 1_596, 200), (None, UNKNOWN_PERSON, 1, 228, 0)]);
+        assert_eq!(
+            lines,
+            vec![
+                (Some(mona.to_string()), "Mona", 2, 1_596, 200),
+                (None, UNKNOWN_PERSON, 1, 228, 0)
+            ]
+        );
     }
 
     #[test]
@@ -2239,7 +2358,6 @@ mod tests {
     }
 
     // ── reconcile: remaining matrix corners ──────────────────────────────────
-
 }
 
 /// Turn `counted` inputs (a blind count) into `checked` when the amount equals
@@ -2256,7 +2374,10 @@ pub(crate) fn resolve_blind_counts(
             if i.status != "counted" {
                 return i;
             }
-            let system = methods.iter().find(|m| m.method == i.method).map(|m| m.system_total_minor);
+            let system = methods
+                .iter()
+                .find(|m| m.method == i.method)
+                .map(|m| m.system_total_minor);
             match (i.declared_amount_minor, system) {
                 (Some(d), Some(s)) if d == s => {
                     i.status = "checked".into();

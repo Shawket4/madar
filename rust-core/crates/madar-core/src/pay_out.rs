@@ -11,7 +11,7 @@
 //! show it before the server answers. The item list is the branch feed's
 //! inventory items (the waste picker's rows), so it works offline.
 
-use crate::{CoreError, MadarCore, till};
+use crate::{till, CoreError, MadarCore};
 
 /// One pay-out type the sheet offers, worded in the till's language.
 #[cfg_attr(feature = "uniffi-ffi", derive(uniffi::Record))]
@@ -70,7 +70,10 @@ pub fn cash_line_label(
 /// An inventory item's name from the feed (any branch this device holds),
 /// for a peer's stock purchase that names it by id.
 pub(crate) fn feed_item_name(store: &crate::store::Store, id: &str) -> Option<String> {
-    store.with_conn(|c| Ok(feed_item_name_on(c, id))).ok().flatten()
+    store
+        .with_conn(|c| Ok(feed_item_name_on(c, id)))
+        .ok()
+        .flatten()
 }
 
 /// [`feed_item_name`] on a connection already held (inside a read).
@@ -92,7 +95,10 @@ pub(crate) fn feed_item_name_on(c: &rusqlite::Connection, id: &str) -> Option<St
 /// purchase's item by its CURRENT name in this device's feed (renamed on
 /// the dashboard since the row was written: the server's reports read the
 /// new name too), else the name the row carries (review N3).
-pub(crate) fn current_label(c: &rusqlite::Connection, row: &serde_json::Value) -> (Option<String>, Option<String>) {
+pub(crate) fn current_label(
+    c: &rusqlite::Connection,
+    row: &serde_json::Value,
+) -> (Option<String>, Option<String>) {
     let (ty, stored) = crate::till::payout_label_of(row);
     let current = (ty.as_deref() == Some("stock_purchase"))
         .then(|| row.get("payout_item_id").and_then(|v| v.as_str()))
@@ -293,14 +299,24 @@ mod tests {
         let core = testkit::offline_core("http://127.0.0.1:1", "").await;
         seed_milk(&core);
         core.open_till(0, None).await.unwrap();
-        core.record_pay_out(500, "weekly".into(), "stock_purchase".into(), Some(MILK.into()), None)
-            .await
-            .unwrap();
+        core.record_pay_out(
+            500,
+            "weekly".into(),
+            "stock_purchase".into(),
+            Some(MILK.into()),
+            None,
+        )
+        .await
+        .unwrap();
         core.store
             .with_conn(|c| {
                 c.execute(
                     "UPDATE sync_rows SET data = ?1 WHERE type = 'ingredient' AND id = ?2",
-                    rusqlite::params![json!({ "id": MILK, "name": "Whole milk", "unit": "l", "is_active": true }).to_string(), MILK],
+                    rusqlite::params![
+                        json!({ "id": MILK, "name": "Whole milk", "unit": "l", "is_active": true })
+                            .to_string(),
+                        MILK
+                    ],
                 )?;
                 Ok(())
             })
@@ -308,7 +324,10 @@ mod tests {
         let listed = core.list_cash_movements().await.unwrap();
         assert_eq!(listed[0].payout_item_name.as_deref(), Some("Whole milk"));
         let report = core.till_report().await.unwrap();
-        assert_eq!(report.cash_movements[0].payout_item_name.as_deref(), Some("Whole milk"));
+        assert_eq!(
+            report.cash_movements[0].payout_item_name.as_deref(),
+            Some("Whole milk")
+        );
     }
 
     /// A movement that says nothing (a pay-in, the old pay-out call) puts no
@@ -331,11 +350,9 @@ mod tests {
             );
         }
         let listed = core.list_cash_movements().await.unwrap();
-        assert!(
-            listed
-                .iter()
-                .all(|m| m.payout_type.is_none() && m.payout_item_name.is_none())
-        );
+        assert!(listed
+            .iter()
+            .all(|m| m.payout_type.is_none() && m.payout_item_name.is_none()));
     }
 
     /// The type is required and must be one of the five; only a stock

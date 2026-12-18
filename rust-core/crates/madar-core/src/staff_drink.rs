@@ -37,8 +37,8 @@
 //! refused here — the drink was made and the sale was rung — it is recorded
 //! with its flag and the server re-counts and keeps its own verdict.
 
-use madar_time::ext::*;
 use crate::time_compat::OwnOffset;
+use madar_time::ext::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -130,14 +130,25 @@ pub(crate) struct StaffDrinkCommand {
 /// has never heard of the pool, a null field and a half-written object all
 /// mean the same safe thing — the pool is off.
 pub fn settings_from_value(v: Option<&Value>) -> StaffPoolSettings {
-    let Some(v) = v.filter(|v| v.is_object()) else { return StaffPoolSettings::default() };
+    let Some(v) = v.filter(|v| v.is_object()) else {
+        return StaffPoolSettings::default();
+    };
     StaffPoolSettings {
         enabled: v.get("enabled").and_then(Value::as_bool).unwrap_or(false),
-        daily_allowance: v.get("daily_allowance").and_then(Value::as_i64).unwrap_or(0).clamp(0, i32::MAX as i64) as i32,
+        daily_allowance: v
+            .get("daily_allowance")
+            .and_then(Value::as_i64)
+            .unwrap_or(0)
+            .clamp(0, i32::MAX as i64) as i32,
         eligible_item_ids: v
             .get("eligible_item_ids")
             .and_then(Value::as_array)
-            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default(),
     }
 }
@@ -145,7 +156,11 @@ pub fn settings_from_value(v: Option<&Value>) -> StaffPoolSettings {
 /// The `/sync/replay` envelope for a queued drink, `recorded_at` re-based by
 /// the fresh clock skew exactly as a queued sale's timestamp is: a till whose
 /// clock is an hour fast must not file today's drink on tomorrow's pool.
-pub(crate) fn replay_envelope(payload: &str, teller_id: &str, delta_ms: i64) -> Result<Value, String> {
+pub(crate) fn replay_envelope(
+    payload: &str,
+    teller_id: &str,
+    delta_ms: i64,
+) -> Result<Value, String> {
     let mut p: Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
     let mut request = p.get_mut("request").map(Value::take).ok_or("no request")?;
     if delta_ms != 0 {
@@ -154,7 +169,8 @@ pub(crate) fn replay_envelope(payload: &str, teller_id: &str, delta_ms: i64) -> 
             .and_then(Value::as_str)
             .and_then(madar_time::wire::parse_rfc3339)
         {
-            request["recorded_at"] = json!((at + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own());
+            request["recorded_at"] =
+                json!((at + madar_time::Duration::milliseconds(delta_ms)).rfc3339_own());
         }
     }
     let mut env = json!({ "op": T_STAFF_DRINK, "teller_id": teller_id, "request": request });
@@ -183,7 +199,9 @@ impl MadarCore {
     /// Drinks this branch has already recorded today, as this device knows it:
     /// its own, its LAN peers', and whatever the cloud feed has brought.
     fn staff_drinks_used(&self, branch: &str, date: &str) -> i32 {
-        self.store.with_conn(|c| staff_drinks::used_on(c, branch, date)).unwrap_or(0)
+        self.store
+            .with_conn(|c| staff_drinks::used_on(c, branch, date))
+            .unwrap_or(0)
     }
 
     fn pool_label(&self, pool: &StaffPoolDay) -> String {
@@ -203,7 +221,11 @@ impl MadarCore {
         let branch = self.session_branch_id()?;
         let settings = self.staff_pool_settings()?;
         let date = self.staff_pool_date();
-        let pool = staff_pool::pool_state(&date, settings.daily_allowance, self.staff_drinks_used(&branch, &date));
+        let pool = staff_pool::pool_state(
+            &date,
+            settings.daily_allowance,
+            self.staff_drinks_used(&branch, &date),
+        );
         Ok(StaffPoolTodayView {
             on: settings.enabled && !settings.eligible_item_ids.is_empty(),
             pool_label: self.pool_label(&pool),
@@ -227,7 +249,10 @@ impl MadarCore {
 
     /// The verdict on a drink before committing it — what the sheet shows: the
     /// refusal, or the over-allowance warning, with the pool either way.
-    pub fn preview_staff_drink(&self, input: StaffDrinkInput) -> Result<StaffDrinkPreviewView, CoreError> {
+    pub fn preview_staff_drink(
+        &self,
+        input: StaffDrinkInput,
+    ) -> Result<StaffDrinkPreviewView, CoreError> {
         let branch = self.session_branch_id()?;
         let settings = self.staff_pool_settings()?;
         let date = self.staff_pool_date();
@@ -252,7 +277,10 @@ impl MadarCore {
         Ok(StaffDrinkPreviewView {
             offered,
             access,
-            reason: decision.refusal.map(|r| crate::i18n::tr(&locale, r.key())).unwrap_or_default(),
+            reason: decision
+                .refusal
+                .map(|r| crate::i18n::tr(&locale, r.key()))
+                .unwrap_or_default(),
             over_warning: if decision.overspent {
                 crate::i18n::tr(&locale, "staff_pool.over_warning")
             } else {
@@ -282,9 +310,19 @@ impl MadarCore {
             "allow" => None,
             "needs_approval" => match approval {
                 Some(a) if a.capability == CAP_STAFF_DRINK => Some(a),
-                _ => return Err(CoreError::Forbidden { resource: "approval".into(), action: decision.reason }),
+                _ => {
+                    return Err(CoreError::Forbidden {
+                        resource: "approval".into(),
+                        action: decision.reason,
+                    })
+                }
             },
-            _ => return Err(CoreError::Forbidden { resource: "staff_drink".into(), action: decision.reason }),
+            _ => {
+                return Err(CoreError::Forbidden {
+                    resource: "staff_drink".into(),
+                    action: decision.reason,
+                })
+            }
         };
 
         let branch = self.session_branch_id()?;
@@ -298,7 +336,11 @@ impl MadarCore {
             // end; the rest are the engine's, and every one of them is a thing
             // the teller can be told plainly.
             return Err(CoreError::Validation {
-                field: if r == staff_pool::StaffDrinkRefusal::NoteRequired { "note".into() } else { "item".into() },
+                field: if r == staff_pool::StaffDrinkRefusal::NoteRequired {
+                    "note".into()
+                } else {
+                    "item".into()
+                },
                 detail: crate::i18n::tr(&locale, r.key()),
             });
         }
@@ -306,7 +348,12 @@ impl MadarCore {
         let id = uuid::Uuid::new_v4().to_string();
         let now = self.corrected_now().rfc3339();
         let device_id = self.lan_device_id();
-        let till_id = self.current_till().ok().flatten().filter(|t| t.is_open).map(|t| t.id);
+        let till_id = self
+            .current_till()
+            .ok()
+            .flatten()
+            .filter(|t| t.is_open)
+            .map(|t| t.id);
         // Frozen here, so a rename or a retirement later never rewrites what
         // the teller actually gave away.
         let item_name = self
@@ -371,7 +418,13 @@ impl MadarCore {
         // tablet that joins a minute later never catches up on this drink.
         let envelope = replay_envelope(&op.payload, user_id_of(&op), 0).unwrap_or(Value::Null);
         if !envelope.is_null() {
-            self.lan_publish("orders", "staff_drink.recorded", row.to_string(), Some(envelope.to_string())).await;
+            self.lan_publish(
+                "orders",
+                "staff_drink.recorded",
+                row.to_string(),
+                Some(envelope.to_string()),
+            )
+            .await;
         }
         self.send_in_background(Vec::new());
 
@@ -450,7 +503,10 @@ impl MadarCore {
     /// [`Self::take_staff_drink_notices`]. Cheap when nothing is marked.
     pub(crate) fn refresh_staff_marks(&self, ctx: crate::cart::Ctx<'_>) -> Vec<String> {
         use crate::cart::StaffMarkDrop;
-        if crate::cart::staff_marked(&self.store, ctx).map(|m| m.is_empty()).unwrap_or(true) {
+        if crate::cart::staff_marked(&self.store, ctx)
+            .map(|m| m.is_empty())
+            .unwrap_or(true)
+        {
             return Vec::new();
         }
         let dropped = if ctx.is_some() {
@@ -460,7 +516,12 @@ impl MadarCore {
             let on = settings.enabled && !settings.eligible_item_ids.is_empty();
             let catalog = self.catalog().ok();
             crate::cart::set_staff_comps(&self.store, ctx, |line| {
-                if !on || !settings.eligible_item_ids.iter().any(|i| i == line.item_id()) {
+                if !on
+                    || !settings
+                        .eligible_item_ids
+                        .iter()
+                        .any(|i| i == line.item_id())
+                {
                     return Err(StaffMarkDrop::NotEligible);
                 }
                 let catalog = catalog.as_ref().ok_or(StaffMarkDrop::NotEligible)?;
@@ -509,7 +570,10 @@ impl MadarCore {
             .and_then(|j| serde_json::from_str(&j).ok())
             .unwrap_or_default();
         kept.extend(said.iter().cloned());
-        let _ = self.store.kv_put(K_STAFF_NOTICES, &serde_json::to_string(&kept).unwrap_or_default());
+        let _ = self.store.kv_put(
+            K_STAFF_NOTICES,
+            &serde_json::to_string(&kept).unwrap_or_default(),
+        );
         said
     }
 
@@ -556,15 +620,29 @@ impl MadarCore {
             "allow" => None,
             "needs_approval" => match approval {
                 Some(a) if a.capability == CAP_STAFF_DRINK => Some(a),
-                _ => return Err(CoreError::Forbidden { resource: "approval".into(), action: access.reason }),
+                _ => {
+                    return Err(CoreError::Forbidden {
+                        resource: "approval".into(),
+                        action: access.reason,
+                    })
+                }
             },
-            _ => return Err(CoreError::Forbidden { resource: "staff_drink".into(), action: access.reason }),
+            _ => {
+                return Err(CoreError::Forbidden {
+                    resource: "staff_drink".into(),
+                    action: access.reason,
+                })
+            }
         };
         let lines = crate::cart::lines(&self.store, None)?;
-        let line = lines.iter().find(|l| l.key == line_key).ok_or_else(|| CoreError::Validation {
-            field: "line".into(),
-            detail: "that line is no longer in the cart".into(),
-        })?;
+        let line =
+            lines
+                .iter()
+                .find(|l| l.key == line_key)
+                .ok_or_else(|| CoreError::Validation {
+                    field: "line".into(),
+                    detail: "that line is no longer in the cart".into(),
+                })?;
         // C15: never a combo, never a line in a deal — said as such, before
         // the pool's list is asked about an item that could never be on it.
         let closed = if line.kind == crate::menu::KIND_COMBO {
@@ -583,22 +661,36 @@ impl MadarCore {
         let branch = self.session_branch_id()?;
         let settings = self.staff_pool_settings()?;
         let date = self.staff_pool_date();
-        let used = self.staff_drinks_used(&branch, &date) + self.staff_units_marked_in_cart(Some(&line_key));
+        let used = self.staff_drinks_used(&branch, &date)
+            + self.staff_units_marked_in_cart(Some(&line_key));
         let verdict = staff_pool::decide(&settings, &date, &line.item_id, &note, used);
         if let Some(r) = verdict.refusal {
             return Err(CoreError::Validation {
-                field: if r == staff_pool::StaffDrinkRefusal::NoteRequired { "note".into() } else { "item".into() },
+                field: if r == staff_pool::StaffDrinkRefusal::NoteRequired {
+                    "note".into()
+                } else {
+                    "item".into()
+                },
                 detail: crate::i18n::tr(&locale, r.key()),
             });
         }
         // Re-marking a marked line keeps its drink id (it is one drink).
-        let id = line.staff_drink.as_ref().map(|m| m.id.clone()).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let id = line
+            .staff_drink
+            .as_ref()
+            .map(|m| m.id.clone())
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
         crate::cart::mark_staff(
             &self.store,
             None,
             &line_key,
-            crate::cart::StoredStaffMark { id, note: note.trim().to_string(), approval, free_per_unit_minor: 0 },
+            crate::cart::StoredStaffMark {
+                id,
+                note: note.trim().to_string(),
+                approval,
+                free_per_unit_minor: 0,
+            },
         )?;
         drop(_guard);
         // Priced at once, by the rule, from the catalogue.
@@ -617,7 +709,10 @@ impl MadarCore {
         if !staff_pool::note_is_given(&note) {
             return Err(CoreError::Validation {
                 field: "note".into(),
-                detail: crate::i18n::tr(&self.current_locale(), staff_pool::StaffDrinkRefusal::NoteRequired.key()),
+                detail: crate::i18n::tr(
+                    &self.current_locale(),
+                    staff_pool::StaffDrinkRefusal::NoteRequired.key(),
+                ),
             });
         }
         let _guard = self.cart_ops.lock().unwrap_or_else(|e| e.into_inner());
@@ -641,15 +736,21 @@ impl MadarCore {
     /// [`Self::take_staff_drink_notices`]).
     pub fn drop_staff_marks_for_bill(&self, table_id: Option<String>) -> Vec<String> {
         let ctx = table_id.as_deref();
-        let dropped = crate::cart::strip_staff_marks(&self.store, ctx, crate::cart::StaffMarkDrop::TableBill)
-            .unwrap_or_default();
+        let dropped =
+            crate::cart::strip_staff_marks(&self.store, ctx, crate::cart::StaffMarkDrop::TableBill)
+                .unwrap_or_default();
         self.note_staff_drops(ctx, dropped)
     }
 
     /// The cart's staff drinks as the Charge sheet states them: the comp as a
     /// discount, and what those lines still pay. `None` without one. Local.
-    pub fn cart_staff_summary(&self, table_id: Option<String>) -> Option<crate::cart::CartStaffSummary> {
-        crate::cart::staff_summary(&self.store, table_id.as_deref()).ok().flatten()
+    pub fn cart_staff_summary(
+        &self,
+        table_id: Option<String>,
+    ) -> Option<crate::cart::CartStaffSummary> {
+        crate::cart::staff_summary(&self.store, table_id.as_deref())
+            .ok()
+            .flatten()
     }
 
     /// Decide each staff line of a prepared sale against the pool, in cart
@@ -704,7 +805,11 @@ impl MadarCore {
                 "business_date": date,
             }));
             used += quantity;
-            pool = Some(staff_pool::pool_state(&date, settings.daily_allowance, used));
+            pool = Some(staff_pool::pool_state(
+                &date,
+                settings.daily_allowance,
+                used,
+            ));
         }
         Ok((rows, pool))
     }
@@ -736,7 +841,10 @@ impl MadarCore {
     ///   record-only op it does understand (same id, so nothing is counted
     ///   twice later), and the teller is told plainly.
     pub(crate) fn staff_drinks_acked(&self, item: &store::OutboxItem, ack: &Value) {
-        let Ok(cmd) = serde_json::from_str::<crate::checkout::CheckoutCommand>(&item.payload) else { return };
+        let Ok(cmd) = serde_json::from_str::<crate::checkout::CheckoutCommand>(&item.payload)
+        else {
+            return;
+        };
         let drinks: Vec<(usize, String)> = cmd
             .request
             .items
@@ -747,18 +855,32 @@ impl MadarCore {
         if drinks.is_empty() {
             return;
         }
-        let Some(lines) = ack.get("items").and_then(Value::as_array).filter(|l| !l.is_empty()) else {
+        let Some(lines) = ack
+            .get("items")
+            .and_then(Value::as_array)
+            .filter(|l| !l.is_empty())
+        else {
             // No body to read (an idempotent ack): the feed reconciles it.
             return;
         };
-        let server_order = ack.get("id").and_then(Value::as_str).unwrap_or(&item.id).to_string();
+        let server_order = ack
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or(&item.id)
+            .to_string();
         let speaks_contract = lines.iter().any(|l| l.get("staff_comp_minor").is_some());
         if speaks_contract {
             for (_, id) in &drinks {
-                let Some(line) = lines.iter().find(|l| l.get("staff_drink_id").and_then(Value::as_str) == Some(id)) else {
+                let Some(line) = lines
+                    .iter()
+                    .find(|l| l.get("staff_drink_id").and_then(Value::as_str) == Some(id))
+                else {
                     continue;
                 };
-                let comp = line.get("staff_comp_minor").and_then(Value::as_i64).unwrap_or(0);
+                let comp = line
+                    .get("staff_comp_minor")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(0);
                 let _ = self.store.with_tx_touch(|tx, touched| {
                     if let Some(mut row) = staff_drinks::raw(tx, id)? {
                         let rang = row.get("comp_minor").and_then(Value::as_i64).unwrap_or(0)
@@ -776,13 +898,20 @@ impl MadarCore {
         }
         // OLD SERVER. Never lose the sale, never lose the drink.
         for (_, id) in &drinks {
-            let Ok(Some(mut row)) = self.store.with_conn(|c| staff_drinks::raw(c, id)) else { continue };
+            let Ok(Some(mut row)) = self.store.with_conn(|c| staff_drinks::raw(c, id)) else {
+                continue;
+            };
             row["order_id"] = json!(server_order);
             // That server comped nothing it knows of; the record-only drink
             // carries no money (`comp_minor = null`, contract §2 "Unchanged").
             let mut request = row.clone();
             if let Some(o) = request.as_object_mut() {
-                for k in ["business_date", "overspent_on_replay", "comp_minor", "extras_minor"] {
+                for k in [
+                    "business_date",
+                    "overspent_on_replay",
+                    "comp_minor",
+                    "extras_minor",
+                ] {
                     o.remove(k);
                 }
             }
@@ -798,7 +927,11 @@ impl MadarCore {
                 op_type: T_STAFF_DRINK.into(),
                 idempotency_key: format!("staff_drink:{id}"),
                 payload,
-                event_at: row.get("recorded_at").and_then(Value::as_str).unwrap_or(&item.event_at).to_string(),
+                event_at: row
+                    .get("recorded_at")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&item.event_at)
+                    .to_string(),
                 depends_on_seq: None,
                 user_id: item.user_id.clone(),
                 clock_offset_ms: item.clock_offset_ms,
@@ -815,7 +948,10 @@ impl MadarCore {
         }
         let _ = self.store.kv_put(&old_server_key(&item.id), "1");
         let _ = self.store.kv_put(&old_server_key(&server_order), "1");
-        self.push_diag("warn", "this server does not price staff drinks: recorded on the pool the old way");
+        self.push_diag(
+            "warn",
+            "this server does not price staff drinks: recorded on the pool the old way",
+        );
     }
 
     /// The teller-facing sentence when `order` (client key or server id) was
@@ -855,7 +991,9 @@ fn user_id_of(op: &store::NewOutboxOp) -> &str {
 
 /// Apply a drink a LAN peer published (its display payload IS the row).
 pub(crate) fn apply_lan(store: &store::Store, data: &str) {
-    let Ok(v) = serde_json::from_str::<Value>(data) else { return };
+    let Ok(v) = serde_json::from_str::<Value>(data) else {
+        return;
+    };
     let _ = store.with_tx_touch(|tx, touched| {
         staff_drinks::upsert(tx, &v, "peer")?;
         touched.extend(crate::changes::tables_for_op(T_STAFF_DRINK));
@@ -918,7 +1056,11 @@ mod staff_pool_tests {
                 rows::upsert(c, &drink(id, D, 1), "local")?;
             }
             assert_eq!(rows::used_on(c, B, D)?, 3);
-            assert_eq!(rows::used_on(c, B, "2026-09-20")?, 0, "the pool starts again");
+            assert_eq!(
+                rows::used_on(c, B, "2026-09-20")?,
+                0,
+                "the pool starts again"
+            );
             rows::upsert(c, &drink("d", "2026-09-20", 1), "local")?;
             assert_eq!(rows::used_on(c, B, "2026-09-20")?, 1);
             assert_eq!(rows::used_on(c, B, D)?, 3, "yesterday is not rewritten");
@@ -1033,14 +1175,23 @@ mod staff_pool_tests {
         // A backend that has never heard of the pool, a null field and a
         // half-written object all mean the same safe thing.
         assert_eq!(settings_from_value(None), StaffPoolSettings::default());
-        assert_eq!(settings_from_value(Some(&Value::Null)), StaffPoolSettings::default());
-        assert_eq!(settings_from_value(Some(&json!({}))), StaffPoolSettings::default());
+        assert_eq!(
+            settings_from_value(Some(&Value::Null)),
+            StaffPoolSettings::default()
+        );
+        assert_eq!(
+            settings_from_value(Some(&json!({}))),
+            StaffPoolSettings::default()
+        );
         let s = settings_from_value(Some(&json!({
             "enabled": true, "daily_allowance": 5, "eligible_item_ids": ["latte", "tea"]
         })));
         assert!(s.enabled);
         assert_eq!(s.daily_allowance, 5);
-        assert_eq!(s.eligible_item_ids, vec!["latte".to_string(), "tea".to_string()]);
+        assert_eq!(
+            s.eligible_item_ids,
+            vec!["latte".to_string(), "tea".to_string()]
+        );
     }
 
     #[test]
@@ -1056,7 +1207,10 @@ mod staff_pool_tests {
         assert_eq!(env["teller_id"], "teller-7");
         assert_eq!(env["request"]["id"], "d1");
         assert!(env.get("approval").is_none(), "no approval, no key");
-        assert_eq!(crate::lan_sync::op_key(&env).unwrap(), "record_staff_drink:d1");
+        assert_eq!(
+            crate::lan_sync::op_key(&env).unwrap(),
+            "record_staff_drink:d1"
+        );
     }
 
     #[test]

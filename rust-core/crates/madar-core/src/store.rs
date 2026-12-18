@@ -358,7 +358,12 @@ impl Store {
     /// one). It stays in force until [`Self::clear_faults`].
     pub fn inject_fault(&self, after: u32, kind: FaultKind) {
         let mut f = self.faults.lock().unwrap_or_else(|e| e.into_inner());
-        *f = FaultState { countdown: Some(after), kind: Some(kind), armed: false, fired: false };
+        *f = FaultState {
+            countdown: Some(after),
+            kind: Some(kind),
+            armed: false,
+            fired: false,
+        };
     }
 
     /// Remove an injected fault (and undo its effect on the connection).
@@ -435,10 +440,15 @@ impl Store {
         match f.kind {
             Some(FaultKind::Interrupt { steps }) => {
                 let calls = std::sync::atomic::AtomicU32::new(0);
-                let _ = conn.progress_handler(64, Some(move || calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= steps));
+                let _ = conn.progress_handler(
+                    64,
+                    Some(move || calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed) >= steps),
+                );
             }
             Some(FaultKind::DiskFull) => {
-                let pages: i64 = conn.pragma_query_value(None, "page_count", |r| r.get(0)).unwrap_or(1);
+                let pages: i64 = conn
+                    .pragma_query_value(None, "page_count", |r| r.get(0))
+                    .unwrap_or(1);
                 let _ = conn.pragma_update(None, "max_page_count", pages);
             }
             Some(FaultKind::WritesFail) => {
@@ -550,28 +560,44 @@ impl Store {
     /// with [`apply_kv_writes`]. How a sale's emptied cart commits with the
     /// sale (TILL-U1) without a second copy of what clearing a cart writes.
     /// Refused inside another batch. The batch is dropped however `f` ends.
-    pub(crate) fn kv_capture<R>(&self, f: impl FnOnce() -> CoreResult<R>) -> CoreResult<(R, KvWrites)> {
+    pub(crate) fn kv_capture<R>(
+        &self,
+        f: impl FnOnce() -> CoreResult<R>,
+    ) -> CoreResult<(R, KvWrites)> {
         let me = std::thread::current().id();
         {
             let mut all = self.batches.lock().unwrap_or_else(|e| e.into_inner());
             if all.contains_key(&me) {
-                return Err(crate::error::CoreError::Internal { detail: "nested kv capture".into() });
+                return Err(crate::error::CoreError::Internal {
+                    detail: "nested kv capture".into(),
+                });
             }
             all.insert(me, KvBatch::default());
         }
         struct Release<'a>(&'a Store, ThreadId);
         impl Drop for Release<'_> {
             fn drop(&mut self) {
-                self.0.batches.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.1);
+                self.0
+                    .batches
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .remove(&self.1);
             }
         }
         let release = Release(self, me);
         let out = f();
-        let batch = self.batches.lock().unwrap_or_else(|e| e.into_inner()).remove(&me).unwrap_or_default();
+        let batch = self
+            .batches
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&me)
+            .unwrap_or_default();
         drop(release);
         // An op enqueued inside would never be written: refuse, never lose it.
         if !batch.ops.is_empty() {
-            return Err(crate::error::CoreError::Internal { detail: "outbox op inside a kv capture".into() });
+            return Err(crate::error::CoreError::Internal {
+                detail: "outbox op inside a kv capture".into(),
+            });
         }
         Ok((out?, KvWrites(batch.kv)))
     }
@@ -737,7 +763,8 @@ impl Store {
             }
         }
         let seq = enqueue_on(&self.lock(), op)?;
-        self.changes.emit(crate::changes::tables_for_op(&op.op_type));
+        self.changes
+            .emit(crate::changes::tables_for_op(&op.op_type));
         Ok(seq)
     }
 
@@ -755,7 +782,10 @@ impl Store {
     pub fn upsert_mirror(&self, op: &NewOutboxOp) -> CoreResult<()> {
         let conn = self.lock();
         let tx = conn.unchecked_transaction()?;
-        tx.execute("DELETE FROM outbox WHERE id=?1 AND status IN ('acked','inflight')", params![op.id])?;
+        tx.execute(
+            "DELETE FROM outbox WHERE id=?1 AND status IN ('acked','inflight')",
+            params![op.id],
+        )?;
         tx.execute(
             "INSERT INTO outbox(id, op_type, idempotency_key, payload, event_at, enqueued_at,
                                 depends_on_seq, user_id, clock_offset_ms, till_id,
@@ -915,8 +945,6 @@ impl Store {
             .optional()?)
     }
 
-
-
     /// Reset every dead command back to `pending` (clearing its error + backoff)
     /// so the next drain retries it. Returns how many were requeued.
     pub fn requeue_dead(&self) -> CoreResult<u32> {
@@ -934,8 +962,6 @@ impl Store {
         )?;
         Ok(n > 0)
     }
-
-
 
     /// Every op held behind a DEAD root — queued, never sent, and not lost.
     /// Returns `(client id, op_type)` oldest first.
@@ -966,8 +992,6 @@ impl Store {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
-
-
 
     /// G3 (TILLS_CONTRACT §4.4): true while a LOWER-seq order/void/cash/refund/settle
     /// for `till_id` is still pending or inflight (excluding `exclude_seq`, the close
@@ -1018,7 +1042,9 @@ impl Store {
              GROUP BY COALESCE(till_id,'') ORDER BY 1",
         )?;
         let rows = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u32)))?
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u32))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -1039,9 +1065,11 @@ impl Store {
         if let Some(dep) = item.depends_on_seq {
             let held = self
                 .lock()
-                .query_row("SELECT status, op_type FROM outbox WHERE seq=?1", [dep], |r| {
-                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-                })
+                .query_row(
+                    "SELECT status, op_type FROM outbox WHERE seq=?1",
+                    [dep],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
                 .optional()?;
             match held.as_ref().map(|(s, op)| (s.as_str(), op.as_str())) {
                 Some(("pending" | "inflight", _)) => return Ok(true),
@@ -1092,7 +1120,10 @@ impl Store {
         let conn = self.lock();
         let key = |a: &str| format!("COALESCE(json_extract({a}.payload, '$.shift_key'), '')");
         let (ke, ks, km) = (key("e"), key("s"), key("m"));
-        let (stuck_e, stuck_s) = (dawam_stuck_sql("e", stuck_before_ms), dawam_stuck_sql("s", stuck_before_ms));
+        let (stuck_e, stuck_s) = (
+            dawam_stuck_sql("e", stuck_before_ms),
+            dawam_stuck_sql("s", stuck_before_ms),
+        );
         let blocking: i64 = conn.query_row(
             &format!(
                 "SELECT COUNT(*) FROM outbox e, (SELECT {km} AS k FROM outbox m WHERE m.seq = ?2) mine \
@@ -1124,7 +1155,11 @@ impl Store {
         }
         let Some(bill) = serde_json::from_str::<serde_json::Value>(&item.payload)
             .ok()
-            .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(str::to_string))
+            .and_then(|v| {
+                v.get("ticket_id")
+                    .and_then(|t| t.as_str())
+                    .map(str::to_string)
+            })
         else {
             return Ok(false);
         };
@@ -1145,7 +1180,11 @@ impl Store {
         let ticket = |payload: &str| {
             serde_json::from_str::<serde_json::Value>(payload)
                 .ok()
-                .and_then(|v| v.get("ticket_id").and_then(|t| t.as_str()).map(str::to_string))
+                .and_then(|v| {
+                    v.get("ticket_id")
+                        .and_then(|t| t.as_str())
+                        .map(str::to_string)
+                })
         };
         let Some(bill) = ticket(&settle.payload) else {
             return Ok(false);
@@ -1158,7 +1197,9 @@ impl Store {
         let payloads = stmt
             .query_map(params![settle.seq], |r| r.get::<_, String>(0))?
             .collect::<Result<Vec<_>, _>>()?;
-        Ok(payloads.iter().any(|p| ticket(p).as_deref() == Some(bill.as_str())))
+        Ok(payloads
+            .iter()
+            .any(|p| ticket(p).as_deref() == Some(bill.as_str())))
     }
 
     /// Run `f` inside ONE SQLite transaction (commit on Ok, roll back on Err).
@@ -1186,7 +1227,10 @@ impl Store {
     }
 
     /// Read-only access to the connection for multi-statement reads.
-    pub(crate) fn with_conn<R>(&self, f: impl FnOnce(&Connection) -> CoreResult<R>) -> CoreResult<R> {
+    pub(crate) fn with_conn<R>(
+        &self,
+        f: impl FnOnce(&Connection) -> CoreResult<R>,
+    ) -> CoreResult<R> {
         let conn = self.lock();
         f(&conn)
     }
@@ -1299,7 +1343,10 @@ impl Store {
     /// Rewrite a queued op's payload in place (a refused expense-advance tag
     /// dropped from a pay-out, D10). Its place in the queue is kept.
     pub fn set_payload(&self, seq: i64, payload: &str) -> CoreResult<()> {
-        self.lock().execute("UPDATE outbox SET payload=?2 WHERE seq=?1", params![seq, payload])?;
+        self.lock().execute(
+            "UPDATE outbox SET payload=?2 WHERE seq=?1",
+            params![seq, payload],
+        )?;
         Ok(())
     }
 
@@ -1325,21 +1372,30 @@ impl Store {
     /// down, a session park, the server pacing us): the op is no longer
     /// "failing at the server" (review r3 N4).
     pub fn clear_failing(&self, seq: i64) -> CoreResult<()> {
-        self.lock().execute("UPDATE outbox SET failing_since = NULL WHERE seq = ?1", params![seq])?;
+        self.lock().execute(
+            "UPDATE outbox SET failing_since = NULL WHERE seq = ?1",
+            params![seq],
+        )?;
         Ok(())
     }
 
     /// The person's Dawam ops (pending or in flight) that have kept failing
     /// at the server since before `before_ms`: `(op_type, event_at)`, oldest
     /// first (staff review r2 S2).
-    pub fn dawam_failing(&self, till_id: &str, before_ms: i64) -> CoreResult<Vec<(String, String)>> {
+    pub fn dawam_failing(
+        &self,
+        till_id: &str,
+        before_ms: i64,
+    ) -> CoreResult<Vec<(String, String)>> {
         let conn = self.lock();
         let mut stmt = conn.prepare(&format!(
             "SELECT o.op_type, o.event_at FROM outbox o WHERE o.till_id = ?1 AND {} ORDER BY o.seq",
             dawam_stuck_sql("o", before_ms)
         ))?;
         let rows = stmt
-            .query_map(params![till_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .query_map(params![till_id], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -1627,7 +1683,11 @@ pub(crate) fn apply_kv_writes(conn: &Connection, writes: &KvWrites) -> CoreResul
 }
 
 /// Mark an op acked on `conn` (inside the fold transaction).
-pub(crate) fn mark_acked_on(conn: &Connection, seq: i64, server_id: Option<&str>) -> CoreResult<()> {
+pub(crate) fn mark_acked_on(
+    conn: &Connection,
+    seq: i64,
+    server_id: Option<&str>,
+) -> CoreResult<()> {
     conn.execute(
         "UPDATE outbox SET status='acked', server_id=?2, synced_at=?3 WHERE seq=?1",
         params![seq, server_id, now_ms()],
@@ -1739,8 +1799,16 @@ mod tests {
                 Ok((s.kv_get("a")?, s.kv_get("b")?, s.kv_get("gone")?))
             })
             .unwrap();
-        assert_eq!(seen, (Some("2".into()), Some("3".into()), None), "read-your-writes inside");
-        assert_eq!(s.kv_get("a").unwrap().as_deref(), Some("1"), "nothing written yet");
+        assert_eq!(
+            seen,
+            (Some("2".into()), Some("3".into()), None),
+            "read-your-writes inside"
+        );
+        assert_eq!(
+            s.kv_get("a").unwrap().as_deref(),
+            Some("1"),
+            "nothing written yet"
+        );
         assert_eq!(s.kv_get("b").unwrap(), None);
         assert_eq!(s.kv_get("gone").unwrap().as_deref(), Some("x"));
         s.with_tx(|tx| apply_kv_writes(tx, &writes)).unwrap();
@@ -1757,17 +1825,34 @@ mod tests {
             .kv_capture(|| {
                 other.kv_put("o", "1")?;
                 let s2 = s.clone();
-                std::thread::spawn(move || s2.kv_put("t", "1").unwrap()).join().unwrap();
+                std::thread::spawn(move || s2.kv_put("t", "1").unwrap())
+                    .join()
+                    .unwrap();
                 s.kv_put("mine", "1")
             })
             .unwrap();
-        assert_eq!(other.kv_get("o").unwrap().as_deref(), Some("1"), "another store writes through");
-        assert_eq!(s.kv_get("t").unwrap().as_deref(), Some("1"), "another thread writes through");
+        assert_eq!(
+            other.kv_get("o").unwrap().as_deref(),
+            Some("1"),
+            "another store writes through"
+        );
+        assert_eq!(
+            s.kv_get("t").unwrap().as_deref(),
+            Some("1"),
+            "another thread writes through"
+        );
         assert_eq!(s.kv_get("mine").unwrap(), None);
         assert!(!writes.is_empty());
-        assert!(s.kv_capture(|| s.kv_capture(|| Ok(()))).is_err(), "nested refused");
+        assert!(
+            s.kv_capture(|| s.kv_capture(|| Ok(()))).is_err(),
+            "nested refused"
+        );
         s.kv_put("after", "1").unwrap();
-        assert_eq!(s.kv_get("after").unwrap().as_deref(), Some("1"), "the refused nesting closed its capture");
+        assert_eq!(
+            s.kv_get("after").unwrap().as_deref(),
+            Some("1"),
+            "the refused nesting closed its capture"
+        );
     }
 
     #[test]
@@ -1781,10 +1866,16 @@ mod tests {
         assert_eq!(s.kv_get("y").unwrap().as_deref(), Some("1"));
         let failed: CoreResult<()> = s.kv_atomic(|| {
             s.kv_put("x", "2")?;
-            Err(crate::error::CoreError::Internal { detail: "boom".into() })
+            Err(crate::error::CoreError::Internal {
+                detail: "boom".into(),
+            })
         });
         assert!(failed.is_err());
-        assert_eq!(s.kv_get("x").unwrap().as_deref(), Some("1"), "a failed block writes nothing");
+        assert_eq!(
+            s.kv_get("x").unwrap().as_deref(),
+            Some("1"),
+            "a failed block writes nothing"
+        );
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -1820,7 +1911,13 @@ mod tests {
         build_old_outbox(&path, &["till_id", "device_id", "entity_type", "entity_id"]);
         let s = Store::open(path.to_str().unwrap()).unwrap();
         let cols = column_names(&s);
-        for c in ["shift_id", "till_id", "device_id", "entity_type", "entity_id"] {
+        for c in [
+            "shift_id",
+            "till_id",
+            "device_id",
+            "entity_type",
+            "entity_id",
+        ] {
             assert!(cols.iter().any(|x| x == c), "missing column {c}");
         }
         let idx: i64 = s
@@ -1876,7 +1973,8 @@ mod tests {
         assert_eq!(acked, "open_shift");
         assert_eq!(s.kv_get(MIGR_TILLS_V1).unwrap().as_deref(), Some("done"));
         // Once only: a legacy-named row written after the guard is left alone.
-        s.enqueue(&till_op("late", "open_shift", Some("S9"))).unwrap();
+        s.enqueue(&till_op("late", "open_shift", Some("S9")))
+            .unwrap();
         drop(s);
         let s = Store::open(path.to_str().unwrap()).unwrap();
         assert!(s
@@ -1897,10 +1995,16 @@ mod tests {
             payload: format!(r#"{{"ticket_id":"{ticket}"}}"#),
             ..till_op(id, ty, till)
         };
-        let round = s.enqueue(&op("round", "ticket_add_round", None, "T7")).unwrap();
-        s.enqueue(&op("other", "ticket_add_round", None, "T9")).unwrap();
-        let settle_seq = s.enqueue(&op("T7:settle", "settle_open_ticket", Some("A"), "T7")).unwrap();
-        s.enqueue(&till_op("sale", "create_order", Some("A"))).unwrap();
+        let round = s
+            .enqueue(&op("round", "ticket_add_round", None, "T7"))
+            .unwrap();
+        s.enqueue(&op("other", "ticket_add_round", None, "T9"))
+            .unwrap();
+        let settle_seq = s
+            .enqueue(&op("T7:settle", "settle_open_ticket", Some("A"), "T7"))
+            .unwrap();
+        s.enqueue(&till_op("sale", "create_order", Some("A")))
+            .unwrap();
         let item = |id: &str| {
             s.due_for_sync(now_ms() + 1, None)
                 .unwrap()
@@ -1908,13 +2012,22 @@ mod tests {
                 .find(|i| i.id == id)
                 .unwrap()
         };
-        assert!(s.must_wait(&item("T7:settle")).unwrap(), "its own round first");
+        assert!(
+            s.must_wait(&item("T7:settle")).unwrap(),
+            "its own round first"
+        );
         s.mark_inflight(round).unwrap();
         assert!(s.must_wait(&item("T7:settle")).unwrap());
         // The round is refused (the bill was voided elsewhere) and dies.
         s.mark_dead(round, "409").unwrap();
-        assert!(!s.must_wait(&item("T7:settle")).unwrap(), "a dead round holds nothing");
-        assert!(s.must_wait(&item("sale")).unwrap(), "behind the settle, as ever");
+        assert!(
+            !s.must_wait(&item("T7:settle")).unwrap(),
+            "a dead round holds nothing"
+        );
+        assert!(
+            s.must_wait(&item("sale")).unwrap(),
+            "behind the settle, as ever"
+        );
         s.mark_acked(settle_seq, None).unwrap();
         assert!(!s.must_wait(&item("sale")).unwrap(), "the till moves on");
     }
@@ -1922,9 +2035,13 @@ mod tests {
     #[test]
     fn per_till_fifo_independent_tills() {
         let s = Store::open("").unwrap();
-        let a1 = s.enqueue(&till_op("a1", "create_order", Some("A"))).unwrap();
-        s.enqueue(&till_op("a2", "create_order", Some("A"))).unwrap();
-        s.enqueue(&till_op("b1", "create_order", Some("B"))).unwrap();
+        let a1 = s
+            .enqueue(&till_op("a1", "create_order", Some("A")))
+            .unwrap();
+        s.enqueue(&till_op("a2", "create_order", Some("A")))
+            .unwrap();
+        s.enqueue(&till_op("b1", "create_order", Some("B")))
+            .unwrap();
         s.enqueue(&till_op("n1", "fire_open_ticket", None)).unwrap();
         let due = s.due_for_sync(now_ms() + 1, None).unwrap();
         let wait: Vec<(String, bool)> = due
@@ -1935,14 +2052,19 @@ mod tests {
             wait,
             vec![
                 ("a1".into(), false),
-                ("a2".into(), true), // behind a1 in till A
+                ("a2".into(), true),  // behind a1 in till A
                 ("b1".into(), false), // till B does not wait on A
                 ("n1".into(), false), // till-less never waits on a till
             ]
         );
         // A inflight still holds A's tail; acked releases it.
         s.mark_inflight(a1).unwrap();
-        let a2 = s.due_for_sync(now_ms() + 1, None).unwrap().into_iter().find(|i| i.id == "a2").unwrap();
+        let a2 = s
+            .due_for_sync(now_ms() + 1, None)
+            .unwrap()
+            .into_iter()
+            .find(|i| i.id == "a2")
+            .unwrap();
         assert!(s.must_wait(&a2).unwrap());
         s.mark_acked(a1, None).unwrap();
         assert!(!s.must_wait(&a2).unwrap());
@@ -1951,19 +2073,29 @@ mod tests {
     #[test]
     fn dead_op_isolated_to_its_till() {
         let s = Store::open("").unwrap();
-        let a1 = s.enqueue(&till_op("a1", "create_order", Some("A"))).unwrap();
-        s.enqueue(&till_op("a2", "create_order", Some("A"))).unwrap();
-        s.enqueue(&till_op("b1", "create_order", Some("B"))).unwrap();
+        let a1 = s
+            .enqueue(&till_op("a1", "create_order", Some("A")))
+            .unwrap();
+        s.enqueue(&till_op("a2", "create_order", Some("A")))
+            .unwrap();
+        s.enqueue(&till_op("b1", "create_order", Some("B")))
+            .unwrap();
         s.mark_dead(a1, "422").unwrap();
         let due = s.due_for_sync(now_ms() + 1, None).unwrap();
         for i in &due {
-            assert!(!s.must_wait(i).unwrap(), "{} must not wait on a dead order", i.id);
+            assert!(
+                !s.must_wait(i).unwrap(),
+                "{} must not wait on a dead order",
+                i.id
+            );
         }
         // A dead OPEN holds only its own till.
         let t2 = Store::open("").unwrap();
         let open = t2.enqueue(&till_op("A", "open_till", Some("A"))).unwrap();
-        t2.enqueue(&till_op("a1", "create_order", Some("A"))).unwrap();
-        t2.enqueue(&till_op("b1", "create_order", Some("B"))).unwrap();
+        t2.enqueue(&till_op("a1", "create_order", Some("A")))
+            .unwrap();
+        t2.enqueue(&till_op("b1", "create_order", Some("B")))
+            .unwrap();
         t2.mark_dead(open, "transport").unwrap();
         let due = t2.due_for_sync(now_ms() + 1, None).unwrap();
         let a1 = due.iter().find(|i| i.id == "a1").unwrap();
@@ -1979,19 +2111,29 @@ mod tests {
     #[test]
     fn close_waits_on_pending_not_dead() {
         let s = Store::open("").unwrap();
-        let o1 = s.enqueue(&till_op("o1", "create_order", Some("T"))).unwrap();
-        let o2 = s.enqueue(&till_op("o2", "cash_movement", Some("T"))).unwrap();
-        let close = s.enqueue(&till_op("T:close", "close_till", Some("T"))).unwrap();
+        let o1 = s
+            .enqueue(&till_op("o1", "create_order", Some("T")))
+            .unwrap();
+        let o2 = s
+            .enqueue(&till_op("o2", "cash_movement", Some("T")))
+            .unwrap();
+        let close = s
+            .enqueue(&till_op("T:close", "close_till", Some("T")))
+            .unwrap();
         assert!(s.has_live_till_writes("T", close).unwrap());
         s.mark_acked(o1, None).unwrap();
-        assert!(s.has_live_till_writes("T", close).unwrap(), "o2 still pending");
+        assert!(
+            s.has_live_till_writes("T", close).unwrap(),
+            "o2 still pending"
+        );
         s.mark_dead(o2, "boom").unwrap();
         assert!(
             !s.has_live_till_writes("T", close).unwrap(),
             "a dead write does not hold the close"
         );
         // A write queued AFTER the close (higher seq) never holds it.
-        s.enqueue(&till_op("late", "create_order", Some("T"))).unwrap();
+        s.enqueue(&till_op("late", "create_order", Some("T")))
+            .unwrap();
         assert!(!s.has_live_till_writes("T", close).unwrap());
         // Another till's writes never hold it.
         s.enqueue(&till_op("x", "create_order", Some("U"))).unwrap();
@@ -2258,9 +2400,6 @@ mod tests {
             ..Default::default()
         }
     }
-
-
-
 
     #[test]
     fn open_upgrades_an_old_schema_db_without_erroring() {
@@ -2613,7 +2752,16 @@ mod tests {
     #[test]
     fn migrate_missing_shift_id() {
         let path = temp_db("missing_shift");
-        build_old_outbox(&path, &["shift_id", "till_id", "device_id", "entity_type", "entity_id"]);
+        build_old_outbox(
+            &path,
+            &[
+                "shift_id",
+                "till_id",
+                "device_id",
+                "entity_type",
+                "entity_id",
+            ],
+        );
         let s = Store::open(path.to_str().unwrap()).expect("open must add till_id");
         assert_old_row_survives_with_defaults(&s);
         // shift gating queries the freshly-added column without erroring.
@@ -2939,7 +3087,8 @@ mod tests {
         // Nothing is dead yet: nothing is HELD, only queued.
         assert!(s.blocked_by_dead_root().unwrap().is_empty());
 
-        s.mark_dead(open, "409 till already open elsewhere").unwrap();
+        s.mark_dead(open, "409 till already open elsewhere")
+            .unwrap();
         let held = s.blocked_by_dead_root().unwrap();
         let ids: Vec<&str> = held.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(
@@ -3019,7 +3168,6 @@ mod tests {
         assert!(!s.has_live_till_writes("sh1", -1).unwrap());
         assert!(s.has_live_till_writes("sh2", -1).unwrap());
     }
-
 
     // ════════════════════════════════════════════════════════════════════════
     // retry semantics — attempts bump vs no-count
@@ -3318,7 +3466,6 @@ mod tests {
         assert_eq!(s.recover_inflight().unwrap(), 1);
         assert_eq!(s.pending().unwrap()[0].status, "pending");
     }
-
 
     // ── Model-based stateful testing of the durable outbox ──────────────────────
     // The offline sync engine's correctness lives here: as queued work moves

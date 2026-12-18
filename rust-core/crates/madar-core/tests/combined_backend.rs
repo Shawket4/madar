@@ -31,13 +31,18 @@ async fn until(
     let mut last = Vec::new();
     for _ in 0..30 {
         let _ = core.sync_now().await;
-        last = core.list_combined_categories().expect("the till's combined categories");
+        last = core
+            .list_combined_categories()
+            .expect("the till's combined categories");
         if want(&last) {
             return last;
         }
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     }
-    panic!("{what}: the till held {:?}", last.iter().map(|c| &c.name).collect::<Vec<_>>());
+    panic!(
+        "{what}: the till held {:?}",
+        last.iter().map(|c| &c.name).collect::<Vec<_>>()
+    );
 }
 
 #[tokio::test]
@@ -46,24 +51,41 @@ async fn a_combined_category_set_in_the_dashboard_reaches_the_till() {
     let fx = fixture(1).await;
     let (_, teller) = fx.tellers[0].clone();
     let branch = uuid::Uuid::parse_str(&fx.branch).unwrap();
-    let org: uuid::Uuid =
-        fx.db.query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch]).await.unwrap().get(0);
+    let org: uuid::Uuid = fx
+        .db
+        .query_one("SELECT org_id FROM branches WHERE id = $1", &[&branch])
+        .await
+        .unwrap()
+        .get(0);
     let proxy = Proxy::start(&fx.base).await;
     let core = core_at(&proxy.base, &temp_db("combined"), &teller, &fx.branch).await;
 
     // What a dashboard walk set up before this ran, if anything.
     let expected: Vec<String> = std::env::var("MADAR_OB_COMBINED")
-        .map(|v| v.split('|').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect())
+        .map(|v| {
+            v.split('|')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
         .unwrap_or_default();
     let before = core.list_combined_categories().unwrap();
     let names = |list: &[madar_core::combined::CombinedCategoryView]| -> Vec<String> {
         list.iter().map(|c| c.name.clone()).collect()
     };
     for name in &expected {
-        assert!(names(&before).contains(name), "the dashboard's \"{name}\" is on the till: {:?}", names(&before));
+        assert!(
+            names(&before).contains(name),
+            "the dashboard's \"{name}\" is on the till: {:?}",
+            names(&before)
+        );
     }
     if !expected.is_empty() {
-        let held: Vec<String> = names(&before).into_iter().filter(|n| expected.contains(n)).collect();
+        let held: Vec<String> = names(&before)
+            .into_iter()
+            .filter(|n| expected.contains(n))
+            .collect();
         assert_eq!(held, expected, "in the manager's order");
         eprintln!("the till shows what the dashboard set up:");
         for c in &before {
@@ -79,9 +101,17 @@ async fn a_combined_category_set_in_the_dashboard_reaches_the_till() {
     let categories = core.list_categories().unwrap();
     let sellable: Vec<_> = categories
         .iter()
-        .filter(|c| c.is_active && items.iter().any(|i| i.is_active && i.category_id.as_deref() == Some(c.id.as_str())))
+        .filter(|c| {
+            c.is_active
+                && items
+                    .iter()
+                    .any(|i| i.is_active && i.category_id.as_deref() == Some(c.id.as_str()))
+        })
         .collect();
-    assert!(sellable.len() >= 2, "the fixture's menu has two categories with items");
+    assert!(
+        sellable.len() >= 2,
+        "the fixture's menu has two categories with items"
+    );
     let (first, second) = (sellable[0], sellable[1]);
     let tag = &uuid::Uuid::new_v4().simple().to_string()[..6];
     let name = format!("OB shortcut {tag}");
@@ -106,31 +136,56 @@ async fn a_combined_category_set_in_the_dashboard_reaches_the_till() {
             .await
             .unwrap();
     }
-    let shown = until(&core, "the organization's combined category arrives", |l| l.iter().any(|c| c.name == name)).await;
+    let shown = until(&core, "the organization's combined category arrives", |l| {
+        l.iter().any(|c| c.name == name)
+    })
+    .await;
     let mine = shown.iter().find(|c| c.name == name).unwrap();
     assert_eq!(
-        mine.sections.iter().map(|s| s.category_id.as_str()).collect::<Vec<_>>(),
+        mine.sections
+            .iter()
+            .map(|s| s.category_id.as_str())
+            .collect::<Vec<_>>(),
         [second.id.as_str(), first.id.as_str()],
         "the manager's order of categories"
     );
     for (section, category) in mine.sections.iter().zip([second, first]) {
-        assert_eq!(section.name, category.name, "the heading is the category's name");
+        assert_eq!(
+            section.name, category.name,
+            "the heading is the category's name"
+        );
         let want: Vec<String> = items
             .iter()
             .filter(|i| i.is_active && i.category_id.as_deref() == Some(category.id.as_str()))
             .map(|i| i.id.clone())
             .collect();
-        assert_eq!(section.item_ids, want, "its items, in the menu's order: what its own entry opens");
+        assert_eq!(
+            section.item_ids, want,
+            "its items, in the menu's order: what its own entry opens"
+        );
     }
-    assert_eq!(mine.item_count as usize, mine.sections.iter().map(|s| s.item_ids.len()).sum::<usize>());
+    assert_eq!(
+        mine.item_count as usize,
+        mine.sections
+            .iter()
+            .map(|s| s.item_ids.len())
+            .sum::<usize>()
+    );
 
     // The row: every combined category first, then every real one that is on.
     let row = core.category_row().unwrap();
     let combined_count = shown.len();
     assert!(row[..combined_count].iter().all(|e| e.kind == "combined"));
     assert_eq!(
-        row[combined_count..].iter().map(|e| (e.kind.as_str(), e.id.as_str())).collect::<Vec<_>>(),
-        categories.iter().filter(|c| c.is_active).map(|c| ("category", c.id.as_str())).collect::<Vec<_>>(),
+        row[combined_count..]
+            .iter()
+            .map(|e| (e.kind.as_str(), e.id.as_str()))
+            .collect::<Vec<_>>(),
+        categories
+            .iter()
+            .filter(|c| c.is_active)
+            .map(|c| ("category", c.id.as_str()))
+            .collect::<Vec<_>>(),
         "the real categories all stay, in their own order"
     );
 
@@ -149,12 +204,21 @@ async fn a_combined_category_set_in_the_dashboard_reaches_the_till() {
         )
         .await
         .unwrap();
-    until(&core, "hidden at this branch, it leaves the till", |l| l.iter().all(|c| c.name != name)).await;
+    until(&core, "hidden at this branch, it leaves the till", |l| {
+        l.iter().all(|c| c.name != name)
+    })
+    .await;
     fx.db
-        .execute("DELETE FROM combined_category_branch_hides WHERE combined_category_id = $1", &[&id])
+        .execute(
+            "DELETE FROM combined_category_branch_hides WHERE combined_category_id = $1",
+            &[&id],
+        )
         .await
         .unwrap();
-    until(&core, "shown again, it is back", |l| l.iter().any(|c| c.name == name)).await;
+    until(&core, "shown again, it is back", |l| {
+        l.iter().any(|c| c.name == name)
+    })
+    .await;
 
     // One of the branch's own: after the organization's.
     let own = uuid::Uuid::new_v4();
@@ -175,12 +239,27 @@ async fn a_combined_category_set_in_the_dashboard_reaches_the_till() {
         )
         .await
         .unwrap();
-    let shown = until(&core, "the branch's own arrives", |l| l.iter().any(|c| c.name == own_name)).await;
+    let shown = until(&core, "the branch's own arrives", |l| {
+        l.iter().any(|c| c.name == own_name)
+    })
+    .await;
     let at = |n: &str| shown.iter().position(|c| c.name == n).unwrap();
-    assert!(at(&name) < at(&own_name), "the organization's come before the branch's own");
+    assert!(
+        at(&name) < at(&own_name),
+        "the organization's come before the branch's own"
+    );
 
     // Deleted: gone from the till, and the till still sells.
-    fx.db.execute("DELETE FROM combined_categories WHERE id = ANY($1)", &[&vec![id, own]]).await.unwrap();
-    until(&core, "deleted, both leave the till", |l| l.iter().all(|c| c.name != name && c.name != own_name)).await;
+    fx.db
+        .execute(
+            "DELETE FROM combined_categories WHERE id = ANY($1)",
+            &[&vec![id, own]],
+        )
+        .await
+        .unwrap();
+    until(&core, "deleted, both leave the till", |l| {
+        l.iter().all(|c| c.name != name && c.name != own_name)
+    })
+    .await;
     assert!(!core.list_menu_items().unwrap().is_empty());
 }

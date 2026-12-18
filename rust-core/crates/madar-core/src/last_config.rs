@@ -45,7 +45,10 @@ pub(crate) fn sold_line(l: &Value) -> Option<crate::customer_profile::SoldLine> 
     if combo_header {
         return None;
     }
-    let plain = !reward && !["combo", "combo_line_id", "staff_drink", "staff_drink_id"].into_iter().any(set);
+    let plain = !reward
+        && !["combo", "combo_line_id", "staff_drink", "staff_drink_id"]
+            .into_iter()
+            .any(set);
     let size = l
         .get("size_label")
         .and_then(Value::as_str)
@@ -59,26 +62,46 @@ pub(crate) fn sold_line(l: &Value) -> Option<crate::customer_profile::SoldLine> 
                 .filter_map(|a| {
                     Some(AddonSelection {
                         addon_item_id: a.get("addon_item_id")?.as_str()?.to_string(),
-                        qty: a.get("quantity").and_then(Value::as_i64).unwrap_or(1).max(1),
+                        qty: a
+                            .get("quantity")
+                            .and_then(Value::as_i64)
+                            .unwrap_or(1)
+                            .max(1),
                     })
                 })
                 .collect()
         })
         .unwrap_or_default();
-    let qty = l.get("quantity").and_then(Value::as_i64).unwrap_or(1).max(1);
-    Some(crate::customer_profile::SoldLine { item_id, size, addons, qty, plain })
+    let qty = l
+        .get("quantity")
+        .and_then(Value::as_i64)
+        .unwrap_or(1)
+        .max(1);
+    Some(crate::customer_profile::SoldLine {
+        item_id,
+        size,
+        addons,
+        qty,
+        plain,
+    })
 }
 
 /// The last plain line of `item_id` in an order row.
 fn sold_in(raw: &Value, item_id: &str) -> Option<Sold> {
-    let fed = raw.get("items").and_then(Value::as_array).filter(|a| !a.is_empty());
+    let fed = raw
+        .get("items")
+        .and_then(Value::as_array)
+        .filter(|a| !a.is_empty());
     let lines = fed.or_else(|| raw.get(LOCAL_ITEMS).and_then(Value::as_array))?;
     lines.iter().rev().find_map(|l| {
         let line = sold_line(l).filter(|x| x.plain && x.item_id == item_id)?;
         // The command names them `optional_field_ids`; the feed's lines carry
         // `optionals` rows.
         let optionals = match l.get("optional_field_ids").and_then(Value::as_array) {
-            Some(ids) => ids.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
+            Some(ids) => ids
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect(),
             None => l
                 .get("optionals")
                 .and_then(Value::as_array)
@@ -141,22 +164,30 @@ impl crate::MadarCore {
                 .find(|a| a.id == id && a.is_active)
                 .map(|a| a.name.clone())
         };
-        let addons: Vec<AddonSelection> =
-            addons.into_iter().filter(|a| addon_name(&a.addon_item_id).is_some()).collect();
+        let addons: Vec<AddonSelection> = addons
+            .into_iter()
+            .filter(|a| addon_name(&a.addon_item_id).is_some())
+            .collect();
         let field_name = |id: &str| {
             item.optional_fields
                 .iter()
                 .find(|f| f.id == id && f.is_active)
                 .map(|f| f.name.clone())
         };
-        let optionals: Vec<String> =
-            optionals.into_iter().filter(|id| field_name(id).is_some()).collect();
+        let optionals: Vec<String> = optionals
+            .into_iter()
+            .filter(|id| field_name(id).is_some())
+            .collect();
 
         // The cart line's words (sell_cart.dart): size · add-on (×n) · field.
         let mut words: Vec<String> = size.iter().cloned().collect();
         for a in &addons {
             let name = addon_name(&a.addon_item_id).unwrap_or_default();
-            words.push(if a.qty > 1 { format!("{name} ×{}", a.qty) } else { name });
+            words.push(if a.qty > 1 {
+                format!("{name} ×{}", a.qty)
+            } else {
+                name
+            });
         }
         words.extend(optionals.iter().filter_map(|id| field_name(id)));
         if words.is_empty() {

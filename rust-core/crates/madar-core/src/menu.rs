@@ -751,7 +751,10 @@ pub(crate) fn categories(store: &Store, locale: &str) -> CoreResult<Vec<Category
 pub(crate) fn categories_with_pictures(
     store: &Store,
     locale: &str,
-) -> CoreResult<(Vec<CategoryView>, std::collections::HashMap<String, CategoryPicture>)> {
+) -> CoreResult<(
+    Vec<CategoryView>,
+    std::collections::HashMap<String, CategoryPicture>,
+)> {
     let cats: Vec<LocalCategory> = parse_kv(store, K_CATEGORIES)?;
     let mut pictures = std::collections::HashMap::new();
     let mut views: Vec<CategoryView> = cats
@@ -800,7 +803,7 @@ pub(crate) fn categories_with_pictures(
 /// `categories` are this reader's views ([`categories_with_pictures`]:
 /// resolved for the locale, deleted ones dropped).
 pub(crate) fn in_menu_order(items: &mut [MenuItemView], categories: &[CategoryView]) {
-    use madar_catalog::order::{ItemRow, Key, Places, sort_items};
+    use madar_catalog::order::{sort_items, ItemRow, Key, Places};
     let places = Places::new(categories.iter().map(|c| {
         (
             Key {
@@ -1640,13 +1643,19 @@ mod tests {
         assert_eq!(views.len(), 9, "every category reads, whatever its picture");
         let by_name = |n: &str| views.iter().find(|c| c.name == n).unwrap();
         assert_eq!(by_name("Hot Drinks").image_source, "matched");
-        assert_eq!(by_name("Hot Drinks").image_catalog_key.as_deref(), Some("hot_drinks"));
+        assert_eq!(
+            by_name("Hot Drinks").image_catalog_key.as_deref(),
+            Some("hot_drinks")
+        );
         assert_eq!(by_name("Pizza").image_source, "override_catalog");
         assert_eq!(by_name("Pizza").image_catalog_key.as_deref(), Some("sushi"));
         // Not the catalogue's: no key to draw, and the file is the snapshot's to find.
         assert_eq!(by_name("Ours").image_source, "override_upload");
         assert_eq!(by_name("Ours").image_catalog_key, None);
-        assert_eq!(pictures[&by_name("Ours").id].image_hash.as_deref(), Some("ab"));
+        assert_eq!(
+            pictures[&by_name("Ours").id].image_hash.as_deref(),
+            Some("ab")
+        );
         assert_eq!(by_name("Zone A").image_source, "item");
         assert_eq!(
             pictures[&by_name("Zone A").id].item_id.as_deref(),
@@ -1654,7 +1663,11 @@ mod tests {
         );
         for name in ["Zone B", "Old cache", "Null", "Odd", "Odder"] {
             let c = by_name(name);
-            assert_eq!((c.image_source.as_str(), &c.image_catalog_key), ("none", &None), "{name}");
+            assert_eq!(
+                (c.image_source.as_str(), &c.image_catalog_key),
+                ("none", &None),
+                "{name}"
+            );
         }
         assert!(views.iter().all(|c| c.local_image_path.is_none()));
     }
@@ -1662,10 +1675,22 @@ mod tests {
     #[test]
     fn a_catalogue_kind_this_build_does_not_hold_is_not_drawn() {
         // The server's catalogue may be newer than the till's.
-        let known = CategoryPicture { source: "matched".into(), catalog_key: Some("coffee".into()), ..Default::default() };
-        let newer = CategoryPicture { source: "matched".into(), catalog_key: Some("a_kind_from_next_year".into()), ..Default::default() };
+        let known = CategoryPicture {
+            source: "matched".into(),
+            catalog_key: Some("coffee".into()),
+            ..Default::default()
+        };
+        let newer = CategoryPicture {
+            source: "matched".into(),
+            catalog_key: Some("a_kind_from_next_year".into()),
+            ..Default::default()
+        };
         // A key on a source that is not the catalogue's is not a kind to draw.
-        let stray = CategoryPicture { source: "item".into(), catalog_key: Some("coffee".into()), ..Default::default() };
+        let stray = CategoryPicture {
+            source: "item".into(),
+            catalog_key: Some("coffee".into()),
+            ..Default::default()
+        };
         assert_eq!(known.drawable_key().as_deref(), Some("coffee"));
         assert_eq!(newer.drawable_key(), None);
         assert_eq!(stray.drawable_key(), None);
@@ -1702,7 +1727,10 @@ mod tests {
         );
         let v = categories(&store, "en").unwrap();
         // display_order wins; a tie (both 0) breaks on name.
-        assert_eq!(v.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), vec!["Apple", "Bread", "Zebra"]);
+        assert_eq!(
+            v.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            vec!["Apple", "Bread", "Zebra"]
+        );
         assert_eq!(v[0].display_order, 0);
         assert_eq!(v[2].display_order, 2);
     }
@@ -1728,9 +1756,18 @@ mod tests {
         for case in &v.categories {
             // The vectors' ids are short names; the cache holds UUIDs. Number
             // them in the ids' own order so the id tie-break still holds.
-            let mut ids: Vec<&str> = case.categories.iter().map(|c| c["id"].as_str().unwrap()).collect();
+            let mut ids: Vec<&str> = case
+                .categories
+                .iter()
+                .map(|c| c["id"].as_str().unwrap())
+                .collect();
             ids.sort_unstable();
-            let uuid = |id: &str| format!("00000000-0000-0000-0000-{:012}", ids.binary_search(&id).unwrap());
+            let uuid = |id: &str| {
+                format!(
+                    "00000000-0000-0000-0000-{:012}",
+                    ids.binary_search(&id).unwrap()
+                )
+            };
             let rows: Vec<Value> = case
                 .categories
                 .iter()
@@ -1743,7 +1780,11 @@ mod tests {
                 .collect();
             let store = Store::open("").unwrap();
             seed(&store, K_CATEGORIES, &Value::Array(rows).to_string());
-            let got: Vec<String> = categories(&store, &case.locale).unwrap().into_iter().map(|c| c.id).collect();
+            let got: Vec<String> = categories(&store, &case.locale)
+                .unwrap()
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
             let want: Vec<String> = case.expected.iter().map(|id| uuid(id)).collect();
             assert_eq!(got, want, "{}", case.name);
         }
@@ -1802,7 +1843,13 @@ mod tests {
                     .collect(),
                 1,
             );
-            let item_uuid = numbered(case.items.iter().map(|i| i["id"].as_str().unwrap()).collect(), 2);
+            let item_uuid = numbered(
+                case.items
+                    .iter()
+                    .map(|i| i["id"].as_str().unwrap())
+                    .collect(),
+                2,
+            );
             let categories: Vec<Value> = case
                 .categories
                 .iter()
@@ -1849,14 +1896,32 @@ mod tests {
         // short): nothing holds a place, so the menu is by name, then id.
         let store = Store::open("").unwrap();
         let rows = vec![
-            item_row("00000000-0000-0000-0000-0000000000a3", "Mocha", &Value::Null, Some("00000000-0000-0000-0000-0000000000c1")),
-            item_row("00000000-0000-0000-0000-0000000000a2", "Americano", &Value::Null, None),
-            item_row("00000000-0000-0000-0000-0000000000a1", "Latte", &Value::Null, Some("00000000-0000-0000-0000-0000000000c2")),
+            item_row(
+                "00000000-0000-0000-0000-0000000000a3",
+                "Mocha",
+                &Value::Null,
+                Some("00000000-0000-0000-0000-0000000000c1"),
+            ),
+            item_row(
+                "00000000-0000-0000-0000-0000000000a2",
+                "Americano",
+                &Value::Null,
+                None,
+            ),
+            item_row(
+                "00000000-0000-0000-0000-0000000000a1",
+                "Latte",
+                &Value::Null,
+                Some("00000000-0000-0000-0000-0000000000c2"),
+            ),
         ];
         seed(&store, K_MENU_ITEMS, &Value::Array(rows).to_string());
         let mut got = menu_items(&store, "en").unwrap();
         in_menu_order(&mut got, &categories_of(&store, "en"));
-        assert_eq!(got.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["Americano", "Latte", "Mocha"]);
+        assert_eq!(
+            got.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(),
+            ["Americano", "Latte", "Mocha"]
+        );
     }
 
     #[test]

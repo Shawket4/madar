@@ -86,7 +86,9 @@ impl MadarBridge {
     /// Catalog ingredients matching a name. Offline.
     #[frb(sync)]
     pub fn waste_ingredients(&self, query: String) -> Result<Vec<WasteIngredientView>, MadarError> {
-        self.inner.waste_ingredients(query).map_err(MadarError::from)
+        self.inner
+            .waste_ingredients(query)
+            .map_err(MadarError::from)
     }
 
     /// Menu items with a recipe matching a name. Offline.
@@ -107,7 +109,9 @@ impl MadarBridge {
         approver_pin: String,
         input: WasteInput,
     ) -> Result<ApprovalView, MadarError> {
-        self.inner.approve_waste(approver_pin, input).map_err(MadarError::from)
+        self.inner
+            .approve_waste(approver_pin, input)
+            .map_err(MadarError::from)
     }
 
     /// Record the waste (queued; works offline).
@@ -116,6 +120,8 @@ impl MadarBridge {
         input: WasteInput,
         approval: Option<ApprovalView>,
     ) -> Result<WasteRecordedView, MadarError> {
-        self.inner.record_waste(input, approval).map_err(MadarError::from)
+        self.inner
+            .record_waste(input, approval)
+            .map_err(MadarError::from)
     }
 }

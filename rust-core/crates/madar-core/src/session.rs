@@ -279,7 +279,8 @@ impl SessionState {
         let can = |c: Cap| self.can(c.key());
         if can(Cap::PaymentsTake) || can(Cap::TillOpen) {
             "teller"
-        } else if can(Cap::KitchenDisplayRead) && !can(Cap::OrdersCreate) && !can(Cap::TicketsOpen) {
+        } else if can(Cap::KitchenDisplayRead) && !can(Cap::OrdersCreate) && !can(Cap::TicketsOpen)
+        {
             "kitchen"
         } else {
             "waiter"
@@ -622,7 +623,11 @@ pub(crate) fn bundle_person_by_pin(store: &Store, pin: &str) -> CoreResult<(Stri
         })?;
     let bundle: models::OfflineAuthBundle = serde_json::from_str(&raw)?;
     let key = crate::offline_pin::this_device_key(store);
-    let branch = bundle.branch_id.flatten().map(|b| b.to_string()).unwrap_or_default();
+    let branch = bundle
+        .branch_id
+        .flatten()
+        .map(|b| b.to_string())
+        .unwrap_or_default();
     let mut hits = bundle
         .tellers
         .iter()
@@ -649,10 +654,12 @@ pub(crate) fn feed_lists_live(store: &Store, branch: &str, user_id: &str) -> boo
     if branch.is_empty() || !crate::sync_pull::feed_has_type(store, branch, "teller") {
         return true;
     }
-    crate::sync_pull::rows_of_type(store, branch, "teller").iter().any(|r| {
-        r.get("id").and_then(|x| x.as_str()) == Some(user_id)
-            && r.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true)
-    })
+    crate::sync_pull::rows_of_type(store, branch, "teller")
+        .iter()
+        .any(|r| {
+            r.get("id").and_then(|x| x.as_str()) == Some(user_id)
+                && r.get("is_active").and_then(|x| x.as_bool()).unwrap_or(true)
+        })
 }
 
 /// Take a person off this device's offline list at once (P1): the server
@@ -1113,7 +1120,10 @@ mod tests {
         assert!(unlock_from_bundle(&store, "Omar", "135790", branch).is_ok());
         // The feed lists Sara only (Omar was deactivated: his row was dropped).
         store
-            .kv_put(&format!("{}{branch}", crate::sync_pull::K_TYPES), r#"["teller"]"#)
+            .kv_put(
+                &format!("{}{branch}", crate::sync_pull::K_TYPES),
+                r#"["teller"]"#,
+            )
             .unwrap();
         store
             .with_conn(|c| {
@@ -1122,15 +1132,22 @@ mod tests {
                     rusqlite::params![
                         sara,
                         branch,
-                        serde_json::json!({"id": sara, "name": "Sara", "is_active": true}).to_string()
+                        serde_json::json!({"id": sara, "name": "Sara", "is_active": true})
+                            .to_string()
                     ],
                 )?;
                 Ok(())
             })
             .unwrap();
         assert!(unlock_from_bundle(&store, "Sara", "246810", branch).is_ok());
-        assert!(unlock_from_bundle(&store, "Omar", "135790", branch).is_err(), "by name");
-        assert!(unlock_from_bundle(&store, "", "135790", branch).is_err(), "by PIN alone");
+        assert!(
+            unlock_from_bundle(&store, "Omar", "135790", branch).is_err(),
+            "by name"
+        );
+        assert!(
+            unlock_from_bundle(&store, "", "135790", branch).is_err(),
+            "by PIN alone"
+        );
     }
 
     #[test]
@@ -1155,7 +1172,9 @@ mod tests {
         let s = unlock_from_bundle(&store, "", "246810", branch).unwrap();
         assert_eq!(s.snapshot.display_name, "Sara");
         match unlock_from_bundle(&store, "", "135790", branch) {
-            Err(CoreError::Unauthenticated { detail }) => assert_eq!(detail, PIN_NOT_UNIQUE_OFFLINE),
+            Err(CoreError::Unauthenticated { detail }) => {
+                assert_eq!(detail, PIN_NOT_UNIQUE_OFFLINE)
+            }
             Err(other) => panic!("expected an ambiguous refusal, got {other:?}"),
             Ok(_) => panic!("a shared PIN must not pick someone"),
         }
@@ -1475,13 +1494,21 @@ mod tests {
         let unloaded = state_with(vec![], false, false);
         assert!(!unloaded.has_granted_permission("orders", "waive_service"));
         let granted = state_with(
-            vec![PermissionEntry { resource: "orders".into(), action: "waive_service".into(), granted: true }],
+            vec![PermissionEntry {
+                resource: "orders".into(),
+                action: "waive_service".into(),
+                granted: true,
+            }],
             true,
             true,
         );
         assert!(granted.has_granted_permission("orders", "waive_service"));
         let revoked = state_with(
-            vec![PermissionEntry { resource: "orders".into(), action: "waive_service".into(), granted: false }],
+            vec![PermissionEntry {
+                resource: "orders".into(),
+                action: "waive_service".into(),
+                granted: false,
+            }],
             true,
             true,
         );

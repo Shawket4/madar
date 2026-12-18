@@ -337,7 +337,10 @@ impl MadarCore {
                             id: customer_id.clone(),
                             name: tap.as_ref().map(|t| t.name.clone()).unwrap_or_default(),
                             phone: None,
-                            phone_hint: tap.as_ref().map(|t| t.phone_hint.clone()).filter(|h| !h.is_empty()),
+                            phone_hint: tap
+                                .as_ref()
+                                .map(|t| t.phone_hint.clone())
+                                .filter(|h| !h.is_empty()),
                             loyalty_customer_id: Some(customer_id.clone()),
                             pending: false,
                             is_member: true,
@@ -346,13 +349,20 @@ impl MadarCore {
                         }
                     }
                 };
-                Ok(TapAccepted { customer_id, customer: Some(customer) })
+                Ok(TapAccepted {
+                    customer_id,
+                    customer: Some(customer),
+                })
             }
             Err(e) => {
                 if let madar_api::apis::Error::ResponseError(rc) = &e {
                     if let Some((code, words)) = answer_refusal_words(&locale, &rc.content) {
                         self.forget_tap(&tap_id);
-                        return Err(CoreError::Server { status: rc.status.as_u16(), code, detail: words });
+                        return Err(CoreError::Server {
+                            status: rc.status.as_u16(),
+                            code,
+                            detail: words,
+                        });
                     }
                 }
                 match crate::net::map_api_error(e) {
@@ -394,7 +404,9 @@ mod tests {
     const START: i64 = 1_790_000_000_000;
 
     fn event(id: &str, created_ms: i64) -> String {
-        let at = madar_time::wire::from_unix_millis(created_ms).unwrap().rfc3339();
+        let at = madar_time::wire::from_unix_millis(created_ms)
+            .unwrap()
+            .rfc3339();
         serde_json::json!({
             "tap_id": id, "stand_id": "s", "stand_name": "Counter",
             "created_at": at, "expires_at": at,
@@ -413,10 +425,22 @@ mod tests {
     #[test]
     fn a_tap_reads_from_its_event_and_nothing_else_does() {
         let t = tap("t-1", START);
-        assert_eq!((t.tap_id.as_str(), t.customer_id.as_str(), t.name.as_str()), ("t-1", "c-1", "Mona Adel"));
-        assert_eq!((t.phone_hint.as_str(), t.mode.as_str(), t.balance), ("•••• 4567", "visits", 3));
+        assert_eq!(
+            (t.tap_id.as_str(), t.customer_id.as_str(), t.name.as_str()),
+            ("t-1", "c-1", "Mona Adel")
+        );
+        assert_eq!(
+            (t.phone_hint.as_str(), t.mode.as_str(), t.balance),
+            ("•••• 4567", "visits", 3)
+        );
         assert_eq!(t.created_at, START);
-        for bad in ["", "{}", "null", r#"{"tap_id":"x"}"#, r#"{"tap_id":"","created_at":"2026-12-01T00:00:00Z","member":{"customer_id":"c"}}"#] {
+        for bad in [
+            "",
+            "{}",
+            "null",
+            r#"{"tap_id":"x"}"#,
+            r#"{"tap_id":"","created_at":"2026-12-01T00:00:00Z","member":{"customer_id":"c"}}"#,
+        ] {
             assert!(PendingTap::from_event(bad).is_none(), "{bad}");
         }
         // A newer server's extra fields are ignored.
@@ -429,9 +453,21 @@ mod tests {
     fn taps_wait_oldest_first_once_each_and_run_out_by_themselves() {
         let store = TapStore::default();
         assert!(store.arrive(tap("b", START + 5_000), START + 5_000));
-        assert!(store.arrive(tap("a", START), START + 5_000), "an older one that arrives late");
-        assert!(!store.arrive(tap("a", START), START + 5_000), "the same tap twice is one tap");
-        let ids = |now| store.waiting(now).into_iter().map(|t| t.tap_id).collect::<Vec<_>>();
+        assert!(
+            store.arrive(tap("a", START), START + 5_000),
+            "an older one that arrives late"
+        );
+        assert!(
+            !store.arrive(tap("a", START), START + 5_000),
+            "the same tap twice is one tap"
+        );
+        let ids = |now| {
+            store
+                .waiting(now)
+                .into_iter()
+                .map(|t| t.tap_id)
+                .collect::<Vec<_>>()
+        };
         assert_eq!(ids(START + 6_000), ["a", "b"]);
         // `a` runs out at ninety seconds; `b` five seconds later.
         assert_eq!(ids(START + 90_000), ["b"]);
@@ -496,10 +532,16 @@ mod tests {
         let core = testkit::offline_core("http://127.0.0.1:1", "").await;
         let kind = core.work_kind();
         assert!(!core.taps_on(), "no row: off");
-        assert_eq!(core.realtime_topics_now(), crate::realtime::topics_for_role(core.current_plan(), &kind));
+        assert_eq!(
+            core.realtime_topics_now(),
+            crate::realtime::topics_for_role(core.current_plan(), &kind)
+        );
         assert!(!core.realtime_topics_now().iter().any(|t| t == "loyalty"));
         // A server that sends the field as off, and one that sends nothing.
-        feed(&core, serde_json::json!({ "plan": "paid", "loyalty_tap": false }));
+        feed(
+            &core,
+            serde_json::json!({ "plan": "paid", "loyalty_tap": false }),
+        );
         assert!(!core.taps_on());
         feed(&core, serde_json::json!({ "plan": "paid" }));
         assert!(!core.taps_on());
@@ -508,7 +550,10 @@ mod tests {
         assert!(add(&core).is_ok());
 
         // Free without the switch: no stream, as ever.
-        feed(&core, serde_json::json!({ "plan": "free", "addons": ["loyalty"], "loyalty_tap": false }));
+        feed(
+            &core,
+            serde_json::json!({ "plan": "free", "addons": ["loyalty"], "loyalty_tap": false }),
+        );
         assert!(core.realtime_topics_now().is_empty());
     }
 
@@ -518,15 +563,28 @@ mod tests {
     async fn switching_taps_on_adds_the_one_topic() {
         let core = testkit::offline_core("http://127.0.0.1:1", "").await;
         let kind = core.work_kind();
-        feed(&core, serde_json::json!({ "plan": "paid", "loyalty_tap": true }));
+        feed(
+            &core,
+            serde_json::json!({ "plan": "paid", "loyalty_tap": true }),
+        );
         assert!(core.taps_on());
         let mut want = crate::realtime::topics_for_role(madar_plan::Plan::Paid, &kind);
         want.push("loyalty".into());
         assert_eq!(core.realtime_topics_now(), want);
 
-        feed(&core, serde_json::json!({ "plan": "free", "addons": ["loyalty"], "loyalty_tap": true }));
-        assert_eq!(core.realtime_topics_now(), ["loyalty"], "the one stream a Free shop holds");
-        feed(&core, serde_json::json!({ "plan": "free", "addons": [], "loyalty_tap": true }));
+        feed(
+            &core,
+            serde_json::json!({ "plan": "free", "addons": ["loyalty"], "loyalty_tap": true }),
+        );
+        assert_eq!(
+            core.realtime_topics_now(),
+            ["loyalty"],
+            "the one stream a Free shop holds"
+        );
+        feed(
+            &core,
+            serde_json::json!({ "plan": "free", "addons": [], "loyalty_tap": true }),
+        );
         assert!(core.realtime_topics_now().is_empty(), "taps need loyalty");
     }
 
@@ -540,15 +598,43 @@ mod tests {
         assert!(core.on_loyalty_event("loyalty.tapped", &event("t-1", now_ms())));
         let taps = core.pending_taps();
         assert_eq!(taps.len(), 1);
-        assert_eq!((taps[0].name.as_str(), taps[0].phone_hint.as_str()), ("Mona Adel", "•••• 4567"));
-        assert_eq!((taps[0].balance, taps[0].next_reward_cost, taps[0].stand_name.as_str()), (3, 5, "Counter"));
-        assert!((88..=90).contains(&taps[0].seconds_left), "{}", taps[0].seconds_left);
+        assert_eq!(
+            (taps[0].name.as_str(), taps[0].phone_hint.as_str()),
+            ("Mona Adel", "•••• 4567")
+        );
+        assert_eq!(
+            (
+                taps[0].balance,
+                taps[0].next_reward_cost,
+                taps[0].stand_name.as_str()
+            ),
+            (3, 5, "Counter")
+        );
+        assert!(
+            (88..=90).contains(&taps[0].seconds_left),
+            "{}",
+            taps[0].seconds_left
+        );
         assert!(core.tap_blocks_selling());
 
-        assert!(refused_for_the_tap(add(&core)), "no add behind the question");
-        assert!(refused_for_the_tap(core.cart_set_qty(None, "item-1".into(), 2)), "nor one more of a line");
         assert!(
-            refused_for_the_tap(core.cart_add_configured(None, "item-1".into(), None, vec![], vec![], 1, None)),
+            refused_for_the_tap(add(&core)),
+            "no add behind the question"
+        );
+        assert!(
+            refused_for_the_tap(core.cart_set_qty(None, "item-1".into(), 2)),
+            "nor one more of a line"
+        );
+        assert!(
+            refused_for_the_tap(core.cart_add_configured(
+                None,
+                "item-1".into(),
+                None,
+                vec![],
+                vec![],
+                1,
+                None
+            )),
             "nor a configured line (a scanner, the item sheet)"
         );
         // Taking a line off is never refused.
@@ -569,16 +655,26 @@ mod tests {
     async fn taps_run_out_and_another_tills_answer_clears_them() {
         let core = testkit::offline_core("http://127.0.0.1:1", "").await;
         core.on_loyalty_event("loyalty.tapped", &event("old", now_ms() - 91_000));
-        assert!(core.pending_taps().is_empty(), "already over when it arrived");
+        assert!(
+            core.pending_taps().is_empty(),
+            "already over when it arrived"
+        );
         assert!(add(&core).is_ok());
 
         core.on_loyalty_event("loyalty.tapped", &event("late", now_ms() - 89_500));
         let taps = core.pending_taps();
         assert_eq!(taps.len(), 1);
-        assert_eq!(taps[0].seconds_left, 1, "never shown as zero while it is listed");
+        assert_eq!(
+            taps[0].seconds_left, 1,
+            "never shown as zero while it is listed"
+        );
         // How long ago it was MADE rides along (TILL-2): the host tells a tap
         // made while a sale was being paid from the next customer's.
-        assert!((89_400..=90_000).contains(&taps[0].waited_ms), "{}", taps[0].waited_ms);
+        assert!(
+            (89_400..=90_000).contains(&taps[0].waited_ms),
+            "{}",
+            taps[0].waited_ms
+        );
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
         assert!(core.pending_taps().is_empty(), "it ran out by itself");
         assert!(!core.tap_blocks_selling());
@@ -586,16 +682,37 @@ mod tests {
         // Two waiting, oldest first; the other till answers the first.
         core.on_loyalty_event("loyalty.tapped", &event("b", now_ms()));
         core.on_loyalty_event("loyalty.tapped", &event("a", now_ms() - 5_000));
-        assert_eq!(core.pending_taps().iter().map(|t| t.tap_id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
-        assert!(core.on_loyalty_event("loyalty.tap_resolved", r#"{"tap_id":"a","status":"accepted"}"#));
-        assert_eq!(core.pending_taps().iter().map(|t| t.tap_id.as_str()).collect::<Vec<_>>(), ["b"]);
+        assert_eq!(
+            core.pending_taps()
+                .iter()
+                .map(|t| t.tap_id.as_str())
+                .collect::<Vec<_>>(),
+            ["a", "b"]
+        );
+        assert!(core.on_loyalty_event(
+            "loyalty.tap_resolved",
+            r#"{"tap_id":"a","status":"accepted"}"#
+        ));
+        assert_eq!(
+            core.pending_taps()
+                .iter()
+                .map(|t| t.tap_id.as_str())
+                .collect::<Vec<_>>(),
+            ["b"]
+        );
         // Anything else on the topic is the core's to swallow; other topics are not.
         assert!(core.on_loyalty_event("loyalty.from_the_future", "{}"));
         assert!(!core.on_loyalty_event("ticket.fired", "{}"));
     }
 
-    fn accept_stub(status: u16, body: &'static str) -> impl Fn(&testkit::SeenRequest) -> Option<StubResponse> + Send + Sync + 'static {
-        move |r| (r.method == "POST" && r.path.ends_with("/accept")).then(|| StubResponse::text(status, body))
+    fn accept_stub(
+        status: u16,
+        body: &'static str,
+    ) -> impl Fn(&testkit::SeenRequest) -> Option<StubResponse> + Send + Sync + 'static {
+        move |r| {
+            (r.method == "POST" && r.path.ends_with("/accept"))
+                .then(|| StubResponse::text(status, body))
+        }
     }
 
     const MONA: &str = "00000000-0000-0000-0000-0000000000a1";
@@ -612,7 +729,15 @@ mod tests {
         let stub = Stub::start(accept_stub(200, body)).await;
         let core = testkit::online_core(&stub.base, "").await;
         core.set_online(true);
-        grant(&core, &["orders.create", "loyalty.use", "customers.attach", "customers.view"]);
+        grant(
+            &core,
+            &[
+                "orders.create",
+                "loyalty.use",
+                "customers.attach",
+                "customers.view",
+            ],
+        );
         core.store
             .with_conn(|c| {
                 c.execute(
@@ -634,17 +759,40 @@ mod tests {
         assert_eq!(got.customer_id, MONA);
         assert_eq!(got.customer.map(|c| c.name).as_deref(), Some("Mona Adel"));
         assert!(!core.tap_blocks_selling());
-        assert_eq!(stub.requests("/loyalty/taps/").len(), 1, "one call: the answer");
-        assert!(stub.requests("/loyalty/lookup").is_empty(), "no lookup was made for a tap");
-        assert!(stub.requests("/loyalty/award").is_empty(), "accepting never adds points");
-        assert!(core.store.pending().unwrap().is_empty(), "and nothing is queued");
+        assert_eq!(
+            stub.requests("/loyalty/taps/").len(),
+            1,
+            "one call: the answer"
+        );
+        assert!(
+            stub.requests("/loyalty/lookup").is_empty(),
+            "no lookup was made for a tap"
+        );
+        assert!(
+            stub.requests("/loyalty/award").is_empty(),
+            "accepting never adds points"
+        );
+        assert!(
+            core.store.pending().unwrap().is_empty(),
+            "and nothing is queued"
+        );
 
         // A member who joined moments ago is not in this till's list yet: the
         // accepted tap still hands back someone to attach, made from the tap.
-        core.store.with_conn(|c| Ok(c.execute("DELETE FROM sync_rows WHERE type='customer'", [])?)).unwrap();
+        core.store
+            .with_conn(|c| Ok(c.execute("DELETE FROM sync_rows WHERE type='customer'", [])?))
+            .unwrap();
         core.on_loyalty_event("loyalty.tapped", &event(TAP, now_ms()));
-        let fresh = core.accept_tap(TAP.into()).await.unwrap().customer.expect("always someone to attach");
-        assert_eq!((fresh.id.as_str(), fresh.name.as_str()), (MONA, "Mona Adel"));
+        let fresh = core
+            .accept_tap(TAP.into())
+            .await
+            .unwrap()
+            .customer
+            .expect("always someone to attach");
+        assert_eq!(
+            (fresh.id.as_str(), fresh.name.as_str()),
+            (MONA, "Mona Adel")
+        );
         assert_eq!(fresh.phone_hint.as_deref(), Some("•••• 4567"));
         assert_eq!(fresh.loyalty_customer_id.as_deref(), Some(MONA));
         assert!(fresh.is_member && fresh.phone.is_none());
@@ -652,7 +800,10 @@ mod tests {
         // A teller who may not use loyalty cannot accept (but can always ignore).
         grant(&core, &["orders.create"]);
         core.on_loyalty_event("loyalty.tapped", &event("t-2", now_ms()));
-        assert!(matches!(core.accept_tap("t-2".into()).await, Err(CoreError::Forbidden { .. })));
+        assert!(matches!(
+            core.accept_tap("t-2".into()).await,
+            Err(CoreError::Forbidden { .. })
+        ));
         core.ignore_tap("t-2".into()).await.unwrap();
         assert!(!core.tap_blocks_selling());
     }
@@ -663,8 +814,9 @@ mod tests {
     #[tokio::test]
     async fn a_refused_or_offline_accept_never_leaves_the_till_stuck() {
         for (code, key) in ANSWER_REFUSAL_CODES {
-            let body: &'static str =
-                Box::leak(format!(r#"{{"error":"Conflict: no","code":"{code}"}}"#).into_boxed_str());
+            let body: &'static str = Box::leak(
+                format!(r#"{{"error":"Conflict: no","code":"{code}"}}"#).into_boxed_str(),
+            );
             let stub = Stub::start(accept_stub(409, body)).await;
             let core = testkit::online_core(&stub.base, "").await;
             core.set_online(true);
@@ -685,11 +837,26 @@ mod tests {
         grant(&core, &["loyalty.use"]);
         core.on_loyalty_event("loyalty.tapped", &event("t-1", now_ms()));
         let err = core.accept_tap("t-1".into()).await.unwrap_err();
-        assert!(matches!(&err, CoreError::Validation { detail, .. } if detail == ACCEPT_OFFLINE), "{err:?}");
-        assert!(core.tap_blocks_selling(), "still asked: nothing was decided");
+        assert!(
+            matches!(&err, CoreError::Validation { detail, .. } if detail == ACCEPT_OFFLINE),
+            "{err:?}"
+        );
+        assert!(
+            core.tap_blocks_selling(),
+            "still asked: nothing was decided"
+        );
         core.ignore_tap("t-1".into()).await.unwrap();
         assert!(!core.tap_blocks_selling());
-        for key in ["tap.title", "tap.accept", "tap.ignore", "tap.answer_first", "tap.accept_offline", "tap.attached", "tap.rewards_ready", "tap.more_waiting"] {
+        for key in [
+            "tap.title",
+            "tap.accept",
+            "tap.ignore",
+            "tap.answer_first",
+            "tap.accept_offline",
+            "tap.attached",
+            "tap.rewards_ready",
+            "tap.more_waiting",
+        ] {
             for locale in ["en", "ar"] {
                 assert_ne!(crate::i18n::tr(locale, key), key, "{locale} {key}");
             }
@@ -719,17 +886,36 @@ mod tests {
         let seen = Arc::new(AtomicUsize::new(0));
         core.sim_install_listener(Arc::new(Host(seen.clone())), Arc::new(Silent));
 
-        let tapped = crate::realtime::RealtimeEvent { event_type: "loyalty.tapped".into(), data: event("t-1", now_ms()) };
+        let tapped = crate::realtime::RealtimeEvent {
+            event_type: "loyalty.tapped".into(),
+            data: event("t-1", now_ms()),
+        };
         core.sim_sse_frame("7", tapped).await;
         assert_eq!(core.pending_taps().len(), 1, "it reached the question");
         assert_eq!(seen.load(Ordering::SeqCst), 0, "and not the board");
-        tokio::time::sleep(crate::scheduler::NUDGE_DEBOUNCE + std::time::Duration::from_millis(300)).await;
-        assert!(stub.requests("/sync/pull").is_empty(), "nor did it start a pull");
-        assert!(!crate::realtime::is_cloud_only("loyalty.tapped"), "never relayed on the LAN");
+        tokio::time::sleep(
+            crate::scheduler::NUDGE_DEBOUNCE + std::time::Duration::from_millis(300),
+        )
+        .await;
+        assert!(
+            stub.requests("/sync/pull").is_empty(),
+            "nor did it start a pull"
+        );
+        assert!(
+            !crate::realtime::is_cloud_only("loyalty.tapped"),
+            "never relayed on the LAN"
+        );
         assert!(!crate::realtime::is_cloud_only("loyalty.tap_resolved"));
 
         // Every other event still goes through.
-        core.sim_sse_frame("8", crate::realtime::RealtimeEvent { event_type: "ticket.fired".into(), data: "{}".into() }).await;
+        core.sim_sse_frame(
+            "8",
+            crate::realtime::RealtimeEvent {
+                event_type: "ticket.fired".into(),
+                data: "{}".into(),
+            },
+        )
+        .await;
         assert_eq!(seen.load(Ordering::SeqCst), 1);
     }
 
@@ -738,7 +924,10 @@ mod tests {
     #[tokio::test]
     async fn switching_taps_off_frees_the_till() {
         let core = testkit::offline_core("http://127.0.0.1:1", "").await;
-        feed(&core, serde_json::json!({ "plan": "paid", "loyalty_tap": true }));
+        feed(
+            &core,
+            serde_json::json!({ "plan": "paid", "loyalty_tap": true }),
+        );
         core.note_realtime_plan(core.current_plan());
         core.on_loyalty_event("loyalty.tapped", &event("t-1", now_ms()));
         assert!(core.tap_blocks_selling());
@@ -746,7 +935,10 @@ mod tests {
         core.reconcile_realtime();
         assert!(core.tap_blocks_selling());
 
-        feed(&core, serde_json::json!({ "plan": "paid", "loyalty_tap": false }));
+        feed(
+            &core,
+            serde_json::json!({ "plan": "paid", "loyalty_tap": false }),
+        );
         core.reconcile_realtime();
         assert!(!core.tap_blocks_selling());
         assert!(!core.realtime_topics_now().iter().any(|t| t == "loyalty"));

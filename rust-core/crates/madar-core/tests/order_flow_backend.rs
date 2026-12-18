@@ -69,44 +69,86 @@ async fn order_flow_and_line_modes_across_two_tills_and_an_offline_stretch() {
     let (pa, pb) = (Proxy::start(&fx.base).await, Proxy::start(&fx.base).await);
     let a = core_at(&pa.base, &temp_db("flow_a"), &ta, &fx.branch).await;
     let b = core_at(&pb.base, &temp_db("flow_b"), &tb, &fx.branch).await;
-    a.open_till(5_000, Some("flow A".into())).await.expect("open A");
-    b.open_till(5_000, Some("flow B".into())).await.expect("open B");
+    a.open_till(5_000, Some("flow A".into()))
+        .await
+        .expect("open A");
+    b.open_till(5_000, Some("flow B".into()))
+        .await
+        .expect("open B");
     let cash = method(&a, true).expect("a cash method");
 
     // 1. The switch reached both tills.
-    until("A hears the switch", &a, || a.order_flow_settings().enabled.then_some(())).await;
-    until("B hears the switch", &b, || b.order_flow_settings().enabled.then_some(())).await;
+    until("A hears the switch", &a, || {
+        a.order_flow_settings().enabled.then_some(())
+    })
+    .await;
+    until("B hears the switch", &b, || {
+        b.order_flow_settings().enabled.then_some(())
+    })
+    .await;
 
     // 2. A sells: a unit on both tills and on the server.
     let before = a.order_flow_units(false).len();
     sell(&a, 1, &cash, 1_000_000).await;
     settle(&a, 120).await;
     let unit = until("A's sale is a unit", &a, || {
-        a.order_flow_units(false).into_iter().skip(before).next_back()
+        a.order_flow_units(false)
+            .into_iter()
+            .skip(before)
+            .next_back()
     })
     .await;
-    assert_eq!((unit.kind.as_str(), unit.step.as_str()), ("counter", "preparing"));
-    let token = unit.track_token.clone().expect("a counter unit has a tracking token");
-    assert_eq!(server_step(&fx, &unit.id).await.as_deref(), Some("preparing"));
+    assert_eq!(
+        (unit.kind.as_str(), unit.step.as_str()),
+        ("counter", "preparing")
+    );
+    let token = unit
+        .track_token
+        .clone()
+        .expect("a counter unit has a tracking token");
+    assert_eq!(
+        server_step(&fx, &unit.id).await.as_deref(),
+        Some("preparing")
+    );
     until("B sees A's order", &b, || {
-        b.order_flow_units(false).into_iter().find(|u| u.id == unit.id)
+        b.order_flow_units(false)
+            .into_iter()
+            .find(|u| u.id == unit.id)
     })
     .await;
     let page = tracking(&fx.base, &token).await;
-    assert!(page.to_string().contains("preparing"), "tracking page: {page}");
-    if let Some(url) = unit.order_id.as_deref().and_then(|o| a.order_flow_track_url_of_order(o)) {
-        assert!(url.ends_with(&token), "the receipt's link carries the token: {url}");
+    assert!(
+        page.to_string().contains("preparing"),
+        "tracking page: {page}"
+    );
+    if let Some(url) = unit
+        .order_id
+        .as_deref()
+        .and_then(|o| a.order_flow_track_url_of_order(o))
+    {
+        assert!(
+            url.ends_with(&token),
+            "the receipt's link carries the token: {url}"
+        );
     }
 
     // 3. B hands it over.
-    b.order_flow_hand_over(unit.id.clone()).await.expect("B hands over");
+    b.order_flow_hand_over(unit.id.clone())
+        .await
+        .expect("B hands over");
     settle(&b, 120).await;
     until("it left A's strip", &a, || {
         (!a.order_flow_units(false).iter().any(|u| u.id == unit.id)).then_some(())
     })
     .await;
-    assert_eq!(server_step(&fx, &unit.id).await.as_deref(), Some("handed_over"));
-    assert!(tracking(&fx.base, &token).await.to_string().contains("handed_over"));
+    assert_eq!(
+        server_step(&fx, &unit.id).await.as_deref(),
+        Some("handed_over")
+    );
+    assert!(tracking(&fx.base, &token)
+        .await
+        .to_string()
+        .contains("handed_over"));
 
     // 4. The cable is pulled: A sells and hands over offline.
     pa.offline();
@@ -120,16 +162,28 @@ async fn order_flow_and_line_modes_across_two_tills_and_an_offline_stretch() {
         .into_iter()
         .find(|u| !known.contains(&u.id))
         .expect("an offline sale enters the flow at once");
-    let offline_token = offline.track_token.clone().expect("the offline receipt's token");
-    assert_eq!(server_step(&fx, &offline.id).await, None, "the server has not heard yet");
-    a.order_flow_hand_over(offline.id.clone()).await.expect("hand over offline");
+    let offline_token = offline
+        .track_token
+        .clone()
+        .expect("the offline receipt's token");
+    assert_eq!(
+        server_step(&fx, &offline.id).await,
+        None,
+        "the server has not heard yet"
+    );
+    a.order_flow_hand_over(offline.id.clone())
+        .await
+        .expect("hand over offline");
     assert!(!a.order_flow_units(false).iter().any(|u| u.id == offline.id));
     pa.online();
     for _ in 0..3 {
         a.refresh_connectivity().await;
     }
     settle(&a, 180).await;
-    assert_eq!(server_step(&fx, &offline.id).await.as_deref(), Some("handed_over"));
+    assert_eq!(
+        server_step(&fx, &offline.id).await.as_deref(),
+        Some("handed_over")
+    );
     let stored: uuid::Uuid = fx
         .db
         .query_one(
@@ -139,16 +193,47 @@ async fn order_flow_and_line_modes_across_two_tills_and_an_offline_stretch() {
         .await
         .unwrap()
         .get(0);
-    assert_eq!(stored.to_string(), offline_token, "the token printed offline is the server's");
-    assert!(tracking(&fx.base, &offline_token).await.to_string().contains("handed_over"));
+    assert_eq!(
+        stored.to_string(),
+        offline_token,
+        "the token printed offline is the server's"
+    );
+    assert!(tracking(&fx.base, &offline_token)
+        .await
+        .to_string()
+        .contains("handed_over"));
 
     // 5. The same drink twice, one going its own way: two lines, one key each.
-    let item = a.list_menu_items().expect("items").into_iter().find(|i| i.base_price_minor > 0).expect("a priced item");
-    a.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).expect("add");
+    let item = a
+        .list_menu_items()
+        .expect("items")
+        .into_iter()
+        .find(|i| i.base_price_minor > 0)
+        .expect("a priced item");
+    a.cart_add(
+        None,
+        item.id.clone(),
+        item.name.clone(),
+        item.base_price_minor,
+    )
+    .expect("add");
     let own = a.cart_lines(None).expect("cart")[0].key.clone();
-    a.cart_set_line_dine_in(None, own, Some(true)).expect("its own way");
-    let lines = a.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).expect("add again");
-    assert_eq!(lines.len(), 2, "the same drink once each way: {:?}", lines.iter().map(|l| &l.key).collect::<Vec<_>>());
+    a.cart_set_line_dine_in(None, own, Some(true))
+        .expect("its own way");
+    let lines = a
+        .cart_add(
+            None,
+            item.id.clone(),
+            item.name.clone(),
+            item.base_price_minor,
+        )
+        .expect("add again");
+    assert_eq!(
+        lines.len(),
+        2,
+        "the same drink once each way: {:?}",
+        lines.iter().map(|l| &l.key).collect::<Vec<_>>()
+    );
     assert_eq!(lines.iter().filter(|l| l.dine_in == Some(true)).count(), 1);
     let receipt = a
         .checkout(
@@ -184,7 +269,20 @@ async fn order_flow_and_line_modes_across_two_tills_and_an_offline_stretch() {
         .await
         .expect("the sale's lines");
     assert_eq!(rows.len(), 2, "the sale landed with two lines");
-    let got: Vec<(String, Option<String>, String)> = rows.iter().map(|r| (r.get(0), r.get(1), r.get(2))).collect();
-    assert_eq!(got[0], (item.id.clone(), Some("dine_in".to_string()), "takeaway".to_string()));
-    assert_eq!((got[1].0.clone(), got[1].1.clone()), (item.id.clone(), None));
+    let got: Vec<(String, Option<String>, String)> = rows
+        .iter()
+        .map(|r| (r.get(0), r.get(1), r.get(2)))
+        .collect();
+    assert_eq!(
+        got[0],
+        (
+            item.id.clone(),
+            Some("dine_in".to_string()),
+            "takeaway".to_string()
+        )
+    );
+    assert_eq!(
+        (got[1].0.clone(), got[1].1.clone()),
+        (item.id.clone(), None)
+    );
 }

@@ -170,17 +170,28 @@ fn picture_source(source: rule::PictureSource) -> &'static str {
 
 /// The Sell screen's category row: the shown combined categories first, then
 /// every real category that is on (madar-shared's `combined::row`).
-pub(crate) fn row(shown: &[CombinedCategoryView], categories: &[CategoryView]) -> Vec<CategoryRowEntryView> {
+pub(crate) fn row(
+    shown: &[CombinedCategoryView],
+    categories: &[CategoryView],
+) -> Vec<CategoryRowEntryView> {
     let combined: Vec<rule::Shown> = shown
         .iter()
         .map(|s| rule::Shown {
             id: s.id.clone(),
             name: s.name.clone(),
             sections: Vec::new(),
-            picture: rule::Picture { source: rule::PictureSource::None, catalog_key: None, category_id: None },
+            picture: rule::Picture {
+                source: rule::PictureSource::None,
+                catalog_key: None,
+                category_id: None,
+            },
         })
         .collect();
-    let real: Vec<String> = categories.iter().filter(|c| c.is_active).map(|c| c.id.clone()).collect();
+    let real: Vec<String> = categories
+        .iter()
+        .filter(|c| c.is_active)
+        .map(|c| c.id.clone())
+        .collect();
     rule::row(&combined, &real)
         .into_iter()
         .map(|e| CategoryRowEntryView {
@@ -210,7 +221,13 @@ impl MadarCore {
         let catalog = self.catalog()?;
         // The items the grid shows (a combo is there only while it is on sale).
         let items = self.list_menu_items()?;
-        Ok(shown(&offered, &branch, &catalog.categories, &items, &catalog.locale))
+        Ok(shown(
+            &offered,
+            &branch,
+            &catalog.categories,
+            &items,
+            &catalog.locale,
+        ))
     }
 
     /// The Sell screen's category row: every combined category it shows,
@@ -265,7 +282,13 @@ mod tests {
                     [
                         category(1, "Hot coffee", "قهوة ساخنة", true, ""),
                         category(2, "Iced coffee", "قهوة مثلجة", true, ""),
-                        category(3, "Tea", "شاي", true, r#","resolved_image":{"source":"matched","catalog_key":"tea"}"#),
+                        category(
+                            3,
+                            "Tea",
+                            "شاي",
+                            true,
+                            r#","resolved_image":{"source":"matched","catalog_key":"tea"}"#
+                        ),
                         category(4, "Cakes", "كيك", true, ""),
                         category(5, "Pastries", "معجنات", true, ""),
                         category(6, "Old", "قديم", false, ""),
@@ -344,31 +367,55 @@ mod tests {
         );
 
         let shown = core.list_combined_categories().unwrap();
-        assert_eq!(shown.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Drinks", "Desserts"]);
+        assert_eq!(
+            shown.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+            ["Drinks", "Desserts"]
+        );
         let drinks = &shown[0];
         assert_eq!(
             drinks.sections,
             vec![
-                CombinedSectionView { category_id: cat(2), name: "Iced coffee".into(), item_ids: vec![item(3)] },
+                CombinedSectionView {
+                    category_id: cat(2),
+                    name: "Iced coffee".into(),
+                    item_ids: vec![item(3)]
+                },
                 // The menu's order of items (A to Z): Espresso before Latte.
-                CombinedSectionView { category_id: cat(1), name: "Hot coffee".into(), item_ids: vec![item(4), item(1)] },
+                CombinedSectionView {
+                    category_id: cat(1),
+                    name: "Hot coffee".into(),
+                    item_ids: vec![item(4), item(1)]
+                },
                 // Tea's only item is off, and Old is off: neither has a heading.
             ]
         );
         assert_eq!(drinks.item_count, 3);
         // "Drinks" is a kind of the catalogue of category pictures.
-        assert_eq!((drinks.image_source.as_str(), drinks.image_catalog_key.as_deref()), ("matched", Some("drinks")));
+        assert_eq!(
+            (
+                drinks.image_source.as_str(),
+                drinks.image_catalog_key.as_deref()
+            ),
+            ("matched", Some("drinks"))
+        );
         let desserts = &shown[1];
         // Pastries has no item: no empty heading.
         assert_eq!(
             desserts.sections,
-            vec![CombinedSectionView { category_id: cat(4), name: "Cakes".into(), item_ids: vec![item(2)] }]
+            vec![CombinedSectionView {
+                category_id: cat(4),
+                name: "Cakes".into(),
+                item_ids: vec![item(2)]
+            }]
         );
 
         // The row: combined first, then every real category that is on (the
         // member categories keep their own entries; Old is off).
         let row = core.category_row().unwrap();
-        let entries: Vec<(&str, String)> = row.iter().map(|e| (e.kind.as_str(), e.id.clone())).collect();
+        let entries: Vec<(&str, String)> = row
+            .iter()
+            .map(|e| (e.kind.as_str(), e.id.clone()))
+            .collect();
         assert_eq!(
             entries,
             vec![
@@ -395,7 +442,11 @@ mod tests {
         let shown = core.list_combined_categories().unwrap();
         assert_eq!(shown[0].name, "مشروبات");
         assert_eq!(
-            shown[0].sections.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+            shown[0]
+                .sections
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect::<Vec<_>>(),
             ["قهوة ساخنة", "قهوة مثلجة"]
         );
     }
@@ -410,7 +461,11 @@ mod tests {
         let real: Vec<(String, String)> =
             (1..=5).map(|n| ("category".to_string(), cat(n))).collect();
         let row = |core: &MadarCore| -> Vec<(String, String)> {
-            core.category_row().unwrap().into_iter().map(|e| (e.kind, e.id)).collect()
+            core.category_row()
+                .unwrap()
+                .into_iter()
+                .map(|e| (e.kind, e.id))
+                .collect()
         };
         // Before the first pull: no settings row at all.
         assert!(core.list_combined_categories().unwrap().is_empty());
@@ -420,8 +475,15 @@ mod tests {
         assert!(core.list_combined_categories().unwrap().is_empty());
         assert_eq!(row(&core), real);
         // A shape this build does not expect.
-        for odd in [serde_json::json!("soon"), serde_json::json!({"a": 1}), serde_json::json!(null)] {
-            put_settings(&core, serde_json::json!({"id": BRANCH, "combined_categories": odd}));
+        for odd in [
+            serde_json::json!("soon"),
+            serde_json::json!({"a": 1}),
+            serde_json::json!(null),
+        ] {
+            put_settings(
+                &core,
+                serde_json::json!({"id": BRANCH, "combined_categories": odd}),
+            );
             assert!(core.list_combined_categories().unwrap().is_empty());
             assert_eq!(row(&core), real);
         }
@@ -437,7 +499,10 @@ mod tests {
             ]}),
         );
         let shown = core.list_combined_categories().unwrap();
-        assert_eq!(shown.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Cakes only"]);
+        assert_eq!(
+            shown.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(),
+            ["Cakes only"]
+        );
         let mut with_one = vec![("combined".to_string(), combined(2))];
         with_one.extend(real);
         assert_eq!(row(&core), with_one);
@@ -453,7 +518,13 @@ mod tests {
         // Tea sells again, so it can lend its picture.
         let menu = core.store.kv_get(menu::K_MENU_ITEMS).unwrap().unwrap();
         core.store
-            .kv_put(menu::K_MENU_ITEMS, &menu.replace(r#""base_price":5000,"is_active":false"#, r#""base_price":5000,"is_active":true"#))
+            .kv_put(
+                menu::K_MENU_ITEMS,
+                &menu.replace(
+                    r#""base_price":5000,"is_active":false"#,
+                    r#""base_price":5000,"is_active":true"#,
+                ),
+            )
             .unwrap();
         core.invalidate_catalog_cache();
         let mut picked = entry(1, "Zzz", "ززز", 0, &[1]);
@@ -470,7 +541,12 @@ mod tests {
             ]}),
         );
         let shown = core.list_combined_categories().unwrap();
-        let picture = |n: usize| (shown[n].image_source.as_str(), shown[n].image_catalog_key.as_deref());
+        let picture = |n: usize| {
+            (
+                shown[n].image_source.as_str(),
+                shown[n].image_catalog_key.as_deref(),
+            )
+        };
         assert_eq!(picture(0), ("override_catalog", Some("pizza")));
         // A pick this build does not hold is no pick; the name says nothing;
         // Hot coffee has no picture; Tea lends its own.

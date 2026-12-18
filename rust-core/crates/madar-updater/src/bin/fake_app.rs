@@ -20,7 +20,11 @@ fn main() {
         _ => {}
     }
     if let Some(root) = v["root"].as_str() {
-        let version = if behavior == "wrong" { "0.0.0+0" } else { v["version"].as_str().unwrap_or("0.0.0+0") };
+        let version = if behavior == "wrong" {
+            "0.0.0+0"
+        } else {
+            v["version"].as_str().unwrap_or("0.0.0+0")
+        };
         let _ = std::fs::create_dir_all(root);
         let _ = std::fs::write(std::path::Path::new(root).join("boot-ok"), version);
     }

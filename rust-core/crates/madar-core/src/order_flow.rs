@@ -18,10 +18,10 @@
 //!
 //! Everything is off until the branch's settings row says `order_flow`.
 
-use madar_time::ext::*;
 use crate::time_compat::OwnOffset;
 use madar_flow::flow::{self, Action, Event, Kind, Source, State, Step};
 use madar_flow::{ids, late, map};
+use madar_time::ext::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
@@ -184,7 +184,9 @@ fn parse_ms(s: &str) -> Option<i64> {
 }
 
 fn int_of(v: &Value, key: &str) -> Option<i32> {
-    v.get(key).and_then(Value::as_i64).and_then(|n| i32::try_from(n).ok())
+    v.get(key)
+        .and_then(Value::as_i64)
+        .and_then(|n| i32::try_from(n).ok())
 }
 
 /// A feed row as a unit; `None` for a row this build cannot read.
@@ -274,13 +276,21 @@ fn local_unit(kind: Kind, key: Uuid, started_at: i64) -> Unit {
 /// The tap a queued op or a peer's mirrored envelope carries, if it is one.
 fn pending_tap(item: &store::OutboxItem) -> Option<PendingTap> {
     let (request, by, own) = match item.op_type.as_str() {
-        OP => (serde_json::from_str::<Value>(&item.payload).ok()?, item.user_id.clone(), true),
+        OP => (
+            serde_json::from_str::<Value>(&item.payload).ok()?,
+            item.user_id.clone(),
+            true,
+        ),
         "lan_mirror" => {
             let env: Value = serde_json::from_str(&item.payload).ok()?;
             if env.get("op").and_then(Value::as_str) != Some(OP) {
                 return None;
             }
-            (env.get("request")?.clone(), str_of(&env, "teller_id"), false)
+            (
+                env.get("request")?.clone(),
+                str_of(&env, "teller_id"),
+                false,
+            )
         }
         _ => return None,
     };
@@ -305,13 +315,16 @@ impl MadarCore {
     }
 
     fn flow_setting(&self, field: &str) -> Option<Value> {
-        self.flow_branch().and_then(|b| sync_pull::branch_setting(&self.store, &b, field))
+        self.flow_branch()
+            .and_then(|b| sync_pull::branch_setting(&self.store, &b, field))
     }
 
     /// Is the order flow switched on at this branch? Off until its synced
     /// settings row says so (an older server never does).
     pub(crate) fn order_flow_on(&self) -> bool {
-        self.flow_setting(F_ENABLED).and_then(|v| v.as_bool()).unwrap_or(false)
+        self.flow_setting(F_ENABLED)
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
     }
 
     /// The branch's order-flow settings.
@@ -321,7 +334,10 @@ impl MadarCore {
         FlowSettings {
             enabled,
             receipt_qr: enabled
-                && self.flow_setting(F_RECEIPT_QR).and_then(|v| v.as_bool()).unwrap_or(false)
+                && self
+                    .flow_setting(F_RECEIPT_QR)
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
                 && self.flow_track_origin().is_some(),
             late_after_minutes: late::late_after_minutes(setting),
             undo_toast_seconds: i32::try_from(flow::UNDO_TOAST_SECONDS).unwrap_or(6),
@@ -329,7 +345,9 @@ impl MadarCore {
     }
 
     fn flow_late_setting(&self) -> Option<i32> {
-        self.flow_setting(F_LATE_MINUTES).and_then(|v| v.as_i64()).and_then(|n| i32::try_from(n).ok())
+        self.flow_setting(F_LATE_MINUTES)
+            .and_then(|v| v.as_i64())
+            .and_then(|n| i32::try_from(n).ok())
     }
 
     /// Where the receipt's tracking address points, when the server gave one.
@@ -356,13 +374,15 @@ impl MadarCore {
         let key = Uuid::parse_str(order_id).ok();
         let derived_unit = key.map(|k| ids::unit_id(k).to_string());
         // The server's own row for it, when the feed has brought one.
-        let from_feed = sync_pull::rows_of_type(&self.store, &branch, WIRE_TYPE).into_iter().find_map(|v| {
-            let ours = str_of(&v, "order_id").as_deref() == Some(order_id)
-                || (derived_unit.is_some() && str_of(&v, "id") == derived_unit);
-            (ours && str_of(&v, "kind").as_deref() == Some(Kind::Counter.as_str()))
-                .then(|| str_of(&v, "track_token"))
-                .flatten()
-        });
+        let from_feed = sync_pull::rows_of_type(&self.store, &branch, WIRE_TYPE)
+            .into_iter()
+            .find_map(|v| {
+                let ours = str_of(&v, "order_id").as_deref() == Some(order_id)
+                    || (derived_unit.is_some() && str_of(&v, "id") == derived_unit);
+                (ours && str_of(&v, "kind").as_deref() == Some(Kind::Counter.as_str()))
+                    .then(|| str_of(&v, "track_token"))
+                    .flatten()
+            });
         let token = match from_feed.and_then(|t| Uuid::parse_str(&t).ok()) {
             Some(t) => t,
             // Rung here and still queued: derive it.
@@ -398,7 +418,9 @@ impl MadarCore {
 
     /// Every unit this device knows, with queued work applied. Not filtered.
     pub(crate) fn flow_units(&self) -> Vec<Unit> {
-        let Some(branch) = self.flow_branch() else { return Vec::new() };
+        let Some(branch) = self.flow_branch() else {
+            return Vec::new();
+        };
         let mut units: Vec<Unit> = sync_pull::rows_of_type(&self.store, &branch, WIRE_TYPE)
             .iter()
             .filter_map(unit_of_row)
@@ -409,53 +431,69 @@ impl MadarCore {
         // at once, under the id the server will derive from the same key.
         for item in &pending {
             let unit = match item.op_type.as_str() {
-                "create_order" => serde_json::from_str::<checkout::CheckoutCommand>(&item.payload).ok().and_then(|c| {
-                    let key = c.request.idempotency_key.flatten()?;
-                    let started = c
-                        .request
-                        .created_at
-                        .flatten()
-                        .and_then(|t| crate::time_compat::api_instant(&t))
-                        .map(|t| t.unix_millis())
-                        .or_else(|| parse_ms(&item.event_at))?;
-                    let mut u = local_unit(Kind::Counter, key, started);
-                    // The id this till knows the sale by until the server names it.
-                    u.order_id = Some(key.to_string());
-                    u.track_token = Some(ids::track_token(key).to_string());
-                    u.customer_name = c.request.customer_name.flatten();
-                    // The till's own number: on the request, else on the
-                    // device stamp the envelope adds it from.
-                    u.order_number = c
-                        .request
-                        .order_number
-                        .flatten()
-                        .or_else(|| c.device.as_ref().and_then(|d| i32::try_from(d.order_number).ok()));
-                    u.order_ref = c.request.order_ref.flatten();
-                    Some(u)
-                }),
-                "open_ticket" => serde_json::from_str::<tickets::FireTicketCommand>(&item.payload).ok().and_then(|c| {
-                    let key = c.request.round_idempotency_key.flatten()?;
-                    let mut u = local_unit(Kind::Round, key, parse_ms(&item.event_at)?);
-                    let ticket_key = c.request.idempotency_key.flatten().or_else(|| Uuid::parse_str(&c.ticket_id).ok());
-                    u.track_token = ticket_key.map(|k| ids::track_token(k).to_string());
-                    u.open_ticket_id = Some(c.ticket_id);
-                    u.customer_name = c.request.customer_name.flatten();
-                    u.round_number = Some(1);
-                    Some(u)
-                }),
-                "ticket_add_round" => serde_json::from_str::<tickets::AddRoundCommand>(&item.payload).ok().and_then(|c| {
-                    let key = c.request.idempotency_key.flatten()?;
-                    let mut u = local_unit(Kind::Round, key, parse_ms(&item.event_at)?);
-                    // The bill's token: the one its other rounds carry, else
-                    // derived from the ticket's own key (a bill fired here).
-                    u.track_token = units
-                        .iter()
-                        .find(|x| x.open_ticket_id.as_deref() == Some(c.ticket_id.as_str()))
-                        .and_then(|x| x.track_token.clone())
-                        .or_else(|| Uuid::parse_str(&c.ticket_id).ok().map(|k| ids::track_token(k).to_string()));
-                    u.open_ticket_id = Some(c.ticket_id);
-                    Some(u)
-                }),
+                "create_order" => serde_json::from_str::<checkout::CheckoutCommand>(&item.payload)
+                    .ok()
+                    .and_then(|c| {
+                        let key = c.request.idempotency_key.flatten()?;
+                        let started = c
+                            .request
+                            .created_at
+                            .flatten()
+                            .and_then(|t| crate::time_compat::api_instant(&t))
+                            .map(|t| t.unix_millis())
+                            .or_else(|| parse_ms(&item.event_at))?;
+                        let mut u = local_unit(Kind::Counter, key, started);
+                        // The id this till knows the sale by until the server names it.
+                        u.order_id = Some(key.to_string());
+                        u.track_token = Some(ids::track_token(key).to_string());
+                        u.customer_name = c.request.customer_name.flatten();
+                        // The till's own number: on the request, else on the
+                        // device stamp the envelope adds it from.
+                        u.order_number = c.request.order_number.flatten().or_else(|| {
+                            c.device
+                                .as_ref()
+                                .and_then(|d| i32::try_from(d.order_number).ok())
+                        });
+                        u.order_ref = c.request.order_ref.flatten();
+                        Some(u)
+                    }),
+                "open_ticket" => serde_json::from_str::<tickets::FireTicketCommand>(&item.payload)
+                    .ok()
+                    .and_then(|c| {
+                        let key = c.request.round_idempotency_key.flatten()?;
+                        let mut u = local_unit(Kind::Round, key, parse_ms(&item.event_at)?);
+                        let ticket_key = c
+                            .request
+                            .idempotency_key
+                            .flatten()
+                            .or_else(|| Uuid::parse_str(&c.ticket_id).ok());
+                        u.track_token = ticket_key.map(|k| ids::track_token(k).to_string());
+                        u.open_ticket_id = Some(c.ticket_id);
+                        u.customer_name = c.request.customer_name.flatten();
+                        u.round_number = Some(1);
+                        Some(u)
+                    }),
+                "ticket_add_round" => {
+                    serde_json::from_str::<tickets::AddRoundCommand>(&item.payload)
+                        .ok()
+                        .and_then(|c| {
+                            let key = c.request.idempotency_key.flatten()?;
+                            let mut u = local_unit(Kind::Round, key, parse_ms(&item.event_at)?);
+                            // The bill's token: the one its other rounds carry, else
+                            // derived from the ticket's own key (a bill fired here).
+                            u.track_token = units
+                                .iter()
+                                .find(|x| x.open_ticket_id.as_deref() == Some(c.ticket_id.as_str()))
+                                .and_then(|x| x.track_token.clone())
+                                .or_else(|| {
+                                    Uuid::parse_str(&c.ticket_id)
+                                        .ok()
+                                        .map(|k| ids::track_token(k).to_string())
+                                });
+                            u.open_ticket_id = Some(c.ticket_id);
+                            Some(u)
+                        })
+                }
                 _ => None,
             };
             if let Some(u) = unit {
@@ -467,7 +505,9 @@ impl MadarCore {
 
         // Queued taps (this device's and its LAN peers'), in the fold's order.
         let mut taps: Vec<PendingTap> = pending.iter().filter_map(pending_tap).collect();
-        taps.sort_by(|a, b| (a.event.at, a.event.id.as_str()).cmp(&(b.event.at, b.event.id.as_str())));
+        taps.sort_by(|a, b| {
+            (a.event.at, a.event.id.as_str()).cmp(&(b.event.at, b.event.id.as_str()))
+        });
         for tap in &taps {
             for u in units.iter_mut() {
                 let covers = match (&tap.unit_id, &tap.track_token) {
@@ -497,7 +537,12 @@ impl MadarCore {
     /// What `u` holds, as the Orders list words it: a counter sale's lines (the
     /// server's, or the receipt this device printed while the sale is still
     /// queued), a round's lines on its bill, an online order's cart.
-    fn flow_items(&self, u: &Unit, bills: &[tickets::TicketView], deliveries: &[Value]) -> Option<String> {
+    fn flow_items(
+        &self,
+        u: &Unit,
+        bills: &[tickets::TicketView],
+        deliveries: &[Value],
+    ) -> Option<String> {
         let lines: Vec<(String, Option<String>, i64)> = match u.kind {
             // ponytail: a round whose bill has left this device (settled and
             // synced away) says nothing; read its lines from the sale's row if
@@ -520,7 +565,10 @@ impl MadarCore {
                 .collect(),
             _ => {
                 let id = u.order_id.as_deref()?;
-                match crate::ledger::views::order_full(&self.store, id).ok().flatten() {
+                match crate::ledger::views::order_full(&self.store, id)
+                    .ok()
+                    .flatten()
+                {
                     Some(full) => full
                         .items
                         .into_iter()
@@ -567,9 +615,10 @@ impl MadarCore {
                         .flatten()
                 });
                 match row {
-                    Some(v) if v.get("serve_basis").is_some_and(Value::is_array) => {
-                        (true, str_of(&v, "teller_name").filter(|n| !n.trim().is_empty()))
-                    }
+                    Some(v) if v.get("serve_basis").is_some_and(Value::is_array) => (
+                        true,
+                        str_of(&v, "teller_name").filter(|n| !n.trim().is_empty()),
+                    ),
                     _ => (false, None),
                 }
             }
@@ -659,7 +708,11 @@ impl MadarCore {
         let mut out: Vec<FlowUnitView> = units
             .into_iter()
             .map(|u| {
-                let items = if include_recent { self.flow_items(&u, &bills, &deliveries) } else { None };
+                let items = if include_recent {
+                    self.flow_items(&u, &bills, &deliveries)
+                } else {
+                    None
+                };
                 self.flow_view(u, now, setting, items, at_handover)
             })
             .collect();
@@ -670,7 +723,11 @@ impl MadarCore {
     /// The rounds of one bill still waiting (for "close all" right after it is
     /// charged). `ticket_id` is the bill as this device knows it.
     pub fn order_flow_open_of_ticket(&self, ticket_id: &str) -> Vec<FlowUnitView> {
-        let server = self.store.id_map_get("open_ticket", ticket_id).ok().flatten();
+        let server = self
+            .store
+            .id_map_get("open_ticket", ticket_id)
+            .ok()
+            .flatten();
         self.order_flow_units(false)
             .into_iter()
             .filter(|u| {
@@ -685,7 +742,8 @@ impl MadarCore {
     /// Hand a unit over (one tap). Queued, shown at once, never waits on the
     /// network.
     pub async fn order_flow_hand_over(&self, unit_id: String) -> Result<(), CoreError> {
-        self.enqueue_flow_tap(Action::HandOver, Some(unit_id), None, None).await
+        self.enqueue_flow_tap(Action::HandOver, Some(unit_id), None, None)
+            .await
     }
 
     /// Hand a unit over naming who served it, on a branch that asks at the
@@ -700,17 +758,20 @@ impl MadarCore {
         let lines = self.serve_lines_flow_unit(unit_id.clone());
         let wire = crate::serve_pick::pick_wire(&pick, &lines)?;
         let serve = serde_json::to_value(wire)?;
-        self.enqueue_flow_tap(Action::HandOver, Some(unit_id), None, Some(serve)).await
+        self.enqueue_flow_tap(Action::HandOver, Some(unit_id), None, Some(serve))
+            .await
     }
 
     /// Undo a hand over.
     pub async fn order_flow_reopen(&self, unit_id: String) -> Result<(), CoreError> {
-        self.enqueue_flow_tap(Action::Reopen, Some(unit_id), None, None).await
+        self.enqueue_flow_tap(Action::Reopen, Some(unit_id), None, None)
+            .await
     }
 
     /// Hand over every round of one bill (its tracking token) in one tap.
     pub async fn order_flow_close_all(&self, track_token: String) -> Result<(), CoreError> {
-        self.enqueue_flow_tap(Action::CloseAll, None, Some(track_token), None).await
+        self.enqueue_flow_tap(Action::CloseAll, None, Some(track_token), None)
+            .await
     }
 
     /// "Close all" naming who served, over [`Self::serve_lines_flow_bill`].
@@ -722,7 +783,8 @@ impl MadarCore {
         let lines = self.serve_lines_flow_bill(track_token.clone());
         let wire = crate::serve_pick::pick_wire(&pick, &lines)?;
         let serve = serde_json::to_value(wire)?;
-        self.enqueue_flow_tap(Action::CloseAll, None, Some(track_token), Some(serve)).await
+        self.enqueue_flow_tap(Action::CloseAll, None, Some(track_token), Some(serve))
+            .await
     }
 
     /// One unit as this device sees it (feed row, queued sale or round, and
@@ -739,7 +801,12 @@ impl MadarCore {
             .unwrap_or_default()
             .iter()
             .filter_map(pending_tap)
-            .filter(|t| matches!(t.event.action, Action::HandOver | Action::CloseAll | Action::Reopen))
+            .filter(|t| {
+                matches!(
+                    t.event.action,
+                    Action::HandOver | Action::CloseAll | Action::Reopen
+                )
+            })
             .map(|t| crate::serve_pick::LocalPick {
                 at: t.event.at,
                 id: t.event.id.clone(),
@@ -747,7 +814,9 @@ impl MadarCore {
                     .serve
                     .as_ref()
                     .filter(|_| t.event.action != Action::Reopen)
-                    .and_then(|v| serde_json::from_value::<madar_money::serve::PickWire>(v.clone()).ok())
+                    .and_then(|v| {
+                        serde_json::from_value::<madar_money::serve::PickWire>(v.clone()).ok()
+                    })
                     .and_then(|w| madar_money::serve::Pick::read(&w)),
                 unit_id: t.unit_id,
                 track_token: t.track_token,
@@ -794,7 +863,8 @@ impl MadarCore {
         // the op); the outbox above stays the source of truth.
         if let Some(teller) = user_id {
             let envelope = replay_envelope(&cmd, &teller, 0).to_string();
-            self.lan_publish("orders", EVENT, "{}".into(), Some(envelope)).await;
+            self.lan_publish("orders", EVENT, "{}".into(), Some(envelope))
+                .await;
         }
         // A sale named at the handover is re-credited on this till at once
         // (its own row; the server does the same when the tap lands).
@@ -816,13 +886,18 @@ impl MadarCore {
 /// A QR code of `text` as rows of `#` (dark) and `.` (light), error
 /// correction M: what the receipt prints and its on-screen preview draws.
 pub fn qr_rows(text: &str) -> Option<Vec<String>> {
-    let code = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M).ok()?;
+    let code =
+        qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M).ok()?;
     let width = code.width();
     let cells = code.to_colors();
     Some(
         cells
             .chunks(width)
-            .map(|row| row.iter().map(|c| if *c == qrcode::Color::Dark { '#' } else { '.' }).collect())
+            .map(|row| {
+                row.iter()
+                    .map(|c| if *c == qrcode::Color::Dark { '#' } else { '.' })
+                    .collect()
+            })
             .collect(),
     )
 }
@@ -849,7 +924,10 @@ pub(crate) fn replay_envelope(cmd: &TapCommand, teller_id: &str, delta_ms: i64) 
     });
     // Who served it, only on a tap that names someone: every other tap keeps
     // the shape older servers and the shared replay fixture know.
-    if let (Some(serve), Some(request)) = (&cmd.serve, envelope.get_mut("request").and_then(Value::as_object_mut)) {
+    if let (Some(serve), Some(request)) = (
+        &cmd.serve,
+        envelope.get_mut("request").and_then(Value::as_object_mut),
+    ) {
         request.insert("serve".into(), serve.clone());
     }
     envelope
@@ -858,7 +936,12 @@ pub(crate) fn replay_envelope(cmd: &TapCommand, teller_id: &str, delta_ms: i64) 
 /// The server's answer to a tap (`{ units: [...] }`) folded into the rows the
 /// strip reads, so a unit does not flip back between the ack and the pull.
 pub(crate) fn fold_tap_answer(store: &store::Store, branch: &str, answer: &Value) {
-    for unit in answer.get("units").and_then(Value::as_array).into_iter().flatten() {
+    for unit in answer
+        .get("units")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         if let Some(id) = unit.get("id").and_then(Value::as_str) {
             let _ = sync_pull::fold_answer(store, branch, WIRE_TYPE, id, unit);
         }
@@ -903,8 +986,14 @@ mod tests {
         };
         assert!(unit_of_delivery(&d("received")).is_none());
         let u = unit_of_delivery(&d("out_for_delivery")).unwrap();
-        assert_eq!((u.kind, u.state.step, u.on_the_way), (Kind::Online, Step::Ready, true));
-        assert_eq!(u.state.started_at, 1_767_261_720_000, "the wait starts at acceptance");
+        assert_eq!(
+            (u.kind, u.state.step, u.on_the_way),
+            (Kind::Online, Step::Ready, true)
+        );
+        assert_eq!(
+            u.state.started_at, 1_767_261_720_000,
+            "the wait starts at acceptance"
+        );
     }
 
     #[test]
@@ -922,8 +1011,14 @@ mod tests {
         assert_eq!(env["op"], "order_flow_event");
         assert_eq!(env["request"]["event_id"], "e");
         assert_eq!(env["request"]["idempotency_key"], "e");
-        assert_eq!(env["request"]["at"], "2026-01-01T10:01:00+00:00", "re-based by the skew");
-        assert_eq!(crate::lan_sync::op_key(&env).as_deref(), Some("order_flow_event:e"));
+        assert_eq!(
+            env["request"]["at"], "2026-01-01T10:01:00+00:00",
+            "re-based by the skew"
+        );
+        assert_eq!(
+            crate::lan_sync::op_key(&env).as_deref(),
+            Some("order_flow_event:e")
+        );
     }
 }
 
@@ -974,7 +1069,8 @@ mod core_tests {
     }
 
     async fn ring(core: &MadarCore, customer: Option<&str>) -> Uuid {
-        core.cart_add(None, Uuid::new_v4().to_string(), "Latte".into(), 5_000).unwrap();
+        core.cart_add(None, Uuid::new_v4().to_string(), "Latte".into(), 5_000)
+            .unwrap();
         core.checkout(
             None,
             CheckoutInput {
@@ -1003,7 +1099,10 @@ mod core_tests {
             .rfind(|o| o.op_type == "create_order")
             .expect("the sale is queued");
         let cmd: CheckoutCommand = serde_json::from_str(&op.payload).unwrap();
-        cmd.request.idempotency_key.flatten().expect("a sale carries its key")
+        cmd.request
+            .idempotency_key
+            .flatten()
+            .expect("a sale carries its key")
     }
 
     fn feed_unit(id: &str, step: &str, started: madar_time::OffsetDateTime, extra: Value) -> Value {
@@ -1025,7 +1124,10 @@ mod core_tests {
             ring(&core, None).await;
             assert!(!core.order_flow_settings().enabled);
             assert!(core.order_flow_units(true).is_empty());
-            assert_eq!(core.order_flow_track_url_of_order(&Uuid::new_v4().to_string()), None);
+            assert_eq!(
+                core.order_flow_track_url_of_order(&Uuid::new_v4().to_string()),
+                None
+            );
         }
     }
 
@@ -1040,14 +1142,20 @@ mod core_tests {
         assert_eq!(units.len(), 1);
         let u = &units[0];
         assert_eq!(u.id, ids::unit_id(key).to_string());
-        assert_eq!(u.track_token.as_deref(), Some(ids::track_token(key).to_string().as_str()));
+        assert_eq!(
+            u.track_token.as_deref(),
+            Some(ids::track_token(key).to_string().as_str())
+        );
         assert_eq!((u.kind.as_str(), u.step.as_str()), ("counter", "preparing"));
         assert_eq!(u.customer_name.as_deref(), Some("Sara"));
         assert!(u.can_hand_over && !u.can_reopen && !u.late && !u.queued);
         // The Orders list says what the sale holds, from the receipt this
         // till printed; the strip does not ask.
         assert_eq!(u.items, None);
-        assert_eq!(core.order_flow_units(true)[0].items.as_deref(), Some("1× Latte"));
+        assert_eq!(
+            core.order_flow_units(true)[0].items.as_deref(),
+            Some("1× Latte")
+        );
 
         core.order_flow_hand_over(u.id.clone()).await.unwrap();
         assert!(core.order_flow_units(false).is_empty(), "it left the strip");
@@ -1056,9 +1164,18 @@ mod core_tests {
         assert!(recent[0].can_reopen && recent[0].queued && !recent[0].can_hand_over);
 
         // The tap is a durable op in the server's shape.
-        let op = core.store.pending().unwrap().into_iter().find(|o| o.op_type == OP).unwrap();
+        let op = core
+            .store
+            .pending()
+            .unwrap()
+            .into_iter()
+            .find(|o| o.op_type == OP)
+            .unwrap();
         let cmd: TapCommand = serde_json::from_str(&op.payload).unwrap();
-        assert_eq!((cmd.action.as_str(), cmd.unit_id.as_deref()), ("hand_over", Some(recent[0].id.as_str())));
+        assert_eq!(
+            (cmd.action.as_str(), cmd.unit_id.as_deref()),
+            ("hand_over", Some(recent[0].id.as_str()))
+        );
         assert_eq!(cmd.branch_id, BRANCH);
 
         // Undo puts it back on the strip.
@@ -1087,19 +1204,42 @@ mod core_tests {
         };
         seed_row(&core, WIRE_TYPE, "r1", round("r1", 1));
         seed_row(&core, WIRE_TYPE, "r2", round("r2", 2));
-        seed_row(&core, WIRE_TYPE, "c1", feed_unit("c1", "ready", now - madar_time::Duration::minutes(2), json!({})));
+        seed_row(
+            &core,
+            WIRE_TYPE,
+            "c1",
+            feed_unit(
+                "c1",
+                "ready",
+                now - madar_time::Duration::minutes(2),
+                json!({}),
+            ),
+        );
         seed_row(
             &core,
             WIRE_TYPE,
             "gone",
-            feed_unit("gone", "cancelled", now - madar_time::Duration::minutes(2), json!({})),
+            feed_unit(
+                "gone",
+                "cancelled",
+                now - madar_time::Duration::minutes(2),
+                json!({}),
+            ),
         );
         let ids_of = |v: &[FlowUnitView]| v.iter().map(|u| u.id.clone()).collect::<Vec<_>>();
-        assert_eq!(ids_of(&core.order_flow_units(false)), ["r1", "r2", "c1"], "oldest first, the cancelled one out");
+        assert_eq!(
+            ids_of(&core.order_flow_units(false)),
+            ["r1", "r2", "c1"],
+            "oldest first, the cancelled one out"
+        );
         assert_eq!(ids_of(&core.order_flow_open_of_ticket("t-1")), ["r1", "r2"]);
 
         core.order_flow_close_all(token.clone()).await.unwrap();
-        assert_eq!(ids_of(&core.order_flow_units(false)), ["c1"], "both rounds, not the counter sale");
+        assert_eq!(
+            ids_of(&core.order_flow_units(false)),
+            ["c1"],
+            "both rounds, not the counter sale"
+        );
         assert!(core.order_flow_open_of_ticket("t-1").is_empty());
     }
 
@@ -1107,13 +1247,30 @@ mod core_tests {
     async fn late_follows_the_branch_threshold_and_the_shared_default() {
         let core = shop(Some(json!({ "order_flow": true }))).await;
         let now = core.corrected_now();
-        seed_row(&core, WIRE_TYPE, "six", feed_unit("six", "preparing", now - madar_time::Duration::minutes(6), json!({})));
+        seed_row(
+            &core,
+            WIRE_TYPE,
+            "six",
+            feed_unit(
+                "six",
+                "preparing",
+                now - madar_time::Duration::minutes(6),
+                json!({}),
+            ),
+        );
         assert_eq!(core.order_flow_settings().late_after_minutes, 10);
         let u = &core.order_flow_units(false)[0];
         assert!(!u.late);
-        assert!((360..=362).contains(&u.waited_seconds), "{}", u.waited_seconds);
+        assert!(
+            (360..=362).contains(&u.waited_seconds),
+            "{}",
+            u.waited_seconds
+        );
 
-        settings(&core, json!({ "order_flow": true, "order_flow_late_minutes": 5 }));
+        settings(
+            &core,
+            json!({ "order_flow": true, "order_flow_late_minutes": 5 }),
+        );
         assert_eq!(core.order_flow_settings().late_after_minutes, 5);
         assert!(core.order_flow_units(false)[0].late);
     }
@@ -1135,15 +1292,35 @@ mod core_tests {
             })
         };
         seed_row(&core, "delivery", "d-new", delivery("d-new", "received"));
-        seed_row(&core, "delivery", "d-road", delivery("d-road", "out_for_delivery"));
+        seed_row(
+            &core,
+            "delivery",
+            "d-road",
+            delivery("d-road", "out_for_delivery"),
+        );
         let units = core.order_flow_units(true);
-        assert_eq!(units.len(), 1, "an order nobody accepted is not in the flow");
+        assert_eq!(
+            units.len(),
+            1,
+            "an order nobody accepted is not in the flow"
+        );
         let u = &units[0];
-        assert_eq!((u.kind.as_str(), u.step.as_str(), u.on_the_way), ("online", "ready", true));
+        assert_eq!(
+            (u.kind.as_str(), u.step.as_str(), u.on_the_way),
+            ("online", "ready", true)
+        );
         assert_eq!(u.delivery_order_id.as_deref(), Some("d-road"));
         assert!(!u.can_hand_over && !u.can_reopen);
-        assert_eq!(u.items.as_deref(), Some("2× Latte (Large), 1× Cake"), "its cart, with a real size named");
-        assert!((240..=242).contains(&u.waited_seconds), "from acceptance: {}", u.waited_seconds);
+        assert_eq!(
+            u.items.as_deref(),
+            Some("2× Latte (Large), 1× Cake"),
+            "its cart, with a real size named"
+        );
+        assert!(
+            (240..=242).contains(&u.waited_seconds),
+            "from acceptance: {}",
+            u.waited_seconds
+        );
     }
 
     /// The receipt's tracking address is derived on the till with NO network:
@@ -1158,15 +1335,30 @@ mod core_tests {
         assert!(core.order_flow_settings().receipt_qr);
         // Nothing is reachable: the sale is only in this till's outbox.
         let key = ring(&core, None).await;
-        let url = core.order_flow_track_url_of_order(&key.to_string()).expect("a queued sale has its address");
-        assert_eq!(url, format!("https://order.example.test/track/o/{}", ids::track_token(key)));
+        let url = core
+            .order_flow_track_url_of_order(&key.to_string())
+            .expect("a queued sale has its address");
+        assert_eq!(
+            url,
+            format!(
+                "https://order.example.test/track/o/{}",
+                ids::track_token(key)
+            )
+        );
         // And it encodes: a square code with the finder pattern in its corner.
         let rows = qr_rows(&url).expect("the address fits a QR");
-        assert!(rows.len() >= 33 && rows.iter().all(|r| r.len() == rows.len()), "{} rows", rows.len());
+        assert!(
+            rows.len() >= 33 && rows.iter().all(|r| r.len() == rows.len()),
+            "{} rows",
+            rows.len()
+        );
         assert!(rows[0].starts_with("#######.") && rows[0].ends_with(".#######"));
 
         // A sale this till does not hold has no address to print.
-        assert_eq!(core.order_flow_track_url_of_order(&Uuid::new_v4().to_string()), None);
+        assert_eq!(
+            core.order_flow_track_url_of_order(&Uuid::new_v4().to_string()),
+            None
+        );
         // Once the feed brings the server's row, its token is the one used
         // (a sale rung on another till is known by the server's order id).
         let other_token = Uuid::new_v4();
@@ -1198,7 +1390,17 @@ mod core_tests {
     async fn a_taps_answer_is_folded_into_the_row() {
         let core = shop(Some(json!({ "order_flow": true }))).await;
         let now = core.corrected_now();
-        seed_row(&core, WIRE_TYPE, "c1", feed_unit("c1", "preparing", now - madar_time::Duration::minutes(1), json!({})));
+        seed_row(
+            &core,
+            WIRE_TYPE,
+            "c1",
+            feed_unit(
+                "c1",
+                "preparing",
+                now - madar_time::Duration::minutes(1),
+                json!({}),
+            ),
+        );
         fold_tap_answer(
             &core.store,
             BRANCH,
@@ -1206,6 +1408,9 @@ mod core_tests {
         );
         assert!(core.order_flow_units(false).is_empty());
         let u = &core.order_flow_units(true)[0];
-        assert_eq!((u.step.as_str(), u.done_by_name.as_deref()), ("handed_over", Some("Badr")));
+        assert_eq!(
+            (u.step.as_str(), u.done_by_name.as_deref()),
+            ("handed_over", Some("Badr"))
+        );
     }
 }

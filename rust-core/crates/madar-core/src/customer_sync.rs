@@ -65,9 +65,15 @@ CREATE TABLE IF NOT EXISTS sync_row_shadows (
 
 #[derive(Debug, Clone, PartialEq)]
 enum Act {
-    Create { name: String, phone: Option<String> },
+    Create {
+        name: String,
+        phone: Option<String>,
+    },
     /// `phone: Some("")` takes the number off.
-    Edit { name: Option<String>, phone: Option<String> },
+    Edit {
+        name: Option<String>,
+        phone: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -82,7 +88,8 @@ struct Intent {
 }
 
 fn parse_at(s: Option<&str>) -> Option<OffsetDateTime> {
-    s.and_then(madar_time::wire::parse_rfc3339).map(|d| d.to_offset(madar_time::UtcOffset::UTC))
+    s.and_then(madar_time::wire::parse_rfc3339)
+        .map(|d| d.to_offset(madar_time::UtcOffset::UTC))
 }
 
 fn text(v: &Value, k: &str) -> Option<String> {
@@ -93,14 +100,22 @@ fn text(v: &Value, k: &str) -> Option<String> {
 fn intent_of(seq: i64, op_type: &str, payload: &str, event_at: &str) -> Option<Intent> {
     let p: Value = serde_json::from_str(payload).ok()?;
     let peer = op_type == "lan_mirror";
-    let op = if peer { text(&p, "op")? } else { op_type.to_string() };
+    let op = if peer {
+        text(&p, "op")?
+    } else {
+        op_type.to_string()
+    };
     let fallback = parse_at(Some(event_at));
     let author = if peer { text(&p, "teller_id") } else { None };
     match op.as_str() {
         CREATE_OP => {
             // This device's own create queues the request; a peer's backup
             // queues the whole envelope.
-            let req = if peer { p.get("request")?.clone() } else { p.clone() };
+            let req = if peer {
+                p.get("request")?.clone()
+            } else {
+                p.clone()
+            };
             Some(Intent {
                 seq,
                 act: Act::Create {
@@ -117,7 +132,10 @@ fn intent_of(seq: i64, op_type: &str, payload: &str, event_at: &str) -> Option<I
             let req = p.get("request")?;
             Some(Intent {
                 seq,
-                act: Act::Edit { name: text(req, "name"), phone: text(req, "phone") },
+                act: Act::Edit {
+                    name: text(req, "name"),
+                    phone: text(req, "phone"),
+                },
                 at: parse_at(text(&p, "edited_at").as_deref()).or(fallback)?,
                 author,
                 peer,
@@ -132,7 +150,11 @@ fn intent_of(seq: i64, op_type: &str, payload: &str, event_at: &str) -> Option<I
 pub(crate) fn is_edit(op_type: &str, payload: &str) -> bool {
     op_type == EDIT_OP
         || (op_type == "lan_mirror"
-            && serde_json::from_str::<Value>(payload).ok().and_then(|p| text(&p, "op")).as_deref() == Some(EDIT_OP))
+            && serde_json::from_str::<Value>(payload)
+                .ok()
+                .and_then(|p| text(&p, "op"))
+                .as_deref()
+                == Some(EDIT_OP))
 }
 
 const LIVE: &str = "status IN ('pending','inflight','dead')";
@@ -146,10 +168,18 @@ fn intents(tx: &Connection, id: &str, except: i64) -> R<Vec<Intent>> {
     ))?;
     let rows = st
         .query_map(params![TYPE, id, except], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows.into_iter().filter_map(|(seq, op, payload, at)| intent_of(seq, &op, &payload, &at)).collect())
+    Ok(rows
+        .into_iter()
+        .filter_map(|(seq, op, payload, at)| intent_of(seq, &op, &payload, &at))
+        .collect())
 }
 
 /// The last live op on a customer: a new op on them waits behind it. An edit
@@ -194,7 +224,10 @@ fn put_shadow(tx: &Connection, branch: &str, id: &str, v: &Value, seq: i64) -> R
 }
 
 fn drop_shadow(tx: &Connection, branch: &str, id: &str) -> R<()> {
-    tx.execute("DELETE FROM sync_row_shadows WHERE branch_id=?1 AND type=?2 AND id=?3", params![branch, TYPE, id])?;
+    tx.execute(
+        "DELETE FROM sync_row_shadows WHERE branch_id=?1 AND type=?2 AND id=?3",
+        params![branch, TYPE, id],
+    )?;
     Ok(())
 }
 
@@ -250,9 +283,13 @@ fn trusted(tx: &Connection, branch: &str, i: &Intent) -> R<bool> {
         Act::Create { .. } => "customers.create",
         Act::Edit { .. } => "customers.edit",
     };
-    let Some(author) = i.author.as_deref() else { return Ok(false) };
+    let Some(author) = i.author.as_deref() else {
+        return Ok(false);
+    };
     let teller: Option<String> = tx
-        .prepare_cached("SELECT data FROM sync_rows WHERE branch_id=?1 AND type='teller' AND id=?2")?
+        .prepare_cached(
+            "SELECT data FROM sync_rows WHERE branch_id=?1 AND type='teller' AND id=?2",
+        )?
         .query_row(params![branch, author], |r| r.get(0))
         .optional()?;
     let any_tellers = tx
@@ -263,13 +300,15 @@ fn trusted(tx: &Connection, branch: &str, i: &Intent) -> R<bool> {
     // The same basis as the LAN money check (`lan_sync::flag_unauthorized_author`):
     // no staff rows at all, or a server that sends no capabilities, is no basis
     // to refuse; a person this device does not know, or one without the act, is.
-    Ok(match teller.and_then(|d| serde_json::from_str::<Value>(&d).ok()) {
-        None => !any_tellers,
-        Some(t) => match t.get("capabilities").and_then(Value::as_array) {
-            None => true,
-            Some(caps) => caps.iter().any(|c| c.as_str() == Some(cap)),
+    Ok(
+        match teller.and_then(|d| serde_json::from_str::<Value>(&d).ok()) {
+            None => !any_tellers,
+            Some(t) => match t.get("capabilities").and_then(Value::as_array) {
+                None => true,
+                Some(caps) => caps.iter().any(|c| c.as_str() == Some(cap)),
+            },
         },
-    })
+    )
 }
 
 /// A name as the till takes it: trimmed, not empty, not over the cap.
@@ -285,8 +324,10 @@ fn held_by_other(tx: &Connection, branch: &str, id: &str, key: &str) -> R<bool> 
           WHERE branch_id=?1 AND type=?2 AND id<>?3",
     )?;
     let rows = st.query_map(params![branch, TYPE, id], |r| {
-        Ok(json!({"id": r.get::<_, String>(0)?, "phone": r.get::<_, Option<String>>(1)?,
-                  "phone_key": r.get::<_, Option<String>>(2)?}))
+        Ok(
+            json!({"id": r.get::<_, String>(0)?, "phone": r.get::<_, Option<String>>(1)?,
+                  "phone_key": r.get::<_, Option<String>>(2)?}),
+        )
     })?;
     for r in rows {
         if row_key(&r?).as_deref() == Some(key) {
@@ -298,9 +339,14 @@ fn held_by_other(tx: &Connection, branch: &str, id: &str, key: &str) -> R<bool> 
 
 /// The row a create makes, stamped with when it was made.
 fn create_row(id: &str, i: &Intent) -> Option<Value> {
-    let Act::Create { name, phone } = &i.act else { return None };
+    let Act::Create { name, phone } = &i.act else {
+        return None;
+    };
     let name = clean_name(name)?;
-    let phone = phone.as_deref().filter(|p| phone_key(p).is_some()).map(str::to_string);
+    let phone = phone
+        .as_deref()
+        .filter(|p| phone_key(p).is_some())
+        .map(str::to_string);
     let at = i.at.rfc3339();
     Some(json!({
         "id": id, "name": name, "phone": phone,
@@ -327,7 +373,9 @@ fn apply_edit(
     skip_name: bool,
     skip_phone: bool,
 ) -> R<()> {
-    let Act::Edit { name, phone } = &e.act else { return Ok(()) };
+    let Act::Edit { name, phone } = &e.act else {
+        return Ok(());
+    };
     let at = e.at.rfc3339();
     let mut moved = false;
     if let (false, Some(n)) = (skip_name, name) {
@@ -376,7 +424,9 @@ fn settle(tx: &Connection, branch: &str, id: &str, except: i64) -> R<bool> {
     let cur = row_of(tx, branch, id)?;
     let shadow = shadow_of(tx, branch, id)?;
     if acts.is_empty() {
-        let Some((base, srv_seq)) = shadow else { return Ok(false) };
+        let Some((base, srv_seq)) = shadow else {
+            return Ok(false);
+        };
         drop_shadow(tx, branch, id)?;
         return match base {
             // Deleted on the server while this device's ops on it were queued.
@@ -414,13 +464,18 @@ fn settle(tx: &Connection, branch: &str, id: &str, except: i64) -> R<bool> {
                     .and_then(|c| create_row(id, c))
                     .map(|v| (v, 0)),
             };
-            let Some((base, seq)) = made else { return Ok(false) };
+            let Some((base, seq)) = made else {
+                return Ok(false);
+            };
             put_shadow(tx, branch, id, &base, seq)?;
             (base, seq)
         }
     };
     let mut row = base;
-    let mut edits: Vec<&Intent> = trusted_acts.iter().filter(|a| matches!(a.act, Act::Edit { .. })).collect();
+    let mut edits: Vec<&Intent> = trusted_acts
+        .iter()
+        .filter(|a| matches!(a.act, Act::Edit { .. }))
+        .collect();
     edits.sort_by_key(|a| (a.at, a.seq));
     for e in edits {
         apply_edit(tx, branch, id, &mut row, e, false, false)?;
@@ -473,18 +528,27 @@ pub(crate) fn acked(
     body: Option<&Value>,
     ack_seq: Option<i64>,
 ) -> R<()> {
-    let Some(id) = item.entity_id.as_deref() else { return Ok(()) };
+    let Some(id) = item.entity_id.as_deref() else {
+        return Ok(());
+    };
     forget_wait(tx, &item.id)?;
-    let Some(branch) = branch_of(tx, id)? else { return Ok(()) };
+    let Some(branch) = branch_of(tx, id)? else {
+        return Ok(());
+    };
     if let Some(i) = intent_of(item.seq, &item.op_type, &item.payload, &item.event_at) {
         let landed_here = body.is_none_or(|b| {
-            text(b, "status").as_deref() != Some("gone") && text(b, "id").is_none_or(|landed| landed == id)
+            text(b, "status").as_deref() != Some("gone")
+                && text(b, "id").is_none_or(|landed| landed == id)
         });
         if matches!(i.act, Act::Edit { .. }) && landed_here && trusted(tx, &branch, &i)? {
             let kept: Vec<String> = body
                 .and_then(|b| b.get("kept"))
                 .and_then(Value::as_array)
-                .map(|k| k.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
+                .map(|k| {
+                    k.iter()
+                        .filter_map(|x| x.as_str().map(str::to_string))
+                        .collect()
+                })
                 .unwrap_or_default();
             let skip = |field: &str| kept.iter().any(|k| k.starts_with(field));
             let base = match shadow_of(tx, &branch, id)? {
@@ -494,7 +558,15 @@ pub(crate) fn acked(
             };
             let newer = |seq: i64| ack_seq.is_some_and(|a| seq >= a);
             if let Some((mut base, seq)) = base.filter(|(_, seq)| !newer(*seq)) {
-                apply_edit(tx, &branch, id, &mut base, &i, skip("name_"), skip("phone_"))?;
+                apply_edit(
+                    tx,
+                    &branch,
+                    id,
+                    &mut base,
+                    &i,
+                    skip("name_"),
+                    skip("phone_"),
+                )?;
                 put_shadow(tx, &branch, id, &base, seq)?;
             }
         }
@@ -509,11 +581,17 @@ pub(crate) fn acked(
 /// other act is dropped and the row laid again.
 pub(crate) fn discarded(tx: &Connection, op_type: &str, payload: &str, id: &str) -> R<()> {
     forget_stale_waits(tx)?;
-    let Some(branch) = branch_of(tx, id)? else { return Ok(()) };
+    let Some(branch) = branch_of(tx, id)? else {
+        return Ok(());
+    };
     // A create: this device's own, or a peer's backup of one (re-check NT3).
     let own_create = op_type == CREATE_OP;
     let peer_create = op_type == "lan_mirror"
-        && serde_json::from_str::<Value>(payload).ok().and_then(|p| text(&p, "op")).as_deref() == Some(CREATE_OP);
+        && serde_json::from_str::<Value>(payload)
+            .ok()
+            .and_then(|p| text(&p, "op"))
+            .as_deref()
+            == Some(CREATE_OP);
     if own_create || peer_create {
         let on_server = row_of(tx, &branch, id)?.is_some_and(|(seq, _)| seq > 0)
             || shadow_of(tx, &branch, id)?.is_some_and(|(_, seq)| seq > 0);
@@ -531,7 +609,10 @@ pub(crate) fn discarded(tx: &Connection, op_type: &str, payload: &str, id: &str)
                     params![TYPE, id, EDIT_OP],
                 )?;
             }
-            tx.execute("DELETE FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3", params![branch, TYPE, id])?;
+            tx.execute(
+                "DELETE FROM sync_rows WHERE branch_id=?1 AND type=?2 AND id=?3",
+                params![branch, TYPE, id],
+            )?;
             drop_shadow(tx, &branch, id)?;
             return Ok(());
         }
@@ -555,7 +636,9 @@ pub(crate) const WAIT_MS: i64 = 30 * 60 * 1000;
 pub(crate) fn may_wait(tx: &Connection, op_id: &str, now_ms: i64) -> R<bool> {
     let key = format!("{WAIT_KV}{op_id}");
     let since: Option<i64> = tx
-        .query_row("SELECT v FROM kv WHERE k=?1", [&key], |r| r.get::<_, String>(0))
+        .query_row("SELECT v FROM kv WHERE k=?1", [&key], |r| {
+            r.get::<_, String>(0)
+        })
         .optional()?
         .and_then(|v| v.parse().ok());
     match since {
@@ -599,7 +682,12 @@ pub(crate) fn queued(tx: &Connection, branch: &str, id: &str) -> R<bool> {
 /// the backup is queued behind whatever is live on the customer, and the row
 /// shows the act at once when this device may take it (see the module doc).
 /// `branch` is THIS device's branch.
-pub(crate) fn peer_op(tx: &Connection, branch: &str, env: &Value, backup: &mut crate::store::NewOutboxOp) -> R<()> {
+pub(crate) fn peer_op(
+    tx: &Connection,
+    branch: &str,
+    env: &Value,
+    backup: &mut crate::store::NewOutboxOp,
+) -> R<()> {
     let op = text(env, "op").unwrap_or_default();
     let id = match op.as_str() {
         CREATE_OP => env.get("request").and_then(|r| text(r, "id")),

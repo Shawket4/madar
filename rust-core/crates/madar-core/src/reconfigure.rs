@@ -112,24 +112,35 @@ fn cache_dirs(db_path: &str) -> Vec<PathBuf> {
     let Some(dir) = Path::new(db_path).parent().filter(|_| !db_path.is_empty()) else {
         return Vec::new();
     };
-    ["images", "animations", "assets"].iter().map(|k| dir.join(k)).collect()
+    ["images", "animations", "assets"]
+        .iter()
+        .map(|k| dir.join(k))
+        .collect()
 }
 
 fn remove_dir(p: &Path) -> CoreResult<()> {
     match std::fs::remove_dir_all(p) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(CoreError::Internal { detail: format!("wipe {}: {e}", p.display()) }),
+        Err(e) => Err(CoreError::Internal {
+            detail: format!("wipe {}: {e}", p.display()),
+        }),
     }
 }
 
 /// The persistent half of the wipe: the store (one transaction) then the cache
 /// directories, then the marker goes. Idempotent — boot re-runs it from the marker.
 /// Returns the new LAN device id.
-fn wipe_persistent(store: &Store, db_path: &str, kept: &Kept, extra_dirs: &[PathBuf]) -> CoreResult<String> {
+fn wipe_persistent(
+    store: &Store,
+    db_path: &str,
+    kept: &Kept,
+    extra_dirs: &[PathBuf],
+) -> CoreResult<String> {
     let device_id = uuid::Uuid::new_v4().to_string();
-    let cfg = serde_json::to_string(&kept.printer)
-        .map_err(|e| CoreError::Internal { detail: format!("device cfg: {e}") })?;
+    let cfg = serde_json::to_string(&kept.printer).map_err(|e| CoreError::Internal {
+        detail: format!("device cfg: {e}"),
+    })?;
     store.wipe_all(&[("device_config", &cfg), ("lan_device_id", &device_id)])?;
     for d in cache_dirs(db_path).iter().chain(extra_dirs) {
         remove_dir(d)?;
@@ -142,12 +153,17 @@ fn wipe_persistent(store: &Store, db_path: &str, kept: &Kept, extra_dirs: &[Path
 
 /// Boot: finish a wipe a crash interrupted. `true` when one was finished.
 pub(crate) fn resume_interrupted_wipe(store: &Store, db_path: &str) -> bool {
-    let Some(marker) = marker_path(db_path) else { return false };
-    let Ok(raw) = std::fs::read_to_string(&marker) else { return false };
+    let Some(marker) = marker_path(db_path) else {
+        return false;
+    };
+    let Ok(raw) = std::fs::read_to_string(&marker) else {
+        return false;
+    };
     // A torn marker still means "a wipe was starting": finish it, keeping only
     // what the store still says about the printer.
-    let kept = serde_json::from_str::<Kept>(&raw)
-        .unwrap_or_else(|_| Kept { printer: printer_only(&device::load(store)) });
+    let kept = serde_json::from_str::<Kept>(&raw).unwrap_or_else(|_| Kept {
+        printer: printer_only(&device::load(store)),
+    });
     wipe_persistent(store, db_path, &kept, &[]).is_ok()
 }
 
@@ -165,7 +181,9 @@ fn noun_of(op_type: &str) -> &'static str {
 
 /// `{n}` / `{name}` substitution into a localized template.
 fn fill(locale: &str, key: &str, n: u32, name: &str) -> String {
-    crate::i18n::tr(locale, key).replace("{n}", &n.to_string()).replace("{name}", name)
+    crate::i18n::tr(locale, key)
+        .replace("{n}", &n.to_string())
+        .replace("{name}", name)
 }
 
 /// The gate itself, over plain inputs: unsent rows `(op_type, status, count)`,
@@ -189,7 +207,11 @@ pub(crate) fn readiness(
             "inflight" => (2, "inflight"),
             _ => (1, "pending"),
         };
-        let noun = if kind == "lan_mirror" { "backup" } else { noun_of(op) };
+        let noun = if kind == "lan_mirror" {
+            "backup"
+        } else {
+            noun_of(op)
+        };
         *groups.entry((order, kind, noun)).or_default() += n;
     }
     for ((_, kind, noun), n) in groups {
@@ -232,7 +254,11 @@ pub(crate) fn readiness(
             owner_name: None,
         });
     }
-    ReconfigureReadinessView { allowed: blockers.is_empty(), blockers, outbox_total }
+    ReconfigureReadinessView {
+        allowed: blockers.is_empty(),
+        blockers,
+        outbox_total,
+    }
 }
 
 impl MadarCore {
@@ -243,7 +269,9 @@ impl MadarCore {
                     "SELECT op_type, status, COUNT(*) FROM outbox
                      WHERE status IN ('pending','inflight','dead') GROUP BY op_type, status",
                 )?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u32)))?
+                .query_map([], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u32))
+                })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(rows)
         })
@@ -272,12 +300,22 @@ impl MadarCore {
     }
 
     pub(crate) fn set_reconfigure_check(&self, check: Option<PushCheck>) {
-        *self.reconfigure_check.lock().unwrap_or_else(|e| e.into_inner()) = check;
+        *self
+            .reconfigure_check
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = check;
     }
 
     fn readiness_now(&self) -> CoreResult<ReconfigureReadinessView> {
-        let check = *self.reconfigure_check.lock().unwrap_or_else(|e| e.into_inner());
-        let locale = self.locale.read().unwrap_or_else(|e| e.into_inner()).clone();
+        let check = *self
+            .reconfigure_check
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let locale = self
+            .locale
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
         let mut ready = readiness(
             &locale,
             &self.unsent_rows()?,
@@ -322,17 +360,18 @@ impl MadarCore {
     /// Whether this device may be reconfigured right now, and every reason it
     /// may not, with live counts. Local only: safe to call on a tick.
     pub fn reconfigure_readiness(&self) -> ReconfigureReadinessView {
-        self.readiness_now().unwrap_or_else(|e| ReconfigureReadinessView {
-            allowed: false,
-            blockers: vec![ReconfigureBlockerView {
-                kind: "unconfirmed".into(),
-                count: 1,
-                label: e.to_string(),
-                till_id: None,
-                owner_name: None,
-            }],
-            outbox_total: 0,
-        })
+        self.readiness_now()
+            .unwrap_or_else(|e| ReconfigureReadinessView {
+                allowed: false,
+                blockers: vec![ReconfigureBlockerView {
+                    kind: "unconfirmed".into(),
+                    count: 1,
+                    label: e.to_string(),
+                    till_id: None,
+                    owner_name: None,
+                }],
+                outbox_total: 0,
+            })
     }
 
     /// Reconfigure: the gated fresh install. Refused (`Validation`, field
@@ -342,8 +381,16 @@ impl MadarCore {
     pub fn start_reconfigure(&self) -> Result<(), CoreError> {
         let ready = self.readiness_now()?;
         if !ready.allowed {
-            let detail = ready.blockers.iter().map(|b| b.label.as_str()).collect::<Vec<_>>().join("; ");
-            return Err(CoreError::Validation { field: "reconfigure".into(), detail });
+            let detail = ready
+                .blockers
+                .iter()
+                .map(|b| b.label.as_str())
+                .collect::<Vec<_>>()
+                .join("; ");
+            return Err(CoreError::Validation {
+                field: "reconfigure".into(),
+                detail,
+            });
         }
         self.wipe_device()
     }
@@ -501,21 +548,33 @@ impl MadarCore {
 impl MadarCore {
     /// The wipe itself (no gate — `start_reconfigure` is the only caller).
     pub(crate) fn wipe_device(&self) -> CoreResult<()> {
-        let kept = Kept { printer: printer_only(&device::load(&self.store)) };
+        let kept = Kept {
+            printer: printer_only(&device::load(&self.store)),
+        };
         let db_path = self.config.db_path.clone();
         if let Some(m) = marker_path(&db_path) {
-            let json = serde_json::to_string(&kept)
-                .map_err(|e| CoreError::Internal { detail: format!("marker: {e}") })?;
-            std::fs::write(&m, json).map_err(|e| CoreError::Internal { detail: format!("marker: {e}") })?;
+            let json = serde_json::to_string(&kept).map_err(|e| CoreError::Internal {
+                detail: format!("marker: {e}"),
+            })?;
+            std::fs::write(&m, json).map_err(|e| CoreError::Internal {
+                detail: format!("marker: {e}"),
+            })?;
         }
         // Stop everything that could write while the store empties.
         self.unsubscribe_realtime();
-        *self.unified_listener.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self
+            .unified_listener
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
         self.lan_stop();
         self.api.set_bearer(None);
         *self.session.write().unwrap_or_else(|e| e.into_inner()) = None;
         // The in-memory store's asset dir is keyed by the OLD device id.
-        let extra = if db_path.is_empty() { vec![self.assets_dir()] } else { Vec::new() };
+        let extra = if db_path.is_empty() {
+            vec![self.assets_dir()]
+        } else {
+            Vec::new()
+        };
         let device_id = wipe_persistent(&self.store, &db_path, &kept, &extra)?;
         let _ = self.api.set_device_id(&device_id);
         self.reset_memory();
@@ -532,8 +591,12 @@ impl MadarCore {
         self.offline_probe_fails.store(0, Relaxed);
         self.realtime_connected.store(false, Relaxed);
         self.diag.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        *self.alert_memory.lock().unwrap_or_else(|e| e.into_inner()) = crate::realtime::AlertDedup::new();
-        *self.lan_last_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.alert_memory.lock().unwrap_or_else(|e| e.into_inner()) =
+            crate::realtime::AlertDedup::new();
+        *self
+            .lan_last_error
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
         *self.active_scope.write().unwrap_or_else(|e| e.into_inner()) = None;
         self.set_reconfigure_check(None);
     }
@@ -565,7 +628,11 @@ mod tests {
     }
 
     fn confirmed() -> Option<PushCheck> {
-        Some(PushCheck { online: true, pulled: true, at_ms: madar_time::OffsetDateTime::now_utc().unix_millis() })
+        Some(PushCheck {
+            online: true,
+            pulled: true,
+            at_ms: madar_time::OffsetDateTime::now_utc().unix_millis(),
+        })
     }
 
     fn enqueue(core: &MadarCore, op: &str) -> i64 {
@@ -597,7 +664,11 @@ mod tests {
     #[test]
     fn pure_gate_blocks_on_each_condition() {
         let now = 10_000_000;
-        let ok = Some(PushCheck { online: true, pulled: true, at_ms: now });
+        let ok = Some(PushCheck {
+            online: true,
+            pulled: true,
+            at_ms: now,
+        });
         let row = |op: &str, st: &str, n| vec![(op.to_string(), st.to_string(), n)];
         assert!(readiness("en", &[], &[], ok, now).allowed);
         for (rows, kind) in [
@@ -619,13 +690,34 @@ mod tests {
         assert_eq!(kinds(&v), vec!["till_open"]);
         assert_eq!(v.blockers[0].label, "Close Sara's till first");
         assert_eq!(v.blockers[0].owner_name.as_deref(), Some("Sara"));
-        let off = Some(PushCheck { online: false, pulled: false, at_ms: now });
+        let off = Some(PushCheck {
+            online: false,
+            pulled: false,
+            at_ms: now,
+        });
         assert_eq!(kinds(&readiness("en", &[], &[], off, now)), vec!["offline"]);
-        assert_eq!(kinds(&readiness("en", &[], &[], None, now)), vec!["unconfirmed"]);
-        let stale = Some(PushCheck { online: true, pulled: true, at_ms: now - CHECK_FRESH_MS - 1 });
-        assert_eq!(kinds(&readiness("en", &[], &[], stale, now)), vec!["unconfirmed"]);
-        let no_pull = Some(PushCheck { online: true, pulled: false, at_ms: now });
-        assert_eq!(kinds(&readiness("en", &[], &[], no_pull, now)), vec!["unconfirmed"]);
+        assert_eq!(
+            kinds(&readiness("en", &[], &[], None, now)),
+            vec!["unconfirmed"]
+        );
+        let stale = Some(PushCheck {
+            online: true,
+            pulled: true,
+            at_ms: now - CHECK_FRESH_MS - 1,
+        });
+        assert_eq!(
+            kinds(&readiness("en", &[], &[], stale, now)),
+            vec!["unconfirmed"]
+        );
+        let no_pull = Some(PushCheck {
+            online: true,
+            pulled: false,
+            at_ms: now,
+        });
+        assert_eq!(
+            kinds(&readiness("en", &[], &[], no_pull, now)),
+            vec!["unconfirmed"]
+        );
         let ar = readiness("ar", &row("create_order", "pending", 3), &[], ok, now);
         assert!(!ar.blockers[0].label.contains("sales"), "arabic label");
     }
@@ -642,7 +734,10 @@ mod tests {
         core.store.mark_dead(seq, "boom").unwrap();
         assert_eq!(kinds(&core.reconfigure_readiness()), vec!["dead"]);
         core.store.mark_acked(seq, None).unwrap();
-        assert!(core.reconfigure_readiness().allowed, "acked rows do not block");
+        assert!(
+            core.reconfigure_readiness().allowed,
+            "acked rows do not block"
+        );
         let m = enqueue(&core, "lan_mirror");
         assert_eq!(kinds(&core.reconfigure_readiness()), vec!["lan_mirror"]);
         core.store.mark_acked(m, None).unwrap();
@@ -860,14 +955,21 @@ mod tests {
             token: None,
             authz: None,
         });
-        core.set_device_branch("00000000-0000-0000-0000-000000000001".into(), Some("Downtown".into())).unwrap();
-        core.set_device_printer(Some("10.0.0.9".into()), Some(9100), Some("star".into())).unwrap();
+        core.set_device_branch(
+            "00000000-0000-0000-0000-000000000001".into(),
+            Some("Downtown".into()),
+        )
+        .unwrap();
+        core.set_device_printer(Some("10.0.0.9".into()), Some(9100), Some("star".into()))
+            .unwrap();
         core.set_device_printer_paper(Some(384)).unwrap();
         core.set_device_scan_camera(Some("front".into())).unwrap();
         core.set_device_receipt_stub(false).unwrap();
         core.set_device_receipt_get_madar(false).unwrap();
         core.set_device_lan_hub(Some("10.0.0.2".into())).unwrap();
-        core.store.kv_put(crate::session::BUNDLE_KEY, r#"{"lan_secret":"00"}"#).unwrap();
+        core.store
+            .kv_put(crate::session::BUNDLE_KEY, r#"{"lan_secret":"00"}"#)
+            .unwrap();
         core.store.kv_put("catalog:menu", "[]").unwrap();
         core.store.blob_put("logo", b"png").unwrap();
         core.store.cursor_set("orders", 7).unwrap();
@@ -907,13 +1009,27 @@ mod tests {
             })
             .unwrap();
         // The integrity check may have queued its own kv stamp after boot.
-        assert!(non_empty.iter().all(|n| n == "sentry_outbox"), "rows left in {non_empty:?}");
+        assert!(
+            non_empty.iter().all(|n| n == "sentry_outbox"),
+            "rows left in {non_empty:?}"
+        );
         for d in ["images", "animations", "assets"] {
-            assert!(!dir.join(d).exists() || std::fs::read_dir(dir.join(d)).unwrap().next().is_none(), "{d} not empty");
+            assert!(
+                !dir.join(d).exists() || std::fs::read_dir(dir.join(d)).unwrap().next().is_none(),
+                "{d} not empty"
+            );
         }
         assert!(core.current_session().is_none());
-        assert!(core.store.kv_get(crate::session::BUNDLE_KEY).unwrap().is_none());
-        assert!(core.store.blob_get(crate::session::K_SESSION_BLOB).unwrap().is_none());
+        assert!(core
+            .store
+            .kv_get(crate::session::BUNDLE_KEY)
+            .unwrap()
+            .is_none());
+        assert!(core
+            .store
+            .blob_get(crate::session::K_SESSION_BLOB)
+            .unwrap()
+            .is_none());
         let new_id = core.store.kv_get("lan_device_id").unwrap().unwrap();
         assert_ne!(new_id, old_id);
         let cfg = core.device_config();
@@ -939,7 +1055,8 @@ mod tests {
         assert_eq!(core.device_config().scan_camera, None);
         core.set_device_scan_camera(Some("front".into())).unwrap();
         assert_eq!(core.device_config().scan_camera.as_deref(), Some("front"));
-        core.set_device_scan_camera(Some("sideways".into())).unwrap();
+        core.set_device_scan_camera(Some("sideways".into()))
+            .unwrap();
         assert_eq!(core.device_config().scan_camera, None);
     }
 
@@ -950,7 +1067,9 @@ mod tests {
         let (_dir, db) = temp_db();
         let core = core_at(&db);
         assert!(core.device_config().receipt_stub);
-        core.store.kv_put("device_config", r#"{"branch_id":"b1"}"#).unwrap();
+        core.store
+            .kv_put("device_config", r#"{"branch_id":"b1"}"#)
+            .unwrap();
         assert!(core.device_config().receipt_stub);
         core.set_device_receipt_stub(false).unwrap();
         assert!(!core.device_config().receipt_stub);
@@ -965,11 +1084,19 @@ mod tests {
         let (_dir, db) = temp_db();
         let core = core_at(&db);
         assert!(core.device_config().receipt_get_madar);
-        core.store.kv_put("device_config", r#"{"branch_id":"b1","hide_receipt_stub":false}"#).unwrap();
+        core.store
+            .kv_put(
+                "device_config",
+                r#"{"branch_id":"b1","hide_receipt_stub":false}"#,
+            )
+            .unwrap();
         assert!(core.device_config().receipt_get_madar);
         core.set_device_receipt_get_madar(false).unwrap();
         assert!(!core.device_config().receipt_get_madar);
-        assert!(core.device_config().receipt_stub, "the stub keeps its own setting");
+        assert!(
+            core.device_config().receipt_stub,
+            "the stub keeps its own setting"
+        );
         core.set_device_receipt_get_madar(true).unwrap();
         assert!(core.device_config().receipt_get_madar);
     }
@@ -985,19 +1112,31 @@ mod tests {
         core.set_device_receipt_get_madar(false).unwrap();
         let paid = core.device_config();
         assert!(!paid.receipt_footer_locked);
-        assert!(!paid.receipt_stub && !paid.receipt_get_madar, "Paid respects the device's choice");
+        assert!(
+            !paid.receipt_stub && !paid.receipt_get_madar,
+            "Paid respects the device's choice"
+        );
 
         core.remember_plan(Some("free"));
         let free = core.device_config();
         assert!(free.receipt_footer_locked);
-        assert!(free.receipt_stub && free.receipt_get_madar, "Free prints both");
+        assert!(
+            free.receipt_stub && free.receipt_get_madar,
+            "Free prints both"
+        );
         let stored = crate::device::load(&core.store);
-        assert!(stored.hide_receipt_stub && stored.hide_receipt_get_madar, "the stored flags are untouched");
+        assert!(
+            stored.hide_receipt_stub && stored.hide_receipt_get_madar,
+            "the stored flags are untouched"
+        );
 
         core.remember_plan(Some("paid"));
         let back = core.device_config();
         assert!(!back.receipt_footer_locked);
-        assert!(!back.receipt_stub && !back.receipt_get_madar, "an upgrade restores the device's choice");
+        assert!(
+            !back.receipt_stub && !back.receipt_get_madar,
+            "an upgrade restores the device's choice"
+        );
     }
 
     /// The printed receipt follows the same rule: a Free till with both lines
@@ -1007,12 +1146,24 @@ mod tests {
         use crate::receipt::PrinterBrand;
         let (_dir, db) = temp_db();
         let core = core_at(&db);
-        let print = || core.render_receipt(Default::default(), "Shop".into(), "EGP".into(), 48, PrinterBrand::Epson).len();
+        let print = || {
+            core.render_receipt(
+                Default::default(),
+                "Shop".into(),
+                "EGP".into(),
+                48,
+                PrinterBrand::Epson,
+            )
+            .len()
+        };
         let full = print();
         core.set_device_receipt_stub(false).unwrap();
         core.set_device_receipt_get_madar(false).unwrap();
         let bare = print();
-        assert!(bare < full, "Paid: the device's choice drops the footer ({bare} < {full})");
+        assert!(
+            bare < full,
+            "Paid: the device's choice drops the footer ({bare} < {full})"
+        );
         core.remember_plan(Some("free"));
         assert_eq!(print(), full, "Free: the footer prints anyway");
         core.remember_plan(Some("paid"));
@@ -1043,8 +1194,14 @@ mod tests {
         populate(&core, &dir);
         let old_id = core.store.kv_get("lan_device_id").unwrap().unwrap();
         // Crash right after the marker, before the store emptied.
-        let kept = Kept { printer: printer_only(&device::load(&core.store)) };
-        std::fs::write(marker_path(&db).unwrap(), serde_json::to_string(&kept).unwrap()).unwrap();
+        let kept = Kept {
+            printer: printer_only(&device::load(&core.store)),
+        };
+        std::fs::write(
+            marker_path(&db).unwrap(),
+            serde_json::to_string(&kept).unwrap(),
+        )
+        .unwrap();
         drop(core);
         let core = core_at(&db);
         assert_fresh(&core, &dir, &old_id);
@@ -1065,7 +1222,8 @@ mod tests {
         let core = core_at("");
         enqueue(&core, "create_order");
         core.store.kv_put("catalog:menu", "[]").unwrap();
-        core.store.inject_fault(0, crate::store::FaultKind::Interrupt { steps: 1 });
+        core.store
+            .inject_fault(0, crate::store::FaultKind::Interrupt { steps: 1 });
         let res = core.store.wipe_all(&[("device_config", "{}")]);
         core.store.clear_faults();
         if res.is_err() {

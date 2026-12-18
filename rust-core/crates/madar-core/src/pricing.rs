@@ -206,7 +206,8 @@ pub fn price_cart(input: PriceCartInput) -> PricedBreakdown {
     // service charge and tax never see them), then the discount on what is
     // left, then the engine. What THIS till decides is only which lines may
     // carry a reward or a comp: never both on one line.
-    let bill_lines: Vec<madar_money::bill::BillLine> = input.lines.iter().map(bill_line_of).collect();
+    let bill_lines: Vec<madar_money::bill::BillLine> =
+        input.lines.iter().map(bill_line_of).collect();
 
     // Discount, clamped to [0, subtotal] whatever its kind (doc 05 F8: a >100%
     // percentage must not drive the total negative; fixed is capped likewise).
@@ -282,7 +283,12 @@ mod tests {
     #[test]
     fn a_percentage_over_a_hundred_takes_the_whole_bill_and_no_more() {
         // 150% of 1000 is 1500; the bill is 1000, so the discount is 1000.
-        let b = price_cart(cart(vec![line(1000, 1)], DiscountKind::Percentage, 1.5, 0.14));
+        let b = price_cart(cart(
+            vec![line(1000, 1)],
+            DiscountKind::Percentage,
+            1.5,
+            0.14,
+        ));
         assert_eq!(b.discount_minor, 1000);
         assert_eq!(b.total_minor, 0);
         assert_eq!(b.tax_minor, 0);
@@ -290,7 +296,12 @@ mod tests {
 
     #[test]
     fn a_negative_percentage_is_no_discount_rather_than_a_surcharge() {
-        let b = price_cart(cart(vec![line(1000, 1)], DiscountKind::Percentage, -0.20, 0.0));
+        let b = price_cart(cart(
+            vec![line(1000, 1)],
+            DiscountKind::Percentage,
+            -0.20,
+            0.0,
+        ));
         assert_eq!(b.discount_minor, 0);
         assert_eq!(b.total_minor, 1000);
     }
@@ -334,7 +345,10 @@ mod tests {
             reward_units: 0,
             staff_comp_minor: 0,
             deal_minor: 0,
-            addons: vec![AddonSel { price_modifier: 250, quantity: 2 }],
+            addons: vec![AddonSel {
+                price_modifier: 250,
+                quantity: 2,
+            }],
             optionals: vec![],
         };
         let b = price_cart(cart(vec![l], DiscountKind::Fixed, 9999.0, 0.14));
@@ -360,7 +374,12 @@ mod tests {
     fn a_half_piastre_rounds_the_decimal_way_and_never_past_the_bill() {
         // 105 x 10% = 10.5 -> 11 (half away from zero), which is what the
         // server's Decimal does; a binary float would give 10.
-        let b = price_cart(cart(vec![line(105, 1)], DiscountKind::Percentage, 0.10, 0.0));
+        let b = price_cart(cart(
+            vec![line(105, 1)],
+            DiscountKind::Percentage,
+            0.10,
+            0.0,
+        ));
         assert_eq!(b.discount_minor, 11);
         assert_eq!(b.total_minor, 94);
         // And at the boundary the rounding can never overshoot the subtotal.
@@ -608,7 +627,7 @@ mod tests {
             PricedBreakdown {
                 subtotal_minor: 0,
                 reward_covered_minor: 0,
-            staff_comp_minor: 0,
+                staff_comp_minor: 0,
                 discount_minor: 0,
                 taxable_minor: 0,
                 tax_minor: 0,

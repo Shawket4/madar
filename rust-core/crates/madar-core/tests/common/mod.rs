@@ -32,7 +32,9 @@ pub fn route_of(line: &str) -> String {
     let path: Vec<String> = path
         .split('/')
         .map(|seg| {
-            if uuid::Uuid::parse_str(seg).is_ok() || (!seg.is_empty() && seg.chars().all(|c| c.is_ascii_digit())) {
+            if uuid::Uuid::parse_str(seg).is_ok()
+                || (!seg.is_empty() && seg.chars().all(|c| c.is_ascii_digit()))
+            {
                 ":id".to_string()
             } else {
                 seg.to_string()
@@ -42,12 +44,17 @@ pub fn route_of(line: &str) -> String {
     format!("{method} {}", path.join("/"))
 }
 
-static RAW_REQUESTS: std::sync::Mutex<BTreeMap<String, usize>> = std::sync::Mutex::new(BTreeMap::new());
+static RAW_REQUESTS: std::sync::Mutex<BTreeMap<String, usize>> =
+    std::sync::Mutex::new(BTreeMap::new());
 
 fn count_request(line: &str) {
     *REQUESTS.lock().unwrap().entry(route_of(line)).or_default() += 1;
     let mut parts = line.split_whitespace();
-    let raw = format!("{} {}", parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let raw = format!(
+        "{} {}",
+        parts.next().unwrap_or(""),
+        parts.next().unwrap_or("")
+    );
     *RAW_REQUESTS.lock().unwrap().entry(raw).or_default() += 1;
 }
 
@@ -84,7 +91,9 @@ impl Proxy {
         tokio::spawn(async move {
             let mut held = Vec::new();
             loop {
-                let Ok((mut client, _)) = listener.accept().await else { return };
+                let Ok((mut client, _)) = listener.accept().await else {
+                    return;
+                };
                 if hung.load(Ordering::SeqCst) {
                     held.push(client);
                     continue;
@@ -96,7 +105,9 @@ impl Proxy {
                 let upstream = upstream.clone();
                 let mut cut_rx = cut_tx.subscribe();
                 tokio::spawn(async move {
-                    let Ok(server) = tokio::net::TcpStream::connect(&upstream).await else { return };
+                    let Ok(server) = tokio::net::TcpStream::connect(&upstream).await else {
+                        return;
+                    };
                     let (mut cr, mut cw) = client.into_split();
                     let (mut sr, mut sw) = server.into_split();
                     let up = async move {
@@ -149,7 +160,12 @@ impl Proxy {
                 });
             }
         });
-        Proxy { base, online, hang, cut }
+        Proxy {
+            base,
+            online,
+            hang,
+            cut,
+        }
     }
 
     /// Pull the cable: new connections are refused and live ones (the SSE
@@ -223,7 +239,12 @@ pub async fn fixture(tellers: usize) -> Fixture {
         .expect("insert teller");
         out.push((id, name));
     }
-    Fixture { base: env("MADAR_OB_BASE"), branch, db, tellers: out }
+    Fixture {
+        base: env("MADAR_OB_BASE"),
+        branch,
+        db,
+        tellers: out,
+    }
 }
 
 pub async fn signed_in(base: &str, db_path: &str, teller: &str, branch: &str) -> Arc<MadarCore> {
@@ -231,7 +252,13 @@ pub async fn signed_in(base: &str, db_path: &str, teller: &str, branch: &str) ->
 }
 
 /// [`signed_in`] with a PIN other than the fixture's shared "1234".
-pub async fn signed_in_pin(base: &str, db_path: &str, teller: &str, branch: &str, pin: &str) -> Arc<MadarCore> {
+pub async fn signed_in_pin(
+    base: &str,
+    db_path: &str,
+    teller: &str,
+    branch: &str,
+    pin: &str,
+) -> Arc<MadarCore> {
     signed_in_pin_as(base, db_path, teller, branch, pin, None).await
 }
 
@@ -275,7 +302,9 @@ pub async fn signed_in_pin_as(
             })
             .await
         {
-            Err(madar_core::error::CoreError::Server { status: 429, .. }) if Instant::now() < deadline => {
+            Err(madar_core::error::CoreError::Server { status: 429, .. })
+                if Instant::now() < deadline =>
+            {
                 tokio::time::sleep(Duration::from_secs(3)).await;
             }
             other => break other.expect("sign in"),
@@ -295,7 +324,10 @@ pub async fn core_at(base: &str, db_path: &str, teller: &str, branch: &str) -> A
 
 pub fn temp_db(tag: &str) -> String {
     std::env::temp_dir()
-        .join(format!("madar_ob_it_{tag}_{}.sqlite", uuid::Uuid::new_v4().simple()))
+        .join(format!(
+            "madar_ob_it_{tag}_{}.sqlite",
+            uuid::Uuid::new_v4().simple()
+        ))
         .to_string_lossy()
         .into_owned()
 }
@@ -316,7 +348,13 @@ pub async fn sell(core: &MadarCore, qty: usize, method_id: &str, tendered: i64) 
         .find(|i| i.base_price_minor > 0)
         .expect("a priced menu item");
     for _ in 0..qty {
-        core.cart_add(None, item.id.clone(), item.name.clone(), item.base_price_minor).expect("add");
+        core.cart_add(
+            None,
+            item.id.clone(),
+            item.name.clone(),
+            item.base_price_minor,
+        )
+        .expect("add");
     }
     let r = core
         .checkout(
@@ -352,7 +390,12 @@ pub async fn settle(core: &MadarCore, max_secs: u64) {
     let mut s = core.sync_now().await.expect("sync");
     let mut last_kick = Instant::now();
     loop {
-        assert_eq!(s.dead_outbox, 0, "nothing dead-letters: {s:?}\n{:#?}", core.list_outbox());
+        assert_eq!(
+            s.dead_outbox,
+            0,
+            "nothing dead-letters: {s:?}\n{:#?}",
+            core.list_outbox()
+        );
         if s.pending_outbox == 0 && s.freshness.state == "fresh" {
             return;
         }
@@ -384,7 +427,10 @@ pub fn figures(r: &TillReportView) -> BTreeMap<String, i64> {
         ("cash_movements_net", r.cash_movements_net_minor),
         ("cash_in", r.cash_in_minor),
         ("cash_out", r.cash_out_minor),
-        ("closing_declared", r.closing_cash_declared_minor.unwrap_or(-1)),
+        (
+            "closing_declared",
+            r.closing_cash_declared_minor.unwrap_or(-1),
+        ),
     ] {
         m.insert(k.to_string(), v);
     }
@@ -406,7 +452,10 @@ pub async fn server_report(fx: &Fixture, teller: &str, till_id: &str) -> TillRep
     for attempt in 0..60 {
         match probe.till_report_for(till_id.to_string()).await {
             Ok(r) if r.from_server => return r,
-            other => eprintln!("server report attempt {attempt}: not from the server yet ({:?})", other.map(|r| r.from_server)),
+            other => eprintln!(
+                "server report attempt {attempt}: not from the server yet ({:?})",
+                other.map(|r| r.from_server)
+            ),
         }
         tokio::time::sleep(Duration::from_secs(3)).await;
     }
@@ -438,7 +487,8 @@ pub async fn close_with_count(core: &MadarCore) -> TillReportView {
         })
         .collect();
     let before = core.till_report().await.expect("report before close");
-    core.close_till(preview.expected_cash_minor, None, recon).await.expect("close");
+    core.close_till(preview.expected_cash_minor, None, recon)
+        .await
+        .expect("close");
     before
 }
-

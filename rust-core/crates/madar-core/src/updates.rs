@@ -45,8 +45,8 @@ use crate::error;
 /// manager). Rotating it needs one release signed with the OLD key that
 /// carries the NEW one.
 pub const UPDATE_PUBLIC_KEY: [u8; 32] = [
-    0xcb, 0x7d, 0xa5, 0xa0, 0xa7, 0x5c, 0xb9, 0xe5, 0x14, 0x57, 0x2a, 0x4c, 0x8b, 0x5d, 0x9c, 0x4c, 0x9c, 0x92,
-    0xcd, 0x18, 0xde, 0x66, 0x05, 0x7e, 0xc2, 0x5b, 0x36, 0x07, 0x1c, 0x21, 0xc1, 0xd7,
+    0xcb, 0x7d, 0xa5, 0xa0, 0xa7, 0x5c, 0xb9, 0xe5, 0x14, 0x57, 0x2a, 0x4c, 0x8b, 0x5d, 0x9c, 0x4c,
+    0x9c, 0x92, 0xcd, 0x18, 0xde, 0x66, 0x05, 0x7e, 0xc2, 0x5b, 0x36, 0x07, 0x1c, 0x21, 0xc1, 0xd7,
 ];
 /// Where releases are published.
 pub const DEFAULT_BASE: &str = "https://downloads.madar-pos.cloud";
@@ -176,7 +176,9 @@ impl Paths {
         let exe = std::env::current_exe().ok()?;
         let install_dir = exe.parent()?.to_path_buf();
         let exe_name = exe.file_name()?.to_str()?.to_string();
-        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).filter(|p| p.is_absolute());
+        let local = std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute());
         let root = match local {
             Some(l) if same_volume(&l, &install_dir) => l.join("Madar").join(app),
             _ => match install_dir.parent() {
@@ -184,7 +186,11 @@ impl Paths {
                 None => data_dir.join("updates"),
             },
         };
-        Some(Self { install_dir, exe_name, root })
+        Some(Self {
+            install_dir,
+            exe_name,
+            root,
+        })
     }
 
     pub fn staged(&self) -> PathBuf {
@@ -255,7 +261,10 @@ pub fn is_mandatory(r: &Release, version: &str, server_requires: bool) -> bool {
     let cur = parse_version(version).unwrap_or((0, 0, 0));
     r.mandatory
         || server_requires
-        || r.min_supported_version.as_deref().and_then(parse_version).is_some_and(|m| cur < m)
+        || r.min_supported_version
+            .as_deref()
+            .and_then(parse_version)
+            .is_some_and(|m| cur < m)
 }
 
 fn hex_decode(s: &str) -> Option<Vec<u8>> {
@@ -263,7 +272,10 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) {
         return None;
     }
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -273,15 +285,19 @@ fn hex(bytes: &[u8]) -> String {
 /// The release a channel file carries, once its signature checks out.
 pub fn verify_channel(body: &[u8], key: &[u8; 32]) -> Result<Release, &'static str> {
     let f: ChannelFile = serde_json::from_slice(body).map_err(|_| "malformed")?;
-    let sig: [u8; 64] = hex_decode(&f.signature).and_then(|v| v.try_into().ok()).ok_or("bad_signature")?;
+    let sig: [u8; 64] = hex_decode(&f.signature)
+        .and_then(|v| v.try_into().ok())
+        .ok_or("bad_signature")?;
     let vk = VerifyingKey::from_bytes(key).map_err(|_| "bad_signature")?;
-    vk.verify_strict(f.release.as_bytes(), &Signature::from_bytes(&sig)).map_err(|_| "bad_signature")?;
+    vk.verify_strict(f.release.as_bytes(), &Signature::from_bytes(&sig))
+        .map_err(|_| "bad_signature")?;
     serde_json::from_str(&f.release).map_err(|_| "malformed")
 }
 
 fn base_is_loopback(base: &str) -> bool {
     ["http://127.0.0.1", "http://localhost"].iter().any(|p| {
-        base.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with(':') || rest.starts_with('/'))
+        base.strip_prefix(p)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(':') || rest.starts_with('/'))
     })
 }
 
@@ -302,7 +318,9 @@ pub fn resolve_base(host_base: &str) -> String {
 /// The release's file under `base`: the signed URL's path, which must sit
 /// under `/files/` and never climb.
 pub fn download_url(base: &str, signed_url: &str) -> Option<String> {
-    let rest = signed_url.strip_prefix("https://").or_else(|| signed_url.strip_prefix("http://"))?;
+    let rest = signed_url
+        .strip_prefix("https://")
+        .or_else(|| signed_url.strip_prefix("http://"))?;
     let path = &rest[rest.find('/')?..];
     let ok = path.starts_with("/files/")
         && !path.split('/').any(|s| s == ".." || s == ".")
@@ -317,10 +335,18 @@ pub fn install_problem_in(p: &Paths, shell_folders: &[PathBuf]) -> Option<&'stat
     if !p.install_dir.join(&p.exe_name).is_file() {
         return Some("no_exe");
     }
-    if !p.install_dir.components().any(|c| matches!(c, Component::Normal(_))) {
+    if !p
+        .install_dir
+        .components()
+        .any(|c| matches!(c, Component::Normal(_)))
+    {
         return Some("unsafe_folder");
     }
-    let norm = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    let norm = |p: &Path| {
+        p.to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_lowercase()
+    };
     let me = norm(&p.install_dir);
     if shell_folders.iter().any(|f| norm(f) == me) {
         return Some("unsafe_folder");
@@ -331,7 +357,13 @@ pub fn install_problem_in(p: &Paths, shell_folders: &[PathBuf]) -> Option<&'stat
 /// [`install_problem_in`] against this user's shell folders.
 pub fn install_problem(p: &Paths) -> Option<&'static str> {
     let mut folders = Vec::new();
-    for var in ["USERPROFILE", "OneDrive", "OneDriveConsumer", "OneDriveCommercial", "PUBLIC"] {
+    for var in [
+        "USERPROFILE",
+        "OneDrive",
+        "OneDriveConsumer",
+        "OneDriveCommercial",
+        "PUBLIC",
+    ] {
         if let Some(base) = std::env::var_os(var).map(PathBuf::from) {
             for sub in ["Desktop", "Documents", "Downloads"] {
                 folders.push(base.join(sub));
@@ -472,7 +504,10 @@ impl Updater {
     /// An updater trusting `key` (tests pass a throwaway one).
     pub fn with_key(key: [u8; 32]) -> Self {
         Self {
-            st: Mutex::new(State { phase: "off", ..Default::default() }),
+            st: Mutex::new(State {
+                phase: "off",
+                ..Default::default()
+            }),
             busy: tokio::sync::Mutex::new(()),
             key,
             http: Mutex::new(None),
@@ -488,7 +523,8 @@ impl Updater {
     /// knows the store can write it, and a second try (its migration already
     /// done) usually boots.
     pub fn set_newer_store(&self, yes: bool) {
-        self.newer_store.store(yes, std::sync::atomic::Ordering::SeqCst);
+        self.newer_store
+            .store(yes, std::sync::atomic::Ordering::SeqCst);
     }
 
     fn st(&self) -> std::sync::MutexGuard<'_, State> {
@@ -509,7 +545,9 @@ impl Updater {
                 .ok()
                 .and_then(|t| serde_json::from_str::<LastResult>(&t).ok())
                 .map(|r| (r.result, r.detail));
-            let staged = fs::read_to_string(p.staged_json()).ok().and_then(|t| serde_json::from_str::<Release>(&t).ok());
+            let staged = fs::read_to_string(p.staged_json())
+                .ok()
+                .and_then(|t| serde_json::from_str::<Release>(&t).ok());
             match staged {
                 Some(r)
                     if is_newer(&r, &host.version, host.build)
@@ -526,7 +564,10 @@ impl Updater {
         st.host = Some(host.clone());
         st.paths = paths.clone();
         drop(st);
-        self.log(&format!("start {}+{} beta={}", host.version, host.build, host.beta));
+        self.log(&format!(
+            "start {}+{} beta={}",
+            host.version, host.build, host.beta
+        ));
     }
 
     pub fn set_beta(&self, beta: bool) {
@@ -551,7 +592,13 @@ impl Updater {
             version: r.map(|r| r.version.clone()),
             build: r.map(|r| r.build as i64),
             notes: r
-                .map(|r| if arabic && !r.notes.ar.trim().is_empty() { r.notes.ar.clone() } else { r.notes.en.clone() })
+                .map(|r| {
+                    if arabic && !r.notes.ar.trim().is_empty() {
+                        r.notes.ar.clone()
+                    } else {
+                        r.notes.en.clone()
+                    }
+                })
                 .unwrap_or_default(),
             mandatory: match (r, &host) {
                 (Some(r), Some(h)) => is_mandatory(r, &h.version, server),
@@ -628,8 +675,12 @@ impl Updater {
         let now = now_iso();
         match outcome {
             Ok(None) => self.settle(was, "up_to_date", None),
-            Ok(Some(r)) if r.app != host.app || r.platform != "windows" => self.settle(was, "error", Some("wrong_app")),
-            Ok(Some(r)) if !is_newer(&r, &host.version, host.build) => self.settle(was, "up_to_date", None),
+            Ok(Some(r)) if r.app != host.app || r.platform != "windows" => {
+                self.settle(was, "error", Some("wrong_app"))
+            }
+            Ok(Some(r)) if !is_newer(&r, &host.version, host.build) => {
+                self.settle(was, "up_to_date", None)
+            }
             Ok(Some(r))
                 if paths.bad_marker(&r.version, r.build).exists()
                     && !self.newer_store.load(std::sync::atomic::Ordering::SeqCst) =>
@@ -643,9 +694,16 @@ impl Updater {
                         r.version, r.build
                     ));
                 }
-                let same = self.st().release.as_ref().is_some_and(|s| s.version == r.version && s.build == r.build);
+                let same = self
+                    .st()
+                    .release
+                    .as_ref()
+                    .is_some_and(|s| s.version == r.version && s.build == r.build);
                 if !(was == "ready" && same) {
-                    self.log(&format!("available {}+{} ({} bytes)", r.version, r.build, r.size));
+                    self.log(&format!(
+                        "available {}+{} ({} bytes)",
+                        r.version, r.build, r.size
+                    ));
                     self.set(|st| {
                         st.phase = "available";
                         st.downloaded = 0;
@@ -693,7 +751,9 @@ impl Updater {
             s => return Err(format!("http_{s}")),
         }
         let body = resp.bytes().await.map_err(|_| "offline".to_string())?;
-        verify_channel(&body, &self.key_for(base)).map(Some).map_err(str::to_string)
+        verify_channel(&body, &self.key_for(base))
+            .map(Some)
+            .map_err(str::to_string)
     }
 
     /// Download, check and stage the available release. Resumes a cut-off
@@ -704,7 +764,12 @@ impl Updater {
         };
         let (host, paths, release, phase) = {
             let st = self.st();
-            (st.host.clone(), st.paths.clone(), st.release.clone(), st.phase)
+            (
+                st.host.clone(),
+                st.paths.clone(),
+                st.release.clone(),
+                st.phase,
+            )
         };
         let (Some(host), Some(paths), Some(r)) = (host, paths, release) else {
             return self.status(false);
@@ -733,7 +798,10 @@ impl Updater {
             }
         }
         let have = fs::metadata(&part).map(|m| m.len()).unwrap_or(0);
-        self.log(&format!("download {}+{} from {url} (have {have})", r.version, r.build));
+        self.log(&format!(
+            "download {}+{} from {url} (have {have})",
+            r.version, r.build
+        ));
         self.set(|st| {
             st.phase = "downloading";
             st.detail = None;
@@ -743,7 +811,11 @@ impl Updater {
             Ok(c) => c,
             Err(_) => return self.fail("available", "offline"),
         };
-        if let Err(code) = fetch_resumable(&client, &url, &part, r.size, &|n| self.set(|st| st.downloaded = n)).await {
+        if let Err(code) = fetch_resumable(&client, &url, &part, r.size, &|n| {
+            self.set(|st| st.downloaded = n)
+        })
+        .await
+        {
             self.log(&format!("download stopped: {code}"));
             if code == "size_mismatch" {
                 let _ = fs::remove_file(&part);
@@ -798,7 +870,11 @@ impl Updater {
             return Err("no_updater_in_build".into());
         }
         let helper = paths.helper();
-        let copied = helper.parent().map(fs::create_dir_all).unwrap_or(Ok(())).and_then(|()| fs::copy(&src, &helper));
+        let copied = helper
+            .parent()
+            .map(fs::create_dir_all)
+            .unwrap_or(Ok(()))
+            .and_then(|()| fs::copy(&src, &helper));
         if let Err(e) = copied {
             self.log(&format!("helper copy failed: {e}"));
             return Err("helper_copy_failed".into());
@@ -825,7 +901,10 @@ impl Updater {
             .stderr(std::process::Stdio::null());
         match spawn_detached(&mut cmd) {
             Ok(pid) => {
-                self.log(&format!("helper {pid} started ({mode}) for {}+{}", r.version, r.build));
+                self.log(&format!(
+                    "helper {pid} started ({mode}) for {}+{}",
+                    r.version, r.build
+                ));
                 Ok(())
             }
             Err(e) => {
@@ -851,10 +930,15 @@ impl Updater {
 
     /// One line in `<root>/update.log` (kept under ~512 KB, one old copy).
     pub fn log(&self, line: &str) {
-        let Some(p) = self.st().paths.clone() else { return };
+        let Some(p) = self.st().paths.clone() else {
+            return;
+        };
         let file = p.log_file();
         let _ = fs::create_dir_all(&p.root);
-        if fs::metadata(&file).map(|m| m.len() > LOG_MAX).unwrap_or(false) {
+        if fs::metadata(&file)
+            .map(|m| m.len() > LOG_MAX)
+            .unwrap_or(false)
+        {
             let _ = fs::rename(&file, p.root.join("update.log.1"));
         }
         if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&file) {
@@ -1017,13 +1101,37 @@ impl crate::MadarCore {
     /// Windows release build (the host knows); anything else stays `off`.
     /// An enabled build also tells the API it understands "update required"
     /// (`X-Madar-Capabilities`), so the server may refuse it with a 426.
-    pub fn update_configure(&self, app: String, version: String, build: i64, enabled: bool) -> UpdateStatusView {
-        let data_dir = Path::new(&self.config.db_path).parent().map(Path::to_path_buf).unwrap_or_default();
-        let paths = if enabled && cfg!(windows) { Paths::detect(&app, &data_dir) } else { None };
-        let beta = self.store.kv_get(K_BETA).ok().flatten().is_some_and(|v| v == "true");
+    pub fn update_configure(
+        &self,
+        app: String,
+        version: String,
+        build: i64,
+        enabled: bool,
+    ) -> UpdateStatusView {
+        let data_dir = Path::new(&self.config.db_path)
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        let paths = if enabled && cfg!(windows) {
+            Paths::detect(&app, &data_dir)
+        } else {
+            None
+        };
+        let beta = self
+            .store
+            .kv_get(K_BETA)
+            .ok()
+            .flatten()
+            .is_some_and(|v| v == "true");
         let on = paths.is_some();
         self.updates.configure(
-            Host { app, version, build: build.max(0) as u64, base: DEFAULT_BASE.to_string(), beta },
+            Host {
+                app,
+                version,
+                build: build.max(0) as u64,
+                base: DEFAULT_BASE.to_string(),
+                beta,
+            },
             paths,
         );
         self.updates.set_newer_store(self.store.future_schema());
@@ -1050,7 +1158,12 @@ impl crate::MadarCore {
 
     /// Start the helper; the host exits right after `Ok`.
     pub fn update_apply(&self, restart: bool) -> error::CoreResult<()> {
-        self.updates.apply(restart).map_err(|detail| error::CoreError::Validation { field: "update".into(), detail })
+        self.updates
+            .apply(restart)
+            .map_err(|detail| error::CoreError::Validation {
+                field: "update".into(),
+                detail,
+            })
     }
 
     pub fn update_note_boot_ok(&self) {
@@ -1063,9 +1176,12 @@ impl crate::MadarCore {
 
     /// The per-till beta switch (pre-release tags), kept in the store.
     pub fn update_set_beta(&self, beta: bool) -> UpdateStatusView {
-        let _ = self.store.kv_put(K_BETA, if beta { "true" } else { "false" });
+        let _ = self
+            .store
+            .kv_put(K_BETA, if beta { "true" } else { "false" });
         self.updates.set_beta(beta);
-        self.updates.log(&format!("channel {}", if beta { "beta" } else { "stable" }));
+        self.updates
+            .log(&format!("channel {}", if beta { "beta" } else { "stable" }));
         self.update_status()
     }
 
@@ -1080,7 +1196,9 @@ impl crate::MadarCore {
         self.store
             .kv_list_prefix(crate::cart::K_CART)
             .map(|rows| {
-                rows.iter().any(|(_, v)| serde_json::from_str::<Vec<serde_json::Value>>(v).is_ok_and(|l| !l.is_empty()))
+                rows.iter().any(|(_, v)| {
+                    serde_json::from_str::<Vec<serde_json::Value>>(v).is_ok_and(|l| !l.is_empty())
+                })
             })
             .unwrap_or(false)
     }
@@ -1088,7 +1206,10 @@ impl crate::MadarCore {
     /// "Restart now" may be offered: no order in progress and no till open
     /// on this device.
     pub fn update_safe_to_restart(&self) -> bool {
-        let till_open = crate::till::current(&self.store).ok().flatten().is_some_and(|t| t.is_open);
+        let till_open = crate::till::current(&self.store)
+            .ok()
+            .flatten()
+            .is_some_and(|t| t.is_open);
         !till_open && !self.update_order_in_progress()
     }
 }

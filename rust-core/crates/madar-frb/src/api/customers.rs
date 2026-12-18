@@ -6,9 +6,12 @@ use crate::api::bridge::MadarBridge;
 use crate::api::error::MadarError;
 
 pub use madar_core::customer_profile::{
-    CustomerPageView, CustomerProfileView, CustomerRowView, ProfileInsightView, ProfileLineView, ProfilePickView,
+    CustomerPageView, CustomerProfileView, CustomerRowView, ProfileInsightView, ProfileLineView,
+    ProfilePickView,
 };
-pub use madar_core::customers::{BalanceCardView, CustomerAddressView, CustomerBalanceView, CustomerView};
+pub use madar_core::customers::{
+    BalanceCardView, CustomerAddressView, CustomerBalanceView, CustomerView,
+};
 
 use crate::api::cart::AddonSelection;
 
@@ -193,15 +196,27 @@ impl MadarBridge {
     /// Kept on the device, carried by the bill's settle, and by its fire while
     /// that is still queued. Needs `customers.attach`.
     #[frb(sync)]
-    pub fn set_ticket_customer(&self, ticket_id: String, customer_id: Option<String>) -> Result<(), MadarError> {
-        self.inner.set_ticket_customer(ticket_id, customer_id).map_err(MadarError::from)
+    pub fn set_ticket_customer(
+        &self,
+        ticket_id: String,
+        customer_id: Option<String>,
+    ) -> Result<(), MadarError> {
+        self.inner
+            .set_ticket_customer(ticket_id, customer_id)
+            .map_err(MadarError::from)
     }
 
     /// A customer's saved addresses, most used first. ONLINE, and only when a
     /// person opens the card; needs `customers.addresses.view`. Offline it
     /// fails with a worded error the card shows in place of the list.
-    pub async fn customer_addresses(&self, customer_id: String) -> Result<Vec<CustomerAddressView>, MadarError> {
-        self.inner.customer_addresses(customer_id).await.map_err(MadarError::from)
+    pub async fn customer_addresses(
+        &self,
+        customer_id: String,
+    ) -> Result<Vec<CustomerAddressView>, MadarError> {
+        self.inner
+            .customer_addresses(customer_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Customers matching a name or phone digits, best first. Offline.
@@ -220,8 +235,13 @@ impl MadarBridge {
     /// (offline too, marked "as of" when stale). `None` for a non-member or
     /// where the server sends no balance.
     #[frb(sync)]
-    pub fn customer_balance(&self, customer_id: String) -> Result<Option<CustomerBalanceView>, MadarError> {
-        self.inner.customer_balance(customer_id).map_err(MadarError::from)
+    pub fn customer_balance(
+        &self,
+        customer_id: String,
+    ) -> Result<Option<CustomerBalanceView>, MadarError> {
+        self.inner
+            .customer_balance(customer_id)
+            .map_err(MadarError::from)
     }
 
     /// Add a customer; usable at once, synced through the queue.
@@ -231,49 +251,78 @@ impl MadarBridge {
         name: String,
         phone: Option<String>,
     ) -> Result<CustomerView, MadarError> {
-        self.inner.create_customer(name, phone).map_err(MadarError::from)
+        self.inner
+            .create_customer(name, phone)
+            .map_err(MadarError::from)
     }
 
     /// The customer this till holds under a phone number, however typed:
     /// "New customer" offers them instead of adding a second one.
     #[frb(sync)]
     pub fn customer_with_phone(&self, phone: String) -> Result<Option<CustomerView>, MadarError> {
-        self.inner.customer_with_phone(phone).map_err(MadarError::from)
+        self.inner
+            .customer_with_phone(phone)
+            .map_err(MadarError::from)
     }
 
     /// The customer a scanned loyalty member IS, from the till's list — so a
     /// scan attaches the person, not just a balance. `None` when the list does
     /// not hold them.
     #[frb(sync)]
-    pub fn customer_for_member(&self, member_id: String) -> Result<Option<CustomerView>, MadarError> {
-        self.inner.customer_for_member(member_id).map_err(MadarError::from)
+    pub fn customer_for_member(
+        &self,
+        member_id: String,
+    ) -> Result<Option<CustomerView>, MadarError> {
+        self.inner
+            .customer_for_member(member_id)
+            .map_err(MadarError::from)
     }
 
     /// Attach a customer to a sale already rung (a settled bill by its ticket
     /// id, a finalized online order, a sale in the history), or take them off
     /// with `None`. Offline: queued behind the sale. True while still queued.
     #[frb(sync)]
-    pub fn attach_customer(&self, order_id: String, customer_id: Option<String>) -> Result<bool, MadarError> {
-        self.inner.attach_customer(order_id, customer_id).map_err(MadarError::from)
+    pub fn attach_customer(
+        &self,
+        order_id: String,
+        customer_id: Option<String>,
+    ) -> Result<bool, MadarError> {
+        self.inner
+            .attach_customer(order_id, customer_id)
+            .map_err(MadarError::from)
     }
 
     /// The customer on a rung sale, by any of its ids. Offline.
     #[frb(sync)]
     pub fn order_customer(&self, order_id: String) -> Result<Option<CustomerView>, MadarError> {
-        self.inner.order_customer(order_id).map_err(MadarError::from)
+        self.inner
+            .order_customer(order_id)
+            .map_err(MadarError::from)
     }
     /// A page of the Customers table: every customer this till holds, most
     /// recent first, narrowed by a name or phone search. Offline. Off the UI
     /// thread: it reads the whole list.
-    pub fn customers_page(&self, query: String, offset: u32, limit: u32) -> Result<CustomerPageView, MadarError> {
-        self.inner.customers_page(query, offset, limit).map_err(MadarError::from)
+    pub fn customers_page(
+        &self,
+        query: String,
+        offset: u32,
+        limit: u32,
+    ) -> Result<CustomerPageView, MadarError> {
+        self.inner
+            .customers_page(query, offset, limit)
+            .map_err(MadarError::from)
     }
 
     /// A customer's profile: figures, their usual, favourites coloured by how
     /// strong the habit is, and what is worth knowing. Offline. `None` when
     /// this till does not hold them. Off the UI thread.
-    pub fn customer_profile(&self, customer_id: String) -> Result<Option<CustomerProfileView>, MadarError> {
-        self.inner.customer_profile(customer_id).map_err(MadarError::from)
+    pub fn customer_profile(
+        &self,
+        customer_id: String,
+    ) -> Result<Option<CustomerProfileView>, MadarError> {
+        self.inner
+            .customer_profile(customer_id)
+            .map_err(MadarError::from)
     }
 
     /// Edit a customer's name and/or phone (`None` leaves it; an empty phone
@@ -286,6 +335,8 @@ impl MadarBridge {
         name: Option<String>,
         phone: Option<String>,
     ) -> Result<CustomerView, MadarError> {
-        self.inner.update_customer(customer_id, name, phone).map_err(MadarError::from)
+        self.inner
+            .update_customer(customer_id, name, phone)
+            .map_err(MadarError::from)
     }
 }

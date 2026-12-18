@@ -41,7 +41,11 @@ pub enum ServeAsk {
 /// The rule from the branch's settings row. At the handover needs the order
 /// flow: without a handover to ask at, the till asks at Charge. A server
 /// older than the rule sends only the old switch, which meant at Charge.
-pub fn serve_ask_of(serve_pick: Option<&str>, old_switch: Option<bool>, order_flow_on: bool) -> ServeAsk {
+pub fn serve_ask_of(
+    serve_pick: Option<&str>,
+    old_switch: Option<bool>,
+    order_flow_on: bool,
+) -> ServeAsk {
     match serve_pick {
         Some("at_handover") if order_flow_on => ServeAsk::AtHandover,
         Some("at_handover" | "at_charge") => ServeAsk::AtCharge,
@@ -147,7 +151,11 @@ pub fn eligible(rows: &[Value]) -> Vec<PickPerson> {
 
 /// The clock-ins are worth trusting: the stream is live, or the last
 /// successful pull was under [`FRESH_FEED_MINUTES`] ago. Never pulled is stale.
-pub fn feed_fresh(realtime_live: bool, last_ok: Option<OffsetDateTime>, now: OffsetDateTime) -> bool {
+pub fn feed_fresh(
+    realtime_live: bool,
+    last_ok: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> bool {
     realtime_live
         || last_ok.is_some_and(|at| now - at < madar_time::Duration::minutes(FRESH_FEED_MINUTES))
 }
@@ -512,8 +520,8 @@ mod tests {
 mod core_tests {
     use super::*;
     use crate::checkout::{CheckoutCommand, CheckoutInput};
-    use madar_time::ext::InstantExt;
     use crate::testkit::{self, Stub, StubResponse, BRANCH, TELLER};
+    use madar_time::ext::InstantExt;
     use serde_json::json;
 
     const MONA: &str = "00000000-0000-0000-0000-00000000a001";
@@ -1176,9 +1184,16 @@ mod core_tests {
         let draft = two_people(&lines);
         let view = core.serve_split_view(lines.clone(), draft.clone(), 0);
         assert!(view.ready && view.split);
-        assert_eq!(view.lead.as_deref(), Some(MONA), "two lattes outweigh the rest");
         assert_eq!(
-            view.people.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            view.lead.as_deref(),
+            Some(MONA),
+            "two lattes outweigh the rest"
+        );
+        assert_eq!(
+            view.people
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
             vec!["Mona", "Karim"]
         );
 
@@ -1194,7 +1209,11 @@ mod core_tests {
         let (cmd, row) = sale(&core, &receipt.local_order_id);
         let r = &cmd.request;
         assert_eq!(r.sold_by, Some(Some(uuid::Uuid::parse_str(MONA).unwrap())));
-        let wire = r.serve_split.clone().flatten().expect("the split rides the sale");
+        let wire = r
+            .serve_split
+            .clone()
+            .flatten()
+            .expect("the split rides the sale");
         // (the line's place in `items`, who served it and how many units)
         type ByLine = (Option<u32>, Vec<(String, i32)>);
         let by_line: Vec<ByLine> = wire
@@ -1231,7 +1250,10 @@ mod core_tests {
                 .unwrap()
         };
         assert_eq!(shares[0]["name"], "Mona", "largest first");
-        assert_eq!((part(MONA, "subtotal"), part(KARIM, "subtotal")), (9_000, 7_850));
+        assert_eq!(
+            (part(MONA, "subtotal"), part(KARIM, "subtotal")),
+            (9_000, 7_850)
+        );
         for k in ["subtotal", "tax", "total"] {
             let order_key = match k {
                 "tax" => "tax_amount",
@@ -1284,8 +1306,16 @@ mod core_tests {
                 .unwrap_err(),
             serve_split::SPLIT_NOT_WHOLE,
         );
-        assert_eq!(core.store.pending().unwrap().len(), before, "nothing queued");
-        assert_eq!(core.serve_lines_cart(None).unwrap().len(), 2, "the cart is kept");
+        assert_eq!(
+            core.store.pending().unwrap().len(),
+            before,
+            "nothing queued"
+        );
+        assert_eq!(
+            core.serve_lines_cart(None).unwrap().len(),
+            2,
+            "the cart is kept"
+        );
     }
 
     #[tokio::test]
@@ -1304,7 +1334,11 @@ mod core_tests {
         );
         // The teller gives Karim more; it no longer adds up: refused.
         let off = serve_split::set_tip(&lines, &draft, 1_000, KARIM, 800);
-        assert!(!core.serve_split_view(lines.clone(), off.clone(), 1_000).ready);
+        assert!(
+            !core
+                .serve_split_view(lines.clone(), off.clone(), 1_000)
+                .ready
+        );
         split_refused(
             core.checkout(None, split_input(MONA, off.clone(), 1_000))
                 .await
@@ -1330,7 +1364,10 @@ mod core_tests {
             .map(|t| (t.person.to_string(), t.amount))
             .collect();
         tips.sort();
-        assert_eq!(tips, vec![(MONA.to_string(), 200), (KARIM.to_string(), 800)]);
+        assert_eq!(
+            tips,
+            vec![(MONA.to_string(), 200), (KARIM.to_string(), 800)]
+        );
         let report = core.till_report().await.unwrap();
         assert_eq!(
             report
