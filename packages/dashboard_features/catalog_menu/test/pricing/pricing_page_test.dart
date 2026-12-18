@@ -33,7 +33,7 @@ Finder _inBar(String text) =>
 
 Future<void> _save(DashHarness h) => h.tap(_inBar('Save'));
 
-Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Add-ons'));
+Future<void> _addonsTab(DashHarness h) => h.tap(pageText('Choices'));
 
 /// Types into the toolbar search and lets the 300 ms debounce run.
 Future<void> _search(DashHarness h, String q) async {
@@ -102,7 +102,7 @@ void main() {
         inPage(find.byType(DashSegmentedControl<String>)),
       );
       expect(seg.value, 'items');
-      expect(seg.options.map((o) => o.label), ['Menu items', 'Add-ons']);
+      expect(seg.options.map((o) => o.label), ['Menu items', 'Choices']);
       expect(inPage(find.byType(DashSearchInput)), findsOneWidget);
       expect(inPage(find.bySemanticsLabel('Search')), findsWidgets);
       expect(pageText('Zamalek'), findsOneWidget);

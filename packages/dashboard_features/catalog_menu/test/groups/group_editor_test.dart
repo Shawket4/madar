@@ -89,7 +89,7 @@ void main() {
   group('MENU-GRP-023..025 the dialog, its reads and seeding', () {
     testWidgets('MENU-GRP-023 titles, description, 768 wide', (tester) async {
       final h = await openEditor(tester, null);
-      expect(inEditor(find.text('New choice group')), findsOneWidget);
+      expect(inEditor(find.text('New choice')), findsOneWidget);
       expect(
         inEditor(
           find.text(
@@ -103,7 +103,7 @@ void main() {
       await h.shot('groups/editor-new');
       await h.tap(inEditor(find.text('Cancel')));
       await h.tap(labelIn(rowOf(milkId), 'Edit'));
-      expect(inEditor(find.text('Edit choice group')), findsOneWidget);
+      expect(inEditor(find.text('Edit choice')), findsOneWidget);
     });
 
     testWidgets('MENU-GRP-024 reads: catalog, active groups, categories, and '

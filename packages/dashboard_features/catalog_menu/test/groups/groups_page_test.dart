@@ -39,7 +39,7 @@ void main() {
     ) async {
       await pumpGroups(tester);
       final page = find.byType(DashPageScaffold);
-      expect(textIn(page, 'Choice groups'), findsOneWidget);
+      expect(textIn(page, 'Choices'), findsOneWidget);
       expect(
         textIn(
           page,
@@ -158,7 +158,7 @@ void main() {
       final h = await pumpGroups(tester, seeded: s);
       expect(find.text("Couldn't load this"), findsOneWidget);
       expect(find.text('Database is down'), findsOneWidget);
-      expect(find.text('No choice groups yet'), findsNothing);
+      expect(find.text('No choices yet'), findsNothing);
       await h.shot('groups/error');
       final usageBefore = h.server.callsTo(usageT).length;
       // While the retry runs: still the error (its button spinning), never
@@ -166,7 +166,7 @@ void main() {
       final gate = s.server.hold('GET', listT);
       await h.tapText('Retry');
       expect(find.text("Couldn't load this"), findsOneWidget);
-      expect(find.text('No choice groups yet'), findsNothing);
+      expect(find.text('No choices yet'), findsNothing);
       gate.release();
       await h.settle();
       expect(rowOf(milkId), findsOneWidget);
@@ -174,13 +174,13 @@ void main() {
       expect(h.server.callsTo(usageT).length - usageBefore, 6);
     });
 
-    testWidgets('MENU-GRP-005 empty: "No choice groups yet", New group stays', (
+    testWidgets('MENU-GRP-005 empty: "No choices yet", New group stays', (
       tester,
     ) async {
       final s = groupsServer();
       registerNothing(s.db);
       final h = await pumpGroups(tester, seeded: s);
-      expect(find.text('No choice groups yet'), findsOneWidget);
+      expect(find.text('No choices yet'), findsOneWidget);
       expect(find.text('New group'), findsOneWidget);
       await h.shot('groups/empty');
     });
@@ -194,7 +194,7 @@ void main() {
       expect(textIn(rowOf(beansId), 'Coffee beans'), findsOneWidget);
       expect(textIn(rowOf(beansId), 'البن'), findsOneWidget);
       await h.tap(textIn(rowOf(beansId), 'Coffee beans'));
-      expect(find.text('Edit choice group'), findsOneWidget);
+      expect(find.text('Edit choice'), findsOneWidget);
       expect(h.location.queryParameters['edit'], beansId);
     });
 
@@ -328,7 +328,7 @@ void main() {
         );
       }
       await h.tap(labelIn(rowOf(toppingsId), 'Edit'));
-      expect(find.text('Edit choice group'), findsOneWidget);
+      expect(find.text('Edit choice'), findsOneWidget);
       expect(h.location.queryParameters['edit'], toppingsId);
     });
   });
@@ -488,7 +488,7 @@ void main() {
     ) async {
       final h = await pumpGroups(tester, persona: Persona.limited);
       await h.tap(textIn(rowOf(beansId), 'Coffee beans'));
-      final editor = surface('Edit choice group');
+      final editor = surface('Edit choice');
       expect(textIn(editor, 'Close'), findsOneWidget);
       expect(textIn(editor, 'Save'), findsNothing);
       expect(textIn(editor, 'Cancel'), findsNothing);
@@ -509,29 +509,29 @@ void main() {
       tester,
     ) async {
       final h = await pumpGroups(tester, path: '$groupsPath?edit=$toppingsId');
-      final editor = surface('Edit choice group');
+      final editor = surface('Edit choice');
       expect(
         find.descendant(of: editor, matching: find.text('Toppings')),
         findsWidgets,
       );
       await h.tap(textIn(editor, 'Cancel'));
-      expect(find.text('Edit choice group'), findsNothing);
+      expect(find.text('Edit choice'), findsNothing);
       expect(h.location.queryParameters.containsKey('edit'), isFalse);
       expect(h.location.path, groupsPath);
     });
 
     testWidgets('?edit=<unknown> opens nothing', (tester) async {
       await pumpGroups(tester, path: '$groupsPath?edit=nope');
-      expect(find.text('Edit choice group'), findsNothing);
-      expect(find.text('New choice group'), findsNothing);
+      expect(find.text('Edit choice'), findsNothing);
+      expect(find.text('New choice'), findsNothing);
     });
 
     testWidgets('?edit=new opens the create editor for an editor', (
       tester,
     ) async {
       final h = await pumpGroups(tester, path: '$groupsPath?edit=new');
-      expect(find.text('New choice group'), findsOneWidget);
-      await h.tap(textIn(surface('New choice group'), 'Cancel'));
+      expect(find.text('New choice'), findsOneWidget);
+      await h.tap(textIn(surface('New choice'), 'Cancel'));
       expect(h.location.queryParameters.containsKey('edit'), isFalse);
     });
 
@@ -543,14 +543,14 @@ void main() {
         path: '$groupsPath?edit=new',
         persona: Persona.limited,
       );
-      expect(find.text('New choice group'), findsNothing);
+      expect(find.text('New choice'), findsNothing);
     });
 
     testWidgets('"New group" sets ?edit=new', (tester) async {
       final h = await pumpGroups(tester);
       await h.tap(textIn(find.byType(DashPageScaffold), 'New group'));
       expect(h.location.queryParameters['edit'], 'new');
-      expect(find.text('New choice group'), findsOneWidget);
+      expect(find.text('New choice'), findsOneWidget);
     });
   });
 

@@ -45,7 +45,7 @@ void main() {
     (DashSize.phone, 'ar'),
   ]) {
     final name = lang == 'en' ? 'Iced Latte' : 'آيس لاتيه';
-    final addons = lang == 'en' ? 'Add-ons' : 'الإضافات';
+    final addons = lang == 'en' ? 'Choices' : 'الاختيارات';
 
     testWidgets('edits and the save bar, ${size.name} $lang', (tester) async {
       final h = await pumpPricing(tester, size: size, locale: lang);

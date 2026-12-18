@@ -51,6 +51,10 @@ abstract final class MenuPaths {
   /// `listDosePresets`: the built-in starting points (the sugar levels).
   static const String dosePresets = '/dose-presets';
 
+  /// The choice editor's reads (`/choices`, `/choice-templates`).
+  static const String choices = '/choices';
+  static const String choiceTemplates = '/choice-templates';
+
   static String menuItem(String id) => '/menu-items/$id';
   static String studio(String id) => '/menu-items/$id/studio';
   static String itemCost(String id) => '/menu-items/$id/cost';

@@ -15,6 +15,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../choices/choice_editor_dialog.dart';
+import '../choices/choice_entry.dart';
 import '../groups/group_editor_dialog.dart';
 import '../groups/group_usage_dialog.dart' show DoseBadge;
 import '../shared/menu_providers.dart';
@@ -371,6 +373,25 @@ class StudioModifiersSection extends ConsumerWidget {
                     ? null
                     : () async {
                         final invalidate = ref.menuInvalidate;
+                        if (await choicesApiAvailable(ref)) {
+                          if (!context.mounted) return;
+                          final made = await showChoiceEditorDialog(
+                            context,
+                            itemId: itemId,
+                          );
+                          if (made?.id case final id?) {
+                            onChanged(
+                              await withMadeChoice(
+                                ref,
+                                orgId: org,
+                                choiceId: id,
+                                attached: attached,
+                              ),
+                            );
+                          }
+                          invalidate.studio(itemId);
+                          return;
+                        }
                         final saved = await showGroupEditorDialog(
                           context,
                           orgId: org,
