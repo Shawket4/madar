@@ -1107,18 +1107,32 @@ impl MadarCore {
     /// unconfirmed-failure streak, so the next lone probe failure starts fresh.
     /// (Kept in this NON-`#[cfg_attr(feature = "uniffi-ffi", uniffi::exportNone)]` impl so it stays an internal helper and
     /// doesn't leak into the FFI surface the hosts see.)
+    ///
+    /// A real flip also announces the `sync` table, so the host re-reads its one
+    /// connection state at once: a drain or a background pull that confirms
+    /// offline (or proves the server back) used to change this flag in silence,
+    /// and the till's chrome kept the old answer until something else moved.
+    /// A notification only; no sync behaviour depends on it.
     fn set_online(&self, online: bool) {
-        if let Some(sess) = self
+        let flipped = match self
             .session
             .write()
             .unwrap_or_else(|e| e.into_inner())
             .as_mut()
         {
-            sess.snapshot.online = online;
-        }
+            Some(sess) => {
+                let was = sess.snapshot.online;
+                sess.snapshot.online = online;
+                was != online
+            }
+            None => false,
+        };
         if online {
             self.offline_probe_fails
                 .store(0, std::sync::atomic::Ordering::Relaxed);
+        }
+        if flipped {
+            self.store.emit_changes([changes::SYNC]);
         }
     }
 
@@ -14374,6 +14388,41 @@ mod tests {
         assert!(online(), "streak was reset by the success");
         core.note_connectivity(false);
         assert!(!online());
+    }
+
+    /// A flip of `online` tells the host (the `sync` table), and ONLY a flip: the
+    /// till's one connection state re-reads on it, so a drain or a background
+    /// pull that confirms offline reaches the screen at once, while the steady
+    /// stream of "still online" evidence stays silent.
+    #[tokio::test]
+    async fn an_online_flip_announces_the_sync_table_and_a_repeat_does_not() {
+        use std::time::Duration;
+        let core = signed_in_core_for_connectivity().await;
+        core.set_online(true);
+        let mut sub = core.store.subscribe_changes();
+        async fn next(
+            sub: &mut crate::changes::TableChangeSubscription,
+        ) -> Option<Vec<String>> {
+            tokio::time::timeout(Duration::from_millis(50), sub.next(Duration::ZERO))
+                .await
+                .ok()
+                .flatten()
+        }
+
+        // Already online: no news.
+        core.set_online(true);
+        core.note_connectivity(true);
+        assert_eq!(next(&mut sub).await, None, "no flip, no notification");
+
+        // One failure is not a flip (hysteresis); the second is.
+        core.note_connectivity(false);
+        assert_eq!(next(&mut sub).await, None, "an unconfirmed failure stays silent");
+        core.note_connectivity(false);
+        assert_eq!(next(&mut sub).await, Some(vec![changes::SYNC.to_string()]));
+
+        // Back online: told again.
+        core.note_connectivity(true);
+        assert_eq!(next(&mut sub).await, Some(vec![changes::SYNC.to_string()]));
     }
 
     /// `sync_status().online` and the session snapshot are the SAME fact — the
