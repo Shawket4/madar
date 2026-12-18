@@ -295,6 +295,16 @@ class PullTest(unittest.TestCase):
         self.pull()
         self.assertEqual(self.tree(d), self.tree(rel["staged"]))
 
+    def test_an_empty_sidecar_is_a_missing_one(self):
+        rel = self.make_pos()
+        d = os.path.join(self.root, "files", "pos", "9.9.9")
+        os.makedirs(d)
+        shutil.copy(os.path.join(rel["staged"], "Madar-POS-9.9.9-macos.zip"), d)
+        wb(os.path.join(d, "Madar-POS-9.9.9-macos.zip.sha256"), "")
+        self.gh.releases = [rel]
+        self.pull()
+        self.assertEqual(self.tree(d), self.tree(rel["staged"]))
+
     def test_release_without_downloads_json_is_left_to_the_push(self):
         self.gh.releases = [{"tag": "v1.0.0", "assets": {"app-release.aab": b"x"}},
                             {"tag": "kitchen-v0.1.0", "assets": {"MadarKitchen-0.1.0.apk": b"x"}}]

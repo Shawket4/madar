@@ -217,8 +217,7 @@ class Puller:
         for e in files:
             p = os.path.join(target, e["name"])
             if os.path.lexists(p):
-                side = p + ".sha256"
-                have = open(side).read().split()[0] if os.path.isfile(side) else ""
+                have = sidecar_sha(p + ".sha256")
                 if have and have != e["sha256"]:
                     # Windows first: the second run rebuilt the zip. Published bytes stay.
                     kept.append(e["name"])
@@ -407,6 +406,16 @@ def sha256_file(p):
         for b in iter(lambda: f.read(CHUNK), b""):
             h.update(b)
     return h.hexdigest()
+
+
+def sidecar_sha(p):
+    """The hash a .sha256 sidecar names, or "" (missing, empty or not a hash)."""
+    try:
+        with open(p) as f:
+            parts = f.read().split()
+    except OSError:
+        return ""
+    return parts[0].lower() if parts and SHA.match(parts[0].lower()) else ""
 
 
 def write_file(p, text):
