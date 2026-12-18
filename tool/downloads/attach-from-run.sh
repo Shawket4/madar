@@ -6,12 +6,15 @@
 #   tool/downloads/attach-from-run.sh <run-id>            # stage, check, attach
 #   tool/downloads/attach-from-run.sh <run-id> --dry-run  # stage and show, attach nothing
 #
-# It does what the release job does, with that run's own artifacts: the same
-# stage-downloads.sh (names, SHA-256) and attach-downloads.sh. The Windows
-# update goes out only when the run's gate job printed "gate verdict: passed"
-# or "skipped-pre-ota" (tool/ota/gate.ps1), exactly as in CI; nothing is signed
-# here. Needs gh (contents: write on the repo) and jq. Artifacts expire after
-# the repo's retention (90 days).
+# It does what the release job does, with the same stage-downloads.sh (names,
+# SHA-256) and attach-downloads.sh, over the release's OWN assets: exactly the
+# bytes the box will download and check. From the run it takes only the signed
+# Windows update (the `ota-release` artifact, a few KB, signed by CI) and the
+# gate's verdict: the update goes out only when the gate job printed "gate
+# verdict: passed" or "skipped-pre-ota" (tool/ota/gate.ps1), exactly as in CI,
+# and only when it names the release's zip. Nothing is signed here. Needs gh
+# (contents: write on the repo) and jq. Artifacts expire after the repo's
+# retention (90 days); without the ota-release artifact no update goes out.
 set -euo pipefail
 RUN="${1:?usage: attach-from-run.sh <run-id> [--dry-run]}"; DRY="${2:-}"
 R="${GITHUB_REPOSITORY:-Shawket4/madar}"
@@ -38,10 +41,16 @@ fi
 
 export RUNNER_TEMP; RUNNER_TEMP=$(mktemp -d)
 trap 'rm -rf "$RUNNER_TEMP"' EXIT
-gh run download "$RUN" -R "$R" -D "$RUNNER_TEMP/artifacts"
-mkdir -p "$RUNNER_TEMP/ota"
-if [ -d "$RUNNER_TEMP/artifacts/ota-release" ]; then
-  mv "$RUNNER_TEMP/artifacts/ota-release"/* "$RUNNER_TEMP/ota/" && rmdir "$RUNNER_TEMP/artifacts/ota-release"
+# The release's own files (not downloads.json or a signed update put there before).
+mkdir -p "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/ota"
+mapfile -t names < <(gh release view "$TAG" -R "$R" --json assets --jq '.assets[].name' |
+  grep -vxF downloads.json | grep -vE '[.]release[.]json([.]sig)?$')
+for n in "${names[@]}"; do
+  gh release download "$TAG" -R "$R" -p "$n" -D "$RUNNER_TEMP/artifacts"
+done
+if [ -n "$VERDICT" ]; then
+  gh run download "$RUN" -R "$R" -n ota-release -D "$RUNNER_TEMP/ota" ||
+    echo "no ota-release artifact on run $RUN: no Windows update goes out"
 fi
 TAG="$TAG" VERDICT="$VERDICT" GITHUB_RUN_ID="$RUN" GITHUB_RUN_NUMBER=$(jq -r .number <<< "$info") \
   GITHUB_SHA=$(jq -r .headSha <<< "$info") \
