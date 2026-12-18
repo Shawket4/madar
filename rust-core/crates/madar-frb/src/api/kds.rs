@@ -83,7 +83,10 @@ impl MadarBridge {
     /// now, and on the server, when the branch has a screen. `false` when
     /// nothing went.
     pub async fn kitchen_send_cart(&self, table_id: Option<String>) -> Result<bool, MadarError> {
-        self.inner.kitchen_send_cart(table_id).await.map_err(MadarError::from)
+        self.inner
+            .kitchen_send_cart(table_id)
+            .await
+            .map_err(MadarError::from)
     }
 
     /// Bump a kitchen line (mark it done at its station). Outbox-first.

@@ -89,7 +89,10 @@ pub(crate) fn mark_kitchen_sent(store: &Store, ctx: Ctx<'_>) -> CoreResult<()> {
         .into_iter()
         .map(|l| (l.key, l.qty))
         .collect();
-    store.kv_put(&key_for(ctx, K_KITCHEN_SENT), &serde_json::to_string(&sent)?)
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_SENT),
+        &serde_json::to_string(&sent)?,
+    )
 }
 
 /// The cart's lines the kitchen has not had yet: every line the last "Send to
@@ -3046,7 +3049,10 @@ pub(crate) fn set_cart_payload(
         .get("kitchen_sent")
         .and_then(|v| serde_json::from_value(v.clone()).ok())
         .unwrap_or_default();
-    store.kv_put(&key_for(ctx, K_KITCHEN_SENT), &serde_json::to_string(&sent)?)?;
+    store.kv_put(
+        &key_for(ctx, K_KITCHEN_SENT),
+        &serde_json::to_string(&sent)?,
+    )?;
     // A held order is in the cart now: another order than whatever it held.
     bump_epoch(store, ctx)?;
     store.kv_put(&ctx_key(ctx, K_LAST_REMOVED)?, "[]")?; // a stale undo must not leak across orders

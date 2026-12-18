@@ -13171,8 +13171,7 @@ impl MadarCore {
         }
         let key = cart::kitchen_key_or_new(&self.store, None)?.to_string();
         let now = self.corrected_now().rfc3339();
-        let Some(mut t) =
-            kds::build_fire_projection(&key, &lines, None, 1, now.clone(), &routing)
+        let Some(mut t) = kds::build_fire_projection(&key, &lines, None, 1, now.clone(), &routing)
         else {
             return Ok(false);
         };
@@ -14508,9 +14507,7 @@ mod tests {
         let core = signed_in_core_for_connectivity().await;
         core.set_online(true);
         let mut sub = core.store.subscribe_changes();
-        async fn next(
-            sub: &mut crate::changes::TableChangeSubscription,
-        ) -> Option<Vec<String>> {
+        async fn next(sub: &mut crate::changes::TableChangeSubscription) -> Option<Vec<String>> {
             tokio::time::timeout(Duration::from_millis(50), sub.next(Duration::ZERO))
                 .await
                 .ok()
@@ -14524,7 +14521,11 @@ mod tests {
 
         // One failure is not a flip (hysteresis); the second is.
         core.note_connectivity(false);
-        assert_eq!(next(&mut sub).await, None, "an unconfirmed failure stays silent");
+        assert_eq!(
+            next(&mut sub).await,
+            None,
+            "an unconfirmed failure stays silent"
+        );
         core.note_connectivity(false);
         assert_eq!(next(&mut sub).await, Some(vec![changes::SYNC.to_string()]));
 

@@ -1651,7 +1651,7 @@ fn cart_sends(core: &MadarCore) -> Vec<serde_json::Value> {
         .collect()
 }
 
-async fn kitchen_branch_core(mode: &str, screen: bool) -> MadarCore {
+async fn kitchen_branch_core(mode: &str, screen: bool) -> Arc<MadarCore> {
     let core = testkit::offline_core("http://127.0.0.1:1", "").await;
     seed_methods(&core);
     seed_kitchen(&core, mode);
@@ -1685,7 +1685,11 @@ async fn a_sent_cart_is_one_kitchen_ticket_through_its_sale() {
     assert_eq!(
         req.lines
             .iter()
-            .map(|l| (l.menu_item_id.map(|m| m.to_string()), l.name.as_str(), l.qty))
+            .map(|l| (
+                l.menu_item_id.map(|m| m.to_string()),
+                l.name.as_str(),
+                l.qty
+            ))
             .collect::<Vec<_>>(),
         vec![
             (Some(uid("burger")), "Burger", 1),
@@ -1707,7 +1711,10 @@ async fn a_sent_cart_is_one_kitchen_ticket_through_its_sale() {
             kds::derive_kitchen_item_id(&kt, 1)
         ]
     );
-    assert!(fired[0].replay_op.is_none(), "the op stays this till's to send");
+    assert!(
+        fired[0].replay_op.is_none(),
+        "the op stays this till's to send"
+    );
 
     // Sent again: the same key, so the server updates the same ticket.
     assert!(core.kitchen_send_cart(None).await.unwrap());
@@ -1722,10 +1729,12 @@ async fn a_sent_cart_is_one_kitchen_ticket_through_its_sale() {
     );
     let fired = logged(&core, "kitchen.fired");
     assert!(
-        fired.iter().all(|e| serde_json::from_str::<kds::KdsTicketView>(&e.data)
-            .unwrap()
-            .id
-            == kt),
+        fired
+            .iter()
+            .all(|e| serde_json::from_str::<kds::KdsTicketView>(&e.data)
+                .unwrap()
+                .id
+                == kt),
         "the sale's LAN copy is the same ticket, never a second one"
     );
 
@@ -1734,7 +1743,10 @@ async fn a_sent_cart_is_one_kitchen_ticket_through_its_sale() {
         .unwrap();
     assert!(core.kitchen_send_cart(None).await.unwrap());
     let sends = cart_sends(&core);
-    assert_ne!(sends.last().unwrap()["cart_key"].as_str(), Some(key.as_str()));
+    assert_ne!(
+        sends.last().unwrap()["cart_key"].as_str(),
+        Some(key.as_str())
+    );
 }
 
 /// Only where a kitchen screen takes it (the server's rule for a counter
