@@ -267,24 +267,7 @@ pub fn resolve_chit_printer(
     routes: &models::StationRoutes,
     stations: &[KdsStationView],
 ) -> ChitPrinterTarget {
-    let routed = routes
-        .items
-        .iter()
-        .find(|r| r.menu_item_id.to_string() == item_id)
-        .map(|r| r.station_id.to_string())
-        .or_else(|| {
-            category_id.and_then(|c| {
-                routes
-                    .categories
-                    .iter()
-                    .find(|r| r.category_id.to_string() == c)
-                    .map(|r| r.station_id.to_string())
-            })
-        });
-    let station = match routed {
-        Some(id) => stations.iter().find(|s| s.id == id),
-        None => stations.iter().find(|s| s.is_default),
-    };
+    let station = routed_station(item_id, category_id, routes, stations);
     match station {
         Some(s) if s.is_active => match s.printer_ip.as_deref().map(str::trim).filter(|h| !h.is_empty()) {
             Some(host) => ChitPrinterTarget {
@@ -303,6 +286,128 @@ pub fn resolve_chit_printer(
         },
         _ => ChitPrinterTarget::till(),
     }
+}
+
+/// The station an item routes to: its own route, else its category's, else
+/// the branch's default station. `None` when nothing routes it (an unrouted
+/// item and no default station, or a route to a station that is gone).
+fn routed_station<'a>(
+    item_id: &str,
+    category_id: Option<&str>,
+    routes: &models::StationRoutes,
+    stations: &'a [KdsStationView],
+) -> Option<&'a KdsStationView> {
+    let routed = routes
+        .items
+        .iter()
+        .find(|r| r.menu_item_id.to_string() == item_id)
+        .map(|r| r.station_id.to_string())
+        .or_else(|| {
+            category_id.and_then(|c| {
+                routes
+                    .categories
+                    .iter()
+                    .find(|r| r.category_id.to_string() == c)
+                    .map(|r| r.station_id.to_string())
+            })
+        });
+    match routed {
+        Some(id) => stations.iter().find(|s| s.id == id),
+        None => stations.iter().find(|s| s.is_default),
+    }
+}
+
+// ── Automatic kitchen chits (after the receipt) ───────────────────────────────
+
+/// The branch's rule value that turns automatic chits on.
+pub const CHIT_AUTO: &str = "auto_after_receipt";
+
+/// The till's own say on automatic chits (Settings > Printer). Device-local;
+/// it never goes on the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum KitchenChitOverride {
+    /// Use the branch's rule (the default).
+    #[default]
+    Follow,
+    /// Automatic, whatever the branch says.
+    Always,
+    /// Tap only, whatever the branch says.
+    Never,
+}
+
+impl KitchenChitOverride {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "follow" => Some(Self::Follow),
+            "always" => Some(Self::Always),
+            "never" => Some(Self::Never),
+            _ => None,
+        }
+    }
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Follow => "follow",
+            Self::Always => "always",
+            Self::Never => "never",
+        }
+    }
+}
+
+/// Do kitchen chits print by themselves after a sale on this till? A branch
+/// row without the key (an older backend, or a never-synced till) reads as
+/// "tap only", exactly as before.
+pub fn auto_chits_on(branch_rule: Option<&str>, till: KitchenChitOverride) -> bool {
+    match till {
+        KitchenChitOverride::Always => true,
+        KitchenChitOverride::Never => false,
+        KitchenChitOverride::Follow => branch_rule == Some(CHIT_AUTO),
+    }
+}
+
+/// Where the automatic chit of ONE item goes, or `None` when the item gets no
+/// automatic chit. `off`, `kds` (screens instead of paper: no duplicates) and
+/// an unknown mode print nothing. In `till` / `both`, a branch with at least
+/// one active station sends only the items an ACTIVE station takes (item
+/// route, category route, else the default station; a route to an inactive
+/// station falls through to the default); an unrouted bottle of water gets
+/// none. A branch with no active station sends every item to the till.
+/// `routes` is `None` when this till does not know the branch's routes (an
+/// older backend): the filter is skipped, every item is bound, and the target
+/// is what the Kitchen button gives with no routes (default station, else the
+/// till printer). The target is always [`resolve_chit_printer`]'s.
+pub fn kitchen_bound_target(
+    mode: Option<&str>,
+    routes: Option<&models::StationRoutes>,
+    stations: &[KdsStationView],
+    item_id: &str,
+    category_id: Option<&str>,
+) -> Option<ChitPrinterTarget> {
+    if !till_shows_kitchen(mode) {
+        return None;
+    }
+    let empty = models::StationRoutes { categories: vec![], items: vec![] };
+    if let Some(known) = routes {
+        if stations.iter().any(|s| s.is_active) && !takes_it(item_id, category_id, known, stations) {
+            return None;
+        }
+    }
+    Some(resolve_chit_printer(item_id, category_id, routes.unwrap_or(&empty), stations))
+}
+
+/// Does an ACTIVE station take the item: its own route, else its category's
+/// (each only when that station is active), else the default station.
+fn takes_it(
+    item_id: &str,
+    category_id: Option<&str>,
+    routes: &models::StationRoutes,
+    stations: &[KdsStationView],
+) -> bool {
+    let active = |id: String| stations.iter().any(|s| s.id == id && s.is_active);
+    routes.items.iter().any(|r| r.menu_item_id.to_string() == item_id && active(r.station_id.to_string()))
+        || category_id.is_some_and(|c| {
+            routes.categories.iter().any(|r| r.category_id.to_string() == c && active(r.station_id.to_string()))
+        })
+        || stations.iter().any(|s| s.is_default && s.is_active)
 }
 
 // ── Routing mode ──────────────────────────────────────────────────────────────
@@ -1018,5 +1123,88 @@ mod tests {
             projection_from_envelope(&only_water, &names, "now", &routing("kds", vec![st(GRILL, "Grill", false, None)], routes)).is_none(),
             "nothing left: no projection, as the server emits no ticket"
         );
+    }
+
+    #[test]
+    fn the_effective_rule_follows_the_branch_unless_the_till_overrides() {
+        use KitchenChitOverride::*;
+        assert!(auto_chits_on(Some("auto_after_receipt"), Follow));
+        assert!(!auto_chits_on(Some("on_tap"), Follow));
+        assert!(!auto_chits_on(None, Follow), "a row without the key is today's tap");
+        assert!(!auto_chits_on(Some("something_new"), Follow));
+        for rule in [Some("on_tap"), Some("auto_after_receipt"), None] {
+            assert!(auto_chits_on(rule, Always));
+            assert!(!auto_chits_on(rule, Never));
+        }
+        assert_eq!(KitchenChitOverride::parse("always"), Some(Always));
+        assert_eq!(KitchenChitOverride::parse("Always"), None);
+        assert_eq!(KitchenChitOverride::default(), Follow);
+        for o in [Follow, Always, Never] {
+            assert_eq!(KitchenChitOverride::parse(o.as_str()), Some(o));
+        }
+    }
+
+    #[test]
+    fn kitchen_bound_matrix() {
+        let grill_routes = models::StationRoutes {
+            categories: vec![],
+            items: vec![models::ItemRoute::new(uid(ITEM), uid(GRILL))],
+        };
+        let stations = [st(GRILL, "Grill", false, Some("10.0.0.5"))];
+        let bound = |mode, routes: &models::StationRoutes, stations: &[KdsStationView], item| {
+            kitchen_bound_target(mode, Some(routes), stations, item, None)
+        };
+        // No kitchen, screens, or never asked: no chit at all.
+        for mode in [Some("off"), Some("kds"), Some("weird"), None] {
+            assert_eq!(bound(mode, &grill_routes, &stations, ITEM), None, "{mode:?}");
+        }
+        // till / both, a routed item: its station's printer.
+        for mode in [Some("till"), Some("both")] {
+            let t = bound(mode, &grill_routes, &stations, ITEM).unwrap();
+            assert_eq!(t.station_name.as_deref(), Some("Grill"));
+            assert_eq!(t.host.as_deref(), Some("10.0.0.5"));
+            // An unrouted item (water) with an active station and no default: none.
+            assert_eq!(bound(mode, &grill_routes, &stations, CAT), None);
+        }
+        // A category route counts.
+        let by_cat = models::StationRoutes {
+            categories: vec![models::CategoryRoute::new(uid(CAT), uid(GRILL))],
+            items: vec![],
+        };
+        assert!(kitchen_bound_target(Some("till"), Some(&by_cat), &stations, ITEM, Some(CAT)).is_some());
+        assert!(kitchen_bound_target(Some("till"), Some(&by_cat), &stations, ITEM, None).is_none());
+        // The default station takes the unrouted.
+        let with_default = [st(BAR, "Bar", true, Some("10.0.0.9"))];
+        let t = bound(Some("both"), &no_routes(), &with_default, ITEM).unwrap();
+        assert_eq!(t.station_name.as_deref(), Some("Bar"));
+        // A routed station without a printer still takes the dish: the chit goes to the till.
+        let no_printer = [st(GRILL, "Grill", false, None)];
+        let t = bound(Some("till"), &grill_routes, &no_printer, ITEM).unwrap();
+        assert!(t.is_till());
+        // No active station at all: every line, on the till printer.
+        let mut off = st(GRILL, "Grill", false, Some("10.0.0.5"));
+        off.is_active = false;
+        for set in [&[][..], &[off][..]] {
+            let t = bound(Some("till"), &grill_routes, set, ITEM).unwrap();
+            assert!(t.is_till());
+            assert!(bound(Some("till"), &no_routes(), set, CAT).is_some());
+        }
+        // Routes UNKNOWN (an older backend): active stations, no default, every
+        // line is bound; with no routes the chit goes to the till printer.
+        for item in [ITEM, CAT] {
+            let t = kitchen_bound_target(Some("till"), None, &stations, item, None).unwrap();
+            assert!(t.is_till());
+        }
+        let t = kitchen_bound_target(Some("both"), None, &with_default, ITEM, None).unwrap();
+        assert_eq!(t.station_name.as_deref(), Some("Bar"), "the default station, as the Kitchen button");
+        assert_eq!(kitchen_bound_target(Some("kds"), None, &stations, ITEM, None), None);
+        // A route to an INACTIVE station does not count: the item falls through
+        // to the default station, or gets none without one.
+        let mut grill_off = st(GRILL, "Grill", false, Some("10.0.0.5"));
+        grill_off.is_active = false;
+        let bar = st(BAR, "Bar", false, Some("10.0.0.9"));
+        assert_eq!(bound(Some("till"), &grill_routes, &[grill_off.clone(), bar.clone()], ITEM), None);
+        let bar_default = st(BAR, "Bar", true, Some("10.0.0.9"));
+        assert!(bound(Some("till"), &grill_routes, &[grill_off, bar_default], ITEM).is_some());
     }
 }

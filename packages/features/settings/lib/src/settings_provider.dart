@@ -398,3 +398,29 @@ class SettingsNotifier extends Notifier<SettingsState> {
 final settingsProvider = NotifierProvider<SettingsNotifier, SettingsState>(
   SettingsNotifier.new,
 );
+
+/// This till's say on automatic kitchen chits: `follow` (the branch's rule,
+/// the default), `always` or `never`. Device-local; the core holds it and
+/// reads it when a sale asks for its chits.
+class KitchenChitOverrideNotifier extends Notifier<String> {
+  @override
+  String build() => ref.read(bridgeProvider).kitchenChitOverride();
+
+  /// Save the choice. The core refuses anything else; either way the state
+  /// ends as the core now holds it.
+  Future<void> set(String value) async {
+    final bridge = ref.read(bridgeProvider);
+    try {
+      await bridge.setKitchenChitOverride(value: value);
+    } on MadarError catch (e) {
+      ref.read(connectivityRefreshProvider.notifier).reportError(e);
+    }
+    state = bridge.kitchenChitOverride();
+  }
+}
+
+/// Settings > Printer > Kitchen chits.
+final kitchenChitOverrideProvider =
+    NotifierProvider<KitchenChitOverrideNotifier, String>(
+      KitchenChitOverrideNotifier.new,
+    );

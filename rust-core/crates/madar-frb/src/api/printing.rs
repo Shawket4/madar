@@ -120,6 +120,46 @@ impl MadarBridge {
             .map_err(MadarError::from)
     }
 
+    /// The kitchen chits a counter sale prints by itself after its receipt:
+    /// one routed chit per kitchen-bound line, built exactly like
+    /// `cart_line_chit`. Empty when the rule is off for this till or the
+    /// branch's routing takes no paper. Takes the line views (and the two
+    /// cart-level notes) the host read before Charge cleared the cart.
+    /// Local only; marks nothing sent.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a bridge signature: changing it means regenerating the bindings"
+    )]
+    pub fn auto_kitchen_chits(
+        &self,
+        lines: Vec<crate::api::cart::CartLineView>,
+        table_label: Option<String>,
+        ticket_ref: Option<String>,
+        dine_in: bool,
+        order_note: Option<String>,
+        kitchen_note: Option<String>,
+        width: u32,
+        till_brand: PrinterBrand,
+        sold_by: Option<String>,
+    ) -> Result<Vec<CartLineChit>, MadarError> {
+        self.inner
+            .auto_kitchen_chits(lines, table_label, ticket_ref, dine_in, order_note, kitchen_note, width, till_brand, sold_by)
+            .map_err(MadarError::from)
+    }
+
+    /// This till's say on automatic kitchen chits: `follow` (default), `always`
+    /// or `never`. Device-local.
+    #[frb(sync)]
+    pub fn kitchen_chit_override(&self) -> String {
+        self.inner.kitchen_chit_override()
+    }
+
+    /// Set this till's say on automatic kitchen chits (Settings > Printer).
+    /// Anything but `follow` / `always` / `never` is refused.
+    pub fn set_kitchen_chit_override(&self, value: String) -> Result<(), MadarError> {
+        self.inner.set_kitchen_chit_override(value).map_err(MadarError::from)
+    }
+
     /// ONE cart line's RECIPE CARD: the line's kitchen chit (same routing and
     /// printer), with each dish's ingredients for one and its steps under
     /// it. Local only; marks nothing sent.

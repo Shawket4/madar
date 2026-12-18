@@ -218,6 +218,15 @@ class _DonePageState extends ConsumerState<DonePage> with _DoneSale<DonePage> {
           loading: _print == PrintState.printing,
           onTap: () => unawaited(_reprint()),
         ),
+      if (_kitchenChits.isNotEmpty)
+        MadarButton(
+          label: tr('printing.reprint_kitchen'),
+          glyph: MadarGlyph.printer,
+          size: MadarButtonSize.compact,
+          variant: MadarButtonVariant.secondary,
+          loading: _kitchenPrinting,
+          onTap: () => unawaited(_reprintKitchen()),
+        ),
       // The order flow: rounds of this bill still to serve, closed in one
       // tap right after it is charged. Nothing while the flow is off or
       // nothing waits.

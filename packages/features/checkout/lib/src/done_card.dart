@@ -5,6 +5,7 @@ import 'package:app_core/app_core.dart';
 import 'package:design_system/design_system.dart';
 import 'package:feature_checkout/src/charge_strings.dart';
 import 'package:feature_checkout/src/charge_target.dart';
+import 'package:feature_checkout/src/kitchen_auto_print.dart';
 import 'package:feature_checkout/src/loyalty_award_sheet.dart';
 import 'package:feature_checkout/src/order_flow.dart';
 import 'package:feature_checkout/src/receipt_printing.dart';
@@ -208,6 +209,15 @@ class _DoneCardState extends ConsumerState<DoneCard> with _DoneSale<DoneCard> {
           variant: MadarButtonVariant.secondary,
           loading: _print == PrintState.printing,
           onTap: () => unawaited(_reprint()),
+        ),
+      if (_kitchenChits.isNotEmpty)
+        MadarButton(
+          label: tr('printing.reprint_kitchen'),
+          glyph: MadarGlyph.printer,
+          size: MadarButtonSize.compact,
+          variant: MadarButtonVariant.secondary,
+          loading: _kitchenPrinting,
+          onTap: () => unawaited(_reprintKitchen()),
         ),
       // The order flow: rounds of this bill still to serve, closed in one
       // tap right after it is charged. Nothing while the flow is off or
