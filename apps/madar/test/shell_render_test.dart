@@ -1790,7 +1790,7 @@ void main() {
     }
   });
 
-  testWidgets('one state: the open-till banner and the pill agree', (
+  testWidgets('one state: the locked shell says it once, in the pill', (
     tester,
   ) async {
     final container = await _mount(
@@ -1811,11 +1811,36 @@ void main() {
       fixed.set(c);
       await tester.pump();
       expectAgree(tester, c, sync: false);
-      expect(
-        find.text(banner),
-        c.isOffline ? findsOneWidget : findsNothing,
-        reason: 'the banner says offline only when the pill does',
-      );
+      // The open-till form under the shell is embedded: the pill carries the
+      // state, and the form adds no second (possibly different) word.
+      expect(find.text(banner), findsNothing, reason: 'no second announcer');
+    }
+  });
+
+  testWidgets('one state: the Settings avatar agrees with the shell', (
+    tester,
+  ) async {
+    final container = await _mount(
+      tester,
+      bridge: _FakeBridge(),
+      size: _ipad,
+      overrides: [tillConnectionOverride(kOnlineConnection)],
+    );
+    final fixed =
+        container.read(tillConnectionProvider.notifier) as FixedTillConnection;
+    await tester.tap(find.byType(MadarAvatar).first);
+    await _settle(tester);
+    await tester.tap(find.text(coreWord('settings.title')).last);
+    await _settle(tester);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    for (final c in const [
+      kOfflineConnection,
+      TillConnection(signedIn: true),
+      kOnlineConnection,
+    ]) {
+      fixed.set(c);
+      await tester.pump();
+      expectAgree(tester, c, sync: false);
     }
   });
 
