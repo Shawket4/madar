@@ -15,6 +15,7 @@ void main() {
       expect(find.byType(ChoiceEditorDialog), findsOneWidget);
       expect(find.byType(GroupEditorDialog), findsNothing);
       expect(h.server.callsTo('/choice-templates'), isNotEmpty);
+      await previewSettles(h);
     });
 
     testWidgets('probe 404: New opens the old group editor', (tester) async {
@@ -48,11 +49,15 @@ void main() {
       expect(find.byType(GroupEditorDialog), findsNothing);
       // Opened from a drink: the templates are asked for that drink.
       expect(
-        h.server.callsTo('/choice-templates').any(
-          (c) => c.query['item_id']?.contains(studio.item('latte')) ?? false,
-        ),
+        h.server
+            .callsTo('/choice-templates')
+            .any(
+              (c) =>
+                  c.query['item_id']?.contains(studio.item('latte')) ?? false,
+            ),
         isTrue,
       );
+      await previewSettles(h);
     });
 
     testWidgets('probe 404: "New group" opens the old group editor', (

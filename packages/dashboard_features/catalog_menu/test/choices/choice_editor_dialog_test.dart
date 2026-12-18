@@ -48,6 +48,8 @@ void main() {
     expect(options.single['id'], isA<String>());
     expect(body, containsPair('stock', {'effect': 'none'}));
     expect(dialog, findsNothing);
+    // Let the success toast time out.
+    await h.tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('the Sugar template turns the walk into the amount steps', (
@@ -144,7 +146,10 @@ void main() {
     expect(byKey('choice-dot-prices-problem'), findsOneWidget);
     // The editor goes to that step and says it in words.
     expect(byKey('choice-problem-option_price_negative'), findsOneWidget);
-    expect(find.text(h.t('choices.problem.option_price_negative')), findsWidgets);
+    expect(
+      find.text(h.t('choices.problem.option_price_negative')),
+      findsWidgets,
+    );
   });
 
   testWidgets('a save over a newer one (409) offers Reload, which reads the '
