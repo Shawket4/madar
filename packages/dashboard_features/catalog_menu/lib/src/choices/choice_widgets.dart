@@ -338,3 +338,18 @@ class CollapseHeader extends ConsumerWidget {
     );
   }
 }
+
+/// A piece of text kept outside the widgets (the drinks search).
+class TextNotifier extends Notifier<String> {
+  @override
+  String build() => '';
+
+  // A notifier's verb, not a setter.
+  // ignore: use_setters_to_change_properties
+  void set(String v) => state = v;
+}
+
+final choiceSearchProvider = NotifierProvider.autoDispose
+    .family<TextNotifier, String, ChoiceEditorKey>(
+      (ref, key) => TextNotifier(),
+    );

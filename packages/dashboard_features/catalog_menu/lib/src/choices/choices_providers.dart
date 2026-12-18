@@ -81,8 +81,15 @@ final choiceTemplatesProvider = FutureProvider.autoDispose
 
 /// What one editor opening is about: [choiceId] null = a new choice;
 /// [itemId] = opened from that drink (its templates, a private choice).
-/// [opening] tells two openings of the same choice apart.
-typedef ChoiceEditorKey = ({String? choiceId, String? itemId, int opening});
+/// [isPrivate] makes a new choice private to that drink (`owner_item_id`);
+/// otherwise it is shared and starts used on that drink. [opening] tells two
+/// openings of the same choice apart.
+typedef ChoiceEditorKey = ({
+  String? choiceId,
+  String? itemId,
+  bool isPrivate,
+  int opening,
+});
 
 /// The debounce of the preview.
 const Duration choicePreviewDelay = Duration(milliseconds: 400);
@@ -247,7 +254,13 @@ class ChoiceEditorController extends Notifier<ChoiceEditorState> {
     });
     final id = key.choiceId;
     if (id == null) {
-      final empty = ChoiceDraft.empty(DraftKind.list, ownerItemId: key.itemId);
+      final item = key.itemId;
+      final empty = ChoiceDraft.empty(
+        DraftKind.list,
+        ownerItemId: key.isPrivate ? item : null,
+      ).copyWith(
+        usedOn: [if (item != null) DraftUsedOn(itemId: item)],
+      );
       // The first preview carries the problems of the empty form (a name is
       // required), so Next is blocked from the start.
       unawaited(Future.microtask(_preview));
@@ -405,3 +418,18 @@ final choiceEditorProvider = NotifierProvider.autoDispose
     .family<ChoiceEditorController, ChoiceEditorState, ChoiceEditorKey>(
       ChoiceEditorController.new,
     );
+
+/// A fresh number for each opening of the editor.
+int _openings = 0;
+
+/// The key of a new opening.
+ChoiceEditorKey newChoiceEditorKey({
+  String? choiceId,
+  String? itemId,
+  bool isPrivate = false,
+}) => (
+  choiceId: choiceId,
+  itemId: itemId,
+  isPrivate: isPrivate,
+  opening: ++_openings,
+);
