@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:dashboard_api/mock.dart';
+import 'package:dashboard_catalog_menu/src/choices/choice_editor_dialog.dart';
 import 'package:dashboard_core/dashboard_core.dart' show ScopePrefKeys;
 import 'package:dashboard_core/testing.dart';
 import 'package:dashboard_kit/dashboard_kit.dart';
@@ -85,8 +86,7 @@ void main() {
     expect(_get(h, _ingCategoriesT), 1);
 
     await h.tap(add);
-    expect(find.text(h.t('menu.groups.editor.newTitle')), findsWidgets);
-    expect(_get(h, _ingCategoriesT), 1);
+    expect(find.byType(ChoiceEditorDialog), findsOneWidget);
   });
 
   testWidgets('MENU-STUDIO-093 intent: a combo option warms that combo; '

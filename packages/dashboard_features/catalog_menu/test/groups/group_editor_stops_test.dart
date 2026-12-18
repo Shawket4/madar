@@ -82,9 +82,9 @@ Future<DashHarness> openSweetness(
   ({MockServer server, MockDb db})? seeded,
   DashSize size = DashSize.desktop,
   String locale = 'en',
-}) => pumpGroups(
+}) => pumpOldEditor(
   tester,
-  path: '$groupsPath?edit=$sweetnessId',
+  sweetnessId,
   seeded: seeded,
   size: size,
   locale: locale,

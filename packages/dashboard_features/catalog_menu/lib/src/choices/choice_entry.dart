@@ -1,23 +1,11 @@
-/// Where the old editors hand over to the choice editor: one question (does
-/// this backend have the choice API?) and, for Studio, how a choice made on
-/// a drink joins the drink's local attached list.
+/// How a choice made on a drink from Studio joins the drink's local attached
+/// list.
 library;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/menu_providers.dart';
 import '../studio/studio_model.dart';
-import 'choices_providers.dart';
-
-/// Whether to open the choice editor (the probe answered); any failure to ask
-/// reads as "no": the old editor stays.
-Future<bool> choicesApiAvailable(WidgetRef ref) async {
-  try {
-    return await ref.read(choicesApiAvailableProvider.future);
-  } on Object {
-    return false;
-  }
-}
 
 /// [attached] plus the choice [choiceId] when the drink's list lacks it (the
 /// server already attached it; Studio's own next save must keep it).
