@@ -387,18 +387,20 @@ pub fn extras_per_unit(addons: Vec<LineAddon>, optionals: Vec<i64>) -> i64 {
     let addons: Vec<madar_money::line::Addon> = addons
         .into_iter()
         .map(|a| madar_money::line::Addon {
-            price_modifier: a.price_modifier,
+            price_modifier: madar_money::Minor::new(a.price_modifier),
             quantity: a.quantity,
         })
         .collect();
-    madar_money::line::extras_per_unit(&addons, &optionals)
+    let optionals: Vec<madar_money::Minor> =
+        optionals.into_iter().map(madar_money::Minor::new).collect();
+    madar_money::line::extras_per_unit(&addons, &optionals).get()
 }
 
 /// A line as charged, before any reward: one unit's charged price ×
 /// quantity.
 #[frb(sync)]
 pub fn charged_subtotal(charged_per_unit: i64, quantity: i64) -> i64 {
-    madar_money::line::charged_subtotal(charged_per_unit, quantity)
+    madar_money::line::charged_subtotal(madar_money::Minor::new(charged_per_unit), quantity).get()
 }
 
 // ── Recipe cost (madar-money `cost`) ──────────────────────────────────

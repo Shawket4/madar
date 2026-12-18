@@ -10597,13 +10597,13 @@ impl MadarCore {
                 self.serve_shares_json(
                     split,
                     &madar_money::serve::Figures {
-                        subtotal: r.subtotal_minor,
-                        discount: r.discount_minor,
-                        tax: r.tax_minor,
-                        service_charge: r.service_charge_minor,
-                        delivery_fee: r.delivery_fee_minor,
-                        total: r.total_minor,
-                        tip: r.tip_minor,
+                        subtotal: madar_money::Minor::new(r.subtotal_minor),
+                        discount: madar_money::Minor::new(r.discount_minor),
+                        tax: madar_money::Minor::new(r.tax_minor),
+                        service_charge: madar_money::Minor::new(r.service_charge_minor),
+                        delivery_fee: madar_money::Minor::new(r.delivery_fee_minor),
+                        total: madar_money::Minor::new(r.total_minor),
+                        tip: madar_money::Minor::new(r.tip_minor),
                     },
                 ),
             );
@@ -12899,9 +12899,12 @@ impl MadarCore {
             };
             // The bill this drawer collected: the server's priced bill, or
             // this till's own estimate for a bill fired offline.
-            let change =
-                madar_money::bill::change_due(Some(tendered), settle_bill.total_minor, cash_tip);
-            request.change_given = Some(Some(checkout::wire_i32(change, "change_given")?));
+            let change = madar_money::bill::change_due(
+                Some(madar_money::Minor::new(tendered)),
+                madar_money::Minor::new(settle_bill.total_minor),
+                madar_money::Minor::new(cash_tip),
+            );
+            request.change_given = Some(Some(checkout::wire_i32(change.get(), "change_given")?));
         }
         let (settle_user, _) = self.outbox_meta();
         let teller_name = self
@@ -12945,13 +12948,15 @@ impl MadarCore {
                 self.serve_shares_json(
                     split,
                     &madar_money::serve::Figures {
-                        subtotal: settle_bill.subtotal_minor,
-                        discount: settle_bill.discount_minor,
-                        tax: settle_bill.tax_minor,
-                        service_charge: settle_bill.service_charge_minor,
-                        delivery_fee: 0,
-                        total: settle_bill.total_minor,
-                        tip: request.tip_amount.flatten().unwrap_or(0) as i64,
+                        subtotal: madar_money::Minor::new(settle_bill.subtotal_minor),
+                        discount: madar_money::Minor::new(settle_bill.discount_minor),
+                        tax: madar_money::Minor::new(settle_bill.tax_minor),
+                        service_charge: madar_money::Minor::new(settle_bill.service_charge_minor),
+                        delivery_fee: madar_money::Minor::ZERO,
+                        total: madar_money::Minor::new(settle_bill.total_minor),
+                        tip: madar_money::Minor::from_i32(
+                            request.tip_amount.flatten().unwrap_or(0),
+                        ),
                     },
                 ),
             );
